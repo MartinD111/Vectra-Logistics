@@ -2,9 +2,10 @@
 gsd_state_version: 1.0
 milestone: v7.0
 milestone_name: Mini Program v3 & Connector Lifecycle
-status: roadmapped
-last_updated: "2026-07-20T20:30:00.000Z"
-last_activity: 2026-07-20
+status: planning
+stopped_at: Phase 35 context gathered
+last_updated: "2026-07-20T20:44:26.569Z"
+last_activity: 2026-07-20 — v7.0 ROADMAP.md created, all 29 requirements mapped to Phases 35-42 (Phase 39 and 42 flagged for a research-phase pass)
 progress:
   total_phases: 8
   completed_phases: 0
@@ -115,9 +116,9 @@ Items acknowledged and deferred at v6.0 close on 2026-07-20:
 
 ## Session Continuity
 
-Last session: 2026-07-20T12:40:49.256Z
-Stopped at: Phase 34 UI-SPEC approved
-Resume file: .planning/phases/34-drag-to-reorder-reparent-create-rename-archive-flows/34-UI-SPEC.md
+Last session: 2026-07-20T20:44:26.550Z
+Stopped at: Phase 35 context gathered
+Resume file: .planning/phases/35-action-capability-foundation/35-CONTEXT.md
 
 ## Operator Next Steps
 
