@@ -113,41 +113,41 @@ Which phases cover which requirements. Populated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| ACT-01 | TBD | Pending |
-| ACT-02 | TBD | Pending |
-| ACT-03 | TBD | Pending |
-| ACT-04 | TBD | Pending |
-| MPA-01 | TBD | Pending |
-| MPA-02 | TBD | Pending |
-| PLG-01 | TBD | Pending |
-| PLG-02 | TBD | Pending |
-| PLG-03 | TBD | Pending |
-| PLG-04 | TBD | Pending |
-| PLG-05 | TBD | Pending |
-| AIP-01 | TBD | Pending |
-| AIP-02 | TBD | Pending |
-| AIP-03 | TBD | Pending |
-| MKT-01 | TBD | Pending |
-| MKT-02 | TBD | Pending |
-| MKT-03 | TBD | Pending |
-| MKT-04 | TBD | Pending |
-| MKT-05 | TBD | Pending |
-| CONN-01 | TBD | Pending |
-| CONN-02 | TBD | Pending |
-| CONN-03 | TBD | Pending |
-| CONN-04 | TBD | Pending |
-| CONN-05 | TBD | Pending |
-| CONN-06 | TBD | Pending |
-| CMIG-01 | TBD | Pending |
-| CMIG-02 | TBD | Pending |
-| CMIG-03 | TBD | Pending |
-| CMIG-04 | TBD | Pending |
+| ACT-01 | Phase 35 | Pending |
+| ACT-02 | Phase 35 | Pending |
+| ACT-03 | Phase 35 | Pending |
+| ACT-04 | Phase 35 | Pending |
+| MPA-01 | Phase 36 | Pending |
+| MPA-02 | Phase 36 | Pending |
+| PLG-01 | Phase 37 | Pending |
+| PLG-02 | Phase 37 | Pending |
+| PLG-03 | Phase 37 | Pending |
+| PLG-04 | Phase 37 | Pending |
+| PLG-05 | Phase 37 | Pending |
+| AIP-01 | Phase 38 | Pending |
+| AIP-02 | Phase 38 | Pending |
+| AIP-03 | Phase 38 | Pending |
+| MKT-01 | Phase 39 | Pending |
+| MKT-02 | Phase 39 | Pending |
+| MKT-03 | Phase 39 | Pending |
+| MKT-04 | Phase 39 | Pending |
+| MKT-05 | Phase 39 | Pending |
+| CONN-01 | Phase 40 | Pending |
+| CONN-02 | Phase 40 | Pending |
+| CONN-03 | Phase 40 | Pending |
+| CONN-04 | Phase 40 | Pending |
+| CONN-05 | Phase 40 | Pending |
+| CONN-06 | Phase 40 | Pending |
+| CMIG-01 | Phase 41 | Pending |
+| CMIG-02 | Phase 41 | Pending |
+| CMIG-03 | Phase 41 | Pending |
+| CMIG-04 | Phase 42 | Pending |
 
 **Coverage:**
 - v1 requirements: 29 total
-- Mapped to phases: 0 (roadmap not yet created)
-- Unmapped: 29 ⚠️ (resolved by roadmapper)
+- Mapped to phases: 29
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-07-20*
-*Last updated: 2026-07-20 after initial v7.0 definition*
+*Last updated: 2026-07-20 after v7.0 ROADMAP.md creation — all 29 requirements mapped to Phases 35-42.*

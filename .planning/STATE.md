@@ -2,11 +2,11 @@
 gsd_state_version: 1.0
 milestone: v7.0
 milestone_name: Mini Program v3 & Connector Lifecycle
-status: planning
-last_updated: "2026-07-20T20:08:10.179Z"
+status: roadmapped
+last_updated: "2026-07-20T20:30:00.000Z"
 last_activity: 2026-07-20
 progress:
-  total_phases: 0
+  total_phases: 8
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,14 +20,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-20)
 
 **Core value:** Dispatchers must never be able to assign a load to a client who is over their credit limit or has a bad payment history - the risk semaphore is a hard, visible block, not a suggestion.
-**Current focus:** Awaiting next milestone — run `/gsd:new-milestone`
+**Current focus:** Phase 35: Action & Capability Foundation
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-07-20 — Milestone v7.0 started
+Phase: 35 of 42 (Action & Capability Foundation) — 1 of 8 v7.0 phases
+Plan: — (not yet planned)
+Status: Roadmap approved, ready to plan Phase 35
+Last activity: 2026-07-20 — v7.0 ROADMAP.md created, all 29 requirements mapped to Phases 35-42 (Phase 39 and 42 flagged for a research-phase pass)
 
 ## Accumulated Context
 
@@ -44,6 +44,12 @@ Last activity: 2026-07-20 — Milestone v7.0 started
 - v6.0 phase order is schema/domain (31) -> aggregated read + mutation API (32) -> read-only tree UI (33) -> drag/create/rename/archive UI (34), so each phase builds on an already-correct lower layer.
 - Phase 31 (ancestor-index technique choice) and Phase 34 (drag-reorder concurrency/locking scheme) are flagged for a research-phase pass during planning; Phase 32 and Phase 33 match standard/existing patterns.
 - v6.0 milestone audit (2026-07-20): fixed the Phase 31 folder-move atomicity/depth-validation gap inline (commit 9747730) rather than deferring, since it was confirmed reachable via the shipped Phase 34 drag-to-reparent UI.
+- v7.0 continues phase numbering at 35; roadmap follows research SUMMARY.md's 8-phase structure exactly (Phases 35-42), preserving the dependency order ACT -> {MPA, PLG} -> {AIP, MKT} -> CONN -> CMIG (Gmail last).
+- v7.0 Phase 39 (Marketplace Publish & Review Gate) and Phase 42 (Gmail Connector) are flagged for a research-phase pass during planning; Phases 35-38 and 40-41 match standard/existing patterns and can skip research.
+- v7.0 domain naming: the new plugin-registry/marketplace domain must be named `plugins`, not `marketplace` — that name is already taken by the unrelated LTL freight marketplace.
+- v7.0 connector choice for the "one new connector" proof is Gmail (CMIG-04), built last among connector work on the finished generic lifecycle.
+- v7.0 marketplace reviewer model is an env-configured allow-list of operator user IDs/emails (MKT-02), not a new `is_platform_admin` DB role.
+- v7.0 on-prem marketplace participation is via catalog sync/export-import (MKT-05), not live cloud reach.
 
 ### Agent Assignments
 
@@ -115,4 +121,4 @@ Resume file: .planning/phases/34-drag-to-reorder-reparent-create-rename-archive-
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Review and approve .planning/ROADMAP.md Phases 35-42, then run `/gsd:plan-phase 35`
