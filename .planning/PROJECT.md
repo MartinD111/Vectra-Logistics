@@ -17,9 +17,19 @@ The product already has six shipped foundations:
 
 Dispatchers must never be able to assign a load to a client who is over their credit limit or has a bad payment history. The risk semaphore is a hard, visible block, not a suggestion.
 
-## Current Milestone: Planning next
+## Current Milestone: v7.0 Mini Program v3 & Connector Lifecycle
 
-v6.0 shipped 2026-07-20. No milestone is currently active — run `/gsd:new-milestone` to define v7.0's requirements and roadmap.
+**Goal:** Make mini programs first-class extensible tools — durable, persisted, installable, and publishable — and mature the Integration Engine from hardcoded Outlook/webhooks into a generic connector lifecycle.
+
+**Target features:**
+
+- Action/capability enforcement (the empty `actions` domain) established as the prerequisite that unblocks cross-company publishing.
+- Mini programs invoke real durable actions/workflows (the v5 `event_outbox` + `workflows` spine) instead of browser-only runtime.
+- Backend-persisted plugin registry (replacing in-memory `registry.ts`) with company-scoped install + version-pin.
+- Marketplace: cross-company publish flow gated by an approval/curation review gate.
+- AI authors new plugin manifests when the fixed vocabulary is insufficient, installed company-local/unpublished by default.
+- Generic connector registry + connection lifecycle (install / auth / health / enable-disable / logs).
+- Outlook + webhooks migrated onto the new connector lifecycle, retiring the parallel hardcoded paths, plus one new connector built end-to-end to prove the seam.
 
 ## Requirements
 
@@ -40,7 +50,7 @@ v6.0 shipped 2026-07-20. No milestone is currently active — run `/gsd:new-mile
 
 ### Active
 
-- v7.0 requirements not yet defined — run `/gsd:new-milestone`.
+- v7.0 requirements being defined — Mini Program v3 (durable actions, plugin persistence, marketplace + review gate, AI-authored plugins) and connector lifecycle (generic registry + Outlook/webhooks migration + one new connector). Prerequisite: action/capability enforcement.
 
 ### Out of Scope
 
@@ -71,11 +81,11 @@ v6.0 shipped 2026-07-20. No milestone is currently active — run `/gsd:new-mile
 
 ## Next Milestone Goals
 
-No milestone is currently active. Define v7.0 with `/gsd:new-milestone` (questioning → research → requirements → roadmap).
+v7.0 Mini Program v3 & Connector Lifecycle is the active milestone (see Current Milestone above). Phase numbering continues from v6 (ended at Phase 34) → v7 starts at Phase 35.
 
 The concrete agent ownership map lives in `.planning/AGENT-WORKSTREAMS.md`.
 
-Deferred beyond v6: Mini Program v3 and connector lifecycle (v7?), the first production logistics vertical slice, App Store/package lifecycle, offline licensing/support bundles, and broad SLO/chaos/commercial readiness. Also carried forward from v6.0 as tech debt (see MILESTONES.md): Phase 33's expand-state anon-bucket race, Phase 34's 5 warning/5 info code-review findings, and the outstanding Phase 34 human-UAT pass.
+Deferred beyond v7: the first production logistics vertical slice (v8), offline licensing/support bundles, and broad SLO/chaos/commercial readiness. Also carried forward from v6.0 as tech debt (see MILESTONES.md): Phase 33's expand-state anon-bucket race, Phase 34's 5 warning/5 info code-review findings, and the outstanding Phase 34 human-UAT pass.
 
 ## Key Decisions
 
@@ -126,4 +136,4 @@ After each milestone:
 3. Preserve core value unless the business priority explicitly changes.
 
 ---
-*Last updated: 2026-07-20 after v6.0 milestone shipped.*
+*Last updated: 2026-07-20 — v7.0 Mini Program v3 & Connector Lifecycle milestone started.*

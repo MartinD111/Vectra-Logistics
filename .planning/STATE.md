@@ -1,17 +1,16 @@
 ---
 gsd_state_version: 1.0
-milestone: v6.0
-milestone_name: Unified Workspace Hierarchy
-status: Awaiting next milestone
-stopped_at: Phase 34 UI-SPEC approved
-last_updated: "2026-07-20T19:58:18.048Z"
-last_activity: 2026-07-20 — Milestone v6.0 completed and archived
+milestone: v7.0
+milestone_name: Mini Program v3 & Connector Lifecycle
+status: planning
+last_updated: "2026-07-20T20:08:10.179Z"
+last_activity: 2026-07-20
 progress:
-  total_phases: 4
-  completed_phases: 4
-  total_plans: 21
-  completed_plans: 21
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -25,10 +24,10 @@ See: .planning/PROJECT.md (updated 2026-07-20)
 
 ## Current Position
 
-Phase: Milestone v6.0 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-07-20 — Milestone v6.0 completed and archived
+Status: Defining requirements
+Last activity: 2026-07-20 — Milestone v7.0 started
 
 ## Accumulated Context
 
