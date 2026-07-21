@@ -69,6 +69,15 @@ export interface PluginBlockManifest {
   logic: PluginLogic;
   /** Trust label for the marketplace (Phase K). */
   origin?: 'builtin' | 'company' | 'ai' | 'marketplace';
+  /**
+   * Optional durable-action wiring (Phase 36). Invoked by the TRUSTED
+   * main-thread runtime AFTER the sandbox call returns — the sandbox itself
+   * never sees or reads this field.
+   */
+  durableAction?: {
+    kind: 'action.notification.create' | 'action.workflow.run';
+    configFrom: Record<string, string>;
+  };
 }
 
 // ── Validation ──────────────────────────────────────────────────────────────
@@ -77,6 +86,15 @@ export interface PluginBlockManifest {
 
 const FIELD_TYPES = new Set<FieldSpecType>(['text', 'number', 'boolean', 'select', 'textarea', 'column', 'code']);
 const UI_NODES = new Set(['text', 'badge', 'button', 'input', 'progress', 'table', 'list', 'row', 'stack']);
+
+// Closed vocabulary of durable action kinds authorable into a manifest today.
+// Must match apps/api/src/domains/actions/actions.handlers.ts::ACTION_HANDLERS's
+// non-501 entries — update both together if a future phase promotes
+// 'action.record.update' or 'action.connector.invoke' out of stub status
+// (D-03, Pitfall 1: two independently-maintained lists, since this frontend
+// app cannot import the backend's actions.types.ts). actionKindsDrift.test.ts
+// is the automated backstop that catches drift between the two.
+export const IMPLEMENTED_DURABLE_ACTION_KINDS = new Set(['action.notification.create', 'action.workflow.run']);
 
 export interface ManifestValidation {
   ok: boolean;
@@ -117,6 +135,20 @@ export function validateManifest(raw: unknown): ManifestValidation {
   else {
     if (!['transform', 'action'].includes(m.logic.kind as string)) errors.push('logic.kind invalid');
     if (typeof m.logic.source !== 'string') errors.push('logic.source must be a string');
+  }
+
+  if (m.durableAction !== undefined) {
+    if (typeof m.durableAction !== 'object' || m.durableAction === null) {
+      errors.push('durableAction must be an object');
+    } else {
+      const da = m.durableAction as { kind?: unknown; configFrom?: unknown };
+      if (typeof da.kind !== 'string' || !IMPLEMENTED_DURABLE_ACTION_KINDS.has(da.kind)) {
+        errors.push(`durableAction.kind "${String(da.kind)}" is not an implemented action kind`);
+      }
+      if (typeof da.configFrom !== 'object' || da.configFrom === null) {
+        errors.push('durableAction.configFrom must be an object');
+      }
+    }
   }
 
   return { ok: errors.length === 0, errors };
