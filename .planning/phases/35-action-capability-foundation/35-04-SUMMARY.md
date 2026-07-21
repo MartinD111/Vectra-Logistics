@@ -98,3 +98,11 @@ None - no external service configuration required.
 ---
 *Phase: 35-action-capability-foundation*
 *Completed: 2026-07-21*
+
+## Self-Check: PASSED
+
+- FOUND: apps/api/src/domains/actions/actions.handlers.ts
+- FOUND: .planning/phases/35-action-capability-foundation/35-04-SUMMARY.md
+- FOUND commit: 91d0a43
+- FOUND commit: 4bd064d
+- FOUND commit: f739f7c
