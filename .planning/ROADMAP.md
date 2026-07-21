@@ -76,7 +76,7 @@ Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-
 
 **Milestone Goal:** Make mini programs first-class extensible tools — durable, persisted, installable, and publishable — and mature the Integration Engine from hardcoded Outlook/webhooks into a generic connector lifecycle.
 
-- [ ] **Phase 35: Action & Capability Foundation** - Fills the empty `actions` domain with a fixed action catalog, per-install capability grants, durable execution, and audit logging — the universal prerequisite.
+- [x] **Phase 35: Action & Capability Foundation** - Fills the empty `actions` domain with a fixed action catalog, per-install capability grants, durable execution, and audit logging — the universal prerequisite. (completed 2026-07-21)
 - [ ] **Phase 36: Mini Program to Durable Action Wiring** - Mini programs invoke real durable actions/workflows through the trusted runtime, proving the actions foundation against a real caller.
 - [ ] **Phase 37: Backend Plugin Registry & Install** - Backend-persisted, versioned, company-scoped plugin registry replaces the in-memory frontend seam.
 - [ ] **Phase 38: AI-Authored Draft Plugins** - AI authors new plugin manifests within the fixed vocabulary, installed company-local/unpublished with human capability consent.
@@ -118,7 +118,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 35-06-PLAN.md — actions.controller.ts/actions.routes.ts wiring + domain mount + D-04 manual end-to-end verification
+- [x] 35-06-PLAN.md — actions.controller.ts/actions.routes.ts wiring + domain mount + D-04 manual end-to-end verification
 
 ### Phase 36: Mini Program to Durable Action Wiring
 
@@ -242,7 +242,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 32. Aggregated Tree Read API + Reorder/Move Endpoints | v6.0 | 5/5 | Complete   | 2026-07-19 |
 | 33. Tree-Based Sidebar UI (Read + Navigate) | v6.0 | 4/4 | Complete    | 2026-07-20 |
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
-| 35. Action & Capability Foundation | v7.0 | 5/6 | In Progress|  |
+| 35. Action & Capability Foundation | v7.0 | 6/6 | Complete   | 2026-07-21 |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 0/TBD | Not started | - |
 | 37. Backend Plugin Registry & Install | v7.0 | 0/TBD | Not started | - |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
