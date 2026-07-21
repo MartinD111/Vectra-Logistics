@@ -1,10 +1,14 @@
+import { AppError } from '../../core/errors/AppError';
+import { requireUserId } from '../../core/auth/request-context';
 import { notificationsService } from '../notifications/notifications.service';
+import { workflowsService } from '../workflows/workflows.service';
+import type { ActionHandlerFn, ActionKind } from './actions.types';
 
 /**
  * Single implementation of "create a workflow-triggered notification".
- * Shared by workflows.service.ts::manualRun and (in a later task within
- * this same plan) ACTION_HANDLERS['action.notification.create'] — do not
- * duplicate this logic elsewhere.
+ * Shared by workflows.service.ts::manualRun and this file's
+ * ACTION_HANDLERS['action.notification.create'] entry — do not duplicate
+ * this logic elsewhere.
  */
 export async function executeNotificationCreateAction(input: {
   userId: string;
@@ -21,3 +25,42 @@ export async function executeNotificationCreateAction(input: {
   });
   return { notificationId: notification.id };
 }
+
+const notImplemented = (kind: ActionKind): ActionHandlerFn => async () => {
+  throw new AppError(501, `Action kind not yet implemented: ${kind}`);
+};
+
+// Static-dispatch-only registry: every entry is a project-authored named
+// function assembled at module load time. No dynamic key construction, no
+// new Function(...)/eval, no loading handler code from a database row or
+// plugin manifest — this is the mechanism (not merely a convention) that
+// keeps server-side execution limited to fixed, project-authored TypeScript
+// functions per PROJECT.md's hard rule.
+//
+// Note: importing workflowsService here closes a genuine module-level cycle
+// with workflows.service.ts (which imports executeNotificationCreateAction
+// from this file). Both cross-file references are used exclusively inside
+// function bodies, never at module top-level, so neither module's
+// initialization can observe the other as partially evaluated. Proven safe
+// at runtime by this plan's cycle-safety verify step, not merely assumed
+// from tsc's static check passing.
+export const ACTION_HANDLERS: Record<ActionKind, ActionHandlerFn> = {
+  'action.notification.create': async (ctx, input) => {
+    const userId = requireUserId(ctx);
+    const { notificationId } = await executeNotificationCreateAction({
+      userId,
+      title: input.title as string,
+      body: input.body as string | undefined,
+      link: input.link as string | undefined,
+    });
+    return { notification_id: notificationId };
+  },
+  'action.workflow.run': async (ctx, input) => {
+    const detail = await workflowsService.manualRun(ctx, input.workflow_id as string, {
+      idempotency_key: input.idempotency_key as string | undefined,
+    });
+    return { workflow_run_id: detail.run.id, status: detail.run.status };
+  },
+  'action.record.update': notImplemented('action.record.update'),
+  'action.connector.invoke': notImplemented('action.connector.invoke'),
+};
