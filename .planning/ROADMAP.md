@@ -114,7 +114,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 35-05-PLAN.md — actions.service.ts: invoke() (vocabulary + grant + idempotency + audit) and actions.redaction.ts
+- [x] 35-05-PLAN.md — actions.service.ts: invoke() (vocabulary + grant + idempotency + audit) and actions.redaction.ts
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -242,7 +242,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 32. Aggregated Tree Read API + Reorder/Move Endpoints | v6.0 | 5/5 | Complete   | 2026-07-19 |
 | 33. Tree-Based Sidebar UI (Read + Navigate) | v6.0 | 4/4 | Complete    | 2026-07-20 |
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
-| 35. Action & Capability Foundation | v7.0 | 4/6 | In Progress|  |
+| 35. Action & Capability Foundation | v7.0 | 5/6 | In Progress|  |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 0/TBD | Not started | - |
 | 37. Backend Plugin Registry & Install | v7.0 | 0/TBD | Not started | - |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
