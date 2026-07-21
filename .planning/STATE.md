@@ -4,8 +4,8 @@ milestone: v7.0
 milestone_name: Mini Program v3 & Connector Lifecycle
 status: executing
 stopped_at: Phase 35 context gathered
-last_updated: "2026-07-21T13:01:19.071Z"
-last_activity: 2026-07-21 -- Phase 35 planning complete
+last_updated: "2026-07-21T13:03:18.769Z"
+last_activity: 2026-07-21 -- Phase 35 execution started
 progress:
   total_phases: 8
   completed_phases: 0
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-20)
 
 **Core value:** Dispatchers must never be able to assign a load to a client who is over their credit limit or has a bad payment history - the risk semaphore is a hard, visible block, not a suggestion.
-**Current focus:** Phase 35: Action & Capability Foundation
+**Current focus:** Phase 35 — action-capability-foundation
 
 ## Current Position
 
-Phase: 35 of 42 (Action & Capability Foundation) — 1 of 8 v7.0 phases
-Plan: — (not yet planned)
-Status: Ready to execute
-Last activity: 2026-07-21 -- Phase 35 planning complete
+Phase: 35 (action-capability-foundation) — EXECUTING
+Plan: 1 of 6
+Status: Executing Phase 35
+Last activity: 2026-07-21 -- Phase 35 execution started
 
 ## Accumulated Context
 

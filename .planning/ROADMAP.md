@@ -104,8 +104,8 @@ Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-
 Plans:
 **Wave 1**
 
-- [ ] 35-01-PLAN.md — Contracts: 030_actions.sql migration, actions.types.ts (ActionKind vocabulary), dto/actions.dto.ts (per-kind Zod schemas)
-- [ ] 35-02-PLAN.md — Prerequisite refactors: outbox.ts name-to-handler registry, 'action.invoke' CapabilityName
+- [x] 35-01-PLAN.md — Contracts: 030_actions.sql migration, actions.types.ts (ActionKind vocabulary), dto/actions.dto.ts (per-kind Zod schemas)
+- [x] 35-02-PLAN.md — Prerequisite refactors: outbox.ts name-to-handler registry, 'action.invoke' CapabilityName
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -242,7 +242,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 32. Aggregated Tree Read API + Reorder/Move Endpoints | v6.0 | 5/5 | Complete   | 2026-07-19 |
 | 33. Tree-Based Sidebar UI (Read + Navigate) | v6.0 | 4/4 | Complete    | 2026-07-20 |
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
-| 35. Action & Capability Foundation | v7.0 | 0/6 | Planned | - |
+| 35. Action & Capability Foundation | v7.0 | 2/6 | In Progress|  |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 0/TBD | Not started | - |
 | 37. Backend Plugin Registry & Install | v7.0 | 0/TBD | Not started | - |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
