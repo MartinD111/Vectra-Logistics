@@ -4,7 +4,7 @@ import { AppError } from '../../core/errors/AppError';
 import { assertCapability } from '../../core/capabilities';
 import { RequestContext, requireCompanyId, requireUserId } from '../../core/auth/request-context';
 import { createDurableEventEnvelope } from '../../core/events/outbox';
-import { notificationsService } from '../notifications/notifications.service';
+import { executeNotificationCreateAction } from '../actions/actions.handlers';
 import { ManualRunSchema, SaveWorkflowSchema } from './dto/workflows.dto';
 import { workflowsRepository } from './workflows.repository';
 import type { NotificationActionNode, WorkflowGraphV1, WorkflowRunDetail, WorkflowRow } from './workflows.types';
@@ -143,9 +143,8 @@ class WorkflowsService {
 
       const running = await workflowsRepository.markRunRunning(client, run.id, tenantId);
       try {
-        const notification = await notificationsService.create({
+        const { notificationId } = await executeNotificationCreateAction({
           userId,
-          type: 'workflow',
           title: action.config.title,
           body: action.config.body,
           link: '/automations',
@@ -159,7 +158,7 @@ class WorkflowsService {
           stepOrder: 1,
           status: 'succeeded',
           attempts: running.attempts,
-          output: { notification_id: notification.id, correlation_id: event.correlationId, event_id: event.eventId },
+          output: { notification_id: notificationId, correlation_id: event.correlationId, event_id: event.eventId },
         });
         const completed = await workflowsRepository.markRunComplete(client, run.id, tenantId, 'succeeded', null);
         await client.query('COMMIT');
