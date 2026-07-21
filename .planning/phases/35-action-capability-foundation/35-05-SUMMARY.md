@@ -109,3 +109,13 @@ None - no external service configuration required.
 ---
 *Phase: 35-action-capability-foundation*
 *Completed: 2026-07-21*
+
+## Self-Check: PASSED
+
+- FOUND: apps/api/src/domains/actions/actions.redaction.ts
+- FOUND: apps/api/src/domains/actions/actions.service.ts
+- FOUND: apps/api/src/domains/actions/actions.service.test.ts
+- FOUND: .planning/phases/35-action-capability-foundation/35-05-SUMMARY.md
+- FOUND commit: d3cdae5 (Task 1)
+- FOUND commit: 05afc6a (Task 2)
+- FOUND commit: e2c6c9b (SUMMARY.md)
