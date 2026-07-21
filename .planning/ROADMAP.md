@@ -132,7 +132,20 @@ Plans:
   3. A mini-program-triggered action runs end-to-end into a real `workflow_run` row.
   4. Repeating the same UI interaction (e.g. a double-click) does not double-execute the action, because the idempotency key is scoped to the actual user interaction, not the workflow.
 
-**Plans**: TBD
+**Plans**: 3 plans across 3 waves
+
+Plans:
+**Wave 1**
+
+- [ ] 36-01-PLAN.md — Contracts: manifest.ts durableAction field + closed-vocabulary validation, actions.api.ts frontend client
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 36-02-PLAN.md — Runtime wiring: durableAction.ts pure functions, DynamicBlockView.tsx runAction() post-sandbox invoke call, "Run Workflow" builtin example plugin
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 36-03-PLAN.md — Manual setup (capability grants + active-workflow precondition) + end-to-end proof checkpoint
 
 ### Phase 37: Backend Plugin Registry & Install
 
@@ -243,7 +256,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 33. Tree-Based Sidebar UI (Read + Navigate) | v6.0 | 4/4 | Complete    | 2026-07-20 |
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
 | 35. Action & Capability Foundation | v7.0 | 6/6 | Complete   | 2026-07-21 |
-| 36. Mini Program to Durable Action Wiring | v7.0 | 0/TBD | Not started | - |
+| 36. Mini Program to Durable Action Wiring | v7.0 | 0/3 | Planned | - |
 | 37. Backend Plugin Registry & Install | v7.0 | 0/TBD | Not started | - |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
 | 39. Marketplace Publish & Review Gate | v7.0 | 0/TBD | Not started | - |
@@ -252,4 +265,4 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
 ---
-*Roadmap updated: 2026-07-21 — Phase 35 planned (6 plans across 4 waves). Next: `/gsd:execute-phase 35`.*
+*Roadmap updated: 2026-07-21 — Phase 36 planned (3 plans across 3 waves). Next: `/gsd:execute-phase 36`.*
