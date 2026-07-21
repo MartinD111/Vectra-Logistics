@@ -109,8 +109,8 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 35-03-PLAN.md — actions.repository.ts: idempotent insert-or-find, step log, grant CRUD
-- [ ] 35-04-PLAN.md — actions.handlers.ts: extracted shared notification executor + ACTION_HANDLERS registry (action.workflow.run real handler, 501 stubs)
+- [x] 35-03-PLAN.md — actions.repository.ts: idempotent insert-or-find, step log, grant CRUD
+- [x] 35-04-PLAN.md — actions.handlers.ts: extracted shared notification executor + ACTION_HANDLERS registry (action.workflow.run real handler, 501 stubs)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -242,7 +242,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 32. Aggregated Tree Read API + Reorder/Move Endpoints | v6.0 | 5/5 | Complete   | 2026-07-19 |
 | 33. Tree-Based Sidebar UI (Read + Navigate) | v6.0 | 4/4 | Complete    | 2026-07-20 |
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
-| 35. Action & Capability Foundation | v7.0 | 2/6 | In Progress|  |
+| 35. Action & Capability Foundation | v7.0 | 4/6 | In Progress|  |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 0/TBD | Not started | - |
 | 37. Backend Plugin Registry & Install | v7.0 | 0/TBD | Not started | - |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
