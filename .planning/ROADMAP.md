@@ -137,7 +137,7 @@ Plans:
 Plans:
 **Wave 1**
 
-- [ ] 36-01-PLAN.md — Contracts: manifest.ts durableAction field + closed-vocabulary validation, actions.api.ts frontend client
+- [x] 36-01-PLAN.md — Contracts: manifest.ts durableAction field + closed-vocabulary validation, actions.api.ts frontend client
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -256,7 +256,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 33. Tree-Based Sidebar UI (Read + Navigate) | v6.0 | 4/4 | Complete    | 2026-07-20 |
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
 | 35. Action & Capability Foundation | v7.0 | 6/6 | Complete   | 2026-07-21 |
-| 36. Mini Program to Durable Action Wiring | v7.0 | 0/3 | Planned | - |
+| 36. Mini Program to Durable Action Wiring | v7.0 | 1/3 | In Progress|  |
 | 37. Backend Plugin Registry & Install | v7.0 | 0/TBD | Not started | - |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
 | 39. Marketplace Publish & Review Gate | v7.0 | 0/TBD | Not started | - |
