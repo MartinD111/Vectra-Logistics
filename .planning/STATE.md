@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v7.0
 milestone_name: Mini Program v3 & Connector Lifecycle
 status: executing
-stopped_at: Phase 35 context gathered
-last_updated: "2026-07-21T13:03:18.769Z"
+stopped_at: Phase 36 context gathered
+last_updated: "2026-07-21T18:58:44.498Z"
 last_activity: 2026-07-21 -- Phase 35 execution started
 progress:
   total_phases: 8
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 6
-  completed_plans: 0
-  percent: 0
+  completed_plans: 6
+  percent: 13
 ---
 
 # Project State
@@ -116,9 +116,9 @@ Items acknowledged and deferred at v6.0 close on 2026-07-20:
 
 ## Session Continuity
 
-Last session: 2026-07-20T20:44:26.550Z
-Stopped at: Phase 35 context gathered
-Resume file: .planning/phases/35-action-capability-foundation/35-CONTEXT.md
+Last session: 2026-07-21T18:58:44.481Z
+Stopped at: Phase 36 context gathered
+Resume file: .planning/phases/36-mini-program-to-durable-action-wiring/36-CONTEXT.md
 
 ## Operator Next Steps
 
