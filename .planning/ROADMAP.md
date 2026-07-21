@@ -96,7 +96,15 @@ Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-
   2. Invoking a registered action without a per-caller/per-install capability grant is rejected, even for an otherwise-authenticated company user — there is no ambient/global "any authenticated user can call any action" authority.
   3. Every action invocation produces a durable `action_invocation` row plus step-log rows, routed through the existing `event_outbox`/`workflows` spine — no bespoke synchronous direct-call path exists.
   4. Every action invocation appears in an audit log capturing trigger source, action id, caller, status, and redacted inputs/outputs.
-**Plans**: TBD
+**Plans**: 6 plans across 4 waves
+
+Plans:
+- [ ] 35-01-PLAN.md — Contracts: 030_actions.sql migration, actions.types.ts (ActionKind vocabulary), dto/actions.dto.ts (per-kind Zod schemas)
+- [ ] 35-02-PLAN.md — Prerequisite refactors: outbox.ts name-to-handler registry, 'action.invoke' CapabilityName
+- [ ] 35-03-PLAN.md — actions.repository.ts: idempotent insert-or-find, step log, grant CRUD
+- [ ] 35-04-PLAN.md — actions.handlers.ts: extracted shared notification executor + ACTION_HANDLERS registry (action.workflow.run real handler, 501 stubs)
+- [ ] 35-05-PLAN.md — actions.service.ts: invoke() (vocabulary + grant + idempotency + audit) and actions.redaction.ts
+- [ ] 35-06-PLAN.md — actions.controller.ts/actions.routes.ts wiring + domain mount + D-04 manual end-to-end verification
 
 ### Phase 36: Mini Program to Durable Action Wiring
 **Goal**: Mini programs can trigger real durable actions/workflows through the trusted runtime, proving the actions foundation against a real caller while the browser sandbox stays pure.
@@ -199,7 +207,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 32. Aggregated Tree Read API + Reorder/Move Endpoints | v6.0 | 5/5 | Complete   | 2026-07-19 |
 | 33. Tree-Based Sidebar UI (Read + Navigate) | v6.0 | 4/4 | Complete    | 2026-07-20 |
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
-| 35. Action & Capability Foundation | v7.0 | 0/TBD | Not started | - |
+| 35. Action & Capability Foundation | v7.0 | 0/6 | Planned | - |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 0/TBD | Not started | - |
 | 37. Backend Plugin Registry & Install | v7.0 | 0/TBD | Not started | - |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
@@ -209,4 +217,4 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
 ---
-*Roadmap updated: 2026-07-20 — v7.0 Mini Program v3 & Connector Lifecycle roadmap created (Phases 35-42). Next: `/gsd:plan-phase 35`.*
+*Roadmap updated: 2026-07-21 — Phase 35 planned (6 plans across 4 waves). Next: `/gsd:execute-phase 35`.*
