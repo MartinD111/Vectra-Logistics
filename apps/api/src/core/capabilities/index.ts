@@ -16,7 +16,8 @@ export type CapabilityName =
   | 'workflow.build'
   | 'workflow.run'
   | 'integration.admin'
-  | 'module.access';
+  | 'module.access'
+  | 'action.invoke';
 
 export interface CapabilityResult {
   allowed: boolean;
@@ -70,6 +71,7 @@ class CapabilityService {
       case 'workflow.build':
       case 'workflow.run':
       case 'module.access':
+      case 'action.invoke':
         return {
           allowed: hasAuthenticatedCompany(ctx),
           reason: 'authenticated',
