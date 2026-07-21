@@ -84,6 +84,27 @@ test('publishDurableEvent projects records.collection.created into activity_even
   assert.equal(fakeClient.release.mock.calls.length, 1);
 });
 
+test('publishDurableEvent skips projection for an unregistered event_name and only updates event_outbox', async () => {
+  const calls: { sql: string; params?: unknown[] }[] = [];
+  const fakeClient = {
+    query: async (sql: string, params?: unknown[]) => {
+      calls.push({ sql, params });
+      return { rows: [] };
+    },
+    release: mock.fn(),
+  };
+  mock.method(db, 'connect', async () => fakeClient);
+
+  await publishDurableEvent(makeOutboxRow({ event_name: 'some.unregistered.event' }));
+
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].sql, 'BEGIN');
+  assert.match(calls[1].sql, /UPDATE event_outbox/);
+  assert.match(calls[1].sql, /status = 'published'/);
+  assert.equal(calls[2].sql, 'COMMIT');
+  assert.equal(fakeClient.release.mock.calls.length, 1);
+});
+
 test('markEventPublishFailed schedules retry until max attempts, then persists terminal failure', async () => {
   const calls: { params?: unknown[] }[] = [];
   mock.method(db, 'query', async (_sql: string, params: unknown[]) => {

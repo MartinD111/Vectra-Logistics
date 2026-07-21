@@ -195,13 +195,22 @@ async function projectActivityEvent(client: PoolClient, event: EventOutboxRow): 
   );
 }
 
+// Name-to-handler dispatch table for projecting durable outbox events into read-model
+// side effects (e.g. activity_events). Static, project-authored object literal — never
+// built from request input. Future action-related event names register here (per
+// Phase 35's registry refactor requirement, precedent for Plan 35-04's ACTION_HANDLERS).
+const EVENT_PROJECTORS: Record<string, (client: PoolClient, event: EventOutboxRow) => Promise<void>> = {
+  'records.collection.created': projectActivityEvent,
+};
+
 export async function publishDurableEvent(event: EventOutboxRow): Promise<void> {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
 
-    if (event.event_name === 'records.collection.created') {
-      await projectActivityEvent(client, event);
+    const projector = EVENT_PROJECTORS[event.event_name];
+    if (projector) {
+      await projector(client, event);
     }
 
     await client.query(
