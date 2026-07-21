@@ -22,6 +22,7 @@ import crmRouter from './crm/crm.routes';
 import ltlRouter from './ltl/ltl.routes';
 import recordsRouter from './records/records.routes';
 import workflowsRouter from './workflows/workflows.routes';
+import actionsRouter from './actions/actions.routes';
 
 const router = Router();
 
@@ -48,6 +49,7 @@ router.use('/crm', crmRouter);
 router.use('/ltl', ltlRouter);
 router.use('/records', recordsRouter);
 router.use('/workflows', workflowsRouter);
+router.use('/actions', actionsRouter);
 
 // Future domains mount here:
 // router.use('/routes', routesDomainRouter);
