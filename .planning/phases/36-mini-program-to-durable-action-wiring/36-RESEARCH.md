@@ -146,13 +146,21 @@ Not applicable — this phase installs zero external packages. All functionality
 │    e. insertStep, markComplete; COMMIT                                  │
 │    f. recordEvent() (audit trail, outside the transaction)              │
 │         ▼                                                                │
-│  ◄══════ 201 { invocation, steps } OR 4xx/5xx { error } ══════════      │
+│  ◄══════ 201 { invocation, steps } (BOTH succeeded AND business-logic   │
+│           failed cases resolve here with status:'succeeded'|'failed' — │
+│           only a 501 handler error rethrows as a rejection) OR          │
+│           4xx/5xx { error } (pre-transaction validation/grant/network)  │
 │         ▼                                                                │
 │ DynamicBlockView (back on main thread):                                 │
-│    - success: merge any returned vars into rt.setVars(...), show        │
-│      success toast (component-local, auto-dismiss)                     │
-│    - failure: map ApiError.status → short message, show error toast,   │
-│      re-enable control with a FRESH key ready for next click            │
+│    - resolved AND invocation.status === 'succeeded': merge returned     │
+│      vars into rt.setVars(...), show success toast (component-local,    │
+│      auto-dismiss)                                                       │
+│    - resolved BUT invocation.status !== 'succeeded' (e.g. 'failed'):    │
+│      treat identically to a thrown error — show error toast using      │
+│      invocation.error_text, re-enable control with a FRESH key         │
+│    - rejected (network error, 403 no-grant, 501 stub): map              │
+│      ApiError.status → short message, show error toast, re-enable      │
+│      control with a FRESH key ready for next click                     │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -168,6 +176,7 @@ apps/workspaces/src/
 │   └── miniProgram/
 │       └── plugins/
 │           ├── manifest.ts                 # MODIFIED — add durableAction field + validation
+│           ├── durableAction.ts            # NEW — mapConfigFrom/buildActionInput/mapActionErrorMessage
 │           └── examples.ts                 # MODIFIED — add "Run Workflow" builtin plugin
 └── components/
     └── miniProgram/
@@ -201,27 +210,37 @@ export interface PluginBlockManifest {
 }
 ```
 
-**Call site (extending the existing `runAction`):**
+**Call site (extending the existing `runAction`) — updated to reflect the real `actions.service.ts` success/failure envelope:**
 ```typescript
 // Source: apps/workspaces/src/components/miniProgram/DynamicBlockView.tsx (existing runAction, to be extended)
 async function runAction(actionId: string) {
   if (!manifest) return;
   const clickKey = crypto.randomUUID(); // D-05: fresh per click, not per block/workflow
-  setBusyAction(actionId); setError(null);
+  setBusyAction(actionId); setError(null); setSuccessMessage(null);
   try {
     const out = await runInSandbox(manifest.logic.source, { rows: dataset, config: block.config, vars: rt.state.vars, actionId });
     if (out.rows) rt.setPluginOutput(block.id, out.rows);
     if (out.vars && Object.keys(out.vars).length > 0) rt.setVars(out.vars);
 
     if (manifest.durableAction) {
-      const input = mapConfigFrom(manifest.durableAction.configFrom, { config: block.config, vars: { ...rt.state.vars, ...out.vars } });
+      const mergedVars = { ...rt.state.vars, ...(out.vars ?? {}) };
+      const input = buildActionInput(manifest.durableAction.kind, manifest.durableAction.configFrom, { config: block.config, vars: mergedVars }, clickKey);
       const detail = await actionsApi.invoke({
         action_kind: manifest.durableAction.kind,
         input,
         idempotency_key: clickKey,
       });
-      // D-12: merge any action output back into player state the same way sandbox output merges.
-      showSuccessToast(detail);
+      // IMPORTANT: actions.service.ts resolves this promise with
+      // invocation.status: 'failed' (HTTP 201) for most business-logic
+      // failures inside a handler (e.g. an invalid target workflow) — only
+      // a 501 handler error rethrows as a rejection. A resolved response is
+      // NOT proof of success; branch on invocation.status explicitly.
+      if (detail.invocation.status !== 'succeeded') {
+        setError(detail.invocation.error_text ?? 'Action could not run');
+      } else {
+        setSuccessMessage('Action completed'); // D-12
+        rt.setVars({ workflowRunId: detail.invocation.id, workflowRunStatus: detail.invocation.status }); // D-12 merge-back
+      }
     }
   } catch (e) {
     setError(mapActionErrorMessage(e)); // D-13: short, human-readable, not raw HTTP status
@@ -249,7 +268,7 @@ export interface ActionInvokeRequest {
 }
 
 export interface ActionInvocationDetail {
-  invocation: { id: string; status: 'queued' | 'running' | 'succeeded' | 'failed'; /* ...rest mirrors actions.types.ts ActionInvocationRow */ };
+  invocation: { id: string; status: 'queued' | 'running' | 'succeeded' | 'failed'; error_text: string | null; /* ...rest mirrors actions.types.ts ActionInvocationRow */ };
   steps: Array<{ id: string; status: string; error_text: string | null; /* ... */ }>;
 }
 
@@ -267,6 +286,7 @@ export const actionsApi = {
 - **Keying the idempotency value by `workflowId` alone:** Collapses all runs into one dedup bucket forever (D-06's explicit anti-pattern) — must be fresh per click.
 - **Introducing a second hardcoded allowed-`durableAction.kind` list that duplicates `ACTION_KINDS`:** D-03 explicitly forbids a second list that can drift; see Common Pitfalls for the concrete mechanism to avoid this.
 - **Treating the coarse `action.invoke` capability check as sufficient authorization:** It is a no-op pass for any authenticated company user (see `capabilities/index.ts` — falls in the same case group as `page.edit`/`record.read`). The REAL gate is the per-`(tenant, action_kind)` grant row, checked fresh on every call, never cached.
+- **Treating a resolved `actionsApi.invoke()` promise as proof of success:** `actions.service.ts` resolves normally (HTTP 201) with `invocation.status: 'failed'` for most business-logic failures inside a handler (only a `501` error rethrows as a rejection) — the caller MUST branch on `detail.invocation.status`, not assume `await` succeeding means the action succeeded.
 
 ## Don't Hand-Roll
 
@@ -287,7 +307,7 @@ export const actionsApi = {
 
 **Why it happens:** The frontend has no compile-time visibility into `apps/api/src/domains/actions/actions.types.ts` (different app, different `tsconfig`, no shared package boundary crosses this). It's tempting to just hardcode `ACTION_KINDS` verbatim on the frontend, forgetting 2 of the 4 are 501 stubs.
 
-**How to avoid:** Define the frontend's allowed-kinds Zod enum as an explicitly-scoped, explicitly-commented subset (`['action.notification.create', 'action.workflow.run'] as const`), with a code comment cross-referencing `actions.handlers.ts::ACTION_HANDLERS` as the source of truth and instructing future phases to update both places in lockstep — this is the same "documented, not automatically enforced" tradeoff the backend itself already accepted for its own 3-places-in-lockstep vocabulary duplication (Phase 35's WR-05, `35-VERIFICATION.md`). A cross-repo shared-constants package is out of scope for this phase.
+**How to avoid:** Define the frontend's allowed-kinds Zod enum as an explicitly-scoped, explicitly-commented subset (`['action.notification.create', 'action.workflow.run'] as const`), with a code comment cross-referencing `actions.handlers.ts::ACTION_HANDLERS` as the source of truth and instructing future phases to update both places in lockstep — this is the same "documented, not automatically enforced" tradeoff the backend itself already accepted for its own 3-places-in-lockstep vocabulary duplication (Phase 35's WR-05, `35-VERIFICATION.md`). A cross-repo shared-constants package is out of scope for this phase. **Planning update:** the plan set additionally adds an automated text-parsing drift test (`actionKindsDrift.test.ts`, Plan 36-01 Task 3) that reads `actions.handlers.ts` and asserts it matches `manifest.ts`'s `IMPLEMENTED_DURABLE_ACTION_KINDS`, converting this from "documented, not enforced" into "documented AND enforced."
 
 **Warning signs:** A manifest passes `validateManifest()` but every invocation of its `durableAction` 501s — check the kind against `actions.handlers.ts::ACTION_HANDLERS` directly.
 
@@ -303,13 +323,13 @@ export const actionsApi = {
 
 ### Pitfall 3: Target workflow must already be `active` with exactly one `action.notification.create` node
 
-**What goes wrong:** `workflowsService.manualRun` (called internally by the `action.workflow.run` handler) enforces `workflow.status === 'active'` (400 otherwise) and `assertMvpGraph` requiring exactly one `action.notification.create` node in the graph. If the "Run Workflow" proof-of-concept plugin's configured `workflow_id` points at a draft/paused workflow, or one with a different graph shape, the invocation will fail with a 400 that surfaces through `actions.service.ts`'s catch-and-record-failure path (not a 501, not a 403 — a distinct failure mode D-13's message-mapping needs to also handle gracefully, e.g. a generic "Workflow could not run" fallback for unmapped 400s).
+**What goes wrong:** `workflowsService.manualRun` (called internally by the `action.workflow.run` handler) enforces `workflow.status === 'active'` (400 otherwise) and `assertMvpGraph` requiring exactly one `action.notification.create` node in the graph. If the "Run Workflow" proof-of-concept plugin's configured `workflow_id` points at a draft/paused workflow, or one with a different graph shape, the invocation will fail with a 400 that surfaces through `actions.service.ts`'s catch-and-record-failure path (not a 501, not a 403 — a distinct failure mode D-13's message-mapping needs to also handle gracefully, e.g. a generic "Workflow could not run" fallback for unmapped 400s). **Planning update:** confirmed against the real shipped `actions.service.ts` — this catch-and-record-failure path resolves the outer `invoke()` promise normally with `invocation.status: 'failed'` and HTTP 201; it does NOT reject. The plan's `runAction()` wiring must check `invocation.status` explicitly rather than relying on a `catch` block for this failure mode (see Pattern 1's updated call-site example above).
 
 **Why it happens:** The Workflow MVP (`workflows` domain) is deliberately narrow (single-node-kind graphs only) — this is pre-existing, documented behavior, not something Phase 36 changes.
 
 **How to avoid:** The plan's verification/setup steps must include creating (or confirming the existence of) a real, published/active workflow with a notification-action node in the test tenant, and configuring the example plugin's `workflow_id` settings field to point at it.
 
-**Warning signs:** Invocation returns 400 with `Workflow must be active before manual run` or `Workflow MVP requires a notification action`.
+**Warning signs:** Invocation returns 400 with `Workflow must be active before manual run` or `Workflow MVP requires a notification action` — surfaced as a resolved `invocation.status: 'failed'` response, not a rejected request.
 
 ### Pitfall 4: `automations/page.tsx`'s existing idempotency pattern is not actually collision-proof — don't copy it verbatim
 
@@ -377,9 +397,10 @@ export const EXAMPLE_PLUGINS: PluginBlockManifest[] = [dedupe, wordCount, rowCou
 // Source: apps/workspaces/src/lib/miniProgram/plugins/manifest.ts (extend existing function)
 // Kept as a plain Set (not a zod import) to match this file's existing dependency-free style —
 // dto/actions.dto.ts's z.enum(ACTION_KINDS) is the backend-side analog of this same idea.
-const IMPLEMENTED_DURABLE_ACTION_KINDS = new Set(['action.notification.create', 'action.workflow.run']);
+// Exported so a drift test (actionKindsDrift.test.ts) can import it directly.
+export const IMPLEMENTED_DURABLE_ACTION_KINDS = new Set(['action.notification.create', 'action.workflow.run']);
 // ^ Cross-reference: must match apps/api/src/domains/actions/actions.handlers.ts::ACTION_HANDLERS'
-// non-501 entries. Update both together (see Common Pitfalls #1).
+// non-501 entries. Update both together (see Common Pitfalls #1); actionKindsDrift.test.ts enforces this.
 
 // inside validateManifest(raw), after existing checks:
 if (m.durableAction !== undefined) {
@@ -414,17 +435,19 @@ if (m.durableAction !== undefined) {
 
 **If this table is empty:** N/A — see entries above; both are low-risk implementation-detail assumptions, not product/security assumptions.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Should `durableAction.configFrom`'s mapped values come from `config` only, `vars` only, or both (merged, with sandbox-output `vars` taking precedence)?**
    - What we know: The pre-Phase-35 `ARCHITECTURE.md` draft says "maps sandbox vars/config -> action config keys" without specifying precedence; the sandbox call already returns `{ rows?, vars? }` which get merged into `rt.state.vars` via `rt.setVars()` before (or as part of) the durable-action call.
    - What's unclear: Exact merge order — should the just-returned sandbox `vars` output be visible to `configFrom` mapping, or only the pre-existing `rt.state.vars` snapshot taken before the sandbox call ran?
    - Recommendation: Merge sandbox-output `vars` on top of `rt.state.vars` before resolving `configFrom` (as shown in the Pattern 1 code example: `{ ...rt.state.vars, ...out.vars }`), since this lets a transform-then-act plugin compute a value and immediately feed it into the durable action in one click — matches the spirit of "the runtime, after the sandbox returns, makes the durable call" using the freshest available state.
+   - **RESOLVED:** Implemented exactly as recommended in Plan 36-02 Task 2 (`const mergedVars = { ...rt.state.vars, ...(out.vars ?? {}) }`, passed as `buildActionInput`'s `ctx.vars`).
 
 2. **Does the manual "create a grant" precondition (Pitfall 2) belong in this phase's plan as an execution task, or purely as a verification/checkpoint step?**
    - What we know: Phase 35's own D-04 end-to-end proof required an equivalent manual step (grant creation via the shipped `POST /grants` endpoint), performed directly by the operator, not automated.
    - What's unclear: Whether Phase 36's plan should include a small seed-data script/migration to auto-grant `action.workflow.run` + `action.notification.create` for convenience (speeding up future dev/testing), or strictly leave grant-creation manual per the existing precedent (since PLG-04's install-time grant-confirmation flow is explicitly a later phase's job).
    - Recommendation: Follow the existing precedent — treat it as a manual/checkpoint verification step, not a new migration, to avoid pre-empting Phase 37's PLG-04 grant-confirmation UX design.
+   - **RESOLVED:** Implemented as a manual `checkpoint:human-action` task (Plan 36-03 Task 1), exactly per the recommendation — no seed migration was added.
 
 ## Environment Availability
 
@@ -455,8 +478,10 @@ if (m.durableAction !== undefined) {
 |--------|----------|-----------|-------------------|-------------|
 | MPA-01 | `validateManifest()` rejects a manifest whose `durableAction.kind` is not in `IMPLEMENTED_DURABLE_ACTION_KINDS` (e.g., `action.record.update`) | unit | `npx tsx apps/workspaces/src/lib/miniProgram/plugins/manifest.test.ts` | ❌ Wave 0 |
 | MPA-01 | `validateManifest()` accepts a manifest with a valid `durableAction: { kind: 'action.workflow.run', configFrom: {...} }` | unit | same file | ❌ Wave 0 |
+| MPA-01 (D-03) | `manifest.ts`'s `IMPLEMENTED_DURABLE_ACTION_KINDS` stays in lockstep with the backend's actual non-stub `ACTION_HANDLERS` entries | unit (text-parsing drift check) | `npx tsx apps/workspaces/src/lib/miniProgram/plugins/actionKindsDrift.test.ts` (new, added in planning) | ❌ Wave 0 |
 | MPA-01 | The sandbox (`sandbox.ts`) is untouched by this phase — existing `DENY` list / structured-clone round-trip behavior unchanged | regression (manual code diff check) | `git diff` on `sandbox.ts` shows no changes | N/A — enforced by code review, not a test |
 | MPA-02 | `runAction()`'s durable-action call path generates a fresh idempotency key per invocation (not reused across two sequential calls) | unit (pure-function extraction recommended: extract key-generation/config-mapping logic out of the component into a testable pure function, e.g. `mapConfigFrom()`) | `npx tsx apps/workspaces/src/lib/miniProgram/plugins/durableAction.test.ts` (new) | ❌ Wave 0 |
+| MPA-02 | A resolved `actionsApi.invoke()` response with `invocation.status: 'failed'` (e.g. business-logic failure inside `ACTION_HANDLERS`, not a rejected promise) is treated as a failure by `runAction()`, never rendered as success | code review + manual proof (no component test framework exists; verified structurally via acceptance criteria in Plan 36-02 Task 2, and live via Plan 36-03 Task 3 step 7) | Manual: point the "Run Workflow" plugin at an invalid/draft workflow, click, confirm the inline error (not "Action completed") renders | N/A — manual by design, no Playwright/Cypress present in this repo |
 | MPA-02 | A mini-program-triggered `action.workflow.run` invocation produces a real `workflow_runs` row (end-to-end proof) | manual (matches Phase 35's own D-04 precedent — no browser-automation test infra exists in this repo) | Manual: click the "Run Workflow" example plugin's button in a running dev environment against a real API+Postgres, with a pre-created grant and a pre-existing active workflow, then inspect the `workflow_runs` table directly via `psql` | N/A — manual by design, no Playwright/Cypress present in this repo |
 | MPA-02 | Double-clicking the same control while the first invocation is in flight does not fire a second HTTP call (disable/loading guard) | manual (no React component test framework exists in `apps/workspaces`) | Manual: rapid double-click in dev tools with the Network tab open, confirm only one `POST /actions/invoke` request fires | N/A — manual by design |
 
@@ -467,6 +492,7 @@ if (m.durableAction !== undefined) {
 
 ### Wave 0 Gaps
 - [ ] `apps/workspaces/src/lib/miniProgram/plugins/manifest.test.ts` — new file, covers MPA-01's closed-vocabulary validation
+- [ ] `apps/workspaces/src/lib/miniProgram/plugins/actionKindsDrift.test.ts` — new file, added in planning, covers D-03's lockstep-enforcement requirement between `manifest.ts` and the backend's `ACTION_HANDLERS`
 - [ ] `apps/workspaces/src/lib/miniProgram/plugins/durableAction.test.ts` (or similarly-named) — new file for the extracted `mapConfigFrom()`/idempotency-key-generation pure functions, covers MPA-02's key-freshness requirement at the unit level
 - [ ] Framework install: none required (`tsx` already resolvable — see Environment Availability); if Wave 0 finds `npx tsx` unavailable in a fresh environment, run `npm install -D tsx --workspace @vectra/workspaces`
 - [ ] Manual verification precondition: a `workspace.admin`-authenticated `POST /api/v1/actions/grants` call for `action_kind: 'action.workflow.run'` (and optionally `action.notification.create`) against the test tenant, plus a pre-existing `active` workflow with a single `action.notification.create` node, BEFORE attempting the end-to-end manual proof (Pitfalls #2 and #3)
