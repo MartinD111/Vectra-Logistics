@@ -394,7 +394,9 @@ const detail = await actionsApi.invoke({
 
 **If this table is empty:** N/A — assumptions listed above need planner awareness before locking task-level design, particularly A2.
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+> All three carried a recommendation that the plans concretely adopted: OQ1 → 37-03, OQ2 → 37-01/37-02/37-04, OQ3 → 37-02 Task 2.
 
 1. **Does `plugin_id` in the invoke envelope resolve to a specific `plugin_installs.id`, or to the manifest's stable string id (`plugin_versions.id`) requiring a secondary lookup?**
    - What we know: `PluginBlockManifest.id` (e.g., `"vectra.runworkflow"`) is already available at the `DynamicBlockView.tsx` call site with no extra plumbing.
