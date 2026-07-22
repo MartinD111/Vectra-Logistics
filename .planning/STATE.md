@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v7.0
 milestone_name: Mini Program v3 & Connector Lifecycle
 status: executing
-stopped_at: Completed 36-02-PLAN.md
+stopped_at: Phase 36 complete (code); live end-to-end proof deferred to human-UAT
 last_updated: "2026-07-22T09:24:30.129Z"
-last_activity: 2026-07-22
+last_activity: 2026-07-22 -- Phase 36 executed; 36-01/36-02 shipped, 36-03 accepted with deferred UAT
 progress:
   total_phases: 8
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 9
-  completed_plans: 8
-  percent: 13
+  completed_plans: 9
+  percent: 25
 ---
 
 # Project State
@@ -25,9 +25,9 @@ See: .planning/PROJECT.md (updated 2026-07-20)
 
 ## Current Position
 
-Phase: 36 (mini-program-to-durable-action-wiring) — EXECUTING
-Plan: 3 of 3
-Status: Ready to execute
+Phase: 36 (mini-program-to-durable-action-wiring) — COMPLETE (code); live UAT deferred
+Plan: 3 of 3 (all summaries written)
+Status: Code-complete — 36-03 live end-to-end proof deferred to human-UAT
 Last activity: 2026-07-22
 
 ## Accumulated Context
@@ -108,6 +108,12 @@ Items acknowledged and deferred at v6.0 close on 2026-07-20:
 | review | Phase 34 WR-05: dragging a folder onto the root drop zone silently no-ops with no error feedback | tech_debt |
 | uat | Phase 34 human-UAT — 3 consolidated checklists (context-menu/create/rename, archive+undo, drag-to-reorder/reparent) in 34-VERIFICATION.md not yet walked through | human_needed |
 
+Items acknowledged and deferred during v7.0 Phase 36 execution (2026-07-22):
+
+| Category | Item | Status |
+|----------|------|--------|
+| uat | Phase 36 live end-to-end proof (36-03 Tasks 1–3): seed `installed_action_grants`, configure an active target workflow, then live-verify a "Run Workflow" click reaches a real `workflow_runs` row, double-click produces one invocation, two clicks produce two idempotency keys, and a draft/invalid-workflow failure renders as an inline error (success criteria #3, #4) | human_needed |
+
 ### v5 Risks Carried Into Phase 27
 
 - Legacy `/api/shipments` and `/api/capacity` appear unauthenticated and accept caller-supplied `user_id`.
@@ -120,8 +126,8 @@ Items acknowledged and deferred at v6.0 close on 2026-07-20:
 ## Session Continuity
 
 Last session: 2026-07-22T09:24:30.115Z
-Stopped at: Completed 36-02-PLAN.md
-Resume file: None
+Stopped at: Phase 36 code-complete; 36-03 live end-to-end proof deferred to human-UAT
+Resume file: .planning/phases/36-mini-program-to-durable-action-wiring/36-03-PLAN.md (deferred live proof steps)
 
 ## Operator Next Steps
 
