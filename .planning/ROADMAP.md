@@ -160,7 +160,28 @@ Plans:
   4. Installing a plugin requires confirming its declared capability grant, and upgrading to a version with a changed action set re-triggers that confirmation.
   5. Every plugin displays a visible origin label (`builtin`/`company`/`ai`/`marketplace`) wherever it appears, including the palette and install list.
 
-**Plans**: TBD
+**Plans**: 8 plans across 4 waves
+
+Plans:
+**Wave 1**
+
+- [ ] 37-01-PLAN.md — Schema & backend contracts: 031_plugins.sql migration (plugin_versions, plugin_installs, installed_action_grants extension, builtin seed + auto-install/auto-grant backfill), plugins.types.ts, dto/plugins.dto.ts
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 37-02-PLAN.md — plugins.repository.ts: version visibility/ordering queries, install lifecycle CRUD, tenant-scoped in-use scan, builtin self-heal
+- [ ] 37-03-PLAN.md — Cross-cutting actions grant threading: plugin_id on the invoke envelope, install-scoped grant resolution, Phase 36 caller regression re-verification
+- [ ] 37-06-PLAN.md — Frontend contracts: plugins.api.ts, actions.api.ts plugin_id field, registry.ts hydrate(), builtinSnapshot.ts rename, drift/origin Wave-0 tests
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 37-04-PLAN.md — plugins.service.ts: install()/upgrade() grant-confirmation + action-set-diff gate, uninstall() transactional in-use block, listInstalls() self-heal
+- [ ] 37-07-PLAN.md — Frontend player/builder wiring: RuntimeProvider hydration trigger, DynamicBlockView plugin_id threading, palette origin badge
+- [ ] 37-08-PLAN.md — Installed Plugins management UI: usePluginInstalls hooks, InstalledPluginsCard (uninstall in-use block, upgrade re-confirm dialog)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 37-05-PLAN.md — plugins.controller.ts/plugins.routes.ts wiring + domain mount + live end-to-end verification checkpoint
 
 ### Phase 38: AI-Authored Draft Plugins
 
@@ -257,7 +278,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
 | 35. Action & Capability Foundation | v7.0 | 6/6 | Complete   | 2026-07-21 |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 3/3 | Complete   | 2026-07-22 |
-| 37. Backend Plugin Registry & Install | v7.0 | 0/TBD | Not started | - |
+| 37. Backend Plugin Registry & Install | v7.0 | 0/8 | Planned | - |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
 | 39. Marketplace Publish & Review Gate | v7.0 | 0/TBD | Not started | - |
 | 40. Connector Registry Foundation | v7.0 | 0/TBD | Not started | - |
@@ -265,4 +286,4 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
 ---
-*Roadmap updated: 2026-07-21 — Phase 36 planned (3 plans across 3 waves). Next: `/gsd:execute-phase 36`.*
+*Roadmap updated: 2026-07-22 — Phase 37 planned (8 plans across 4 waves). Next: `/gsd:execute-phase 37`.*
