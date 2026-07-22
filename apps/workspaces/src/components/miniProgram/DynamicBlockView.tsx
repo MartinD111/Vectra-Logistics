@@ -8,12 +8,14 @@
 // plugin code in the builder/player.
 
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle, Loader2, CheckCircle2 } from 'lucide-react';
 import type { PluginBlockInstance, Row } from '@/lib/miniProgram/blocks';
 import { useRuntime } from '@/lib/miniProgram/runtime';
 import { getPlugin } from '@/lib/miniProgram/plugins/registry';
 import { runInSandbox } from '@/lib/miniProgram/plugins/sandbox';
 import type { UiNode } from '@/lib/miniProgram/plugins/manifest';
+import { actionsApi } from '@/lib/api/actions.api';
+import { buildActionInput, mapActionErrorMessage } from '@/lib/miniProgram/plugins/durableAction';
 
 interface Ctx {
   config: Record<string, unknown>;
@@ -46,6 +48,7 @@ export function DynamicBlockView({ block }: { block: PluginBlockInstance }) {
   const dataset: Row[] = rt.result.outputOf[block.id] ?? rt.result.inputTo[block.id] ?? [];
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const ctx: Ctx = useMemo(
     () => ({ config: block.config, vars: rt.state.vars, count: dataset.length }),
@@ -62,13 +65,37 @@ export function DynamicBlockView({ block }: { block: PluginBlockInstance }) {
 
   async function runAction(actionId: string) {
     if (!manifest) return;
-    setBusyAction(actionId); setError(null);
+    setBusyAction(actionId); setError(null); setSuccessMessage(null);
     try {
       const out = await runInSandbox(manifest.logic.source, { rows: dataset, config: block.config, vars: rt.state.vars, actionId });
       if (out.rows) rt.setPluginOutput(block.id, out.rows);
       if (out.vars && Object.keys(out.vars).length > 0) rt.setVars(out.vars);
+
+      if (manifest.durableAction) {
+        // D-05/D-06: fresh crypto.randomUUID() generated once per click, inside
+        // this function body — never per-block-instance, per-workflow, or
+        // hoisted to component/module scope. Reused for BOTH the outer invoke
+        // envelope and (for action.workflow.run only) the inner
+        // input.idempotency_key — never a second UUID.
+        const clickKey = crypto.randomUUID();
+        const mergedVars = { ...rt.state.vars, ...(out.vars ?? {}) };
+        const input = buildActionInput(manifest.durableAction.kind, manifest.durableAction.configFrom, { config: block.config, vars: mergedVars }, clickKey);
+        const detail = await actionsApi.invoke({ action_kind: manifest.durableAction.kind, input, idempotency_key: clickKey });
+
+        // LOAD-BEARING: a resolved response is NOT proof of success —
+        // actions.service.ts resolves normally (HTTP 201) with
+        // invocation.status: 'failed' for most business-logic failures (e.g.
+        // an invalid/draft target workflow); only a 501 handler error rejects
+        // this promise. Branch explicitly rather than assuming success.
+        if (detail.invocation.status !== 'succeeded') {
+          setError(detail.invocation.error_text ?? 'Action could not run');
+        } else {
+          setSuccessMessage('Action completed');
+          rt.setVars({ workflowRunId: detail.invocation.id, workflowRunStatus: detail.invocation.status });
+        }
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Action failed');
+      setError(mapActionErrorMessage(e));
     } finally {
       setBusyAction(null);
     }
@@ -149,6 +176,7 @@ export function DynamicBlockView({ block }: { block: PluginBlockInstance }) {
     <div className="saas-card !p-4 space-y-3">
       <div className="space-y-2">{manifest.uiSchema.map((n, i) => render(n, i))}</div>
       {error && <p className="text-xs text-red-500 flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5" /> {error}</p>}
+      {successMessage && <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5" /> {successMessage}</p>}
     </div>
   );
 }
