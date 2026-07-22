@@ -84,4 +84,23 @@ const rowCountCallout: PluginBlockManifest = {
   logic: { kind: 'transform', source: 'return { rows: rows };' },
 };
 
-export const EXAMPLE_PLUGINS: PluginBlockManifest[] = [dedupe, wordCount, rowCountCallout];
+const runWorkflow: PluginBlockManifest = {
+  id: 'vectra.runworkflow',
+  version: '1.0.0',
+  title: 'Run Workflow',
+  description: 'Triggers a real saved automation via the actions domain and reports the resulting run.',
+  icon: 'Zap',
+  group: 'output',
+  origin: 'builtin',
+  settingsSchema: [
+    { key: 'workflowId', label: 'Workflow ID', type: 'text', placeholder: 'Paste a saved, active workflow ID' },
+  ],
+  uiSchema: [
+    { node: 'text', text: 'Runs the configured workflow when clicked.', variant: 'muted' },
+    { node: 'button', label: 'Run Workflow', action: 'run' },
+  ],
+  logic: { kind: 'action', source: 'return { vars: { __triggered: true } };' },
+  durableAction: { kind: 'action.workflow.run', configFrom: { workflow_id: 'config.workflowId' } },
+};
+
+export const EXAMPLE_PLUGINS: PluginBlockManifest[] = [dedupe, wordCount, rowCountCallout, runWorkflow];
