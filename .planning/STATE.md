@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v7.0
 milestone_name: Mini Program v3 & Connector Lifecycle
 status: executing
-stopped_at: Completed 36-01-PLAN.md
-last_updated: "2026-07-21T20:39:21.400Z"
-last_activity: 2026-07-21
+stopped_at: Completed 36-02-PLAN.md
+last_updated: "2026-07-22T09:24:30.129Z"
+last_activity: 2026-07-22
 progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 9
-  completed_plans: 7
+  completed_plans: 8
   percent: 13
 ---
 
@@ -26,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-07-20)
 ## Current Position
 
 Phase: 36 (mini-program-to-durable-action-wiring) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
-Last activity: 2026-07-21
+Last activity: 2026-07-22
 
 ## Accumulated Context
 
@@ -51,6 +51,9 @@ Last activity: 2026-07-21
 - v7.0 connector choice for the "one new connector" proof is Gmail (CMIG-04), built last among connector work on the finished generic lifecycle.
 - v7.0 marketplace reviewer model is an env-configured allow-list of operator user IDs/emails (MKT-02), not a new `is_platform_admin` DB role.
 - v7.0 on-prem marketplace participation is via catalog sync/export-import (MKT-05), not live cloud reach.
+- [Phase 36]: durableAction.ts pure functions extracted ahead of component wiring (mapConfigFrom/buildActionInput/mapActionErrorMessage), enabling framework-free node:assert tests
+- [Phase 36]: runAction() branches explicitly on invocation.status !== 'succeeded' before treating an invoke() call as success, since actions.service.ts resolves business-logic failures normally (HTTP 201, status:'failed') rather than rejecting
+- [Phase 36]: busyAction/setBusyAction reused as the single in-flight guard for both sandbox and durable-action calls; success/failure feedback stays inline, no new floating toast
 
 ### Agent Assignments
 
@@ -116,8 +119,8 @@ Items acknowledged and deferred at v6.0 close on 2026-07-20:
 
 ## Session Continuity
 
-Last session: 2026-07-21T20:39:21.391Z
-Stopped at: Completed 36-01-PLAN.md
+Last session: 2026-07-22T09:24:30.115Z
+Stopped at: Completed 36-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

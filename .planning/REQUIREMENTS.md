@@ -23,7 +23,7 @@ The universal prerequisite — every other v7 category gates against this. Fills
 Proves the actions foundation against a real caller and establishes the descriptor trust boundary.
 
 - [x] **MPA-01**: A mini program can invoke a real durable action via an additive `durableAction` manifest field; the browser sandbox returns a plain data descriptor only, and the trusted main-thread runtime makes the durable call — no plugin-authored code ever executes server-side.
-- [ ] **MPA-02**: A mini-program-triggered action runs end-to-end into a real `workflow_run`, with the idempotency key scoped to the actual user interaction so a repeated click does not double-execute.
+- [x] **MPA-02**: A mini-program-triggered action runs end-to-end into a real `workflow_run`, with the idempotency key scoped to the actual user interaction so a repeated click does not double-execute.
 
 ### Plugin Persistence & Install (PLG)
 
@@ -118,7 +118,7 @@ Which phases cover which requirements. Populated during roadmap creation.
 | ACT-03 | Phase 35 | Pending |
 | ACT-04 | Phase 35 | Pending |
 | MPA-01 | Phase 36 | Complete |
-| MPA-02 | Phase 36 | Pending |
+| MPA-02 | Phase 36 | Complete |
 | PLG-01 | Phase 37 | Pending |
 | PLG-02 | Phase 37 | Pending |
 | PLG-03 | Phase 37 | Pending |
