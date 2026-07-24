@@ -228,3 +228,68 @@ test('upgrade succeeds with a matching re-confirmation when the declared action 
   assert.equal(updateVersionMock.mock.calls[0]!.arguments[0], capturedClient);
   assert.equal(replaceGrantsMock.mock.calls[0]!.arguments[0], capturedClient);
 });
+
+test('uninstall rejects with an in-use count and never calls deleteInstall when the plugin is still referenced by programs', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'countProgramsUsingPlugin', async () => 2);
+  const deleteInstallMock = mock.method(pluginsRepository, 'deleteInstall', async () => {});
+
+  await assert.rejects(
+    pluginsService.uninstall(ctx(), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as Error).message.includes('2'),
+  );
+  assert.equal(deleteInstallMock.mock.calls.length, 0);
+});
+
+test('uninstall succeeds and runs countProgramsUsingPlugin + deleteInstall on the SAME client inside one transaction when not in use', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  const capturedClient = makeFakeClient();
+  mock.method(db, 'connect', async () => capturedClient);
+  const countMock = mock.method(pluginsRepository, 'countProgramsUsingPlugin', async () => 0);
+  const deleteInstallMock = mock.method(pluginsRepository, 'deleteInstall', async () => {});
+
+  await pluginsService.uninstall(ctx(), 'install-1');
+
+  assert.equal(countMock.mock.calls.length, 1);
+  assert.equal(deleteInstallMock.mock.calls.length, 1);
+  assert.equal(countMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.equal(deleteInstallMock.mock.calls[0]!.arguments[0], capturedClient);
+});
+
+test('uninstall rejects 404 before any transaction opens when the install does not exist', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => null);
+  const connectMock = mock.method(db, 'connect', async () => makeFakeClient());
+
+  await assert.rejects(
+    pluginsService.uninstall(ctx(), 'missing-install'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+  assert.equal(connectMock.mock.calls.length, 0);
+});
+
+test('listInstalls calls ensureBuiltinInstalls before listInstalls on the repository (self-heal ordering)', async () => {
+  const callOrder: string[] = [];
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {
+    callOrder.push('ensureBuiltinInstalls');
+  });
+  mock.method(pluginsRepository, 'listInstalls', async () => {
+    callOrder.push('listInstalls');
+    return [];
+  });
+
+  await pluginsService.listInstalls(ctx());
+
+  assert.deepEqual(callOrder, ['ensureBuiltinInstalls', 'listInstalls']);
+});
+
+test('listAvailable and listVersions both assertCapability(program.build) and reject 403 for a non-authenticated-company context', async () => {
+  await assert.rejects(
+    pluginsService.listAvailable(ctx({ user: null, companyId: null, roles: [] })),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+  await assert.rejects(
+    pluginsService.listVersions(ctx({ user: null, companyId: null, roles: [] }), 'vectra.dedupe'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+});
