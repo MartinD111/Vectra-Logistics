@@ -12,6 +12,11 @@ export interface ActionInvokeRequest {
   action_kind: ActionKind;
   input: Record<string, unknown>;
   idempotency_key: string;
+  /**
+   * Identifies which plugin install is invoking, for per-install grant
+   * resolution (Plan 37-03). Omit for any non-plugin caller.
+   */
+  plugin_id?: string;
 }
 
 // Trimmed mirror of the backend's ActionInvocationDetail (actions.types.ts),

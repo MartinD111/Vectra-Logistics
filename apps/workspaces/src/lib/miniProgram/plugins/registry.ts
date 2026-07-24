@@ -12,9 +12,10 @@
 import { useSyncExternalStore } from 'react';
 import type { PluginBlockManifest } from './manifest';
 import { validateManifest } from './manifest';
-import { EXAMPLE_PLUGINS } from './examples';
+import { BUILTIN_PLUGIN_SNAPSHOT } from './builtinSnapshot';
+import { pluginsApi } from '../../api/plugins.api';
 
-class PluginRegistry {
+export class PluginRegistry {
   private plugins = new Map<string, PluginBlockManifest>();
   private listeners = new Set<() => void>();
   private snapshot: PluginBlockManifest[] = [];
@@ -38,6 +39,20 @@ class PluginRegistry {
     this.plugins.set(m.id, m);
   }
 
+  /**
+   * Additive-only hydration seam for backend-installed manifests
+   * (Plan 37-08's install flow, hydrateInstalledPlugins() below). Never
+   * replaces the builtin-only constructor seed. Skips validateManifest() —
+   * backend-installed manifests were already validated at install time — and
+   * batches a single recompute()/emit() regardless of array length (including
+   * zero), matching the constructor's own batching convention.
+   */
+  hydrate(manifests: PluginBlockManifest[]): void {
+    manifests.forEach((m) => this.registerUnsafe(m));
+    this.recompute();
+    this.emit();
+  }
+
   unregister(id: string) {
     if (this.plugins.delete(id)) { this.recompute(); this.emit(); }
   }
@@ -57,7 +72,7 @@ class PluginRegistry {
   getSnapshot = (): PluginBlockManifest[] => this.snapshot;
 }
 
-export const pluginRegistry = new PluginRegistry(EXAMPLE_PLUGINS);
+export const pluginRegistry = new PluginRegistry(BUILTIN_PLUGIN_SNAPSHOT);
 
 /** React hook: the current list of installed plugin manifests (re-renders on change). */
 export function usePlugins(): PluginBlockManifest[] {
@@ -67,4 +82,29 @@ export function usePlugins(): PluginBlockManifest[] {
 /** Resolve a single manifest by id (non-reactive). */
 export function getPlugin(id: string): PluginBlockManifest | undefined {
   return pluginRegistry.get(id);
+}
+
+// Guards against duplicate concurrent hydration — multiple mount points
+// (e.g. RuntimeProvider mounting more than once per page) calling this
+// function should trigger at most one network fetch.
+let hydrationAttempted = false;
+
+/**
+ * Fetches this company's installed (non-builtin) plugins from the backend
+ * and additively hydrates the registry. Never blocks initial render — the
+ * builtin-only seed is already visible synchronously at construction time,
+ * before this promise resolves. On any failure (backend unreachable, etc.)
+ * this silently keeps the builtin-only snapshot — D-06: the palette must
+ * never go fully empty, and no error is ever surfaced to a caller.
+ */
+export async function hydrateInstalledPlugins(): Promise<void> {
+  if (hydrationAttempted) return;
+  hydrationAttempted = true;
+  try {
+    const { installs } = await pluginsApi.listInstalls();
+    pluginRegistry.hydrate(installs.map((i) => i.manifest));
+  } catch {
+    // D-06: backend unreachable — keep the builtin-only snapshot, no error
+    // surfaced to any caller.
+  }
 }
