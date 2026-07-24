@@ -175,9 +175,9 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 37-04-PLAN.md — plugins.service.ts: install()/upgrade() grant-confirmation + action-set-diff gate, uninstall() transactional in-use block, listInstalls() self-heal
-- [ ] 37-07-PLAN.md — Frontend player/builder wiring: RuntimeProvider hydration trigger, DynamicBlockView plugin_id threading, palette origin badge
-- [ ] 37-08-PLAN.md — Installed Plugins management UI: usePluginInstalls hooks, InstalledPluginsCard (uninstall in-use block, upgrade re-confirm dialog)
+- [x] 37-04-PLAN.md — plugins.service.ts: install()/upgrade() grant-confirmation + action-set-diff gate, uninstall() transactional in-use block, listInstalls() self-heal
+- [x] 37-07-PLAN.md — Frontend player/builder wiring: RuntimeProvider hydration trigger, DynamicBlockView plugin_id threading, palette origin badge
+- [x] 37-08-PLAN.md — Installed Plugins management UI: usePluginInstalls hooks, InstalledPluginsCard (uninstall in-use block, upgrade re-confirm dialog)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -278,7 +278,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
 | 35. Action & Capability Foundation | v7.0 | 6/6 | Complete   | 2026-07-21 |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 3/3 | Complete   | 2026-07-22 |
-| 37. Backend Plugin Registry & Install | v7.0 | 4/8 | In Progress|  |
+| 37. Backend Plugin Registry & Install | v7.0 | 7/8 | In Progress|  |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
 | 39. Marketplace Publish & Review Gate | v7.0 | 0/TBD | Not started | - |
 | 40. Connector Registry Foundation | v7.0 | 0/TBD | Not started | - |
