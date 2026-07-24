@@ -1,0 +1,295 @@
+import { afterEach, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { PoolClient } from 'pg';
+import { db } from '../../core/db';
+import { RequestContext } from '../../core/auth/request-context';
+import { pluginsRepository } from './plugins.repository';
+import { pluginsService } from './plugins.service';
+import type { PluginInstallRow, PluginVersionRow } from './plugins.types';
+
+afterEach(() => {
+  mock.restoreAll();
+});
+
+function ctx(overrides: Partial<RequestContext> = {}): RequestContext {
+  return {
+    user: {
+      id: 'user-1',
+      role: 'admin',
+      company_id: 'tenant-1',
+      is_verified: true,
+    },
+    companyId: 'tenant-1',
+    roles: ['admin'],
+    workspaceId: 'tenant-1',
+    requestId: 'request-1',
+    deploymentMode: 'cloud',
+    deploymentCapabilities: {
+      mode: 'cloud',
+      allowsLocalAiProxy: false,
+      allowsSelfSignup: true,
+      allowsExplicitFallbacks: true,
+      requiresTrustedPublicEdges: true,
+    },
+    ...overrides,
+  };
+}
+
+function versionRow(overrides: Partial<PluginVersionRow> = {}): PluginVersionRow {
+  return {
+    id: 'version-1',
+    publisher_company_id: null,
+    plugin_id: 'vectra.dedupe',
+    version: '1.0.0',
+    version_major: 1,
+    version_minor: 0,
+    version_patch: 0,
+    origin: 'builtin',
+    title: 'Dedupe',
+    manifest: {},
+    declared_action_kinds: [],
+    created_by: null,
+    created_at: new Date(),
+    ...overrides,
+  };
+}
+
+function installRow(overrides: Partial<PluginInstallRow> = {}): PluginInstallRow {
+  return {
+    id: 'install-1',
+    tenant_id: 'tenant-1',
+    plugin_id: 'vectra.runworkflow',
+    pinned_version: '1.0.0',
+    pinned_version_id: 'version-1',
+    origin_at_install: 'builtin',
+    confirmed_action_kinds: ['action.workflow.run'],
+    installed_by: 'user-1',
+    created_at: new Date(),
+    updated_at: new Date(),
+    ...overrides,
+  };
+}
+
+function makeFakeClient(): PoolClient {
+  return {
+    query: async () => ({ rows: [] }),
+    release: mock.fn(),
+  } as unknown as PoolClient;
+}
+
+test('install succeeds when confirmed_action_kinds structurally matches an empty declared set', async () => {
+  mock.method(pluginsRepository, 'getVersion', async () => versionRow({ plugin_id: 'vectra.dedupe', declared_action_kinds: [] }));
+  const capturedClient = makeFakeClient();
+  mock.method(db, 'connect', async () => capturedClient);
+  mock.method(pluginsRepository, 'insertInstall', async () =>
+    installRow({ plugin_id: 'vectra.dedupe', confirmed_action_kinds: [] }),
+  );
+  mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  const detail = await pluginsService.install(ctx(), 'vectra.dedupe', {
+    version: '1.0.0',
+    confirmed_action_kinds: [],
+  });
+
+  assert.deepEqual(detail.granted_action_kinds, []);
+});
+
+test('install rejects 400 when client-supplied confirmed_action_kinds does not match the true declared set (Pitfall 4)', async () => {
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({ plugin_id: 'vectra.runworkflow', declared_action_kinds: ['action.workflow.run'] }),
+  );
+  const insertInstallMock = mock.method(pluginsRepository, 'insertInstall', async () => installRow());
+
+  await assert.rejects(
+    pluginsService.install(ctx(), 'vectra.runworkflow', { version: '1.0.0', confirmed_action_kinds: [] }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+  assert.equal(insertInstallMock.mock.calls.length, 0);
+});
+
+test('install succeeds and runs insertInstall + replaceInstallGrants on the SAME client inside one transaction when confirmed matches declared', async () => {
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({ plugin_id: 'vectra.runworkflow', declared_action_kinds: ['action.workflow.run'] }),
+  );
+  const capturedClient = makeFakeClient();
+  const connectMock = mock.method(db, 'connect', async () => capturedClient);
+  const insertInstallMock = mock.method(pluginsRepository, 'insertInstall', async () =>
+    installRow({ confirmed_action_kinds: ['action.workflow.run'] }),
+  );
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  await pluginsService.install(ctx(), 'vectra.runworkflow', {
+    version: '1.0.0',
+    confirmed_action_kinds: ['action.workflow.run'],
+  });
+
+  assert.equal(connectMock.mock.calls.length, 1);
+  assert.equal(insertInstallMock.mock.calls.length, 1);
+  assert.equal(replaceGrantsMock.mock.calls.length, 1);
+  assert.equal(insertInstallMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.equal(replaceGrantsMock.mock.calls[0]!.arguments[0], capturedClient);
+});
+
+test('install rejects 404 when the requested version does not exist', async () => {
+  mock.method(pluginsRepository, 'getVersion', async () => null);
+
+  await assert.rejects(
+    pluginsService.install(ctx(), 'vectra.runworkflow', { version: '9.9.9', confirmed_action_kinds: [] }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+});
+
+test('install rejects 409 when insertInstall returns null (ON CONFLICT no-op — already installed)', async () => {
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({ plugin_id: 'vectra.runworkflow', declared_action_kinds: ['action.workflow.run'] }),
+  );
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'insertInstall', async () => null);
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  await assert.rejects(
+    pluginsService.install(ctx(), 'vectra.runworkflow', {
+      version: '1.0.0',
+      confirmed_action_kinds: ['action.workflow.run'],
+    }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+  assert.equal(replaceGrantsMock.mock.calls.length, 0);
+});
+
+test('upgrade succeeds without confirmed_action_kinds and does not touch grants when the declared action set is unchanged', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () =>
+    installRow({ confirmed_action_kinds: ['action.workflow.run'] }),
+  );
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({ version: '2.0.0', declared_action_kinds: ['action.workflow.run'] }),
+  );
+  mock.method(db, 'connect', async () => makeFakeClient());
+  const updateVersionMock = mock.method(pluginsRepository, 'updateInstallVersion', async () =>
+    installRow({ pinned_version: '2.0.0', confirmed_action_kinds: ['action.workflow.run'] }),
+  );
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  const detail = await pluginsService.upgrade(ctx(), 'install-1', { version: '2.0.0' });
+
+  assert.equal(updateVersionMock.mock.calls.length, 1);
+  assert.equal(replaceGrantsMock.mock.calls.length, 0);
+  assert.deepEqual(detail.granted_action_kinds, ['action.workflow.run']);
+});
+
+test('upgrade rejects 400 and makes zero writes when the declared action set changed and no re-confirmation was supplied (D-04)', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () =>
+    installRow({ confirmed_action_kinds: ['action.workflow.run'] }),
+  );
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      version: '2.0.0',
+      declared_action_kinds: ['action.workflow.run', 'action.notification.create'],
+    }),
+  );
+  const updateVersionMock = mock.method(pluginsRepository, 'updateInstallVersion', async () => installRow());
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  await assert.rejects(
+    pluginsService.upgrade(ctx(), 'install-1', { version: '2.0.0' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+  assert.equal(updateVersionMock.mock.calls.length, 0);
+  assert.equal(replaceGrantsMock.mock.calls.length, 0);
+});
+
+test('upgrade succeeds with a matching re-confirmation when the declared action set changed, updating version + grants in one transaction on the same client', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () =>
+    installRow({ confirmed_action_kinds: ['action.workflow.run'] }),
+  );
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      version: '2.0.0',
+      declared_action_kinds: ['action.workflow.run', 'action.notification.create'],
+    }),
+  );
+  const capturedClient = makeFakeClient();
+  mock.method(db, 'connect', async () => capturedClient);
+  const updateVersionMock = mock.method(pluginsRepository, 'updateInstallVersion', async () =>
+    installRow({
+      pinned_version: '2.0.0',
+      confirmed_action_kinds: ['action.workflow.run', 'action.notification.create'],
+    }),
+  );
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  await pluginsService.upgrade(ctx(), 'install-1', {
+    version: '2.0.0',
+    confirmed_action_kinds: ['action.workflow.run', 'action.notification.create'],
+  });
+
+  assert.equal(updateVersionMock.mock.calls.length, 1);
+  assert.equal(replaceGrantsMock.mock.calls.length, 1);
+  assert.equal(updateVersionMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.equal(replaceGrantsMock.mock.calls[0]!.arguments[0], capturedClient);
+});
+
+test('uninstall rejects with an in-use count and never calls deleteInstall when the plugin is still referenced by programs', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'countProgramsUsingPlugin', async () => 2);
+  const deleteInstallMock = mock.method(pluginsRepository, 'deleteInstall', async () => {});
+
+  await assert.rejects(
+    pluginsService.uninstall(ctx(), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as Error).message.includes('2'),
+  );
+  assert.equal(deleteInstallMock.mock.calls.length, 0);
+});
+
+test('uninstall succeeds and runs countProgramsUsingPlugin + deleteInstall on the SAME client inside one transaction when not in use', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  const capturedClient = makeFakeClient();
+  mock.method(db, 'connect', async () => capturedClient);
+  const countMock = mock.method(pluginsRepository, 'countProgramsUsingPlugin', async () => 0);
+  const deleteInstallMock = mock.method(pluginsRepository, 'deleteInstall', async () => {});
+
+  await pluginsService.uninstall(ctx(), 'install-1');
+
+  assert.equal(countMock.mock.calls.length, 1);
+  assert.equal(deleteInstallMock.mock.calls.length, 1);
+  assert.equal(countMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.equal(deleteInstallMock.mock.calls[0]!.arguments[0], capturedClient);
+});
+
+test('uninstall rejects 404 before any transaction opens when the install does not exist', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => null);
+  const connectMock = mock.method(db, 'connect', async () => makeFakeClient());
+
+  await assert.rejects(
+    pluginsService.uninstall(ctx(), 'missing-install'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+  assert.equal(connectMock.mock.calls.length, 0);
+});
+
+test('listInstalls calls ensureBuiltinInstalls before listInstalls on the repository (self-heal ordering)', async () => {
+  const callOrder: string[] = [];
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {
+    callOrder.push('ensureBuiltinInstalls');
+  });
+  mock.method(pluginsRepository, 'listInstalls', async () => {
+    callOrder.push('listInstalls');
+    return [];
+  });
+
+  await pluginsService.listInstalls(ctx());
+
+  assert.deepEqual(callOrder, ['ensureBuiltinInstalls', 'listInstalls']);
+});
+
+test('listAvailable and listVersions both assertCapability(program.build) and reject 403 for a non-authenticated-company context', async () => {
+  await assert.rejects(
+    pluginsService.listAvailable(ctx({ user: null, companyId: null, roles: [] })),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+  await assert.rejects(
+    pluginsService.listVersions(ctx({ user: null, companyId: null, roles: [] }), 'vectra.dedupe'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+});
