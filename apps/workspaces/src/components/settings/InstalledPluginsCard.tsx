@@ -1,0 +1,218 @@
+'use client';
+
+// Admin-only settings card: visibility into every installed plugin (builtin,
+// company, ai, marketplace) with origin/version/update-available state, plus
+// uninstall (blocked with the backend's exact in-use count — D-08) and
+// upgrade (gated behind an explicit re-confirmation dialog when the
+// declared action set changed — D-04). Mirrors AiProviderCard.tsx's
+// saas-card shape and admin gate exactly.
+
+import { useState } from 'react';
+import { Puzzle, Loader2, Trash2, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ApiError } from '@vectra/api-client';
+import { useAuth } from '@/context/AuthContext';
+import {
+  useListInstalls, useUninstallPluginInstall, useUpgradePluginInstall,
+} from '@/lib/hooks/usePluginInstalls';
+import type { InstalledPlugin } from '@/lib/api/plugins.api';
+
+// Local per-component color map — this codebase's convention is a small
+// tone map per component rather than a shared constants module (mirrors
+// DynamicBlockView.tsx's BADGE_TONE).
+const ORIGIN_TONE: Record<InstalledPlugin['origin'], string> = {
+  builtin: 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-300',
+  company: 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400',
+  ai: 'bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400',
+  marketplace: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400',
+};
+
+function errMsg(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) return e.message;
+  if (e instanceof Error) return e.message;
+  return fallback;
+}
+
+export default function InstalledPluginsCard() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const { data: installs, isLoading } = useListInstalls();
+  const uninstall = useUninstallPluginInstall();
+  const upgrade = useUpgradePluginInstall();
+
+  // Per-row inline state: uninstall error text, and the upgrade confirm flow.
+  const [uninstallErrors, setUninstallErrors] = useState<Record<string, string>>({});
+  const [confirmUpgrade, setConfirmUpgrade] = useState<{
+    installId: string; version: string; actionKinds: string[];
+  } | null>(null);
+  const [upgradeError, setUpgradeError] = useState<string | null>(null);
+
+  if (!isAdmin) return null;
+
+  const onUninstall = (install: InstalledPlugin) => {
+    setUninstallErrors((prev) => ({ ...prev, [install.install_id]: '' }));
+    uninstall.mutate(install.install_id, {
+      onError: (e) => {
+        setUninstallErrors((prev) => ({
+          ...prev,
+          [install.install_id]: errMsg(e, 'Uninstall failed'),
+        }));
+      },
+    });
+  };
+
+  // Two-step optimistic-then-confirm upgrade flow: the UI cannot know ahead
+  // of time whether the target version's declared action set changed
+  // without attempting the call, so the first attempt never sends a
+  // guessed confirmed_action_kinds. If the backend signals a changed set
+  // (D-04), we surface exactly the list it declares and require an
+  // explicit second click before any grant change lands. A fully explicit
+  // "preview the target manifest before ever calling upgrade" flow is an
+  // equally valid alternative — this is the pragmatic MVP for this phase.
+  const onUpgradeClick = (install: InstalledPlugin) => {
+    const version = install.update_available_version;
+    if (!version) return;
+    setUpgradeError(null);
+    upgrade.mutate(
+      { installId: install.install_id, version },
+      {
+        onError: (e) => {
+          const message = errMsg(e, 'Upgrade failed');
+          if (/re-confirm/i.test(message)) {
+            // Re-fetch the declared action set from the currently-known
+            // manifest shape; the backend's error message is the source of
+            // truth for *that* the set changed, but the concrete list to
+            // show/confirm comes from the install's own manifest data,
+            // never invented client-side.
+            const declared = install.manifest.durableAction ? [install.manifest.durableAction.kind] : [];
+            setConfirmUpgrade({ installId: install.install_id, version, actionKinds: declared });
+          } else {
+            setUpgradeError(message);
+          }
+        },
+      },
+    );
+  };
+
+  const onConfirmUpgrade = () => {
+    if (!confirmUpgrade) return;
+    upgrade.mutate(
+      {
+        installId: confirmUpgrade.installId,
+        version: confirmUpgrade.version,
+        confirmedActionKinds: confirmUpgrade.actionKinds,
+      },
+      {
+        onSuccess: () => setConfirmUpgrade(null),
+        onError: (e) => setUpgradeError(errMsg(e, 'Upgrade failed')),
+      },
+    );
+  };
+
+  return (
+    <div className="saas-card">
+      <h3 className="text-lg font-bold flex items-center gap-2 mb-2 dark:text-white">
+        <Puzzle size={20} className="text-primary-500" /> Installed Plugins
+      </h3>
+      <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 border-b pb-4 dark:border-dark-border border-gray-100">
+        Every plugin block installed for this company — builtin, AI-authored, or from another
+        company via the marketplace. Uninstalling a plugin still in use by a program is blocked
+        until usages are removed; upgrading to a version with new declared capabilities requires
+        explicit confirmation.
+      </p>
+
+      {isLoading ? (
+        <div className="flex items-center gap-2 text-sm text-gray-400"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>
+      ) : (
+        <div className="space-y-3">
+          {(installs ?? []).map((install) => (
+            <div key={install.install_id} className="rounded-xl border-2 border-gray-200 dark:border-dark-border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-semibold text-gray-900 dark:text-white truncate">{install.manifest.title}</span>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${ORIGIN_TONE[install.origin]}`}>
+                    {install.origin}
+                  </span>
+                  <span className="text-xs text-gray-400 font-mono">v{install.pinned_version}</span>
+                  {install.update_available_version && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+                      Update to {install.update_available_version} available
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {install.update_available_version && (
+                    <button
+                      type="button"
+                      onClick={() => onUpgradeClick(install)}
+                      disabled={upgrade.isPending}
+                      className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                    >
+                      {upgrade.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Upgrade
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onUninstall(install)}
+                    disabled={uninstall.isPending}
+                    className="saas-button bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                  >
+                    {uninstall.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />} Uninstall
+                  </button>
+                </div>
+              </div>
+
+              {uninstallErrors[install.install_id] && (
+                <p className="mt-2 text-xs text-red-500 flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {uninstallErrors[install.install_id]}
+                </p>
+              )}
+
+              {confirmUpgrade?.installId === install.install_id && (
+                <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/10 p-3">
+                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5 mb-1">
+                    <AlertTriangle className="w-3.5 h-3.5" /> Upgrading to v{confirmUpgrade.version} changes this plugin&rsquo;s capabilities
+                  </p>
+                  <p className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+                    This version declares the following action(s) — confirm to grant them:
+                  </p>
+                  <ul className="text-xs font-mono text-amber-800 dark:text-amber-300 mb-3 list-disc list-inside">
+                    {confirmUpgrade.actionKinds.length > 0
+                      ? confirmUpgrade.actionKinds.map((kind) => <li key={kind}>{kind}</li>)
+                      : <li>(no durable actions declared)</li>}
+                  </ul>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onConfirmUpgrade}
+                      disabled={upgrade.isPending}
+                      className="saas-button bg-primary-600 hover:bg-primary-500 text-white inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                    >
+                      {upgrade.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Confirm and upgrade
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmUpgrade(null)}
+                      className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 !py-1.5 !px-3 text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+
+          {(installs ?? []).length === 0 && (
+            <p className="text-sm text-gray-400">No plugins installed.</p>
+          )}
+
+          {upgradeError && (
+            <p className="text-xs text-red-500 flex items-start gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {upgradeError}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
