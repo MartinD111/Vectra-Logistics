@@ -5,6 +5,7 @@ import { Moon, Sun, Monitor, Bell, Globe, Lock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import WorkspaceSettings from '@/components/workspaces/WorkspaceSettings';
 import AiProviderCard from '@/components/settings/AiProviderCard';
+import InstalledPluginsCard from '@/components/settings/InstalledPluginsCard';
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
@@ -24,6 +25,9 @@ export default function SettingsPage() {
 
       {/* AI provider (admin-only; powers the program generator) */}
       <AiProviderCard />
+
+      {/* Installed plugins (admin-only; install/uninstall/upgrade visibility) */}
+      <InstalledPluginsCard />
 
       {/* Theme Settings */}
       <div className="saas-card">
