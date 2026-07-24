@@ -169,9 +169,9 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 37-02-PLAN.md — plugins.repository.ts: version visibility/ordering queries, install lifecycle CRUD, tenant-scoped in-use scan, builtin self-heal
-- [ ] 37-03-PLAN.md — Cross-cutting actions grant threading: plugin_id on the invoke envelope, install-scoped grant resolution, Phase 36 caller regression re-verification
-- [ ] 37-06-PLAN.md — Frontend contracts: plugins.api.ts, actions.api.ts plugin_id field, registry.ts hydrate(), builtinSnapshot.ts rename, drift/origin Wave-0 tests
+- [x] 37-02-PLAN.md — plugins.repository.ts: version visibility/ordering queries, install lifecycle CRUD, tenant-scoped in-use scan, builtin self-heal
+- [x] 37-03-PLAN.md — Cross-cutting actions grant threading: plugin_id on the invoke envelope, install-scoped grant resolution, Phase 36 caller regression re-verification
+- [x] 37-06-PLAN.md — Frontend contracts: plugins.api.ts, actions.api.ts plugin_id field, registry.ts hydrate(), builtinSnapshot.ts rename, drift/origin Wave-0 tests
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -278,7 +278,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
 | 35. Action & Capability Foundation | v7.0 | 6/6 | Complete   | 2026-07-21 |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 3/3 | Complete   | 2026-07-22 |
-| 37. Backend Plugin Registry & Install | v7.0 | 1/8 | In Progress|  |
+| 37. Backend Plugin Registry & Install | v7.0 | 4/8 | In Progress|  |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
 | 39. Marketplace Publish & Review Gate | v7.0 | 0/TBD | Not started | - |
 | 40. Connector Registry Foundation | v7.0 | 0/TBD | Not started | - |
