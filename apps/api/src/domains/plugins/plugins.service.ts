@@ -174,20 +174,53 @@ class PluginsService {
     };
   }
 
-  async uninstall(_ctx: RequestContext, _installId: string): Promise<void> {
-    throw new Error('not implemented');
+  async uninstall(ctx: RequestContext, installId: string): Promise<void> {
+    assertCapability(ctx, 'workspace.admin');
+    const tenantId = requireCompanyId(ctx);
+
+    const existing = await pluginsRepository.findInstallById(tenantId, installId);
+    if (!existing) throw new AppError(404, 'Plugin install not found');
+
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Same client for the in-use check and the delete — genuinely closes
+      // the check-then-act race under normal concurrency (T-37-11).
+      const count = await pluginsRepository.countProgramsUsingPlugin(client, tenantId, existing.plugin_id);
+      if (count > 0) {
+        await client.query('ROLLBACK');
+        throw new AppError(409, `Plugin is used in ${count} program(s); remove usages before uninstalling`);
+      }
+
+      await pluginsRepository.deleteInstall(client, tenantId, installId);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
-  async listInstalls(_ctx: RequestContext): Promise<PluginInstallDetail[]> {
-    throw new Error('not implemented');
+  async listInstalls(ctx: RequestContext): Promise<PluginInstallDetail[]> {
+    assertCapability(ctx, 'program.build');
+    const tenantId = requireCompanyId(ctx);
+    // Self-heal FIRST, so a company created after Plan 37-01's migration ran
+    // still gets its builtin installs on first read (RESEARCH.md Open
+    // Question 2).
+    await pluginsRepository.ensureBuiltinInstalls(tenantId);
+    return pluginsRepository.listInstalls(tenantId);
   }
 
-  async listAvailable(_ctx: RequestContext): Promise<PluginVersionRow[]> {
-    throw new Error('not implemented');
+  async listAvailable(ctx: RequestContext): Promise<PluginVersionRow[]> {
+    assertCapability(ctx, 'program.build');
+    return pluginsRepository.listVisiblePlugins(requireCompanyId(ctx));
   }
 
-  async listVersions(_ctx: RequestContext, _pluginId: string): Promise<PluginVersionRow[]> {
-    throw new Error('not implemented');
+  async listVersions(ctx: RequestContext, pluginId: string): Promise<PluginVersionRow[]> {
+    assertCapability(ctx, 'program.build');
+    return pluginsRepository.listVersions(requireCompanyId(ctx), pluginId);
   }
 }
 
