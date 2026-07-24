@@ -1,15 +1,177 @@
-import { RequestContext } from '../../core/auth/request-context';
+import { db } from '../../core/db';
+import { AppError } from '../../core/errors/AppError';
+import { assertCapability } from '../../core/capabilities';
+import { RequestContext, requireCompanyId, requireUserId } from '../../core/auth/request-context';
+import { pluginsRepository } from './plugins.repository';
+import { InstallPluginSchema, UpgradePluginInstallSchema } from './dto/plugins.dto';
 import type { PluginInstallDetail, PluginVersionRow } from './plugins.types';
 
-// Stub scaffold for TDD RED phase (Plan 37-04, Task 1). Real implementation
-// lands in the GREEN commit immediately following the failing-test commit.
+function validationMessage(error: unknown): string {
+  if (error && typeof error === 'object' && 'issues' in error) {
+    const issues = (error as { issues?: Array<{ message: string }> }).issues;
+    return issues?.[0]?.message ?? 'Invalid plugin payload';
+  }
+  return 'Invalid plugin payload';
+}
+
 class PluginsService {
-  async install(_ctx: RequestContext, _pluginId: string, _body: unknown): Promise<PluginInstallDetail> {
-    throw new Error('not implemented');
+  // Never compare declared/confirmed action-kind sets via JSON.stringify on
+  // unsorted arrays (RESEARCH.md Pitfall 4) — always normalize through this
+  // helper first, so ordering/duplicates never produce a false mismatch or a
+  // false match.
+  private normalizeActionSet(kinds: string[]): string[] {
+    return Array.from(new Set(kinds)).sort();
   }
 
-  async upgrade(_ctx: RequestContext, _installId: string, _body: unknown): Promise<PluginInstallDetail> {
-    throw new Error('not implemented');
+  private actionSetsEqual(a: string[], b: string[]): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  async install(ctx: RequestContext, pluginId: string, body: unknown): Promise<PluginInstallDetail> {
+    assertCapability(ctx, 'workspace.admin');
+    const tenantId = requireCompanyId(ctx);
+    const userId = requireUserId(ctx);
+
+    const parsed = InstallPluginSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
+
+    const version = await pluginsRepository.getVersion(tenantId, pluginId, parsed.data.version);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+
+    // Security-critical: the client's confirmed_action_kinds is only ever a
+    // confirmation gate, never trusted as the authoritative grant set. The
+    // true declared set is independently re-derived server-side from the
+    // stored plugin_versions row (RESEARCH.md Pitfall 4, T-37-10).
+    const declared = this.normalizeActionSet(version.declared_action_kinds);
+    const confirmed = this.normalizeActionSet(parsed.data.confirmed_action_kinds);
+    if (!this.actionSetsEqual(declared, confirmed)) {
+      throw new AppError(
+        400,
+        `confirmed_action_kinds must exactly match the plugin's declared action kinds: [${declared.join(', ')}]`,
+      );
+    }
+
+    const client = await db.connect();
+    let install;
+    try {
+      await client.query('BEGIN');
+
+      install = await pluginsRepository.insertInstall(client, {
+        tenantId,
+        pluginId,
+        pinnedVersion: version.version,
+        pinnedVersionId: version.id,
+        originAtInstall: version.origin,
+        confirmedActionKinds: declared,
+        installedBy: userId,
+      });
+
+      if (!install) {
+        await client.query('ROLLBACK');
+        throw new AppError(409, 'Plugin is already installed for this company');
+      }
+
+      // Same client as insertInstall — a failed grant write genuinely rolls
+      // back the just-inserted install row (T-37-13).
+      await pluginsRepository.replaceInstallGrants(client, {
+        tenantId,
+        installId: install.id,
+        actionKinds: declared,
+        grantedBy: userId,
+      });
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return {
+      install,
+      manifest: version.manifest,
+      granted_action_kinds: declared,
+      update_available_version: null,
+    };
+  }
+
+  async upgrade(ctx: RequestContext, installId: string, body: unknown): Promise<PluginInstallDetail> {
+    assertCapability(ctx, 'workspace.admin');
+    const tenantId = requireCompanyId(ctx);
+    const userId = requireUserId(ctx);
+
+    const parsed = UpgradePluginInstallSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
+
+    const existing = await pluginsRepository.findInstallById(tenantId, installId);
+    if (!existing) throw new AppError(404, 'Plugin install not found');
+
+    const newVersion = await pluginsRepository.getVersion(tenantId, existing.plugin_id, parsed.data.version);
+    if (!newVersion) throw new AppError(404, 'Plugin version not found');
+
+    const declaredOld = this.normalizeActionSet(existing.confirmed_action_kinds);
+    const declaredNew = this.normalizeActionSet(newVersion.declared_action_kinds);
+    const changed = !this.actionSetsEqual(declaredOld, declaredNew);
+
+    if (changed) {
+      // D-04 — upgrade never silently re-pins to a version with a changed
+      // action set; the install's actions stay blocked until re-confirmed.
+      // This check runs BEFORE the transaction opens, so a failed
+      // re-confirmation touches zero rows (no partial write).
+      const confirmed = parsed.data.confirmed_action_kinds
+        ? this.normalizeActionSet(parsed.data.confirmed_action_kinds)
+        : null;
+      if (!confirmed || !this.actionSetsEqual(confirmed, declaredNew)) {
+        throw new AppError(
+          400,
+          `This version's action set changed to [${declaredNew.join(', ')}] — re-confirm the exact new set before upgrading`,
+        );
+      }
+    }
+
+    const client = await db.connect();
+    let install;
+    try {
+      await client.query('BEGIN');
+
+      install = await pluginsRepository.updateInstallVersion(client, {
+        tenantId,
+        installId,
+        pinnedVersion: newVersion.version,
+        pinnedVersionId: newVersion.id,
+        confirmedActionKinds: changed ? declaredNew : declaredOld,
+      });
+
+      // Grants are left completely untouched when the action set is
+      // unchanged — no unnecessary DELETE+re-INSERT of an identical set.
+      if (changed) {
+        await pluginsRepository.replaceInstallGrants(client, {
+          tenantId,
+          installId,
+          actionKinds: declaredNew,
+          grantedBy: userId,
+        });
+      }
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return {
+      install,
+      manifest: newVersion.manifest,
+      granted_action_kinds: changed ? declaredNew : declaredOld,
+      update_available_version: null,
+    };
   }
 
   async uninstall(_ctx: RequestContext, _installId: string): Promise<void> {
