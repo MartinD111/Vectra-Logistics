@@ -38,6 +38,7 @@ function createPluginBlock(m: PluginBlockManifest): Block {
 }
 
 const GROUP_LABEL: Record<BlockGroup, string> = { input: 'Inputs', process: 'Process', output: 'Outputs', layout: 'Layout' };
+const ORIGIN_TONE: Record<string, string> = { builtin: 'text-violet-400', company: 'text-blue-400', ai: 'text-amber-400', marketplace: 'text-emerald-400' };
 
 export default function MiniProgramBuilder({ config, onChange }: { config: MiniProgramConfig; onChange: (c: MiniProgramConfig) => void }) {
   const plugins = usePlugins();
@@ -151,7 +152,7 @@ export default function MiniProgramBuilder({ config, onChange }: { config: MiniP
                         <button key={p.id} onClick={() => addBlock(createPluginBlock(p))} title={p.description}
                           className="flex items-center gap-2 text-left text-xs px-2 py-1.5 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800">
                           <BlockIcon name={p.icon} className="w-3.5 h-3.5 text-violet-400" /> {p.title}
-                          <span className="ml-auto text-[9px] uppercase tracking-wide text-violet-400">plugin</span>
+                          <span className={`ml-auto text-[9px] uppercase tracking-wide ${ORIGIN_TONE[p.origin ?? 'company']}`}>{p.origin ?? 'company'}</span>
                         </button>
                       ))}
                     </div>
