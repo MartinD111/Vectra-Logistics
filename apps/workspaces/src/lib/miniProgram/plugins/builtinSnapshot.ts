@@ -1,9 +1,13 @@
 import type { PluginBlockManifest } from './manifest';
 
-// Built-in example plugins. These demonstrate the manifest format end-to-end and
-// seed the registry so the plugin system is usable immediately. Real installs
-// (company-scoped, marketplace) arrive in Phase K; these are the reference
-// shapes AI-authored plugins (Phase J) are validated against.
+// Bundled builtin plugin snapshot — this is the D-02 offline-fallback copy,
+// not the canonical/authoritative source. The authoritative source is the
+// seeded `plugin_versions` DB rows (NULL-owner, origin='builtin') created by
+// database/migrations/031_plugins.sql. This bundled copy exists purely so
+// the plugin registry can render immediately/offline, before
+// hydrateInstalledPlugins()'s network round-trip resolves (or if it never
+// does — D-06, palette never fully empty). It must never silently diverge
+// from the DB rows; builtinSnapshot.drift.test.ts enforces that structurally.
 
 const dedupe: PluginBlockManifest = {
   id: 'vectra.dedupe',
@@ -103,4 +107,4 @@ const runWorkflow: PluginBlockManifest = {
   durableAction: { kind: 'action.workflow.run', configFrom: { workflow_id: 'config.workflowId' } },
 };
 
-export const EXAMPLE_PLUGINS: PluginBlockManifest[] = [dedupe, wordCount, rowCountCallout, runWorkflow];
+export const BUILTIN_PLUGIN_SNAPSHOT: PluginBlockManifest[] = [dedupe, wordCount, rowCountCallout, runWorkflow];
