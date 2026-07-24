@@ -1,0 +1,58 @@
+'use client';
+
+// React Query hooks wrapping plugins.api.ts's installed-plugins endpoints
+// (Plan 37-04/37-05's `/api/v1/plugins*` routes). Mirrors useAi.ts's
+// established `qk`/useQuery/useMutation conventions exactly.
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/context/AuthContext';
+import { pluginsApi } from '@/lib/api/plugins.api';
+
+const qk = ['plugins', 'installs'] as const;
+
+/**
+ * Every installed plugin (builtin + company/ai/marketplace) for the current
+ * company. Shorter staleTime than useAiConfig's 60s — install state (e.g.
+ * update-available badges) is more likely to change from other admin actions.
+ */
+export function useListInstalls() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: qk,
+    queryFn: async () => (await pluginsApi.listInstalls()).installs,
+    enabled: !!user?.company_id,
+    staleTime: 1000 * 30,
+  });
+}
+
+export function useInstallPlugin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { pluginId: string; version: string; confirmedActionKinds: string[] }) =>
+      pluginsApi.install(input.pluginId, {
+        version: input.version,
+        confirmed_action_kinds: input.confirmedActionKinds,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk }),
+  });
+}
+
+export function useUpgradePluginInstall() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { installId: string; version: string; confirmedActionKinds?: string[] }) =>
+      pluginsApi.upgrade(input.installId, {
+        version: input.version,
+        confirmed_action_kinds: input.confirmedActionKinds,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk }),
+  });
+}
+
+export function useUninstallPluginInstall() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (installId: string) => pluginsApi.uninstall(installId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk }),
+  });
+}
