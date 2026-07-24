@@ -80,7 +80,7 @@ export function DynamicBlockView({ block }: { block: PluginBlockInstance }) {
         const clickKey = crypto.randomUUID();
         const mergedVars = { ...rt.state.vars, ...(out.vars ?? {}) };
         const input = buildActionInput(manifest.durableAction.kind, manifest.durableAction.configFrom, { config: block.config, vars: mergedVars }, clickKey);
-        const detail = await actionsApi.invoke({ action_kind: manifest.durableAction.kind, input, idempotency_key: clickKey });
+        const detail = await actionsApi.invoke({ action_kind: manifest.durableAction.kind, input, idempotency_key: clickKey, plugin_id: manifest.id });
 
         // LOAD-BEARING: a resolved response is NOT proof of success —
         // actions.service.ts resolves normally (HTTP 201) with

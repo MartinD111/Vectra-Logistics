@@ -6,9 +6,10 @@
 // engine as the classic Program Builder; output blocks read the dataset visible at
 // their position. Deterministic and unit-testable via `evaluate()`.
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { applyPipeline, projectColumns } from '@/lib/programBuilder/engine';
 import { getDataSource, sourceKey, type Block, type MiniProgramConfig, type Row } from './blocks';
+import { hydrateInstalledPlugins } from './plugins/registry';
 
 export interface RuntimeState {
   /** Rows produced by each input block (keyed by block id). */
@@ -140,6 +141,12 @@ const RuntimeContext = createContext<RuntimeApi | null>(null);
 
 export function RuntimeProvider({ config, children }: { config: MiniProgramConfig; children: ReactNode }) {
   const [state, setState] = useState<RuntimeState>(emptyRuntimeState);
+
+  // Triggers Plan 37-06's additive plugin-registry hydration once per RuntimeProvider
+  // mount; safe to call from multiple mounted instances since hydrateInstalledPlugins()
+  // internally guards against duplicate concurrent fetches; never blocks or gates this
+  // component's own render.
+  useEffect(() => { hydrateInstalledPlugins(); }, []);
 
   const api = useMemo<RuntimeApi>(() => {
     const result = evaluate(config.blocks, state);
