@@ -165,7 +165,7 @@ Plans:
 Plans:
 **Wave 1**
 
-- [ ] 37-01-PLAN.md — Schema & backend contracts: 031_plugins.sql migration (plugin_versions, plugin_installs, installed_action_grants extension, builtin seed + auto-install/auto-grant backfill), plugins.types.ts, dto/plugins.dto.ts
+- [x] 37-01-PLAN.md — Schema & backend contracts: 031_plugins.sql migration (plugin_versions, plugin_installs, installed_action_grants extension, builtin seed + auto-install/auto-grant backfill), plugins.types.ts, dto/plugins.dto.ts
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -278,7 +278,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
 | 35. Action & Capability Foundation | v7.0 | 6/6 | Complete   | 2026-07-21 |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 3/3 | Complete   | 2026-07-22 |
-| 37. Backend Plugin Registry & Install | v7.0 | 0/8 | Planned | - |
+| 37. Backend Plugin Registry & Install | v7.0 | 1/8 | In Progress|  |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
 | 39. Marketplace Publish & Review Gate | v7.0 | 0/TBD | Not started | - |
 | 40. Connector Registry Foundation | v7.0 | 0/TBD | Not started | - |

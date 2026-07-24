@@ -4,8 +4,8 @@ milestone: v7.0
 milestone_name: Mini Program v3 & Connector Lifecycle
 status: executing
 stopped_at: Phase 37 context gathered
-last_updated: "2026-07-22T11:45:16.118Z"
-last_activity: 2026-07-22 -- Phase 37 planning complete
+last_updated: "2026-07-24T05:54:23.203Z"
+last_activity: 2026-07-24 -- Phase 37 execution started
 progress:
   total_phases: 8
   completed_phases: 2
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-20)
 
 **Core value:** Dispatchers must never be able to assign a load to a client who is over their credit limit or has a bad payment history - the risk semaphore is a hard, visible block, not a suggestion.
-**Current focus:** Phase 36 — mini-program-to-durable-action-wiring
+**Current focus:** Phase 37 — backend-plugin-registry-install
 
 ## Current Position
 
-Phase: 36 (mini-program-to-durable-action-wiring) — COMPLETE (code); live UAT deferred
-Plan: 3 of 3 (all summaries written)
-Status: Ready to execute
-Last activity: 2026-07-22 -- Phase 37 planning complete
+Phase: 37 (backend-plugin-registry-install) — EXECUTING
+Plan: 1 of 8
+Status: Executing Phase 37
+Last activity: 2026-07-24 -- Phase 37 execution started
 
 ## Accumulated Context
 
