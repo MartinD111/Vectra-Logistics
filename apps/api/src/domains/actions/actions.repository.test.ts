@@ -215,7 +215,7 @@ test('invocationDetail returns invocation + ordered steps when found', async () 
   assert.match(calls[1], /ORDER BY step_order ASC/);
 });
 
-test('createGrant upserts via ON CONFLICT (tenant_id, action_kind) DO UPDATE', async () => {
+test('createGrant upserts via ON CONFLICT (tenant_id, plugin_install_id, action_kind) DO UPDATE', async () => {
   let capturedSql = '';
   mock.method(db, 'query', async (sql: string) => {
     capturedSql = sql;
@@ -228,8 +228,80 @@ test('createGrant upserts via ON CONFLICT (tenant_id, action_kind) DO UPDATE', a
     grantedBy: 'user-1',
   });
 
-  assert.match(capturedSql, /ON CONFLICT \(tenant_id, action_kind\) DO UPDATE SET granted_by = EXCLUDED\.granted_by/);
+  assert.match(
+    capturedSql,
+    /ON CONFLICT \(tenant_id, plugin_install_id, action_kind\) DO UPDATE SET granted_by = EXCLUDED\.granted_by/,
+  );
   assert.equal(result.id, 'grant-1');
+});
+
+test('ActionInvokeEnvelopeSchema accepts a request that carries plugin_id', async () => {
+  const { ActionInvokeEnvelopeSchema } = await import('./dto/actions.dto');
+  const parsed = ActionInvokeEnvelopeSchema.safeParse({
+    action_kind: 'action.workflow.run',
+    input: {},
+    plugin_id: 'vectra.runworkflow',
+  });
+
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    assert.equal(parsed.data.plugin_id, 'vectra.runworkflow');
+  }
+});
+
+test('ActionInvokeEnvelopeSchema still succeeds when plugin_id is omitted (backward compatible)', async () => {
+  const { ActionInvokeEnvelopeSchema } = await import('./dto/actions.dto');
+  const parsed = ActionInvokeEnvelopeSchema.safeParse({
+    action_kind: 'action.workflow.run',
+    input: {},
+  });
+
+  assert.equal(parsed.success, true);
+});
+
+test('resolvePluginInstallId issues a tenant+plugin_id-scoped SELECT and returns null on no match', async () => {
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    capturedSql = sql;
+    capturedParams = params;
+    return { rows: [] };
+  });
+
+  const result = await actionsRepository.resolvePluginInstallId('tenant-1', 'vectra.runworkflow');
+
+  assert.equal(result, null);
+  assert.match(capturedSql, /SELECT id FROM plugin_installs WHERE tenant_id = \$1 AND plugin_id = \$2/);
+  assert.deepEqual(capturedParams, ['tenant-1', 'vectra.runworkflow']);
+});
+
+test('findGrantForInvocation issues an install-scoped SELECT with IS NOT DISTINCT FROM on plugin_install_id', async () => {
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    capturedSql = sql;
+    capturedParams = params;
+    return { rows: [grant()] };
+  });
+
+  const result = await actionsRepository.findGrantForInvocation('tenant-1', 'action.workflow.run', 'install-1');
+
+  assert.match(capturedSql, /plugin_install_id IS NOT DISTINCT FROM \$3/);
+  assert.deepEqual(capturedParams, ['tenant-1', 'action.workflow.run', 'install-1']);
+  assert.deepEqual(result, grant());
+});
+
+test('findGrantForInvocation passes null as the third bind param for the legacy/system-caller fallback path', async () => {
+  let capturedParams: unknown[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    capturedParams = params;
+    return { rows: [] };
+  });
+
+  const result = await actionsRepository.findGrantForInvocation('tenant-1', 'action.workflow.run', null);
+
+  assert.equal(result, null);
+  assert.deepEqual(capturedParams, ['tenant-1', 'action.workflow.run', null]);
 });
 
 test('markRunning is scoped to id and tenant_id', async () => {

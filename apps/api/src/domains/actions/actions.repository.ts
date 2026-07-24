@@ -147,6 +147,35 @@ class ActionsRepository {
     return rows[0] ?? null;
   }
 
+  // Resolves a tenant's plugin_installs row from the manifest's stable string
+  // plugin id (031_plugins.sql). Returns null when the tenant has no install
+  // for that plugin — the caller (actions.service.ts::invoke()) treats that
+  // as a 403, never as "no scoping needed".
+  async resolvePluginInstallId(tenantId: string, pluginId: string): Promise<string | null> {
+    const { rows } = await db.query<{ id: string }>(
+      `SELECT id FROM plugin_installs WHERE tenant_id = $1 AND plugin_id = $2`,
+      [tenantId, pluginId],
+    );
+    return rows[0]?.id ?? null;
+  }
+
+  // Install-scoped grant lookup extending installed_action_grants (never a
+  // parallel table). pluginInstallId === null resolves the legacy/system
+  // caller shape via IS NOT DISTINCT FROM, matching a plugin_install_id IS
+  // NULL grant row.
+  async findGrantForInvocation(
+    tenantId: string,
+    actionKind: ActionKind,
+    pluginInstallId: string | null,
+  ): Promise<InstalledActionGrantRow | null> {
+    const { rows } = await db.query<InstalledActionGrantRow>(
+      `SELECT * FROM installed_action_grants
+       WHERE tenant_id = $1 AND action_kind = $2 AND plugin_install_id IS NOT DISTINCT FROM $3`,
+      [tenantId, actionKind, pluginInstallId],
+    );
+    return rows[0] ?? null;
+  }
+
   async createGrant(input: {
     tenantId: string;
     actionKind: ActionKind;
@@ -155,7 +184,7 @@ class ActionsRepository {
     const { rows } = await db.query<InstalledActionGrantRow>(
       `INSERT INTO installed_action_grants (tenant_id, action_kind, granted_by)
        VALUES ($1, $2, $3)
-       ON CONFLICT (tenant_id, action_kind) DO UPDATE SET granted_by = EXCLUDED.granted_by
+       ON CONFLICT (tenant_id, plugin_install_id, action_kind) DO UPDATE SET granted_by = EXCLUDED.granted_by
        RETURNING *`,
       [input.tenantId, input.actionKind, input.grantedBy],
     );
