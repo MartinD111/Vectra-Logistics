@@ -1,5 +1,6 @@
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { PoolClient } from 'pg';
 import { db } from '../../core/db';
 import { pluginsRepository } from './plugins.repository';
 import type { PluginInstallRow, PluginVersionRow } from './plugins.types';
@@ -128,4 +129,181 @@ test('listInstalls issues exactly 2 SQL statements regardless of row count, tena
   assert.equal(result[1].update_available_version, '2.0.0');
   assert.deepEqual(result[0].granted_action_kinds, ['action.workflow.run']);
   assert.deepEqual(result[1].granted_action_kinds, []);
+});
+
+test('findInstallById is tenant-scoped', async () => {
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    capturedSql = sql;
+    capturedParams = params;
+    return { rows: [installRow()] };
+  });
+
+  const result = await pluginsRepository.findInstallById('tenant-1', 'install-1');
+
+  assert.match(capturedSql, /WHERE id = \$1 AND tenant_id = \$2/);
+  assert.deepEqual(capturedParams, ['install-1', 'tenant-1']);
+  assert.equal(result?.id, 'install-1');
+});
+
+// Test 5
+test('insertInstall runs on the passed-in client (never db.query) and returns null on ON CONFLICT DO NOTHING no-op', async () => {
+  let ranOnDb = false;
+  mock.method(db, 'query', async () => {
+    ranOnDb = true;
+    return { rows: [] };
+  });
+
+  let capturedSql = '';
+  const fakeClient = {
+    query: async (sql: string) => {
+      capturedSql = sql;
+      return { rows: [] };
+    },
+  } as unknown as PoolClient;
+
+  const result = await pluginsRepository.insertInstall(fakeClient, {
+    tenantId: 'tenant-1',
+    pluginId: 'vectra.dedupe',
+    pinnedVersion: '1.0.0',
+    pinnedVersionId: 'version-1',
+    originAtInstall: 'builtin',
+    confirmedActionKinds: [],
+    installedBy: null,
+  });
+
+  assert.equal(result, null);
+  assert.match(capturedSql, /INSERT INTO plugin_installs/);
+  assert.match(capturedSql, /ON CONFLICT \(tenant_id, plugin_id\) DO NOTHING/);
+  assert.match(capturedSql, /RETURNING \*/);
+  assert.equal(ranOnDb, false);
+});
+
+// Test 6
+test('updateInstallVersion is tenant+id scoped and runs on the passed-in client', async () => {
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  const fakeClient = {
+    query: async (sql: string, params: unknown[]) => {
+      capturedSql = sql;
+      capturedParams = params;
+      return { rows: [installRow({ pinned_version: '2.0.0' })] };
+    },
+  } as unknown as PoolClient;
+
+  const result = await pluginsRepository.updateInstallVersion(fakeClient, {
+    tenantId: 'tenant-1',
+    installId: 'install-1',
+    pinnedVersion: '2.0.0',
+    pinnedVersionId: 'version-2',
+    confirmedActionKinds: ['action.workflow.run'],
+  });
+
+  assert.match(capturedSql, /WHERE id = \$4 AND tenant_id = \$5/);
+  assert.deepEqual(capturedParams, ['2.0.0', 'version-2', ['action.workflow.run'], 'install-1', 'tenant-1']);
+  assert.equal(result.pinned_version, '2.0.0');
+});
+
+// Test 7
+test('deleteInstall is tenant-scoped and runs on the passed-in client, no unscoped variant', async () => {
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  const fakeClient = {
+    query: async (sql: string, params: unknown[]) => {
+      capturedSql = sql;
+      capturedParams = params;
+      return { rows: [] };
+    },
+  } as unknown as PoolClient;
+
+  await pluginsRepository.deleteInstall(fakeClient, 'tenant-1', 'install-1');
+
+  assert.match(capturedSql, /DELETE FROM plugin_installs WHERE id = \$1 AND tenant_id = \$2/);
+  assert.deepEqual(capturedParams, ['install-1', 'tenant-1']);
+});
+
+test('replaceInstallGrants always deletes existing grants first, even when the new set is empty (not special-cased into a no-op)', async () => {
+  const calls: { sql: string; params: unknown[] }[] = [];
+  const fakeClient = {
+    query: async (sql: string, params: unknown[]) => {
+      calls.push({ sql, params });
+      return { rows: [] };
+    },
+  } as unknown as PoolClient;
+
+  await pluginsRepository.replaceInstallGrants(fakeClient, {
+    tenantId: 'tenant-1',
+    installId: 'install-1',
+    actionKinds: [],
+    grantedBy: 'user-1',
+  });
+
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /DELETE FROM installed_action_grants WHERE plugin_install_id = \$1/);
+  assert.deepEqual(calls[0].params, ['install-1']);
+
+  calls.length = 0;
+  await pluginsRepository.replaceInstallGrants(fakeClient, {
+    tenantId: 'tenant-1',
+    installId: 'install-1',
+    actionKinds: ['action.workflow.run', 'action.notification.create'],
+    grantedBy: 'user-1',
+  });
+
+  assert.equal(calls.length, 3);
+  assert.match(calls[0].sql, /DELETE FROM installed_action_grants/);
+  assert.match(calls[1].sql, /INSERT INTO installed_action_grants/);
+  assert.deepEqual(calls[1].params, ['tenant-1', 'action.workflow.run', 'install-1', 'user-1']);
+  assert.match(calls[2].sql, /INSERT INTO installed_action_grants/);
+  assert.deepEqual(calls[2].params, ['tenant-1', 'action.notification.create', 'install-1', 'user-1']);
+});
+
+// Test 8
+test('countProgramsUsingPlugin is tenant-scoped, uses jsonb_path_exists, and runs on the passed-in client', async () => {
+  let ranOnDb = false;
+  mock.method(db, 'query', async () => {
+    ranOnDb = true;
+    return { rows: [] };
+  });
+
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  const fakeClient = {
+    query: async (sql: string, params: unknown[]) => {
+      capturedSql = sql;
+      capturedParams = params;
+      return { rows: [{ count: 3 }] };
+    },
+  } as unknown as PoolClient;
+
+  const result = await pluginsRepository.countProgramsUsingPlugin(fakeClient, 'tenant-1', 'vectra.dedupe');
+
+  assert.equal(result, 3);
+  assert.match(capturedSql, /company_id = \$1/);
+  assert.match(capturedSql, /jsonb_path_exists/);
+  assert.deepEqual(capturedParams, ['tenant-1', 'vectra.dedupe']);
+  assert.equal(ranOnDb, false);
+});
+
+// Test 9
+test('ensureBuiltinInstalls is scoped to a single tenant, idempotent, and never joins companies (no cross-company backfill)', async () => {
+  const calls: { sql: string; params: unknown[] }[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    calls.push({ sql, params });
+    return { rows: [] };
+  });
+
+  await pluginsRepository.ensureBuiltinInstalls('tenant-1');
+
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].sql, /INSERT INTO plugin_installs/);
+  assert.match(calls[0].sql, /WHERE pv\.origin = 'builtin' AND pv\.publisher_company_id IS NULL/);
+  assert.match(calls[0].sql, /ON CONFLICT \(tenant_id, plugin_id\) DO NOTHING/);
+  assert.deepEqual(calls[0].params, ['tenant-1']);
+  assert.doesNotMatch(calls[0].sql, /FROM companies/);
+
+  assert.match(calls[1].sql, /INSERT INTO installed_action_grants/);
+  assert.match(calls[1].sql, /WHERE pi\.tenant_id = \$1 AND pi\.origin_at_install = 'builtin'/);
+  assert.deepEqual(calls[1].params, ['tenant-1']);
 });

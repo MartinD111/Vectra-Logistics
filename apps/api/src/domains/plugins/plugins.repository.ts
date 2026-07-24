@@ -1,7 +1,9 @@
+import type { PoolClient } from 'pg';
 import { db } from '../../core/db';
 import type {
   PluginInstallDetail,
   PluginInstallRow,
+  PluginOrigin,
   PluginVersionRow,
 } from './plugins.types';
 
@@ -114,6 +116,132 @@ class PluginsRepository {
         update_available_version: updateAvailableVersion,
       };
     });
+  }
+
+  // Standalone pre-transaction existence check — called before Plan 37-04's
+  // uninstall()/upgrade() even open a transaction.
+  async findInstallById(tenantId: string, installId: string): Promise<PluginInstallRow | null> {
+    const { rows } = await db.query<PluginInstallRow>(
+      `SELECT * FROM plugin_installs WHERE id = $1 AND tenant_id = $2`,
+      [installId, tenantId],
+    );
+    return rows[0] ?? null;
+  }
+
+  // Takes a PoolClient FIRST so Plan 37-04's install() can run this INSERT and
+  // the subsequent replaceInstallGrants() call inside one BEGIN/COMMIT/ROLLBACK
+  // on a single connection. Returns null (never throws, never fabricates a row)
+  // on an ON CONFLICT DO NOTHING no-op — the service layer decides that means
+  // "already installed".
+  async insertInstall(client: PoolClient, input: {
+    tenantId: string;
+    pluginId: string;
+    pinnedVersion: string;
+    pinnedVersionId: string;
+    originAtInstall: PluginOrigin;
+    confirmedActionKinds: string[];
+    installedBy: string | null;
+  }): Promise<PluginInstallRow | null> {
+    const { rows } = await client.query<PluginInstallRow>(
+      `INSERT INTO plugin_installs
+         (tenant_id, plugin_id, pinned_version, pinned_version_id, origin_at_install, confirmed_action_kinds, installed_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (tenant_id, plugin_id) DO NOTHING
+       RETURNING *`,
+      [
+        input.tenantId,
+        input.pluginId,
+        input.pinnedVersion,
+        input.pinnedVersionId,
+        input.originAtInstall,
+        input.confirmedActionKinds,
+        input.installedBy,
+      ],
+    );
+    return rows[0] ?? null;
+  }
+
+  async updateInstallVersion(client: PoolClient, input: {
+    tenantId: string;
+    installId: string;
+    pinnedVersion: string;
+    pinnedVersionId: string;
+    confirmedActionKinds: string[];
+  }): Promise<PluginInstallRow> {
+    const { rows } = await client.query<PluginInstallRow>(
+      `UPDATE plugin_installs
+       SET pinned_version = $1, pinned_version_id = $2, confirmed_action_kinds = $3, updated_at = NOW()
+       WHERE id = $4 AND tenant_id = $5
+       RETURNING *`,
+      [input.pinnedVersion, input.pinnedVersionId, input.confirmedActionKinds, input.installId, input.tenantId],
+    );
+    return rows[0];
+  }
+
+  async deleteInstall(client: PoolClient, tenantId: string, installId: string): Promise<void> {
+    await client.query(
+      `DELETE FROM plugin_installs WHERE id = $1 AND tenant_id = $2`,
+      [installId, tenantId],
+    );
+  }
+
+  // Runs inside the caller's transaction. Always issues the DELETE, even when
+  // the new action-kind set is empty — do not special-case an empty array
+  // into a no-op, or a grant revocation would silently fail to clear rows.
+  async replaceInstallGrants(
+    client: PoolClient,
+    input: { tenantId: string; installId: string; actionKinds: string[]; grantedBy: string | null },
+  ): Promise<void> {
+    await client.query(
+      `DELETE FROM installed_action_grants WHERE plugin_install_id = $1`,
+      [input.installId],
+    );
+    for (const actionKind of input.actionKinds) {
+      await client.query(
+        `INSERT INTO installed_action_grants (tenant_id, action_kind, plugin_install_id, granted_by)
+         VALUES ($1, $2, $3, $4)`,
+        [input.tenantId, actionKind, input.installId, input.grantedBy],
+      );
+    }
+  }
+
+  // Takes a PoolClient FIRST so Plan 37-04's uninstall() can run this in-use
+  // check and the subsequent DELETE FROM plugin_installs inside ONE
+  // transaction on the SAME connection — closing the check-then-act race
+  // (a concurrent program save referencing the plugin between the check and
+  // the delete cannot slip through only if both queries share one client).
+  async countProgramsUsingPlugin(client: PoolClient, tenantId: string, pluginId: string): Promise<number> {
+    const { rows } = await client.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count FROM programs
+       WHERE company_id = $1
+         AND jsonb_path_exists(config, '$.blocks[*] ? (@.kind == "plugin" && @.pluginId == $pid)', jsonb_build_object('pid', $2::text))`,
+      [tenantId, pluginId],
+    );
+    return rows[0]?.count ?? 0;
+  }
+
+  // Lazy per-tenant self-heal for companies created after the Plan 37-01
+  // migration ran. Called standalone from plugins.service.ts::listInstalls
+  // OUTSIDE any transaction — correctly takes no `client` parameter. Both
+  // statements are scoped to the single tenant via $1, never a cross-company
+  // `companies` join/backfill.
+  async ensureBuiltinInstalls(tenantId: string): Promise<void> {
+    await db.query(
+      `INSERT INTO plugin_installs (tenant_id, plugin_id, pinned_version, pinned_version_id, origin_at_install, confirmed_action_kinds)
+       SELECT $1, pv.plugin_id, pv.version, pv.id, 'builtin', pv.declared_action_kinds
+       FROM plugin_versions pv
+       WHERE pv.origin = 'builtin' AND pv.publisher_company_id IS NULL
+       ON CONFLICT (tenant_id, plugin_id) DO NOTHING`,
+      [tenantId],
+    );
+    await db.query(
+      `INSERT INTO installed_action_grants (tenant_id, action_kind, plugin_install_id, granted_by)
+       SELECT pi.tenant_id, unnest(pi.confirmed_action_kinds), pi.id, NULL
+       FROM plugin_installs pi
+       WHERE pi.tenant_id = $1 AND pi.origin_at_install = 'builtin'
+       ON CONFLICT ON CONSTRAINT installed_action_grants_tenant_install_kind_uniq DO NOTHING`,
+      [tenantId],
+    );
   }
 }
 
