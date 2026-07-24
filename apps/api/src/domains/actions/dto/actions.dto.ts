@@ -73,6 +73,11 @@ export const ActionInvokeEnvelopeSchema = z.object({
   action_kind: z.enum(ACTION_KINDS),
   input: z.record(z.string(), z.unknown()).default({}),
   idempotency_key: z.string().trim().min(1).max(200).optional(),
+  // Identifies which plugin install is invoking, so
+  // actions.service.ts::invoke() can resolve an install-scoped grant instead
+  // of a bare tenant-wide one; optional for backward compatibility with any
+  // non-plugin/system caller.
+  plugin_id: z.string().trim().min(1).max(200).optional(),
 });
 
 // Deliberately does NOT include a company_id field; the grant's tenant scope
