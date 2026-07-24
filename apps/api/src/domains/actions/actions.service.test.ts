@@ -147,8 +147,8 @@ function makeFakeClient(): PoolClient {
   } as unknown as PoolClient;
 }
 
-test('invoke rejects an undeclared action_kind with 400 before findGrant runs (ACT-01)', async () => {
-  const findGrantMock = mock.method(actionsRepository, 'findGrant', async () => grantRow());
+test('invoke rejects an undeclared action_kind with 400 before findGrantForInvocation runs (ACT-01)', async () => {
+  const findGrantMock = mock.method(actionsRepository, 'findGrantForInvocation', async () => grantRow());
 
   await assert.rejects(
     actionsService.invoke(ctx(), { action_kind: 'action.unknown.thing', input: {} }),
@@ -157,8 +157,8 @@ test('invoke rejects an undeclared action_kind with 400 before findGrant runs (A
   assert.equal(findGrantMock.mock.calls.length, 0);
 });
 
-test('invoke rejects a per-kind schema violation with 400 before findGrant runs (ACT-01)', async () => {
-  const findGrantMock = mock.method(actionsRepository, 'findGrant', async () => grantRow());
+test('invoke rejects a per-kind schema violation with 400 before findGrantForInvocation runs (ACT-01)', async () => {
+  const findGrantMock = mock.method(actionsRepository, 'findGrantForInvocation', async () => grantRow());
 
   await assert.rejects(
     actionsService.invoke(ctx(), { action_kind: 'action.notification.create', input: { title: 123 } }),
@@ -168,7 +168,7 @@ test('invoke rejects a per-kind schema violation with 400 before findGrant runs 
 });
 
 test('invoke rejects with 403 when no grant exists even with a valid action.invoke capability (ACT-02)', async () => {
-  mock.method(actionsRepository, 'findGrant', async () => null);
+  mock.method(actionsRepository, 'findGrantForInvocation', async () => null);
 
   await assert.rejects(
     actionsService.invoke(ctx(), { action_kind: 'action.notification.create', input: { title: 'Hi' } }),
@@ -177,7 +177,7 @@ test('invoke rejects with 403 when no grant exists even with a valid action.invo
 });
 
 test('invoke proceeds past the grant check, creates a durable invocation, and audits exactly once when a grant exists (ACT-02, ACT-04)', async () => {
-  const findGrantMock = mock.method(actionsRepository, 'findGrant', async () => grantRow());
+  const findGrantMock = mock.method(actionsRepository, 'findGrantForInvocation', async () => grantRow());
   mock.method(db, 'connect', async () => makeFakeClient());
   const handlerMock = mock.method(ACTION_HANDLERS, 'action.notification.create', async () => ({
     notification_id: 'notification-1',
@@ -198,7 +198,7 @@ test('invoke proceeds past the grant check, creates a durable invocation, and au
   });
 
   assert.equal(findGrantMock.mock.calls.length, 1);
-  assert.deepEqual(findGrantMock.mock.calls[0]!.arguments, ['tenant-1', 'action.notification.create']);
+  assert.deepEqual(findGrantMock.mock.calls[0]!.arguments, ['tenant-1', 'action.notification.create', null]);
   assert.equal(handlerMock.mock.calls.length, 1);
   assert.equal(insertStepMock.mock.calls.length, 1);
   assert.equal(markCompleteMock.mock.calls.length, 1);
@@ -210,7 +210,7 @@ test('invoke proceeds past the grant check, creates a durable invocation, and au
 });
 
 test('invoke deduplicates a repeated idempotency key without re-running the handler, and audits only the creating call (ACT-03)', async () => {
-  mock.method(actionsRepository, 'findGrant', async () => grantRow());
+  mock.method(actionsRepository, 'findGrantForInvocation', async () => grantRow());
   mock.method(db, 'connect', async () => makeFakeClient());
   const handlerMock = mock.method(ACTION_HANDLERS, 'action.notification.create', async () => ({
     notification_id: 'notification-1',
@@ -248,7 +248,7 @@ test('invoke deduplicates a repeated idempotency key without re-running the hand
 });
 
 test('invoke action.workflow.run genuinely delegates to workflowsService.manualRun, not a stub (ACT-03 / Pitfall 5)', async () => {
-  mock.method(actionsRepository, 'findGrant', async () => grantRow({ action_kind: 'action.workflow.run' }));
+  mock.method(actionsRepository, 'findGrantForInvocation', async () => grantRow({ action_kind: 'action.workflow.run' }));
   mock.method(db, 'connect', async () => makeFakeClient());
   mock.method(actionsRepository, 'createOrFindInvocation', async () => ({
     invocation: invocationRow({ action_kind: 'action.workflow.run' }),
@@ -275,7 +275,7 @@ test('invoke action.workflow.run genuinely delegates to workflowsService.manualR
 });
 
 test('invoke redacts sensitive fields into both storage and the audit payload, and durably records + audits a not-implemented action kind before surfacing 501 (ACT-04, D-02)', async () => {
-  mock.method(actionsRepository, 'findGrant', async () => grantRow({ action_kind: 'action.record.update' }));
+  mock.method(actionsRepository, 'findGrantForInvocation', async () => grantRow({ action_kind: 'action.record.update' }));
   mock.method(db, 'connect', async () => makeFakeClient());
   let persistedInputRedacted: Record<string, unknown> = {};
   mock.method(
@@ -348,7 +348,7 @@ test('createGrant derives tenant_id from RequestContext, ignoring any company_id
 });
 
 test('invoke never calls insertDurableEvent — no event_outbox row is written for an action invocation (locked ACT-03 interpretation)', async () => {
-  mock.method(actionsRepository, 'findGrant', async () => grantRow());
+  mock.method(actionsRepository, 'findGrantForInvocation', async () => grantRow());
   mock.method(db, 'connect', async () => makeFakeClient());
   mock.method(ACTION_HANDLERS, 'action.notification.create', async () => ({ notification_id: 'notification-1' }));
   mock.method(actionsRepository, 'createOrFindInvocation', async () => ({ invocation: invocationRow(), created: true }));
@@ -367,4 +367,96 @@ test('invoke never calls insertDurableEvent — no event_outbox row is written f
   await actionsService.invoke(ctx(), { action_kind: 'action.notification.create', input: { title: 'Hi' } });
 
   assert.equal(insertDurableEventMock.mock.calls.length, 0);
+});
+
+test("invoke resolves an install-scoped grant for plugin_id vectra.runworkflow, keeping Phase 36's builtin Run Workflow caller working under the per-install check (D-05, PLG-04)", async () => {
+  const resolveInstallMock = mock.method(
+    actionsRepository,
+    'resolvePluginInstallId',
+    async () => 'install-1',
+  );
+  const findGrantMock = mock.method(
+    actionsRepository,
+    'findGrantForInvocation',
+    async () => grantRow({ action_kind: 'action.workflow.run' }),
+  );
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(actionsRepository, 'createOrFindInvocation', async () => ({
+    invocation: invocationRow({ action_kind: 'action.workflow.run' }),
+    created: true,
+  }));
+  mock.method(actionsRepository, 'markRunning', async () => invocationRow({ action_kind: 'action.workflow.run', status: 'running', attempts: 1 }));
+  mock.method(actionsRepository, 'insertStep', async () => stepRow({ action_kind: 'action.workflow.run' }));
+  mock.method(actionsRepository, 'markComplete', async () => invocationRow({ action_kind: 'action.workflow.run', status: 'succeeded' }));
+  mock.method(actionsRepository, 'invocationDetail', async () => ({
+    invocation: invocationRow({ action_kind: 'action.workflow.run', status: 'succeeded' }),
+    steps: [stepRow({ action_kind: 'action.workflow.run' })],
+  }));
+  mock.method(activityLog, 'recordEvent', async () => {});
+  const manualRunDetail: WorkflowRunDetail = { run: workflowRun(), steps: [workflowStep()] };
+  mock.method(workflowsService, 'manualRun', async () => manualRunDetail);
+
+  const detail = await actionsService.invoke(ctx(), {
+    action_kind: 'action.workflow.run',
+    input: { workflow_id: 'workflow-1' },
+    plugin_id: 'vectra.runworkflow',
+  });
+
+  assert.equal(detail.invocation.status, 'succeeded');
+  assert.equal(resolveInstallMock.mock.calls.length, 1);
+  assert.deepEqual(resolveInstallMock.mock.calls[0]!.arguments, ['tenant-1', 'vectra.runworkflow']);
+  assert.equal(findGrantMock.mock.calls.length, 1);
+  assert.deepEqual(findGrantMock.mock.calls[0]!.arguments, ['tenant-1', 'action.workflow.run', 'install-1']);
+});
+
+test('invoke rejects with 403 before findGrantForInvocation ever runs when plugin_id has no matching plugin_installs row', async () => {
+  const resolveInstallMock = mock.method(actionsRepository, 'resolvePluginInstallId', async () => null);
+  const findGrantMock = mock.method(actionsRepository, 'findGrantForInvocation', async () => grantRow());
+
+  await assert.rejects(
+    actionsService.invoke(ctx(), {
+      action_kind: 'action.workflow.run',
+      input: { workflow_id: 'workflow-1' },
+      plugin_id: 'vectra.unknownplugin',
+    }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+
+  assert.equal(resolveInstallMock.mock.calls.length, 1);
+  assert.equal(findGrantMock.mock.calls.length, 0);
+});
+
+test('invoke never calls resolvePluginInstallId when plugin_id is omitted, and resolves the legacy plugin_install_id IS NULL grant', async () => {
+  const resolveInstallMock = mock.method(actionsRepository, 'resolvePluginInstallId', async () => 'install-1');
+  const findGrantMock = mock.method(actionsRepository, 'findGrantForInvocation', async () => grantRow());
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(ACTION_HANDLERS, 'action.notification.create', async () => ({ notification_id: 'notification-1' }));
+  mock.method(actionsRepository, 'createOrFindInvocation', async () => ({ invocation: invocationRow(), created: true }));
+  mock.method(actionsRepository, 'markRunning', async () => invocationRow({ status: 'running', attempts: 1 }));
+  mock.method(actionsRepository, 'insertStep', async () => stepRow());
+  mock.method(actionsRepository, 'markComplete', async () => invocationRow({ status: 'succeeded' }));
+  mock.method(actionsRepository, 'invocationDetail', async () => ({
+    invocation: invocationRow({ status: 'succeeded' }),
+    steps: [stepRow()],
+  }));
+  mock.method(activityLog, 'recordEvent', async () => {});
+
+  const detail = await actionsService.invoke(ctx(), {
+    action_kind: 'action.notification.create',
+    input: { title: 'Hi' },
+  });
+
+  assert.equal(detail.invocation.status, 'succeeded');
+  assert.equal(resolveInstallMock.mock.calls.length, 0);
+  assert.equal(findGrantMock.mock.calls.length, 1);
+  assert.deepEqual(findGrantMock.mock.calls[0]!.arguments, ['tenant-1', 'action.notification.create', null]);
+});
+
+test('invoke rejects with 403 when findGrantForInvocation returns null, mirroring the existing no-grant test but against the new install-scoped lookup', async () => {
+  mock.method(actionsRepository, 'findGrantForInvocation', async () => null);
+
+  await assert.rejects(
+    actionsService.invoke(ctx(), { action_kind: 'action.notification.create', input: { title: 'Hi' } }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
 });

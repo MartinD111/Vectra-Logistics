@@ -32,7 +32,12 @@ class ActionsService {
 
     const parsedEnvelope = ActionInvokeEnvelopeSchema.safeParse(body);
     if (!parsedEnvelope.success) throw new AppError(400, validationMessage(parsedEnvelope.error));
-    const { action_kind: actionKind, input, idempotency_key: idempotencyKeyInput } = parsedEnvelope.data;
+    const {
+      action_kind: actionKind,
+      input,
+      idempotency_key: idempotencyKeyInput,
+      plugin_id: pluginIdInput,
+    } = parsedEnvelope.data;
 
     const parsedInput = ACTION_INPUT_SCHEMAS[actionKind].safeParse(input);
     if (!parsedInput.success) throw new AppError(400, validationMessage(parsedInput.error));
@@ -40,8 +45,19 @@ class ActionsService {
     // NEW check with no analog in workflows.service.ts::manualRun — queried on
     // every single call, never cached, and enforced strictly after the coarse
     // 'action.invoke' capability check, which is documented as insufficient
-    // on its own (RESEARCH.md Pitfall 2).
-    const grant = await actionsRepository.findGrant(tenantId, actionKind);
+    // on its own (RESEARCH.md Pitfall 2). Grants are now install-scoped: a
+    // caller that supplies plugin_id must resolve a real plugin_installs row
+    // for this tenant before any grant lookup runs (T-37-07); a caller that
+    // omits plugin_id falls back to the legacy plugin_install_id IS NULL
+    // grant shape for backward compatibility with non-plugin/system callers.
+    let pluginInstallId: string | null = null;
+    if (pluginIdInput) {
+      pluginInstallId = await actionsRepository.resolvePluginInstallId(tenantId, pluginIdInput);
+      if (!pluginInstallId) {
+        throw new AppError(403, `No install found for plugin: ${pluginIdInput}`);
+      }
+    }
+    const grant = await actionsRepository.findGrantForInvocation(tenantId, actionKind, pluginInstallId);
     if (!grant) {
       throw new AppError(403, `No capability grant for action kind: ${actionKind}`);
     }
