@@ -94,3 +94,10 @@ None - no external service configuration required.
 ---
 *Phase: 37-backend-plugin-registry-install*
 *Completed: 2026-07-24*
+
+## Self-Check: PASSED
+
+- FOUND: apps/workspaces/src/lib/hooks/usePluginInstalls.ts
+- FOUND: apps/workspaces/src/components/settings/InstalledPluginsCard.tsx
+- FOUND commit: d7ab17a
+- FOUND commit: 7cf5711
