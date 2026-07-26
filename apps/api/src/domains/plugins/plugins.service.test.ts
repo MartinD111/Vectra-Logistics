@@ -294,15 +294,27 @@ test('listAvailable and listVersions both assertCapability(program.build) and re
   );
 });
 
+// WR-05: AuthorPluginSchema now asserts a minimum structural shape on
+// manifest (non-empty settingsSchema/uiSchema arrays, well-formed
+// logic.kind/logic.source) — this helper is the one valid baseline every
+// authorAndInstall test's manifest is built from.
+function authorManifest(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'acme.custom',
+    title: 'Custom Block',
+    version: '1.0.0',
+    group: 'process',
+    settingsSchema: [],
+    uiSchema: [{ node: 'text', text: 'Hello' }],
+    logic: { kind: 'transform', source: 'return rows;' },
+    ...overrides,
+  };
+}
+
 function authorBody(overrides: Record<string, unknown> = {}) {
   return {
     pluginId: 'acme.custom',
-    manifest: {
-      id: 'acme.custom',
-      title: 'Custom Block',
-      version: '1.0.0',
-      group: 'process',
-    },
+    manifest: authorManifest(),
     ...overrides,
   };
 }
@@ -389,7 +401,7 @@ test('authorAndInstall forces origin=ai, version=1.0.0, and overwrites manifest.
 
   await pluginsService.authorAndInstall(
     ctx(),
-    authorBody({ manifest: { id: 'stale.mismatched.id', title: 'Custom Block', version: '1.0.0', group: 'process' } }),
+    authorBody({ manifest: authorManifest({ id: 'stale.mismatched.id' }) }),
   );
 
   const insertVersionArg = insertVersionMock.mock.calls[0]!.arguments[1] as {
@@ -422,13 +434,7 @@ test('authorAndInstall always forces confirmedActionKinds to [] even when the ma
   await pluginsService.authorAndInstall(
     ctx(),
     authorBody({
-      manifest: {
-        id: 'acme.custom',
-        title: 'Custom Block',
-        version: '1.0.0',
-        group: 'process',
-        durableAction: { kind: 'action.workflow.run' },
-      },
+      manifest: authorManifest({ durableAction: { kind: 'action.workflow.run' } }),
     }),
   );
 
@@ -536,6 +542,29 @@ test('authorAndInstall passes insertVersion exactly the documented key set — n
       'createdBy',
     ].sort(),
   );
+});
+
+test('authorAndInstall rejects 400 and never opens a transaction when manifest.uiSchema is missing/empty (WR-05 minimum structural shape)', async () => {
+  const connectMock = mock.method(db, 'connect', async () => makeFakeClient());
+
+  await assert.rejects(
+    pluginsService.authorAndInstall(ctx(), authorBody({ manifest: authorManifest({ uiSchema: [] }) })),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+  assert.equal(connectMock.mock.calls.length, 0);
+});
+
+test('authorAndInstall rejects 400 and never opens a transaction when manifest.logic is malformed (WR-05 minimum structural shape)', async () => {
+  const connectMock = mock.method(db, 'connect', async () => makeFakeClient());
+
+  await assert.rejects(
+    pluginsService.authorAndInstall(
+      ctx(),
+      authorBody({ manifest: authorManifest({ logic: { kind: 'not-a-real-kind', source: '' } }) }),
+    ),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+  assert.equal(connectMock.mock.calls.length, 0);
 });
 
 test('grantCapabilities rejects 403 for a non-admin context (same gate as install/upgrade/uninstall)', async () => {

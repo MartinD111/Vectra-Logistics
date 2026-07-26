@@ -20,14 +20,19 @@ export type UpgradePluginInstallDto = z.infer<typeof UpgradePluginInstallSchema>
 // scope for every plugins mutation always comes from requireCompanyId(ctx)
 // in plugins.service.ts (Plan 37-04), never from the request body.
 
-// `manifest` is deliberately loose/passthrough here — the backend never
-// re-implements or loosens `validateManifest()` (apps/workspaces' own
-// structural check that already ran client-side before this request was
-// sent). Only the fields the backend itself needs to trust are pinned
-// (fixed version, known group enum); everything else (settingsSchema,
-// uiSchema, logic, durableAction, description, icon, ...) flows through
-// untyped as opaque JSONB. `pluginId` — not `manifest.id` — is the
-// authoritative identifier: Plan 38-02's service must overwrite
+// `manifest` is mostly loose/passthrough here — the backend never
+// re-implements or loosens the FULL structural surface of
+// `validateManifest()` (apps/workspaces' own client-side check). Beyond the
+// pinned identity fields (fixed version, known group enum), this schema only
+// asserts the minimum shape (WR-05) `validateManifest()` itself treats as
+// required — non-empty `settingsSchema`/`uiSchema` arrays and a well-formed
+// `logic.kind`/`logic.source` — so a structurally-broken manifest sent by a
+// caller that bypasses the workspaces app's own validation entirely (any
+// direct `POST /author` caller with `program.build`) is rejected with a 400
+// here rather than only failing later, for a different teammate, at
+// render/transform time. Everything else (description, icon, ...) still
+// flows through untyped as opaque JSONB. `pluginId` — not `manifest.id` —
+// is the authoritative identifier: Plan 38-02's service must overwrite
 // `manifest.id`/`manifest.version` from `pluginId`/`'1.0.0'` before
 // persisting, so a stale/mismatched `manifest.id` sent by the client can
 // never diverge from the `plugin_versions.plugin_id` column that
@@ -45,6 +50,14 @@ export const AuthorPluginSchema = z.object({
       title: z.string().trim().min(1),
       version: z.literal('1.0.0'),
       group: z.enum(['input', 'process', 'output', 'layout']),
+      settingsSchema: z.array(z.unknown()),
+      uiSchema: z.array(z.unknown()).min(1, 'uiSchema must declare at least one node'),
+      logic: z
+        .object({
+          kind: z.enum(['transform', 'action']),
+          source: z.string().min(1, 'logic.source is required'),
+        })
+        .passthrough(),
     })
     .passthrough(),
 });
