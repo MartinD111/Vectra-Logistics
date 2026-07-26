@@ -199,6 +199,69 @@ class PluginsService {
     };
   }
 
+  // D-10: lets a human later confirm and write grants for an AI plugin's
+  // declared-but-ungranted action kinds without bumping pinned_version.
+  // Admin-gated like install()/upgrade()/uninstall() — this is a real,
+  // state-changing capability-granting operation. Takes no request body:
+  // there is nothing for a client to supply that should influence the
+  // grant set — same "never trust client-supplied declared/confirmed
+  // action sets" convention as install()'s own comment above, except here
+  // there is no client input to mistrust in the first place, which is the
+  // point: this always writes exactly what the stored plugin_versions row
+  // declares.
+  async grantCapabilities(ctx: RequestContext, installId: string): Promise<PluginInstallDetail> {
+    assertCapability(ctx, 'workspace.admin');
+    const tenantId = requireCompanyId(ctx);
+    const userId = requireUserId(ctx);
+
+    const existing = await pluginsRepository.findInstallById(tenantId, installId);
+    if (!existing) throw new AppError(404, 'Plugin install not found');
+
+    const version = await pluginsRepository.getVersion(tenantId, existing.plugin_id, existing.pinned_version);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+
+    const declared = this.normalizeActionSet(version.declared_action_kinds);
+
+    const client = await db.connect();
+    let updated;
+    try {
+      await client.query('BEGIN');
+
+      await pluginsRepository.replaceInstallGrants(client, {
+        tenantId,
+        installId,
+        actionKinds: declared,
+        grantedBy: userId,
+      });
+
+      // pinnedVersion/pinnedVersionId are passed through UNCHANGED — this is
+      // not a real version bump; updateInstallVersion() is reused only to
+      // persist confirmed_action_kinds, satisfying D-10's "without bumping
+      // pinned_version".
+      updated = await pluginsRepository.updateInstallVersion(client, {
+        tenantId,
+        installId,
+        pinnedVersion: existing.pinned_version,
+        pinnedVersionId: existing.pinned_version_id,
+        confirmedActionKinds: declared,
+      });
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return {
+      install: updated,
+      manifest: version.manifest,
+      granted_action_kinds: declared,
+      update_available_version: null,
+    };
+  }
+
   async upgrade(ctx: RequestContext, installId: string, body: unknown): Promise<PluginInstallDetail> {
     assertCapability(ctx, 'workspace.admin');
     const tenantId = requireCompanyId(ctx);
