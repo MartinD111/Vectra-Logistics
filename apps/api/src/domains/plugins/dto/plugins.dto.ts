@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ACTION_KINDS } from '../../actions/actions.types';
 
 export const InstallPluginSchema = z.object({
   version: z.string().trim().min(1),
@@ -37,6 +38,20 @@ export type UpgradePluginInstallDto = z.infer<typeof UpgradePluginInstallSchema>
 // persisting, so a stale/mismatched `manifest.id` sent by the client can
 // never diverge from the `plugin_versions.plugin_id` column that
 // registry.ts's hydrate() keys off of.
+const DurableActionSchema = z
+  .object({
+    // WR-03: re-validated server-side against the same closed vocabulary
+    // POST /actions/invoke enforces (ACTION_KINDS, actions.types.ts) — the
+    // client's validateManifest() only enforces its own narrower
+    // IMPLEMENTED_DURABLE_ACTION_KINDS subset, but that check is bypassable
+    // by any direct API caller. Rejecting an unknown kind here at author
+    // time avoids ever persisting a declared_action_kinds/grant row that
+    // can never actually be invoked.
+    kind: z.enum(ACTION_KINDS),
+    configFrom: z.record(z.string(), z.string()).optional(),
+  })
+  .passthrough();
+
 export const AuthorPluginSchema = z.object({
   pluginId: z
     .string()
@@ -58,6 +73,7 @@ export const AuthorPluginSchema = z.object({
           source: z.string().min(1, 'logic.source is required'),
         })
         .passthrough(),
+      durableAction: DurableActionSchema.optional(),
     })
     .passthrough(),
 });

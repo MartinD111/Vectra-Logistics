@@ -544,6 +544,19 @@ test('authorAndInstall passes insertVersion exactly the documented key set — n
   );
 });
 
+test('authorAndInstall rejects 400 and never opens a transaction when manifest.durableAction.kind is not in the closed ACTION_KINDS vocabulary (WR-03)', async () => {
+  const connectMock = mock.method(db, 'connect', async () => makeFakeClient());
+
+  await assert.rejects(
+    pluginsService.authorAndInstall(
+      ctx(),
+      authorBody({ manifest: authorManifest({ durableAction: { kind: 'action.totally.made.up' } }) }),
+    ),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+  assert.equal(connectMock.mock.calls.length, 0);
+});
+
 test('authorAndInstall rejects 400 and never opens a transaction when manifest.uiSchema is missing/empty (WR-05 minimum structural shape)', async () => {
   const connectMock = mock.method(db, 'connect', async () => makeFakeClient());
 
