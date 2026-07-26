@@ -209,8 +209,8 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 38-05-PLAN.md — AiPluginAuthoring.tsx generate/preview/edit-id/save modal + MiniProgramBuilder.tsx palette entry point (D-01)
-- [ ] 38-06-PLAN.md — grantEligibility.ts + InstalledPluginsCard.tsx Grant-capabilities affordance (D-10)
+- [x] 38-05-PLAN.md — AiPluginAuthoring.tsx generate/preview/edit-id/save modal + MiniProgramBuilder.tsx palette entry point (D-01)
+- [x] 38-06-PLAN.md — grantEligibility.ts + InstalledPluginsCard.tsx Grant-capabilities affordance (D-10)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -299,7 +299,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 35. Action & Capability Foundation | v7.0 | 6/6 | Complete   | 2026-07-21 |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 3/3 | Complete   | 2026-07-22 |
 | 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete   | 2026-07-26 |
-| 38. AI-Authored Draft Plugins | v7.0 | 4/7 | In Progress|  |
+| 38. AI-Authored Draft Plugins | v7.0 | 6/7 | In Progress|  |
 | 39. Marketplace Publish & Review Gate | v7.0 | 0/TBD | Not started | - |
 | 40. Connector Registry Foundation | v7.0 | 0/TBD | Not started | - |
 | 41. Outlook + Webhooks Migration | v7.0 | 0/TBD | Not started | - |
