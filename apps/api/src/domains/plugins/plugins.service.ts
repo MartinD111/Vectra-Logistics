@@ -3,7 +3,7 @@ import { AppError } from '../../core/errors/AppError';
 import { assertCapability } from '../../core/capabilities';
 import { RequestContext, requireCompanyId, requireUserId } from '../../core/auth/request-context';
 import { pluginsRepository } from './plugins.repository';
-import { InstallPluginSchema, UpgradePluginInstallSchema } from './dto/plugins.dto';
+import { AuthorPluginSchema, InstallPluginSchema, UpgradePluginInstallSchema } from './dto/plugins.dto';
 import type { PluginInstallDetail, PluginVersionRow } from './plugins.types';
 
 function validationMessage(error: unknown): string {
@@ -94,6 +94,168 @@ class PluginsService {
 
     return {
       install,
+      manifest: version.manifest,
+      granted_action_kinds: declared,
+      update_available_version: null,
+    };
+  }
+
+  // D-09's one deliberate origin-scoped exception to Phase 37's grant-
+  // confirmation model. An AI-authored plugin's install is always
+  // zero-grant, regardless of what the manifest declares — the human must
+  // later call grantCapabilities() to confirm and write real grants. This
+  // gate is `program.build` (any authenticated company user), not
+  // `workspace.admin`, because the resulting install can never carry a live
+  // capability on its own (T-38-02g) — matches listAvailable/listVersions/
+  // listInstalls in this same domain and the ai.routes.ts POST /complete
+  // proxy this feature's generation call already reuses.
+  async authorAndInstall(ctx: RequestContext, body: unknown): Promise<PluginInstallDetail> {
+    assertCapability(ctx, 'program.build');
+    const tenantId = requireCompanyId(ctx);
+    const userId = requireUserId(ctx);
+
+    const parsed = AuthorPluginSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
+
+    // pluginId (not manifest.id) is the authoritative identifier — a
+    // stale/mismatched client-sent manifest.id/version can never diverge
+    // from the plugin_versions.plugin_id column that registry.ts's
+    // hydrate() keys off of.
+    const manifest: Record<string, unknown> = {
+      ...parsed.data.manifest,
+      id: parsed.data.pluginId,
+      version: '1.0.0',
+    };
+
+    const durableAction = (manifest as { durableAction?: { kind?: unknown } }).durableAction;
+    const declaredActionKinds =
+      durableAction && typeof durableAction === 'object' && typeof durableAction.kind === 'string'
+        ? [durableAction.kind]
+        : [];
+
+    const client = await db.connect();
+    let install;
+    let version;
+    try {
+      await client.query('BEGIN');
+
+      version = await pluginsRepository.insertVersion(client, {
+        publisherCompanyId: tenantId,
+        pluginId: parsed.data.pluginId,
+        version: '1.0.0',
+        origin: 'ai',
+        title: manifest.title as string,
+        manifest,
+        declaredActionKinds,
+        createdBy: userId,
+      });
+
+      // D-09's ONLY exception: confirmed_action_kinds is forced to [] here
+      // regardless of declaredActionKinds, and this is the ONLY place in the
+      // codebase where that happens without deriving from
+      // actionSetsEqual(). This branch must stay physically local to this
+      // method and never be extracted into a shared helper install() also
+      // calls (RESEARCH.md Pitfall 4). replaceInstallGrants() is
+      // deliberately NEVER called below — zero grant rows must exist.
+      install = await pluginsRepository.insertInstall(client, {
+        tenantId,
+        pluginId: version.plugin_id,
+        pinnedVersion: version.version,
+        pinnedVersionId: version.id,
+        originAtInstall: 'ai',
+        confirmedActionKinds: [],
+        installedBy: userId,
+      });
+
+      if (!install) {
+        await client.query('ROLLBACK');
+        throw new AppError(409, 'Plugin is already installed for this company');
+      }
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      // Race-safety net only (D-13): two concurrent saves that both pass the
+      // client-side id-collision check at the same instant. This is NOT the
+      // normal-path id-collision UX — Plan 38-05's frontend treats this 409
+      // as a signal to transparently re-suffix the id and retry, never as a
+      // user-facing error. This method's contract stays a plain, honest 409.
+      if ((error as { code?: string })?.code === '23505') {
+        throw new AppError(
+          409,
+          `Plugin id "${parsed.data.pluginId}" already exists for this company — choose a different id`,
+        );
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return {
+      install,
+      manifest: version.manifest,
+      granted_action_kinds: [],
+      update_available_version: null,
+    };
+  }
+
+  // D-10: lets a human later confirm and write grants for an AI plugin's
+  // declared-but-ungranted action kinds without bumping pinned_version.
+  // Admin-gated like install()/upgrade()/uninstall() — this is a real,
+  // state-changing capability-granting operation. Takes no request body:
+  // there is nothing for a client to supply that should influence the
+  // grant set — same "never trust client-supplied declared/confirmed
+  // action sets" convention as install()'s own comment above, except here
+  // there is no client input to mistrust in the first place, which is the
+  // point: this always writes exactly what the stored plugin_versions row
+  // declares.
+  async grantCapabilities(ctx: RequestContext, installId: string): Promise<PluginInstallDetail> {
+    assertCapability(ctx, 'workspace.admin');
+    const tenantId = requireCompanyId(ctx);
+    const userId = requireUserId(ctx);
+
+    const existing = await pluginsRepository.findInstallById(tenantId, installId);
+    if (!existing) throw new AppError(404, 'Plugin install not found');
+
+    const version = await pluginsRepository.getVersion(tenantId, existing.plugin_id, existing.pinned_version);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+
+    const declared = this.normalizeActionSet(version.declared_action_kinds);
+
+    const client = await db.connect();
+    let updated;
+    try {
+      await client.query('BEGIN');
+
+      await pluginsRepository.replaceInstallGrants(client, {
+        tenantId,
+        installId,
+        actionKinds: declared,
+        grantedBy: userId,
+      });
+
+      // pinnedVersion/pinnedVersionId are passed through UNCHANGED — this is
+      // not a real version bump; updateInstallVersion() is reused only to
+      // persist confirmed_action_kinds, satisfying D-10's "without bumping
+      // pinned_version".
+      updated = await pluginsRepository.updateInstallVersion(client, {
+        tenantId,
+        installId,
+        pinnedVersion: existing.pinned_version,
+        pinnedVersionId: existing.pinned_version_id,
+        confirmedActionKinds: declared,
+      });
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return {
+      install: updated,
       manifest: version.manifest,
       granted_action_kinds: declared,
       update_available_version: null,
