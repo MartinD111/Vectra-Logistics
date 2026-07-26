@@ -47,6 +47,7 @@ Dispatchers must never be able to assign a load to a client who is over their cr
 - One aggregated `GET /folders/tree/full` read API and lock-safe reorder/move endpoints, capability-gated — v6.0
 - Workspace sidebar is a real expand/collapse tree (folder → project → page/record) with per-user persisted state, depth-aware module visibility, and live-tree breadcrumbs, replacing the flat hardcoded `ITEMS` list — v6.0
 - Users can create, rename, drag-to-reorder, drag-to-reparent, and archive (with descendant-count confirmation + undo) folders/projects from the tree, with illegal drops rejected with a clear reason — v6.0
+- AI can author new plugin manifests within the fixed vocabulary, validated through the unmodified `validateManifest()` path with no AI-only bypass; installs company-local/unpublished (`origin: 'ai'`) with zero default capability until a human explicitly grants specific actions via the existing consent affordance — v7.0 Phase 38
 
 ### Active
 
@@ -78,6 +79,8 @@ Dispatchers must never be able to assign a load to a client who is over their cr
 **Shipped:** v5.0 Platform Foundation & Durable Execution (2026-07-15) - 4 phases, 8 plans, all 20 v5 requirements archived at `.planning/milestones/v5.0-REQUIREMENTS.md`.
 
 **Shipped:** v6.0 Unified Workspace Hierarchy (2026-07-20) - 4 phases, 21 plans, all 22 v6 requirements. Archived at `.planning/milestones/v6.0-{ROADMAP,REQUIREMENTS,MILESTONE-AUDIT}.md`. Milestone audit found one critical gap (folder-move non-atomicity + unvalidated descendant depth, reachable via the shipped drag-to-reparent UI) and fixed it inline rather than deferring; remaining deferred items are UI-polish tech debt and outstanding human UAT, not missing requirements.
+
+**Completed:** v7.0 Phase 38 AI-Authored Draft Plugins (2026-07-26) - 7 plans, all 3 requirements (AIP-01/02/03). Code review found and fixed a critical builtin-shadowing data-integrity bug (CR-01) plus 5 warnings before verification; live end-to-end checkpoint approved by operator.
 
 ## Next Milestone Goals
 
@@ -136,4 +139,4 @@ After each milestone:
 3. Preserve core value unless the business priority explicitly changes.
 
 ---
-*Last updated: 2026-07-20 — v7.0 Mini Program v3 & Connector Lifecycle milestone started.*
+*Last updated: 2026-07-26 — v7.0 Phase 38 (AI-Authored Draft Plugins) complete.*
