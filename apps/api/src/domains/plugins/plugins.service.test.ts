@@ -479,3 +479,104 @@ test('authorAndInstall passes insertVersion exactly the documented key set — n
     ].sort(),
   );
 });
+
+test('grantCapabilities rejects 403 for a non-admin context (same gate as install/upgrade/uninstall)', async () => {
+  await assert.rejects(
+    pluginsService.grantCapabilities(ctx({ roles: [] }), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+});
+
+test('grantCapabilities rejects 404 before any transaction opens when the install does not exist', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => null);
+  const connectMock = mock.method(db, 'connect', async () => makeFakeClient());
+
+  await assert.rejects(
+    pluginsService.grantCapabilities(ctx(), 'missing-install'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+  assert.equal(connectMock.mock.calls.length, 0);
+});
+
+test('grantCapabilities rejects 404 when the install\'s pinned version no longer resolves', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () =>
+    installRow({ plugin_id: 'acme.custom', pinned_version: '1.0.0', confirmed_action_kinds: [] }),
+  );
+  mock.method(pluginsRepository, 'getVersion', async () => null);
+  const connectMock = mock.method(db, 'connect', async () => makeFakeClient());
+
+  await assert.rejects(
+    pluginsService.grantCapabilities(ctx(), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+  assert.equal(connectMock.mock.calls.length, 0);
+});
+
+test('grantCapabilities always writes the server-derived declared_action_kinds from the stored version row, never client input', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () =>
+    installRow({ plugin_id: 'acme.custom', pinned_version: '1.0.0', pinned_version_id: 'version-1', confirmed_action_kinds: [] }),
+  );
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({ plugin_id: 'acme.custom', declared_action_kinds: ['action.workflow.run'] }),
+  );
+  mock.method(db, 'connect', async () => makeFakeClient());
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+  mock.method(pluginsRepository, 'updateInstallVersion', async () =>
+    installRow({ confirmed_action_kinds: ['action.workflow.run'] }),
+  );
+
+  await pluginsService.grantCapabilities(ctx(), 'install-1');
+
+  assert.deepEqual(
+    (replaceGrantsMock.mock.calls[0]!.arguments[1] as { actionKinds: string[] }).actionKinds,
+    ['action.workflow.run'],
+  );
+});
+
+test('grantCapabilities runs replaceInstallGrants + updateInstallVersion on the SAME client inside one transaction', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () =>
+    installRow({ plugin_id: 'acme.custom', pinned_version: '1.0.0', pinned_version_id: 'version-1', confirmed_action_kinds: [] }),
+  );
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({ plugin_id: 'acme.custom', declared_action_kinds: ['action.workflow.run'] }),
+  );
+  const capturedClient = makeFakeClient();
+  mock.method(db, 'connect', async () => capturedClient);
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+  const updateVersionMock = mock.method(pluginsRepository, 'updateInstallVersion', async () =>
+    installRow({ confirmed_action_kinds: ['action.workflow.run'] }),
+  );
+
+  await pluginsService.grantCapabilities(ctx(), 'install-1');
+
+  assert.equal(replaceGrantsMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.equal(updateVersionMock.mock.calls[0]!.arguments[0], capturedClient);
+});
+
+test('grantCapabilities calls updateInstallVersion with the install\'s EXISTING pinnedVersion/pinnedVersionId unchanged (D-10 — not a version bump)', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () =>
+    installRow({
+      plugin_id: 'acme.custom',
+      pinned_version: '1.0.0',
+      pinned_version_id: 'version-1',
+      confirmed_action_kinds: [],
+    }),
+  );
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({ plugin_id: 'acme.custom', declared_action_kinds: ['action.workflow.run'] }),
+  );
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+  const updateVersionMock = mock.method(pluginsRepository, 'updateInstallVersion', async () =>
+    installRow({ confirmed_action_kinds: ['action.workflow.run'] }),
+  );
+
+  await pluginsService.grantCapabilities(ctx(), 'install-1');
+
+  const updateArg = updateVersionMock.mock.calls[0]!.arguments[1] as {
+    pinnedVersion: string;
+    pinnedVersionId: string;
+  };
+  assert.equal(updateArg.pinnedVersion, '1.0.0');
+  assert.equal(updateArg.pinnedVersionId, 'version-1');
+});
