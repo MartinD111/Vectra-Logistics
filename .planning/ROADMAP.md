@@ -194,7 +194,27 @@ Plans:
   2. An AI-authored plugin installs company-local and unpublished (`origin: 'ai'`) by default, and can be promoted into Phase 39's submission flow without going through a second gate.
   3. An AI-authored plugin starts with a minimal default capability (no side-effecting actions); a human must explicitly grant specific actions before it can invoke them, via the same consent affordance as any other install.
 
-**Plans**: TBD
+**Plans**: 7 plans across 4 waves
+
+Plans:
+**Wave 1**
+
+- [ ] 38-01-PLAN.md — Backend authoring contracts: AuthorPluginSchema DTO + plugins.repository.ts::insertVersion()
+- [ ] 38-03-PLAN.md — Frontend contracts: plugins.api.ts author()/grantCapabilities() (+ Phase 37 response-shape fix), usePluginInstalls hooks, idSuffix.ts (D-13)
+- [ ] 38-04-PLAN.md — Frontend AI generation pure functions: aiGenerator.ts (system prompt builder + tolerant response parser)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 38-02-PLAN.md — plugins.service.ts authorAndInstall()/grantCapabilities() (D-09 AI-origin grant exception) + controller/routes wiring
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 38-05-PLAN.md — AiPluginAuthoring.tsx generate/preview/edit-id/save modal + MiniProgramBuilder.tsx palette entry point (D-01)
+- [ ] 38-06-PLAN.md — grantEligibility.ts + InstalledPluginsCard.tsx Grant-capabilities affordance (D-10)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 38-07-PLAN.md — Live end-to-end verification checkpoint
 
 ### Phase 39: Marketplace Publish & Review Gate
 
@@ -279,11 +299,11 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 35. Action & Capability Foundation | v7.0 | 6/6 | Complete   | 2026-07-21 |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 3/3 | Complete   | 2026-07-22 |
 | 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete   | 2026-07-26 |
-| 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
+| 38. AI-Authored Draft Plugins | v7.0 | 0/7 | Planned | - |
 | 39. Marketplace Publish & Review Gate | v7.0 | 0/TBD | Not started | - |
 | 40. Connector Registry Foundation | v7.0 | 0/TBD | Not started | - |
 | 41. Outlook + Webhooks Migration | v7.0 | 0/TBD | Not started | - |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
 ---
-*Roadmap updated: 2026-07-22 — Phase 37 planned (8 plans across 4 waves). Next: `/gsd:execute-phase 37`.*
+*Roadmap updated: 2026-07-26 — Phase 38 planned (7 plans across 4 waves). Next: `/gsd:execute-phase 38`.*
