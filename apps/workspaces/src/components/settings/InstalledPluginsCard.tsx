@@ -89,17 +89,24 @@ export default function InstalledPluginsCard() {
       { installId: install.install_id, version },
       {
         onError: (e) => {
-          const message = errMsg(e, 'Upgrade failed');
-          if (/re-confirm/i.test(message)) {
-            // Re-fetch the declared action set from the currently-known
-            // manifest shape; the backend's error message is the source of
-            // truth for *that* the set changed, but the concrete list to
-            // show/confirm comes from the install's own manifest data,
-            // never invented client-side.
-            const declared = install.manifest.durableAction ? [install.manifest.durableAction.kind] : [];
+          // WR-04: branch on the backend's structured `code`, never on the
+          // human-readable message text (which is not a documented,
+          // stable contract — see plugins.service.ts::upgrade()'s
+          // 'action_set_changed' AppError).
+          if (e instanceof ApiError && e.code === 'action_set_changed') {
+            // Prefer the exact declared set the backend just computed
+            // server-side (e.details.declared); fall back to the
+            // currently-known manifest shape only if that's ever absent
+            // (e.g. an older backend build without the structured field).
+            const fromServer = (e.details as { declared?: unknown } | undefined)?.declared;
+            const declared = Array.isArray(fromServer)
+              ? (fromServer as string[])
+              : install.manifest.durableAction
+                ? [install.manifest.durableAction.kind]
+                : [];
             setConfirmUpgrade({ installId: install.install_id, version, actionKinds: declared });
           } else {
-            setUpgradeError(message);
+            setUpgradeError(errMsg(e, 'Upgrade failed'));
           }
         },
       },

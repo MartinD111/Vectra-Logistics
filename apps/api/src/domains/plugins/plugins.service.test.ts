@@ -198,6 +198,27 @@ test('upgrade rejects 400 and makes zero writes when the declared action set cha
   assert.equal(replaceGrantsMock.mock.calls.length, 0);
 });
 
+test('upgrade\'s 400 for a changed-but-unconfirmed action set carries a structured code + details.declared, not just a message string (WR-04)', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () =>
+    installRow({ confirmed_action_kinds: ['action.workflow.run'] }),
+  );
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      version: '2.0.0',
+      declared_action_kinds: ['action.workflow.run', 'action.notification.create'],
+    }),
+  );
+
+  await assert.rejects(
+    pluginsService.upgrade(ctx(), 'install-1', { version: '2.0.0' }),
+    (error: unknown) =>
+      error instanceof Error &&
+      (error as { code?: string }).code === 'action_set_changed' &&
+      Array.isArray((error as { details?: { declared?: unknown } }).details?.declared) &&
+      (error as { details?: { declared?: string[] } }).details!.declared!.length === 2,
+  );
+});
+
 test('upgrade succeeds with a matching re-confirmation when the declared action set changed, updating version + grants in one transaction on the same client', async () => {
   mock.method(pluginsRepository, 'findInstallById', async () =>
     installRow({ confirmed_action_kinds: ['action.workflow.run'] }),

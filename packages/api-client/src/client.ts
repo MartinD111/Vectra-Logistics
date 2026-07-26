@@ -10,6 +10,12 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    // WR-04: optional machine-readable signal mirrored from the backend's
+    // AppError (core/errors/AppError.ts) — lets callers branch on *why* a
+    // request failed instead of depending on the human-readable message
+    // string staying stable. Both fields are optional/backward-compatible.
+    public readonly code?: string,
+    public readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -63,13 +69,17 @@ export async function apiFetch<T>(
     }
 
     let message = `Request failed with status ${res.status}`;
+    let code: string | undefined;
+    let details: unknown;
     try {
-      const payload = (await res.json()) as { error?: string };
+      const payload = (await res.json()) as { error?: string; code?: string; details?: unknown };
       if (payload.error) message = payload.error;
+      code = payload.code;
+      details = payload.details;
     } catch {
       // Response body was not JSON — keep generic message
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, code, details);
   }
 
   // 204 No Content — nothing to deserialise

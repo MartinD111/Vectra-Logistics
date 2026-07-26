@@ -307,9 +307,14 @@ class PluginsService {
         ? this.normalizeActionSet(parsed.data.confirmed_action_kinds)
         : null;
       if (!confirmed || !this.actionSetsEqual(confirmed, declaredNew)) {
+        // WR-04: 'action_set_changed' is a stable, documented contract the
+        // frontend (InstalledPluginsCard.tsx) branches on directly — never
+        // rely on the human-readable message text below staying stable.
         throw new AppError(
           400,
           `This version's action set changed to [${declaredNew.join(', ')}] — re-confirm the exact new set before upgrading`,
+          'action_set_changed',
+          { declared: declaredNew },
         );
       }
     }

@@ -8,7 +8,13 @@ export const errorHandler = (
   _next: NextFunction,
 ): void => {
   if (err instanceof AppError) {
-    res.status(err.status).json({ error: err.message });
+    // WR-04: surface the optional structured code/details alongside the
+    // existing `error` message field — additive, never changes the shape
+    // of the response for any AppError that doesn't set them.
+    const body: Record<string, unknown> = { error: err.message };
+    if (err.code) body.code = err.code;
+    if (err.details !== undefined) body.details = err.details;
+    res.status(err.status).json(body);
     return;
   }
   console.error('[Unhandled]', err);
