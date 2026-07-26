@@ -19,6 +19,7 @@ import { BlockView } from './BlockView';
 import { BlockSettings } from './BlockSettings';
 import PluginTransformRunner from './PluginTransformRunner';
 import { BlockIcon } from './icon';
+import AiPluginAuthoring from './AiPluginAuthoring';
 
 /** Title + icon for any block, resolving plugin instances via the registry. */
 function blockMeta(b: Block): { title: string; icon?: string } {
@@ -144,6 +145,9 @@ export default function MiniProgramBuilder({ config, onChange }: { config: MiniP
                     </div>
                   </div>
                 ))}
+                <div>
+                  <AiPluginAuthoring />
+                </div>
                 {plugins.length > 0 && (
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 px-1">Plugins</p>
