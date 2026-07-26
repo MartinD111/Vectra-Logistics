@@ -39,9 +39,9 @@ Replaces the in-memory frontend registry with a persisted, versioned, company-sc
 
 Depends only on PLG (not on Marketplace) — AI plugins install company-local/unpublished by default.
 
-- [ ] **AIP-01**: AI-generated plugin manifests are validated through the exact same `validateManifest()` path as human-authored manifests — no looser AI-only bypass, and the AI can only reference actions already in the fixed catalog.
-- [ ] **AIP-02**: AI-authored plugins install company-local and unpublished by default (`origin: 'ai'`), and can be promoted into the marketplace submission flow (MKT) rather than through a second gate.
-- [ ] **AIP-03**: An AI-authored plugin receives a minimal default capability (no side-effecting actions) until a human explicitly grants specific actions — the same consent affordance as any other install.
+- [x] **AIP-01**: AI-generated plugin manifests are validated through the exact same `validateManifest()` path as human-authored manifests — no looser AI-only bypass, and the AI can only reference actions already in the fixed catalog.
+- [x] **AIP-02**: AI-authored plugins install company-local and unpublished by default (`origin: 'ai'`), and can be promoted into the marketplace submission flow (MKT) rather than through a second gate.
+- [x] **AIP-03**: An AI-authored plugin receives a minimal default capability (no side-effecting actions) until a human explicitly grants specific actions — the same consent affordance as any other install.
 
 ### Marketplace & Review (MKT)
 
@@ -124,9 +124,9 @@ Which phases cover which requirements. Populated during roadmap creation.
 | PLG-03 | Phase 37 | Pending |
 | PLG-04 | Phase 37 | Pending |
 | PLG-05 | Phase 37 | Pending |
-| AIP-01 | Phase 38 | Pending |
-| AIP-02 | Phase 38 | Pending |
-| AIP-03 | Phase 38 | Pending |
+| AIP-01 | Phase 38 | Complete |
+| AIP-02 | Phase 38 | Complete |
+| AIP-03 | Phase 38 | Complete |
 | MKT-01 | Phase 39 | Pending |
 | MKT-02 | Phase 39 | Pending |
 | MKT-03 | Phase 39 | Pending |
