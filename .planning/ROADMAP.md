@@ -78,7 +78,7 @@ Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-
 
 - [x] **Phase 35: Action & Capability Foundation** - Fills the empty `actions` domain with a fixed action catalog, per-install capability grants, durable execution, and audit logging — the universal prerequisite. (completed 2026-07-21)
 - [x] **Phase 36: Mini Program to Durable Action Wiring** - Mini programs invoke real durable actions/workflows through the trusted runtime, proving the actions foundation against a real caller. (completed 2026-07-22)
-- [ ] **Phase 37: Backend Plugin Registry & Install** - Backend-persisted, versioned, company-scoped plugin registry replaces the in-memory frontend seam.
+- [x] **Phase 37: Backend Plugin Registry & Install** - Backend-persisted, versioned, company-scoped plugin registry replaces the in-memory frontend seam. (completed 2026-07-26)
 - [ ] **Phase 38: AI-Authored Draft Plugins** - AI authors new plugin manifests within the fixed vocabulary, installed company-local/unpublished with human capability consent.
 - [ ] **Phase 39: Marketplace Publish & Review Gate** - Cross-company plugin publishing gated by explicit per-version human review, with on-prem catalog sync.
 - [ ] **Phase 40: Connector Registry Foundation** - Generic connector catalog + per-tenant connection lifecycle (auth/health/enable-disable/logs), reusing the existing secret envelope.
@@ -181,7 +181,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 37-05-PLAN.md — plugins.controller.ts/plugins.routes.ts wiring + domain mount + live end-to-end verification checkpoint
+- [x] 37-05-PLAN.md — plugins.controller.ts/plugins.routes.ts wiring + domain mount + live end-to-end verification checkpoint
 
 ### Phase 38: AI-Authored Draft Plugins
 
@@ -278,7 +278,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 34. Drag-to-Reorder/Reparent + Create/Rename/Archive Flows | v6.0 | 6/6 | Complete   | 2026-07-20 |
 | 35. Action & Capability Foundation | v7.0 | 6/6 | Complete   | 2026-07-21 |
 | 36. Mini Program to Durable Action Wiring | v7.0 | 3/3 | Complete   | 2026-07-22 |
-| 37. Backend Plugin Registry & Install | v7.0 | 7/8 | In Progress|  |
+| 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete   | 2026-07-26 |
 | 38. AI-Authored Draft Plugins | v7.0 | 0/TBD | Not started | - |
 | 39. Marketplace Publish & Review Gate | v7.0 | 0/TBD | Not started | - |
 | 40. Connector Registry Foundation | v7.0 | 0/TBD | Not started | - |
