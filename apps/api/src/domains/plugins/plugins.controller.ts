@@ -32,3 +32,13 @@ export const uninstallPluginInstall = asyncHandler(async (req: RequestWithContex
   await pluginsService.uninstall(requireRequestContext(req), req.params.id);
   res.status(204).send();
 });
+
+export const authorPlugin = asyncHandler(async (req: RequestWithContext, res: Response) => {
+  const detail = await pluginsService.authorAndInstall(requireRequestContext(req), req.body);
+  res.status(201).json({ install: detail });
+});
+
+export const grantInstallCapabilities = asyncHandler(async (req: RequestWithContext, res: Response) => {
+  const detail = await pluginsService.grantCapabilities(requireRequestContext(req), req.params.id);
+  res.json({ install: detail });
+});
