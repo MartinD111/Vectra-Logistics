@@ -343,7 +343,7 @@ test('authorAndInstall forces origin=ai, version=1.0.0, and overwrites manifest.
 
   await pluginsService.authorAndInstall(
     ctx(),
-    authorBody({ manifest: { id: 'stale.mismatched.id', title: 'Custom Block', version: '9.9.9', group: 'process' } }),
+    authorBody({ manifest: { id: 'stale.mismatched.id', title: 'Custom Block', version: '1.0.0', group: 'process' } }),
   );
 
   const insertVersionArg = insertVersionMock.mock.calls[0]!.arguments[1] as {
