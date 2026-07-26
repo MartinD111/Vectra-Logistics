@@ -80,7 +80,7 @@ Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-
 - [x] **Phase 36: Mini Program to Durable Action Wiring** - Mini programs invoke real durable actions/workflows through the trusted runtime, proving the actions foundation against a real caller. (completed 2026-07-22)
 - [x] **Phase 37: Backend Plugin Registry & Install** - Backend-persisted, versioned, company-scoped plugin registry replaces the in-memory frontend seam. (completed 2026-07-26)
 - [x] **Phase 38: AI-Authored Draft Plugins** - AI authors new plugin manifests within the fixed vocabulary, installed company-local/unpublished with human capability consent. (completed 2026-07-26)
-- [ ] **Phase 39: Marketplace Publish & Review Gate** - Cross-company plugin publishing gated by explicit per-version human review, with on-prem catalog sync.
+- [ ] **Phase 39: Marketplace Publish & Review Gate** - Cross-company plugin publishing gated by explicit per-version human review, with on-prem catalog sync. (10 plans across 7 waves)
 - [ ] **Phase 40: Connector Registry Foundation** - Generic connector catalog + per-tenant connection lifecycle (auth/health/enable-disable/logs), reusing the existing secret envelope.
 - [ ] **Phase 41: Outlook + Webhooks Migration** - Retires the two hardcoded integration paths onto the generic connector lifecycle, closing the cross-tenant webhook-secret gap.
 - [ ] **Phase 42: Gmail Connector, End to End** - A new connector built entirely on the finished generic lifecycle, proving the seam.
@@ -229,8 +229,39 @@ Plans:
   4. A reviewer can reject or revoke/un-publish a version after the fact, and companies that already installed a revoked version see a visible flag rather than a silent uninstall.
   5. An on-prem/air-gapped deployment participates in the marketplace via catalog sync/export-import, gated explicitly by `deploymentCapabilities` — never assumed to have live cloud reach.
 
-**Plans**: TBD
-**Research flag**: yes — no existing cross-tenant reviewer precedent in the auth model, and on-prem marketplace participation is a genuine design decision; take a research-phase pass or explicit design sign-off before task-level planning.
+**Plans**: 10 plans across 7 waves
+
+Plans:
+**Wave 1**
+
+- [ ] 39-01-PLAN.md — Contracts: 032_plugin_marketplace_review.sql migration, plugins.types.ts/dto/plugins.dto.ts review-state fields, DeploymentCapabilities.allowsCatalogImport
+- [ ] 39-02-PLAN.md — core/auth/marketplaceReviewer.ts: DB-resolved email allow-list reviewer check
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 39-03-PLAN.md — plugins.repository.ts: centralized plugin_versions_visible() reads, review-state writes, listPublishedCatalog, export/import
+- [ ] 39-04-PLAN.md — plugins.marketplace.integration.test.ts: MKT-03 real-DB tenant-isolation proof
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 39-05-PLAN.md — plugins.service.ts: submitForReview (patch auto-approval), approve/reject/revoke, listReviewQueue/listPublishedCatalog, exportCatalog/importCatalog
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 39-06-PLAN.md — plugins.controller.ts/plugins.routes.ts: 9 new endpoints, requireOnPremImport middleware, T-37-14 route ordering
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 39-07-PLAN.md — Frontend contracts: plugins.api.ts + usePluginInstalls.ts/usePluginReview.ts hooks
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 39-08-PLAN.md — InstalledPluginsCard.tsx: submit action, status badge, revocation badge, last-synced timestamp
+- [ ] 39-09-PLAN.md — MarketplaceReviewQueue.tsx + /plugins/review page: reviewer queue, approve/reject/revoke UI
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 39-10-PLAN.md — Live end-to-end verification checkpoint
 
 ### Phase 40: Connector Registry Foundation
 
@@ -300,10 +331,10 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 36. Mini Program to Durable Action Wiring | v7.0 | 3/3 | Complete   | 2026-07-22 |
 | 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete   | 2026-07-26 |
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
-| 39. Marketplace Publish & Review Gate | v7.0 | 0/TBD | Not started | - |
+| 39. Marketplace Publish & Review Gate | v7.0 | 0/10 | Planned | - |
 | 40. Connector Registry Foundation | v7.0 | 0/TBD | Not started | - |
 | 41. Outlook + Webhooks Migration | v7.0 | 0/TBD | Not started | - |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
 ---
-*Roadmap updated: 2026-07-26 — Phase 38 complete (7/7 plans, live end-to-end checkpoint approved). Next: `/gsd:plan-phase 39`.*
+*Roadmap updated: 2026-07-26 — Phase 39 planned (10 plans across 7 waves). Next: `/gsd:execute-phase 39`.*
