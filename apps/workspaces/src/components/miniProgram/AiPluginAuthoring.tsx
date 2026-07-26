@@ -113,7 +113,16 @@ export default function AiPluginAuthoring() {
     close();
   }
 
-  async function attemptSave(id: string, attempt: number): Promise<void> {
+  // WR-01: `tried` is threaded through as a local variable rather than read
+  // from `triedIds` state — the recursive calls below happen synchronously
+  // within the same event-handler invocation (no re-render occurs between
+  // them), so every recursive call would otherwise see the same stale
+  // `triedIds` value that was current when onSave() first fired
+  // (setTriedIds updates are batched/async and never observed mid-chain).
+  // `setTriedIds` is still called on every attempt purely to keep the
+  // component's displayed state in sync — it is never read back inside
+  // this recursion.
+  async function attemptSave(id: string, attempt: number, tried: string[]): Promise<void> {
     if (!manifest) return;
     try {
       const response = await authorPlugin.mutateAsync(buildAuthorPayload(id, manifest));
@@ -122,10 +131,11 @@ export default function AiPluginAuthoring() {
     } catch (e) {
       const classification = classifySaveError(e);
       if (classification.kind === 'collision' && attempt < MAX_COLLISION_RETRIES) {
-        const next = nextIdAfterCollision(id, triedIds);
-        setTriedIds((t) => [...t, id]);
+        const nextTried = [...tried, id];
+        const next = nextIdAfterCollision(id, nextTried);
+        setTriedIds(nextTried);
         setPluginId(next);
-        await attemptSave(next, attempt + 1);
+        await attemptSave(next, attempt + 1, nextTried);
         return;
       }
       setSaveError(classification.message);
@@ -137,7 +147,7 @@ export default function AiPluginAuthoring() {
     setSaving(true);
     setSaveError(null);
     try {
-      await attemptSave(pluginId.trim(), 0);
+      await attemptSave(pluginId.trim(), 0, []);
     } finally {
       setSaving(false);
     }
