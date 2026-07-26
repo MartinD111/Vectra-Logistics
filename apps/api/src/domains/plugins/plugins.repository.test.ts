@@ -180,6 +180,133 @@ test('insertInstall runs on the passed-in client (never db.query) and returns nu
   assert.equal(ranOnDb, false);
 });
 
+// insertVersion tests (Plan 38-01)
+test('insertVersion runs on the passed-in client (never db.query)', async () => {
+  let ranOnDb = false;
+  mock.method(db, 'query', async () => {
+    ranOnDb = true;
+    return { rows: [] };
+  });
+
+  const fakeClient = {
+    query: async () => ({ rows: [versionRow({ publisher_company_id: 'tenant-1' })] }),
+  } as unknown as PoolClient;
+
+  await pluginsRepository.insertVersion(fakeClient, {
+    publisherCompanyId: 'tenant-1',
+    pluginId: 'com.acme.foo',
+    version: '1.0.0',
+    origin: 'ai',
+    title: 'Foo',
+    manifest: { id: 'com.acme.foo' },
+    declaredActionKinds: [],
+    createdBy: 'user-1',
+  });
+
+  assert.equal(ranOnDb, false);
+});
+
+test('insertVersion issues INSERT INTO plugin_versions with the exact 11-column list and RETURNING *', async () => {
+  let capturedSql = '';
+  const fakeClient = {
+    query: async (sql: string) => {
+      capturedSql = sql;
+      return { rows: [versionRow({ publisher_company_id: 'tenant-1' })] };
+    },
+  } as unknown as PoolClient;
+
+  await pluginsRepository.insertVersion(fakeClient, {
+    publisherCompanyId: 'tenant-1',
+    pluginId: 'com.acme.foo',
+    version: '1.0.0',
+    origin: 'ai',
+    title: 'Foo',
+    manifest: { id: 'com.acme.foo' },
+    declaredActionKinds: [],
+    createdBy: 'user-1',
+  });
+
+  assert.match(capturedSql, /INSERT INTO plugin_versions/);
+  assert.match(
+    capturedSql,
+    /\(publisher_company_id, plugin_id, version, version_major, version_minor, version_patch, origin, title, manifest, declared_action_kinds, created_by\)/,
+  );
+  assert.match(capturedSql, /RETURNING \*/);
+});
+
+test('insertVersion does NOT use ON CONFLICT - a real collision must surface as a constraint error', async () => {
+  let capturedSql = '';
+  const fakeClient = {
+    query: async (sql: string) => {
+      capturedSql = sql;
+      return { rows: [versionRow({ publisher_company_id: 'tenant-1' })] };
+    },
+  } as unknown as PoolClient;
+
+  await pluginsRepository.insertVersion(fakeClient, {
+    publisherCompanyId: 'tenant-1',
+    pluginId: 'com.acme.foo',
+    version: '1.0.0',
+    origin: 'ai',
+    title: 'Foo',
+    manifest: { id: 'com.acme.foo' },
+    declaredActionKinds: [],
+    createdBy: 'user-1',
+  });
+
+  assert.doesNotMatch(capturedSql, /ON CONFLICT/);
+});
+
+test('insertVersion derives version_major/minor/patch from splitting the input version string', async () => {
+  let capturedParams: unknown[] = [];
+  const fakeClient = {
+    query: async (sql: string, params: unknown[]) => {
+      capturedParams = params;
+      return { rows: [versionRow({ publisher_company_id: 'tenant-1' })] };
+    },
+  } as unknown as PoolClient;
+
+  await pluginsRepository.insertVersion(fakeClient, {
+    publisherCompanyId: 'tenant-1',
+    pluginId: 'com.acme.foo',
+    version: '1.2.3',
+    origin: 'ai',
+    title: 'Foo',
+    manifest: { id: 'com.acme.foo' },
+    declaredActionKinds: [],
+    createdBy: 'user-1',
+  });
+
+  // params order: publisher_company_id, plugin_id, version, version_major,
+  // version_minor, version_patch, origin, title, manifest, declared_action_kinds, created_by
+  assert.equal(capturedParams[3], 1);
+  assert.equal(capturedParams[4], 2);
+  assert.equal(capturedParams[5], 3);
+});
+
+test('insertVersion faithfully passes through publisherCompanyId - never silently coerced to null', async () => {
+  let capturedParams: unknown[] = [];
+  const fakeClient = {
+    query: async (sql: string, params: unknown[]) => {
+      capturedParams = params;
+      return { rows: [versionRow({ publisher_company_id: 'tenant-1' })] };
+    },
+  } as unknown as PoolClient;
+
+  await pluginsRepository.insertVersion(fakeClient, {
+    publisherCompanyId: 'tenant-1',
+    pluginId: 'com.acme.foo',
+    version: '1.0.0',
+    origin: 'ai',
+    title: 'Foo',
+    manifest: { id: 'com.acme.foo' },
+    declaredActionKinds: [],
+    createdBy: 'user-1',
+  });
+
+  assert.equal(capturedParams[0], 'tenant-1');
+});
+
 // Test 6
 test('updateInstallVersion is tenant+id scoped and runs on the passed-in client', async () => {
   let capturedSql = '';
