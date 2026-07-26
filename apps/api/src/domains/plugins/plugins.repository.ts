@@ -128,6 +128,53 @@ class PluginsRepository {
     return rows[0] ?? null;
   }
 
+  // First-ever `plugin_versions` INSERT issued from application code — every
+  // prior row in this table came from the 031_plugins.sql migration seed
+  // only. `publisherCompanyId` MUST be the AUTHORING TENANT's own company id
+  // for a company-local/AI-authored row, never `null` — `null` means
+  // globally-visible builtin under `listVisiblePlugins()`'s existing
+  // `publisher_company_id IS NULL OR = $1` predicate above. Plan 38-02's
+  // `plugins.service.ts::authorAndInstall()` is the caller responsible for
+  // always passing the authoring tenant's own id here; this method itself
+  // never coerces or defaults the value. Deliberately has NO
+  // `ON CONFLICT DO NOTHING` (unlike insertInstall below) — a real
+  // id/version collision (racing concurrent saves) must surface as a
+  // genuine `23505` constraint violation for the service layer to translate
+  // into an AppError(409, ...), not silently return a fabricated/undefined
+  // row.
+  async insertVersion(client: PoolClient, input: {
+    publisherCompanyId: string | null;
+    pluginId: string;
+    version: string;
+    origin: PluginOrigin;
+    title: string;
+    manifest: Record<string, unknown>;
+    declaredActionKinds: string[];
+    createdBy: string | null;
+  }): Promise<PluginVersionRow> {
+    const [versionMajor, versionMinor, versionPatch] = input.version.split('.').map(Number);
+    const { rows } = await client.query<PluginVersionRow>(
+      `INSERT INTO plugin_versions
+         (publisher_company_id, plugin_id, version, version_major, version_minor, version_patch, origin, title, manifest, declared_action_kinds, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       RETURNING *`,
+      [
+        input.publisherCompanyId,
+        input.pluginId,
+        input.version,
+        versionMajor,
+        versionMinor,
+        versionPatch,
+        input.origin,
+        input.title,
+        JSON.stringify(input.manifest),
+        input.declaredActionKinds,
+        input.createdBy,
+      ],
+    );
+    return rows[0];
+  }
+
   // Takes a PoolClient FIRST so Plan 37-04's install() can run this INSERT and
   // the subsequent replaceInstallGrants() call inside one BEGIN/COMMIT/ROLLBACK
   // on a single connection. Returns null (never throws, never fabricates a row)
