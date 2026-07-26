@@ -40,8 +40,9 @@ Concrete inventory of what MKT-01 through MKT-05 require in the UI, mapped to CO
 | Review Queue page | `apps/workspaces/src/app/plugins/review/page.tsx` (new) + `apps/workspaces/src/components/settings/MarketplaceReviewQueue.tsx` (new) | D-02, D-03 | New standalone route, NOT added to `WorkspaceSidebar.tsx` nav (reviewer eligibility is an email allow-list, not a stored role/module — cannot be derived client-side without a request). Reached by direct link; access-denied state renders inline on a 403. |
 | Review queue row detail | same new component | D-03 | Each queued submission expands to show full manifest JSON, `declared_action_kinds`, and publishing company name — no drill-in/second page |
 | Approve / Reject / Revoke actions | same new component | D-04 | Approve is a single-click action (no reason). Reject and Revoke both require a short text reason before the action button enables. |
+| "Available from other companies" install-from-catalog section | `apps/workspaces/src/components/settings/InstalledPluginsCard.tsx` (extend) | D-06 | Small sub-section below the main install list, wired to the existing `listAvailable()`/`GET /plugins` endpoint (previously zero frontend consumers — RESEARCH.md Open Question 2). Lists cross-company `marketplace`-origin, approved+published, not-yet-installed rows; each row has an "Install" button opening a capability-grant confirm panel (same disclosure discipline as D-08). Renders only when at least one entry exists — no persistent empty state. |
 
-**Scope call (resolves RESEARCH.md Open Question 2):** This phase's UI does **not** add a "browse other companies' marketplace plugins" surface to the builder palette. D-06's cross-company visibility is satisfied at the query layer (MKT-03) and by the existing PLG-05 origin badge (`marketplace` tone already reserved) wherever a plugin the company has already installed happens to carry that origin. Building a install-from-catalog picker is explicitly out of this phase's UI scope — it matches CONTEXT.md's "no new standalone browse-the-marketplace UI" framing and avoids the `plugin_id` cross-company-collision keying question RESEARCH.md flags as unresolved. If planning decides otherwise, this UI-SPEC needs a follow-up pass before that surface is built.
+**Scope call (resolves RESEARCH.md Open Question 2 — REVISED, see 39-CONTEXT.md's D-06 addendum):** This phase's UI adds a **minimal** "Available from other companies" section to the existing `InstalledPluginsCard.tsx` — the closest existing analog in this codebase's admin UI to a discovery "palette" entry point — rather than a new dedicated browse-the-marketplace page. This satisfies D-06's "inline in the existing palette" wording concretely as "inline in the existing Installed Plugins management surface," not the builder's block palette itself (which only ever hydrates from already-installed plugins and has no browse/discover concept at all). The original scope call below (superseded) proposed deferring this UI entirely; that was rejected during revision because RESEARCH.md's flagged frontend-consumer gap for `listAvailable()`/`GET /plugins` meant D-06 would otherwise be silently unimplemented, not merely deferred. The `plugin_id` cross-company-collision keying question this scope call originally flagged as unresolved is now concretely closed: install-from-catalog resolves its target by the catalog entry's own row id (`POST /marketplace/:versionId/install`, backed by `plugins.repository.ts::getVersionById()`), never by an ambiguous `(plugin_id, version)` string pair — see Plan 39-03/39-05's `installFromCatalog()` design.
 
 ---
 
@@ -86,10 +87,10 @@ Additional declared use: manifest JSON viewer and `declared_action_kinds`/versio
 |------|-------|-------|
 | Dominant (60%) | `white` / `dark:bg-slate-800` | Page background, `saas-card` surfaces (Review Queue page container, InstalledPluginsCard) |
 | Secondary (30%) | `slate-50`/`slate-100` (light), `slate-700`/`slate-800` (dark); borders `gray-200`/`dark:border-dark-border` | Row containers, manifest JSON code block background, secondary/"Cancel" buttons |
-| Accent (10%) | `primary-600` (`#16a34a`) / hover `primary-500` | Reserved for: the "Confirm and submit" button in the submit-for-marketplace confirm panel, the "Approve & publish" button on the review queue, and focus rings (`focus:ring-primary-500/30`) on the reason textareas |
+| Accent (10%) | `primary-600` (`#16a34a`) / hover `primary-500` | Reserved for: the "Confirm and submit" button in the submit-for-marketplace confirm panel, the "Approve & publish" button on the review queue, the "Confirm and install" button in the D-06 install-from-catalog confirm panel, and focus rings (`focus:ring-primary-500/30`) on the reason textareas |
 | Destructive | `red-600` text on `red-50`/`dark:red-900/20` bg | Reserved for: "Reject submission" and "Revoke this version" buttons, and their required-reason validation text |
 
-Accent reserved for: **only** the two primary confirm CTAs listed above (submit-confirm, approve) and form focus rings. Not used for badges, not used for secondary/cancel buttons, not used for the origin/status tag chips.
+Accent reserved for: **only** the three primary confirm CTAs listed above (submit-confirm, approve, install-from-catalog-confirm) and form focus rings. Not used for badges, not used for secondary/cancel buttons, not used for the origin/status tag chips.
 
 **Status badge tones (new this phase, extending the existing `ORIGIN_TONE` map style):**
 
@@ -126,6 +127,11 @@ Accent reserved for: **only** the two primary confirm CTAs listed above (submit-
 | Review queue row: declared actions label | "Declared actions" |
 | Review queue row: publisher label | "Publisher" |
 | Last-synced timestamp (D-15) | "Synced {relative or absolute date}" — muted `text-xs text-gray-400`, shown next to any marketplace-origin row on an on-prem deployment |
+| "Available from other companies" section heading (D-06) | **"Available from other companies"** — renders only when at least one entry exists; no persistent empty state |
+| Install-from-catalog button (D-06) | **"Install"** |
+| Install-from-catalog confirm panel heading (D-06) | **"Install this marketplace plugin?"** |
+| Install-from-catalog confirm panel body (D-06) | "This plugin grants the actions listed below to your company once installed — the same confirmation required for any company-authored or AI-authored plugin." |
+| Install-from-catalog confirm button (D-06) | **"Confirm and install"** (mirrors the existing "Confirm and upgrade" / "Confirm and grant" / "Confirm and submit" button pattern in `InstalledPluginsCard.tsx`) |
 
 ---
 

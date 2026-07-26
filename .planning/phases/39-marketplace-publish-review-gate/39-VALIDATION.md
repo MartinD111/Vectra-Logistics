@@ -2,9 +2,10 @@
 phase: 39
 slug: marketplace-publish-review-gate
 status: draft
-nyquist_compliant: false
-wave_0_complete: false
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-07-26
+revised: 2026-07-26
 ---
 
 # Phase 39 — Validation Strategy
@@ -45,6 +46,7 @@ created: 2026-07-26
 | MKT-03 | Cross-company catalog (`plugin_versions_visible()`) is cross-company-visible; `plugin_installs`/review records are NOT cross-tenant-readable | integration (real DB) | new `src/domains/plugins/plugins.marketplace.integration.test.ts` | ❌ Wave 0 |
 | MKT-04 | Revoke requires a text reason; revoked version is a permanent dead-end row (no resubmit/edit); `installed_action_grants` untouched on revoke | unit | extend `plugins.service.test.ts` | ✅ existing file, extend |
 | MKT-05 | Import endpoint blocked when `deploymentCapabilities.mode !== 'on-prem'`; placeholder `companies` row upsert on import; skip-on-conflict by `(publisher_company_id, id, version)` | unit + integration | extend `plugins.service.test.ts` (mode gate) + new integration test (real upsert) | ❌ Wave 0 (integration part) |
+| MKT-03 (D-06 addition) | `installFromCatalog()` resolves its target exclusively via `getVersionById()` (row-id lookup), never a `(plugin_id, version)` string — the collision-safety regression guard for RESEARCH.md's Open Question 2 | unit (mocked repo) | extend `plugins.service.test.ts` / `plugins.repository.test.ts` | ✅ existing files, extend |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -52,8 +54,8 @@ created: 2026-07-26
 
 ## Wave 0 Requirements
 
-- [ ] `apps/api/src/domains/plugins/plugins.marketplace.integration.test.ts` — MKT-03 real-DB tenant-isolation proof, modeled on `folders.integration.test.ts`
-- [ ] `apps/api/src/core/auth/marketplaceReviewer.test.ts` — MKT-02's allow-list check in isolation
+- [x] `apps/api/src/domains/plugins/plugins.marketplace.integration.test.ts` — MKT-03 real-DB tenant-isolation proof, modeled on `folders.integration.test.ts` (Plan 39-04)
+- [x] `apps/api/src/core/auth/marketplaceReviewer.test.ts` — MKT-02's allow-list check in isolation (Plan 39-02)
 
 *No new framework/fixture setup needed — `node:test` + real `db` pool + `mock` module are already fully wired for both unit and integration styles in this domain.*
 
@@ -71,11 +73,11 @@ created: 2026-07-26
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 120s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies (the sole exception, Plan 39-10, is a `checkpoint:human-verify` end-to-end proof task — exempt by convention, its verification is `<how-to-verify>`, not `<automated>`)
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references (both `plugins.marketplace.integration.test.ts` and `marketplaceReviewer.test.ts` are created by Plan 39-04/39-02 respectively, each as that plan's own dedicated task)
+- [x] No watch-mode flags
+- [x] Feedback latency < 120s (every `<automated>` command is a scoped, single-domain `node --test` run or a build check, not the full suite)
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** pending — sign-off above certifies the PLAN SET's coverage at planning time (all 11 plans across Phase 39, including the D-06 install-from-catalog addition made during revision, have full automated-verify coverage with no Wave-0 gaps); it does not certify execution results, which are tracked separately per-plan during `/gsd:execute-phase`.
