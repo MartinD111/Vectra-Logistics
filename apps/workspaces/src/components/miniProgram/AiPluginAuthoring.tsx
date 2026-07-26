@@ -14,7 +14,7 @@
 // transparently re-suffixed and retried, never surfaced as a blocking error
 // (D-13, see authorSave.ts).
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { Sparkles, Loader2, X, AlertTriangle, Wand2, Settings, ChevronDown, Info } from 'lucide-react';
 import { ApiError } from '@vectra/api-client';
@@ -53,10 +53,20 @@ export default function AiPluginAuthoring() {
   const [triedIds, setTriedIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // WR-02: bumped by reset() (called from close(), which fires on Discard,
+  // the header X, and the backdrop click alike — none of which currently
+  // guard on `saving`) to invalidate any in-flight attemptSave()/collision-
+  // retry chain. Without this, a Save that is still pending when the user
+  // closes the modal keeps running against stale closures: it can still
+  // install the plugin after the user believed they discarded it, or
+  // corrupt a freshly reopened session's state via
+  // setSaveError/setPluginId/setTriedIds.
+  const saveGenerationRef = useRef(0);
 
   const configured = !!aiConfig && (aiConfig.hasApiKey || aiConfig.provider === 'local');
 
   function reset() {
+    saveGenerationRef.current += 1;
     setStep('edit'); setDescription(''); setBusy(false); setErrors([]); setRaw(null); setShowRaw(false);
     setManifest(null); setPluginId(''); setTriedIds([]); setSaving(false); setSaveError(null);
   }
@@ -122,20 +132,26 @@ export default function AiPluginAuthoring() {
   // `setTriedIds` is still called on every attempt purely to keep the
   // component's displayed state in sync — it is never read back inside
   // this recursion.
-  async function attemptSave(id: string, attempt: number, tried: string[]): Promise<void> {
+  async function attemptSave(id: string, attempt: number, tried: string[], generation: number): Promise<void> {
     if (!manifest) return;
     try {
       const response = await authorPlugin.mutateAsync(buildAuthorPayload(id, manifest));
+      // WR-02: the session that started this Save may have been discarded
+      // (or reset for a new draft) while the network call was in flight —
+      // bail out instead of hydrating the registry / closing a modal the
+      // user already believes is closed, or clobbering a new session.
+      if (generation !== saveGenerationRef.current) return;
       pluginRegistry.hydrate([response.install.manifest]);
       close();
     } catch (e) {
+      if (generation !== saveGenerationRef.current) return;
       const classification = classifySaveError(e);
       if (classification.kind === 'collision' && attempt < MAX_COLLISION_RETRIES) {
         const nextTried = [...tried, id];
         const next = nextIdAfterCollision(id, nextTried);
         setTriedIds(nextTried);
         setPluginId(next);
-        await attemptSave(next, attempt + 1, nextTried);
+        await attemptSave(next, attempt + 1, nextTried, generation);
         return;
       }
       setSaveError(classification.message);
@@ -146,10 +162,14 @@ export default function AiPluginAuthoring() {
     if (!manifest || !pluginId.trim() || saving) return;
     setSaving(true);
     setSaveError(null);
+    const generation = saveGenerationRef.current;
     try {
-      await attemptSave(pluginId.trim(), 0, []);
+      await attemptSave(pluginId.trim(), 0, [], generation);
     } finally {
-      setSaving(false);
+      // A discard/reset mid-flight already reset `saving` to false via its
+      // own generation bump — never let a stale finally re-toggle it for a
+      // session the user has already left.
+      if (generation === saveGenerationRef.current) setSaving(false);
     }
   }
 
