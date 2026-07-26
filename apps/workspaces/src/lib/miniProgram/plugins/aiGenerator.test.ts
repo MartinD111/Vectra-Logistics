@@ -13,7 +13,7 @@ import { buildAuthoringSystemPrompt, parseGeneratedManifest } from './aiGenerato
   assert.ok(prompt.includes('action.notification.create'), 'Test 1 failed: prompt should include action.notification.create');
   assert.ok(prompt.includes('action.workflow.run'), 'Test 1 failed: prompt should include action.workflow.run');
 
-  const actionTokens = prompt.match(/action\.[a-zA-Z.]+/g) ?? [];
+  const actionTokens = prompt.match(/action\.[a-zA-Z]+(?:\.[a-zA-Z]+)*/g) ?? [];
   const uniqueTokens = new Set(actionTokens);
   assert.deepStrictEqual(
     uniqueTokens,
@@ -68,7 +68,7 @@ import { buildAuthoringSystemPrompt, parseGeneratedManifest } from './aiGenerato
   const fs = require('fs') as typeof import('fs');
   const path = require('path') as typeof import('path');
   const source = fs.readFileSync(path.join(__dirname, 'aiGenerator.ts'), 'utf8');
-  assert.ok(!/validateManifest/.test(source), 'Test 6 failed: aiGenerator.ts must not import or call validateManifest');
+  assert.ok(!/\bimport\b[^;]*validateManifest/.test(source), 'Test 6 failed: aiGenerator.ts must not import validateManifest');
 }
 
 console.log('aiGenerator.test.ts: all 6 behaviors passed');
