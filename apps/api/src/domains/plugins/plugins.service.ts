@@ -117,6 +117,24 @@ class PluginsService {
     const parsed = AuthorPluginSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
 
+    // CR-01 guard: self-heal FIRST (same self-heal-first ordering already
+    // used by listInstalls()) so a not-yet-self-healed tenant can never
+    // claim a builtin's plugin_id out from under its own future builtin
+    // install — ensureBuiltinInstalls()'s ON CONFLICT DO NOTHING would
+    // otherwise silently no-op forever once a same-id AI-authored install
+    // already exists. Then explicitly reject if this pluginId already
+    // resolves to ANY visible plugin (builtin or this tenant's own),
+    // instead of relying solely on the DB's (tenant_id, plugin_id)
+    // uniqueness constraint to reject the collision.
+    await pluginsRepository.ensureBuiltinInstalls(tenantId);
+    const existingVisible = await pluginsRepository.latestVersionFor(tenantId, parsed.data.pluginId);
+    if (existingVisible) {
+      throw new AppError(
+        409,
+        `Plugin id "${parsed.data.pluginId}" already exists — choose a different id`,
+      );
+    }
+
     // pluginId (not manifest.id) is the authoritative identifier — a
     // stale/mismatched client-sent manifest.id/version can never diverge
     // from the plugin_versions.plugin_id column that registry.ts's

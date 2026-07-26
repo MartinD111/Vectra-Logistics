@@ -314,8 +314,52 @@ test('authorAndInstall rejects 403 for a context with no company (program.build 
   );
 });
 
+test('authorAndInstall calls ensureBuiltinInstalls BEFORE checking for a colliding pluginId (CR-01 self-heal-first ordering)', async () => {
+  const callOrder: string[] = [];
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {
+    callOrder.push('ensureBuiltinInstalls');
+  });
+  mock.method(pluginsRepository, 'latestVersionFor', async () => {
+    callOrder.push('latestVersionFor');
+    return null;
+  });
+  mock.method(pluginsRepository, 'insertVersion', async () =>
+    versionRow({ plugin_id: 'acme.custom', origin: 'ai', publisher_company_id: 'tenant-1' }),
+  );
+  mock.method(pluginsRepository, 'insertInstall', async () =>
+    installRow({ plugin_id: 'acme.custom', origin_at_install: 'ai', confirmed_action_kinds: [] }),
+  );
+
+  await pluginsService.authorAndInstall(ctx(), authorBody());
+
+  assert.deepEqual(callOrder, ['ensureBuiltinInstalls', 'latestVersionFor']);
+});
+
+test('authorAndInstall rejects 409 and never calls insertVersion when pluginId already resolves to a visible (e.g. builtin) plugin (CR-01)', async () => {
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {});
+  mock.method(pluginsRepository, 'latestVersionFor', async () =>
+    versionRow({ plugin_id: 'vectra.dedupe', publisher_company_id: null, origin: 'builtin' }),
+  );
+  const insertVersionMock = mock.method(pluginsRepository, 'insertVersion', async () =>
+    versionRow({ plugin_id: 'vectra.dedupe', origin: 'ai', publisher_company_id: 'tenant-1' }),
+  );
+
+  await assert.rejects(
+    pluginsService.authorAndInstall(ctx(), authorBody({ pluginId: 'vectra.dedupe' })),
+    (error: unknown) =>
+      error instanceof Error &&
+      (error as { status?: number }).status === 409 &&
+      (error as Error).message.includes('vectra.dedupe'),
+  );
+  assert.equal(insertVersionMock.mock.calls.length, 0);
+});
+
 test('authorAndInstall calls insertVersion with publisherCompanyId equal to the tenant id, never null', async () => {
   mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {});
+  mock.method(pluginsRepository, 'latestVersionFor', async () => null);
   const insertVersionMock = mock.method(pluginsRepository, 'insertVersion', async () =>
     versionRow({ plugin_id: 'acme.custom', origin: 'ai', publisher_company_id: 'tenant-1' }),
   );
@@ -334,6 +378,8 @@ test('authorAndInstall calls insertVersion with publisherCompanyId equal to the 
 
 test('authorAndInstall forces origin=ai, version=1.0.0, and overwrites manifest.id/version to the request pluginId regardless of client-sent manifest', async () => {
   mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {});
+  mock.method(pluginsRepository, 'latestVersionFor', async () => null);
   const insertVersionMock = mock.method(pluginsRepository, 'insertVersion', async () =>
     versionRow({ plugin_id: 'acme.custom', origin: 'ai', publisher_company_id: 'tenant-1' }),
   );
@@ -359,6 +405,8 @@ test('authorAndInstall forces origin=ai, version=1.0.0, and overwrites manifest.
 
 test('authorAndInstall always forces confirmedActionKinds to [] even when the manifest declares a durableAction (D-09)', async () => {
   mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {});
+  mock.method(pluginsRepository, 'latestVersionFor', async () => null);
   mock.method(pluginsRepository, 'insertVersion', async () =>
     versionRow({
       plugin_id: 'acme.custom',
@@ -393,6 +441,8 @@ test('authorAndInstall always forces confirmedActionKinds to [] even when the ma
 test('authorAndInstall runs insertVersion + insertInstall on the SAME client inside one transaction', async () => {
   const capturedClient = makeFakeClient();
   const connectMock = mock.method(db, 'connect', async () => capturedClient);
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {});
+  mock.method(pluginsRepository, 'latestVersionFor', async () => null);
   const insertVersionMock = mock.method(pluginsRepository, 'insertVersion', async () =>
     versionRow({ plugin_id: 'acme.custom', origin: 'ai', publisher_company_id: 'tenant-1' }),
   );
@@ -409,6 +459,8 @@ test('authorAndInstall runs insertVersion + insertInstall on the SAME client ins
 
 test('authorAndInstall never calls replaceInstallGrants — zero grant rows for an AI-authored install', async () => {
   mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {});
+  mock.method(pluginsRepository, 'latestVersionFor', async () => null);
   mock.method(pluginsRepository, 'insertVersion', async () =>
     versionRow({ plugin_id: 'acme.custom', origin: 'ai', publisher_company_id: 'tenant-1' }),
   );
@@ -424,6 +476,8 @@ test('authorAndInstall never calls replaceInstallGrants — zero grant rows for 
 
 test('authorAndInstall rolls back and rejects 409 when insertInstall returns null (already installed)', async () => {
   mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {});
+  mock.method(pluginsRepository, 'latestVersionFor', async () => null);
   mock.method(pluginsRepository, 'insertVersion', async () =>
     versionRow({ plugin_id: 'acme.custom', origin: 'ai', publisher_company_id: 'tenant-1' }),
   );
@@ -439,6 +493,8 @@ test('authorAndInstall rolls back and rejects 409 when insertInstall returns nul
 
 test('authorAndInstall translates a 23505 unique-violation from insertVersion into a 409 mentioning the plugin id (D-13 race-safety net)', async () => {
   mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {});
+  mock.method(pluginsRepository, 'latestVersionFor', async () => null);
   mock.method(pluginsRepository, 'insertVersion', async () => {
     const err = new Error('duplicate key value violates unique constraint') as Error & { code?: string };
     err.code = '23505';
@@ -456,6 +512,8 @@ test('authorAndInstall translates a 23505 unique-violation from insertVersion in
 
 test('authorAndInstall passes insertVersion exactly the documented key set — no phase-38-only extra field (AIP-02 structural proof)', async () => {
   mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'ensureBuiltinInstalls', async () => {});
+  mock.method(pluginsRepository, 'latestVersionFor', async () => null);
   const insertVersionMock = mock.method(pluginsRepository, 'insertVersion', async () =>
     versionRow({ plugin_id: 'acme.custom', origin: 'ai', publisher_company_id: 'tenant-1' }),
   );
