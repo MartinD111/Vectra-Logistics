@@ -425,18 +425,19 @@ function useDatasetColumnContext(): string[] {
 | A2 | `POST /author` should be gated by `program.build` (not `workspace.admin`) | Pattern 1 code example | Medium — CONTEXT.md doesn't explicitly state the capability gate for the *authoring* action itself (only that `grantCapabilities` mirrors `install()`'s `workspace.admin` gate per D-10's "same consent affordance"). `program.build` is inferred from `ai.routes.ts`'s `POST /complete` being available to "any authenticated user" (D-04) and AIP-02's framing of AI-authoring as a builder-time action, not an admin action — but this should be confirmed as a locked decision during planning, not silently assumed |
 | A3 | The AI-suggested id auto-suffix scheme should be a simple numeric increment (e.g. `com.acme.foo`, `com.acme.foo-2`, `com.acme.foo-3`) checked against `listVisiblePlugins()`'s scope | Don't Hand-Roll / Pitfall 6 | Low — D-12/D-13 explicitly leave the exact scheme to Claude's discretion; any monotonic, deterministic suffix scheme satisfies the requirement, this is a reasonable default but not verified against any prior art in the codebase (no existing auto-suffix precedent was found elsewhere in the repo) |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **What capability gates `POST /author`?**
+1. **What capability gates `POST /author`?** (RESOLVED — `program.build`, locked in Plan 38-02)
    - What we know: `grantCapabilities()` should mirror `install()`'s `workspace.admin` gate (explicit in CONTEXT.md D-10). `POST /complete` (the AI proxy this phase reuses) is available to any authenticated user, not admin-gated.
    - What's unclear: Whether authoring itself (which results in an install, just an ungranted one) should require `workspace.admin` like every other install-producing action in this domain, or `program.build` like `listAvailable`/`listVersions`/`listInstalls` (read actions) — CONTEXT.md's decisions don't pin this down explicitly.
    - Recommendation: Planner should treat this as a locked-decision gap to resolve explicitly (likely via a quick discuss-phase follow-up or a documented planning assumption) rather than silently picking one. Leaning `program.build`: authoring produces zero live capability (D-08/D-09 guarantee no grants), so the blast radius of a non-admin author action is bounded to "an extra row in `plugin_installs` with no power" — closer to a builder action than an admin action.
+   - **Final answer:** Plan 38-02 locks `authorAndInstall()` to `assertCapability(ctx, 'program.build')`, documented as a deliberate trade-off directly in Task 1's action text and recorded as an `accept`ed threat-model disposition (T-38-02g) — the resulting install always has zero grants (T-38-02a), so the blast radius of a non-admin caller is bounded to a powerless extra row.
 
-2. **Exact UI placement (D-01, Claude's discretion)**
+2. **Exact UI placement (D-01, Claude's discretion)** (RESOLVED — palette entry point, per Plan 38-05)
    - What we know: `MiniProgramBuilder.tsx`'s existing "Add block" palette `<details>` section is the only existing plugin-facing UI surface inside the builder; `InstalledPluginsCard.tsx` in Settings is the only existing plugin-management UI surface at all.
    - What's unclear: Whether the authoring entry point should live inside the palette (closer to where a plugin block gets used) or as a new top-level "AI Plugin Builder" affordance reachable from Settings (closer to where `InstalledPluginsCard.tsx` already surfaces origin/grants).
    - Recommendation: A new small button/section inside the existing "Add block" `<details>` palette (next to "Plugins" listing), opening a modal — least new surface area, keeps the whole generate→preview→save loop co-located with where the resulting block will actually be used, and the modal can live in its own component file (`AiPluginAuthoring.tsx`) without restructuring `MiniProgramBuilder.tsx`.
-
+   - **Final answer:** Plan 38-05 Task 2 places `<AiPluginAuthoring />` inside `MiniProgramBuilder.tsx`'s existing "Add block" palette `<details>` section, as a sibling to (not nested inside) the `{plugins.length > 0 && (...)}` block, always visible regardless of installed-plugin count — matching the recommendation above exactly.
 ## Environment Availability
 
 Skipped — this phase has no new external dependencies (reuses `pg`, `zod`, `axios`/`@google/generative-ai` already wired into a running service; no new CLI tools, runtimes, or services).
