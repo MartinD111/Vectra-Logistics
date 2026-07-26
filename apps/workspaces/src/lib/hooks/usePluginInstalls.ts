@@ -7,6 +7,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { pluginsApi } from '@/lib/api/plugins.api';
+import type { PluginBlockManifest } from '@/lib/miniProgram/plugins/manifest';
 
 const qk = ['plugins', 'installs'] as const;
 
@@ -53,6 +54,22 @@ export function useUninstallPluginInstall() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (installId: string) => pluginsApi.uninstall(installId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk }),
+  });
+}
+
+export function useAuthorPlugin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { pluginId: string; manifest: PluginBlockManifest }) => pluginsApi.author(input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk }),
+  });
+}
+
+export function useGrantCapabilities() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (installId: string) => pluginsApi.grantCapabilities(installId),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk }),
   });
 }
