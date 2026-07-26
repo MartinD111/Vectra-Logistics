@@ -8,12 +8,15 @@
 // saas-card shape and admin gate exactly.
 
 import { useState } from 'react';
-import { Puzzle, Loader2, Trash2, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import {
+  Puzzle, Loader2, Trash2, RefreshCw, AlertTriangle, CheckCircle2, ShieldCheck,
+} from 'lucide-react';
 import { ApiError } from '@vectra/api-client';
 import { useAuth } from '@/context/AuthContext';
 import {
-  useListInstalls, useUninstallPluginInstall, useUpgradePluginInstall,
+  useListInstalls, useUninstallPluginInstall, useUpgradePluginInstall, useGrantCapabilities,
 } from '@/lib/hooks/usePluginInstalls';
+import { needsGrantCapabilities } from '@/lib/miniProgram/plugins/grantEligibility';
 import type { InstalledPlugin } from '@/lib/api/plugins.api';
 
 // Local per-component color map — this codebase's convention is a small
@@ -38,6 +41,7 @@ export default function InstalledPluginsCard() {
   const { data: installs, isLoading } = useListInstalls();
   const uninstall = useUninstallPluginInstall();
   const upgrade = useUpgradePluginInstall();
+  const grantCapabilities = useGrantCapabilities();
 
   // Per-row inline state: uninstall error text, and the upgrade confirm flow.
   const [uninstallErrors, setUninstallErrors] = useState<Record<string, string>>({});
@@ -45,6 +49,15 @@ export default function InstalledPluginsCard() {
     installId: string; version: string; actionKinds: string[];
   } | null>(null);
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
+  // AIP-03 grant-capabilities confirm flow — same two-step consent pattern
+  // as upgrade, but the eligible action set is already fully known from
+  // needsGrantCapabilities()'s check, so there's no ambiguous "did the
+  // action set change" question to probe first; the first click opens the
+  // confirm panel directly.
+  const [confirmGrant, setConfirmGrant] = useState<{
+    installId: string; actionKinds: string[];
+  } | null>(null);
+  const [grantError, setGrantError] = useState<string | null>(null);
 
   if (!isAdmin) return null;
 
@@ -108,6 +121,24 @@ export default function InstalledPluginsCard() {
     );
   };
 
+  // Opens the confirm panel for an AI-authored install's declared-but-
+  // ungranted action(s). No network call yet — grantCapabilities() itself
+  // takes no request body and re-derives the grant set server-side (D-10),
+  // so this click only surfaces what will be granted for human review.
+  const onGrantClick = (install: InstalledPlugin) => {
+    const declared = install.manifest.durableAction ? [install.manifest.durableAction.kind] : [];
+    setGrantError(null);
+    setConfirmGrant({ installId: install.install_id, actionKinds: declared });
+  };
+
+  const onConfirmGrant = () => {
+    if (!confirmGrant) return;
+    grantCapabilities.mutate(confirmGrant.installId, {
+      onSuccess: () => setConfirmGrant(null),
+      onError: (e) => setGrantError(errMsg(e, 'Grant failed')),
+    });
+  };
+
   return (
     <div className="saas-card">
       <h3 className="text-lg font-bold flex items-center gap-2 mb-2 dark:text-white">
@@ -148,6 +179,16 @@ export default function InstalledPluginsCard() {
                       className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
                     >
                       {upgrade.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Upgrade
+                    </button>
+                  )}
+                  {needsGrantCapabilities(install) && (
+                    <button
+                      type="button"
+                      onClick={() => onGrantClick(install)}
+                      disabled={grantCapabilities.isPending}
+                      className="saas-button bg-violet-50 dark:bg-violet-900/20 text-violet-700 dark:text-violet-400 hover:bg-violet-100 dark:hover:bg-violet-900/30 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                    >
+                      {grantCapabilities.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />} Grant capabilities
                     </button>
                   )}
                   <button
@@ -199,6 +240,39 @@ export default function InstalledPluginsCard() {
                   </div>
                 </div>
               )}
+
+              {confirmGrant?.installId === install.install_id && (
+                <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/10 p-3">
+                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5 mb-1">
+                    <AlertTriangle className="w-3.5 h-3.5" /> Granting capabilities to this AI-authored plugin
+                  </p>
+                  <p className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+                    This plugin declares the following action(s) — confirm to grant them:
+                  </p>
+                  <ul className="text-xs font-mono text-amber-800 dark:text-amber-300 mb-3 list-disc list-inside">
+                    {confirmGrant.actionKinds.length > 0
+                      ? confirmGrant.actionKinds.map((kind) => <li key={kind}>{kind}</li>)
+                      : <li>(no durable actions declared)</li>}
+                  </ul>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onConfirmGrant}
+                      disabled={grantCapabilities.isPending}
+                      className="saas-button bg-primary-600 hover:bg-primary-500 text-white inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                    >
+                      {grantCapabilities.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Confirm and grant
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmGrant(null)}
+                      className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 !py-1.5 !px-3 text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
 
@@ -209,6 +283,12 @@ export default function InstalledPluginsCard() {
           {upgradeError && (
             <p className="text-xs text-red-500 flex items-start gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {upgradeError}
+            </p>
+          )}
+
+          {grantError && (
+            <p className="text-xs text-red-500 flex items-start gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {grantError}
             </p>
           )}
         </div>
