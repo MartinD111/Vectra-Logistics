@@ -239,8 +239,8 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 39-03-PLAN.md — plugins.repository.ts: centralized plugin_versions_visible() reads, review-state writes, listPublishedCatalog, export/import
-- [ ] 39-04-PLAN.md — plugins.marketplace.integration.test.ts: MKT-03 real-DB tenant-isolation proof
+- [x] 39-03-PLAN.md — plugins.repository.ts: centralized plugin_versions_visible() reads, review-state writes, listPublishedCatalog, export/import
+- [x] 39-04-PLAN.md — plugins.marketplace.integration.test.ts: MKT-03 real-DB tenant-isolation proof
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -331,7 +331,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 36. Mini Program to Durable Action Wiring | v7.0 | 3/3 | Complete   | 2026-07-22 |
 | 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete   | 2026-07-26 |
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
-| 39. Marketplace Publish & Review Gate | v7.0 | 2/10 | In Progress|  |
+| 39. Marketplace Publish & Review Gate | v7.0 | 4/10 | In Progress|  |
 | 40. Connector Registry Foundation | v7.0 | 0/TBD | Not started | - |
 | 41. Outlook + Webhooks Migration | v7.0 | 0/TBD | Not started | - |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
