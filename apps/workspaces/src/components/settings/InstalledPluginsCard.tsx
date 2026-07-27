@@ -9,12 +9,13 @@
 
 import { useState } from 'react';
 import {
-  Puzzle, Loader2, Trash2, RefreshCw, AlertTriangle, CheckCircle2, ShieldCheck,
+  Puzzle, Loader2, Trash2, RefreshCw, AlertTriangle, CheckCircle2, ShieldCheck, Send,
 } from 'lucide-react';
 import { ApiError } from '@vectra/api-client';
 import { useAuth } from '@/context/AuthContext';
 import {
   useListInstalls, useUninstallPluginInstall, useUpgradePluginInstall, useGrantCapabilities,
+  useSubmitForReview,
 } from '@/lib/hooks/usePluginInstalls';
 import { needsGrantCapabilities } from '@/lib/miniProgram/plugins/grantEligibility';
 import type { InstalledPlugin } from '@/lib/api/plugins.api';
@@ -27,6 +28,16 @@ const ORIGIN_TONE: Record<InstalledPlugin['origin'], string> = {
   company: 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400',
   ai: 'bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400',
   marketplace: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400',
+};
+
+// D-05/MKT-01's publish-lifecycle status badge tones — exact reuse of
+// ORIGIN_TONE's per-component tone-map convention.
+const STATUS_TONE: Record<InstalledPlugin['pinned_version_status'], string> = {
+  draft: 'bg-gray-100 text-gray-600',
+  submitted: 'bg-blue-50 text-blue-700',
+  published: 'bg-emerald-50 text-emerald-700',
+  rejected: 'bg-red-50 text-red-600',
+  revoked: 'bg-amber-50 text-amber-700',
 };
 
 function errMsg(e: unknown, fallback: string): string {
@@ -42,6 +53,7 @@ export default function InstalledPluginsCard() {
   const uninstall = useUninstallPluginInstall();
   const upgrade = useUpgradePluginInstall();
   const grantCapabilities = useGrantCapabilities();
+  const submitForReview = useSubmitForReview();
 
   // Per-row inline state: uninstall error text, and the upgrade confirm flow.
   const [uninstallErrors, setUninstallErrors] = useState<Record<string, string>>({});
@@ -58,6 +70,10 @@ export default function InstalledPluginsCard() {
     installId: string; actionKinds: string[];
   } | null>(null);
   const [grantError, setGrantError] = useState<string | null>(null);
+  // D-05's submit-for-review confirm flow — same two-step consent pattern as
+  // grant, opening the confirm panel on first click with no network call yet.
+  const [confirmSubmit, setConfirmSubmit] = useState<{ installId: string } | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   if (!isAdmin) return null;
 
@@ -146,6 +162,21 @@ export default function InstalledPluginsCard() {
     });
   };
 
+  // Opens the submit-for-review confirm panel. No network call yet — mirrors
+  // onGrantClick's pattern of surfacing intent before acting.
+  const onSubmitClick = (install: InstalledPlugin) => {
+    setSubmitError(null);
+    setConfirmSubmit({ installId: install.install_id });
+  };
+
+  const onConfirmSubmit = () => {
+    if (!confirmSubmit) return;
+    submitForReview.mutate(confirmSubmit.installId, {
+      onSuccess: () => setConfirmSubmit(null),
+      onError: (e) => setSubmitError(errMsg(e, 'Submit failed')),
+    });
+  };
+
   return (
     <div className="saas-card">
       <h3 className="text-lg font-bold flex items-center gap-2 mb-2 dark:text-white">
@@ -171,6 +202,11 @@ export default function InstalledPluginsCard() {
                     {install.origin}
                   </span>
                   <span className="text-xs text-gray-400 font-mono">v{install.pinned_version}</span>
+                  {install.origin !== 'builtin' && (
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${STATUS_TONE[install.pinned_version_status]}`}>
+                      {install.pinned_version_status}
+                    </span>
+                  )}
                   {install.update_available_version && (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
                       Update to {install.update_available_version} available
@@ -178,6 +214,16 @@ export default function InstalledPluginsCard() {
                   )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
+                  {install.origin !== 'builtin' && install.pinned_version_status === 'draft' && (
+                    <button
+                      type="button"
+                      onClick={() => onSubmitClick(install)}
+                      disabled={submitForReview.isPending}
+                      className="saas-button bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                    >
+                      <Send className="w-3.5 h-3.5" /> Submit for marketplace
+                    </button>
+                  )}
                   {install.update_available_version && (
                     <button
                       type="button"
@@ -280,6 +326,34 @@ export default function InstalledPluginsCard() {
                   </div>
                 </div>
               )}
+
+              {confirmSubmit?.installId === install.install_id && (
+                <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/10 p-3">
+                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5 mb-1">
+                    <AlertTriangle className="w-3.5 h-3.5" /> Submit for cross-company marketplace review
+                  </p>
+                  <p className="text-xs text-amber-700 dark:text-amber-400 mb-3">
+                    This version will be reviewed before it&rsquo;s visible to other companies. A patch release with no new declared actions may be approved automatically.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onConfirmSubmit}
+                      disabled={submitForReview.isPending}
+                      className="saas-button bg-primary-600 hover:bg-primary-500 text-white inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                    >
+                      {submitForReview.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Confirm and submit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmSubmit(null)}
+                      className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 !py-1.5 !px-3 text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
 
@@ -296,6 +370,12 @@ export default function InstalledPluginsCard() {
           {grantError && (
             <p className="text-xs text-red-500 flex items-start gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {grantError}
+            </p>
+          )}
+
+          {submitError && (
+            <p className="text-xs text-red-500 flex items-start gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {submitError}
             </p>
           )}
         </div>
