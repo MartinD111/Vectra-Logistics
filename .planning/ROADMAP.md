@@ -80,7 +80,8 @@ Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-
 - [x] **Phase 36: Mini Program to Durable Action Wiring** - Mini programs invoke real durable actions/workflows through the trusted runtime, proving the actions foundation against a real caller. (completed 2026-07-22)
 - [x] **Phase 37: Backend Plugin Registry & Install** - Backend-persisted, versioned, company-scoped plugin registry replaces the in-memory frontend seam. (completed 2026-07-26)
 - [x] **Phase 38: AI-Authored Draft Plugins** - AI authors new plugin manifests within the fixed vocabulary, installed company-local/unpublished with human capability consent. (completed 2026-07-26)
-- [x] **Phase 39: Marketplace Publish & Review Gate** - Cross-company plugin publishing gated by explicit per-version human review, with on-prem catalog sync. (10 plans across 7 waves) (completed 2026-07-27)
+- [x] **Phase 39: Marketplace Publish & Review Gate** - Cross-company plugin publishing gated by explicit per-version human review, with on-prem catalog sync. (10 plans across 7 waves)
+ (completed 2026-07-27)
 - [ ] **Phase 40: Connector Registry Foundation** - Generic connector catalog + per-tenant connection lifecycle (auth/health/enable-disable/logs), reusing the existing secret envelope.
 - [ ] **Phase 41: Outlook + Webhooks Migration** - Retires the two hardcoded integration paths onto the generic connector lifecycle, closing the cross-tenant webhook-secret gap.
 - [ ] **Phase 42: Gmail Connector, End to End** - A new connector built entirely on the finished generic lifecycle, proving the seam.
@@ -277,7 +278,37 @@ Plans:
   5. An OAuth2 connection's token refreshes transparently in the background, guarded against refresh races; the user is only prompted to re-auth when the refresh itself fails.
   6. A connector declares which actions it can perform using the same capability model plugin installs use — one shared security model, not a parallel one.
 
-**Plans**: TBD
+**Plans**: 8 plans across 7 waves
+
+Plans:
+**Wave 1**
+
+- [ ] 40-01-PLAN.md — Contracts: 033_connector_registry.sql migration (connector_definitions/connections/connection_logs + Test Connector seed), connectors.types.ts, secretBox.ts key_id/key_version reservation
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 40-02-PLAN.md — dto/connectors.dto.ts + connectors.repository.ts (catalog reads, tenant-scoped connection CRUD, claim-with-lock for health-check/refresh, connection_logs)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 40-03-PLAN.md — connectors.service.ts (connect/disconnect/toggle/testConnection/lock-guarded refresh/health-check sweep/invokeConnectorAction) + actions.handlers.ts action.connector.invoke wiring
+
+**Wave 4** *(blocked on Wave 3 completion — 40-04 and 40-05 run in parallel)*
+
+- [ ] 40-04-PLAN.md — connectors.controller.ts/connectors.routes.ts + domains/index.ts mount
+- [ ] 40-05-PLAN.md — connectorHealthCheck.worker.ts + server.ts bootstrap registration
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 40-06-PLAN.md — Frontend contracts: connectors.api.ts, useConnectors.ts hooks
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 40-07-PLAN.md — ConnectorCard.tsx (4 status states, enable/disable toggle, test-connection, inline run log) + integrations/page.tsx wiring
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 40-08-PLAN.md — Live end-to-end verification checkpoint
 
 ### Phase 41: Outlook + Webhooks Migration
 
@@ -332,9 +363,9 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete   | 2026-07-26 |
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
-| 40. Connector Registry Foundation | v7.0 | 0/TBD | Not started | - |
+| 40. Connector Registry Foundation | v7.0 | 0/8 | Planned | - |
 | 41. Outlook + Webhooks Migration | v7.0 | 0/TBD | Not started | - |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
 ---
-*Roadmap updated: 2026-07-26 — Phase 39 planned (10 plans across 7 waves). Next: `/gsd:execute-phase 39`.*
+*Roadmap updated: 2026-07-27 — Phase 40 planned (8 plans across 7 waves). Next: `/gsd:execute-phase 40`.*
