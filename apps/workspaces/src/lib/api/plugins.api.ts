@@ -7,6 +7,8 @@ import type { PluginBlockManifest } from '../miniProgram/plugins/manifest';
 
 export type PluginOrigin = 'builtin' | 'company' | 'ai' | 'marketplace';
 
+export type PluginReviewStatus = 'draft' | 'submitted' | 'rejected' | 'published' | 'revoked';
+
 // Full-manifest-carrying shape — deliberately DIFFERENT from a
 // metadata-only draft: registry.ts's hydrate() needs the complete manifest
 // (settingsSchema/uiSchema/logic) to actually register a renderable plugin
@@ -19,16 +21,63 @@ export interface InstalledPlugin {
   manifest: PluginBlockManifest;
   granted_action_kinds: string[];
   update_available_version: string | null;
+  pinned_version_status: PluginReviewStatus;
+  revoked_reason: string | null;
 }
 
-// Mirrors GET /plugins's response — used by a future authoring UI, not
-// required by this phase's own tasks, but establishes the shape Plan 38/39
-// build on.
+// Mirrors GET /plugins's response. `id` and `publisher_company_id` are
+// required by Plan 39-08's D-06 "Available from other companies" section:
+// `id` is the exact row identifier `installFromCatalog()` resolves by
+// (never `plugin_id`+`version`, which is ambiguous once cross-company rows
+// are visible — RESEARCH.md Open Question 2), and `publisher_company_id`
+// distinguishes "my own published plugin" from "another company's" when
+// filtering that section.
 export interface AvailablePlugin {
+  id: string;
+  publisher_company_id: string | null;
   plugin_id: string;
   version: string;
   origin: PluginOrigin;
   manifest: PluginBlockManifest;
+}
+
+// Response shape of submit/approve/reject/revoke. The wire payload carries
+// more fields (e.g. manifest/declared_action_kinds), but no current UI
+// consumer needs them from these 4 endpoints; this type intentionally
+// covers only what Plan 39-08/39-09 read.
+export interface PluginVersionSummary {
+  id: string;
+  plugin_id: string;
+  version: string;
+  origin: PluginOrigin;
+  status: PluginReviewStatus;
+  submitted_at: string | null;
+  reviewed_by_email: string | null;
+  reviewed_at: string | null;
+  review_reason: string | null;
+  published_at: string | null;
+}
+
+// D-03's full-manifest + declared_action_kinds + publisher-name
+// requirement, 1:1 with the backend's ReviewQueueItem. The trailing
+// published_at/review_reason fields are what Plan 39-09's "Published — can
+// be revoked" section reads (a `submitted` row from `listReviewQueue`
+// simply carries `published_at: null, review_reason: null`, and vice versa
+// for a `listPublishedCatalog` row's `submitted_at`).
+export interface ReviewQueueItem {
+  id: string;
+  publisher_company_id: string;
+  publisher_company_name: string;
+  plugin_id: string;
+  version: string;
+  origin: PluginOrigin;
+  title: string;
+  manifest: PluginBlockManifest;
+  declared_action_kinds: string[];
+  status: PluginReviewStatus;
+  submitted_at: string | null;
+  published_at: string | null;
+  review_reason: string | null;
 }
 
 const BASE = '/api/v1/plugins';
@@ -61,6 +110,8 @@ interface RawInstallDetail {
   manifest: PluginBlockManifest;
   granted_action_kinds: string[];
   update_available_version: string | null;
+  pinned_version_status: PluginReviewStatus;
+  revoked_reason: string | null;
 }
 
 export function flattenInstallDetail(raw: RawInstallDetail): InstalledPlugin {
@@ -72,6 +123,8 @@ export function flattenInstallDetail(raw: RawInstallDetail): InstalledPlugin {
     manifest: raw.manifest,
     granted_action_kinds: raw.granted_action_kinds,
     update_available_version: raw.update_available_version,
+    pinned_version_status: raw.pinned_version_status,
+    revoked_reason: raw.revoked_reason,
   };
 }
 
@@ -99,4 +152,18 @@ export const pluginsApi = {
     return { install: flattenInstallDetail(install) };
   },
   uninstall: (installId: string) => apiFetch<void>(`${BASE}/installs/${installId}`, 'DELETE'),
+  submitForReview: async (installId: string) => {
+    const { version } = await apiFetch<{ version: PluginVersionSummary }>(`${BASE}/installs/${installId}/submit`, 'POST');
+    return { version };
+  },
+  listReviewQueue: () => apiFetch<{ queue: ReviewQueueItem[] }>(`${BASE}/marketplace/queue`, 'GET'),
+  listPublishedCatalog: () => apiFetch<{ catalog: ReviewQueueItem[] }>(`${BASE}/marketplace/published`, 'GET'),
+  approveVersion: (versionId: string) => apiFetch<{ version: PluginVersionSummary }>(`${BASE}/marketplace/${versionId}/approve`, 'POST'),
+  rejectVersion: (versionId: string, reason: string) => apiFetch<{ version: PluginVersionSummary }>(`${BASE}/marketplace/${versionId}/reject`, 'POST', { reason }),
+  revokeVersion: (versionId: string, reason: string) => apiFetch<{ version: PluginVersionSummary }>(`${BASE}/marketplace/${versionId}/revoke`, 'POST', { reason }),
+  getSyncStatus: () => apiFetch<{ last_synced_at: string | null }>(`${BASE}/marketplace/sync-status`, 'GET'),
+  installFromCatalog: async (versionId: string, data: { confirmed_action_kinds: string[] }) => {
+    const { install } = await apiFetch<{ install: RawInstallDetail }>(`${BASE}/marketplace/${versionId}/install`, 'POST', data);
+    return { install: flattenInstallDetail(install) };
+  },
 };
