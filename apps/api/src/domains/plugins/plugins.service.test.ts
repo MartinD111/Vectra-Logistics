@@ -2,7 +2,9 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PoolClient } from 'pg';
 import { db } from '../../core/db';
+import { AppError } from '../../core/errors/AppError';
 import { RequestContext } from '../../core/auth/request-context';
+import * as marketplaceReviewer from '../../core/auth/marketplaceReviewer';
 import { pluginsRepository } from './plugins.repository';
 import { pluginsService } from './plugins.service';
 import type { PluginInstallRow, PluginVersionRow } from './plugins.types';
@@ -682,6 +684,206 @@ test('grantCapabilities runs replaceInstallGrants + updateInstallVersion on the 
   assert.equal(updateVersionMock.mock.calls[0]!.arguments[0], capturedClient);
 });
 
+// ── submitForReview() ────────────────────────────────────────────────────
+
+test('submitForReview rejects 404 when findInstallById returns null', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => null);
+
+  await assert.rejects(
+    pluginsService.submitForReview(ctx(), 'missing-install'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+});
+
+test('submitForReview rejects 404 when getVersion returns null', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () => null);
+
+  await assert.rejects(
+    pluginsService.submitForReview(ctx(), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+});
+
+test('submitForReview rejects 403 when version.publisher_company_id !== tenantId', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({ publisher_company_id: 'other-tenant', status: 'draft' }),
+  );
+
+  await assert.rejects(
+    pluginsService.submitForReview(ctx(), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+});
+
+test('submitForReview rejects 409 when version.status !== draft', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({ publisher_company_id: 'tenant-1', status: 'submitted' }),
+  );
+
+  await assert.rejects(
+    pluginsService.submitForReview(ctx(), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+});
+
+test('submitForReview auto-approves a patch release with an unchanged action set', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'draft',
+      version_major: 1,
+      version_minor: 2,
+      version_patch: 1,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  mock.method(pluginsRepository, 'latestPublishedVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'published',
+      version_major: 1,
+      version_minor: 2,
+      version_patch: 0,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () =>
+    versionRow({ status: 'published' }),
+  );
+  const markSubmittedMock = mock.method(pluginsRepository, 'markSubmitted', async () => versionRow());
+
+  await pluginsService.submitForReview(ctx(), 'install-1');
+
+  assert.equal(markPublishedMock.mock.calls.length, 1);
+  assert.deepEqual(markPublishedMock.mock.calls[0]!.arguments[1], {
+    reviewedBy: null,
+    reviewedByEmail: null,
+    reviewReason: 'auto: patch release, no action-set change',
+  });
+  assert.equal(markSubmittedMock.mock.calls.length, 0);
+});
+
+test('submitForReview requires human review when the action set changed on an otherwise-patch release', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'draft',
+      version_major: 1,
+      version_minor: 2,
+      version_patch: 1,
+      declared_action_kinds: ['action.notification.create'],
+    }),
+  );
+  mock.method(pluginsRepository, 'latestPublishedVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'published',
+      version_major: 1,
+      version_minor: 2,
+      version_patch: 0,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () =>
+    versionRow({ status: 'published' }),
+  );
+  const markSubmittedMock = mock.method(pluginsRepository, 'markSubmitted', async () =>
+    versionRow({ status: 'submitted' }),
+  );
+
+  await pluginsService.submitForReview(ctx(), 'install-1');
+
+  assert.equal(markSubmittedMock.mock.calls.length, 1);
+  assert.equal(markPublishedMock.mock.calls.length, 0);
+});
+
+test('submitForReview requires human review on a minor/major bump even with an unchanged action set', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'draft',
+      version_major: 1,
+      version_minor: 3,
+      version_patch: 0,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  mock.method(pluginsRepository, 'latestPublishedVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'published',
+      version_major: 1,
+      version_minor: 2,
+      version_patch: 0,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () =>
+    versionRow({ status: 'published' }),
+  );
+  const markSubmittedMock = mock.method(pluginsRepository, 'markSubmitted', async () =>
+    versionRow({ status: 'submitted' }),
+  );
+
+  await pluginsService.submitForReview(ctx(), 'install-1');
+
+  assert.equal(markSubmittedMock.mock.calls.length, 1);
+  assert.equal(markPublishedMock.mock.calls.length, 0);
+});
+
+test('submitForReview always human-gates the first-ever publish, regardless of the submitted version\'s own numbers (MKT-02)', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'draft',
+      version_major: 1,
+      version_minor: 0,
+      version_patch: 0,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  mock.method(pluginsRepository, 'latestPublishedVersion', async () => null);
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () =>
+    versionRow({ status: 'published' }),
+  );
+  const markSubmittedMock = mock.method(pluginsRepository, 'markSubmitted', async () =>
+    versionRow({ status: 'submitted' }),
+  );
+
+  await pluginsService.submitForReview(ctx(), 'install-1');
+
+  assert.equal(markSubmittedMock.mock.calls.length, 1);
+  assert.equal(markPublishedMock.mock.calls.length, 0);
+});
+
+test('submitForReview rejects 409 when markSubmitted returns null (race — already transitioned out of draft)', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'draft',
+      version_major: 1,
+      version_minor: 0,
+      version_patch: 0,
+      declared_action_kinds: [],
+    }),
+  );
+  mock.method(pluginsRepository, 'latestPublishedVersion', async () => null);
+  mock.method(pluginsRepository, 'markSubmitted', async () => null);
+
+  await assert.rejects(
+    pluginsService.submitForReview(ctx(), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+});
+
 test('grantCapabilities calls updateInstallVersion with the install\'s EXISTING pinnedVersion/pinnedVersionId unchanged (D-10 — not a version bump)', async () => {
   mock.method(pluginsRepository, 'findInstallById', async () =>
     installRow({
@@ -708,4 +910,460 @@ test('grantCapabilities calls updateInstallVersion with the install\'s EXISTING 
   };
   assert.equal(updateArg.pinnedVersion, '1.0.0');
   assert.equal(updateArg.pinnedVersionId, 'version-1');
+});
+
+// ── approve() / reject() / revoke() / listReviewQueue() / listPublishedCatalog() ──
+
+test('approve calls requireMarketplaceReviewer first — a rejection short-circuits with zero repository calls', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => {
+    throw new AppError(403, 'Forbidden');
+  });
+  const findVersionMock = mock.method(pluginsRepository, 'findVersionById', async () => versionRow());
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () => versionRow());
+
+  await assert.rejects(
+    pluginsService.approve(ctx(), 'version-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+  assert.equal(findVersionMock.mock.calls.length, 0);
+  assert.equal(markPublishedMock.mock.calls.length, 0);
+});
+
+test('approve rejects 404 when findVersionById returns null, and 409 when status !== submitted', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  mock.method(pluginsRepository, 'findVersionById', async () => null);
+
+  await assert.rejects(
+    pluginsService.approve(ctx(), 'version-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'draft' }));
+  await assert.rejects(
+    pluginsService.approve(ctx(), 'version-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+});
+
+test('approve calls markPublished with the resolved reviewer email — never ctx.user.id or another value', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'submitted' }));
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () =>
+    versionRow({ status: 'published' }),
+  );
+
+  await pluginsService.approve(ctx(), 'version-1');
+
+  assert.deepEqual(markPublishedMock.mock.calls[0]!.arguments[1], {
+    reviewedBy: 'user-1',
+    reviewedByEmail: 'reviewer@example.com',
+    reviewReason: null,
+  });
+});
+
+test('reject rejects 400 when ReviewDecisionSchema.safeParse fails on an empty/missing reason', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+
+  await assert.rejects(
+    pluginsService.reject(ctx(), 'version-1', { reason: '' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+  await assert.rejects(
+    pluginsService.reject(ctx(), 'version-1', {}),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+});
+
+test('reject calls requireMarketplaceReviewer first, enforces status === submitted, and calls markRejected', async () => {
+  const reviewerMock = mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => {
+    throw new AppError(403, 'Forbidden');
+  });
+  const findVersionMock = mock.method(pluginsRepository, 'findVersionById', async () => versionRow());
+
+  await assert.rejects(
+    pluginsService.reject(ctx(), 'version-1', { reason: 'bad' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+  assert.equal(findVersionMock.mock.calls.length, 0);
+  assert.equal(reviewerMock.mock.calls.length, 1);
+
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'draft' }));
+  await assert.rejects(
+    pluginsService.reject(ctx(), 'version-1', { reason: 'bad' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'submitted' }));
+  const markRejectedMock = mock.method(pluginsRepository, 'markRejected', async () =>
+    versionRow({ status: 'rejected' }),
+  );
+  await pluginsService.reject(ctx(), 'version-1', { reason: 'bad manifest' });
+  assert.deepEqual(markRejectedMock.mock.calls[0]!.arguments[1], {
+    reviewedBy: 'user-1',
+    reviewedByEmail: 'reviewer@example.com',
+    reason: 'bad manifest',
+  });
+});
+
+test('reject rejects 409 when markRejected returns null (race — reviewed by another request)', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'submitted' }));
+  mock.method(pluginsRepository, 'markRejected', async () => null);
+
+  await assert.rejects(
+    pluginsService.reject(ctx(), 'version-1', { reason: 'bad' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+});
+
+test('revoke requires a non-empty reason, rejects 409 when status !== published, and calls markRevoked', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+
+  await assert.rejects(
+    pluginsService.revoke(ctx(), 'version-1', { reason: '' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'draft' }));
+  await assert.rejects(
+    pluginsService.revoke(ctx(), 'version-1', { reason: 'fraud' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'published' }));
+  const markRevokedMock = mock.method(pluginsRepository, 'markRevoked', async () =>
+    versionRow({ status: 'revoked' }),
+  );
+  await pluginsService.revoke(ctx(), 'version-1', { reason: 'fraud' });
+  assert.deepEqual(markRevokedMock.mock.calls[0]!.arguments[1], {
+    reviewedBy: 'user-1',
+    reviewedByEmail: 'reviewer@example.com',
+    reason: 'fraud',
+  });
+});
+
+test('revoke never calls replaceInstallGrants under any code path (D-10 regression guard)', async () => {
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  // Success path.
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'published' }));
+  mock.method(pluginsRepository, 'markRevoked', async () => versionRow({ status: 'revoked' }));
+  await pluginsService.revoke(ctx(), 'version-1', { reason: 'fraud' });
+
+  // Guard-rejection path (404).
+  mock.method(pluginsRepository, 'findVersionById', async () => null);
+  await assert.rejects(pluginsService.revoke(ctx(), 'missing', { reason: 'fraud' }));
+
+  // Guard-rejection path (409 — wrong status).
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'draft' }));
+  await assert.rejects(pluginsService.revoke(ctx(), 'version-1', { reason: 'fraud' }));
+
+  // Error path (markRevoked races to null).
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'published' }));
+  mock.method(pluginsRepository, 'markRevoked', async () => null);
+  await assert.rejects(pluginsService.revoke(ctx(), 'version-1', { reason: 'fraud' }));
+
+  assert.equal(replaceGrantsMock.mock.calls.length, 0);
+});
+
+test('listReviewQueue calls requireMarketplaceReviewer first, then returns listReviewQueue()\'s result unmodified', async () => {
+  const reviewerMock = mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  const queueRows = [versionRow({ status: 'submitted' })] as unknown as ReturnType<typeof pluginsRepository.listReviewQueue> extends Promise<infer T> ? T : never;
+  const listMock = mock.method(pluginsRepository, 'listReviewQueue', async () => queueRows);
+
+  const result = await pluginsService.listReviewQueue(ctx());
+
+  assert.equal(reviewerMock.mock.calls.length, 1);
+  assert.equal(result, queueRows);
+  assert.equal(listMock.mock.calls.length, 1);
+});
+
+test('listPublishedCatalog calls requireMarketplaceReviewer first, then returns listPublishedCatalog()\'s result unmodified', async () => {
+  const reviewerMock = mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  const catalogRows = [versionRow({ status: 'published' })] as unknown as ReturnType<typeof pluginsRepository.listPublishedCatalog> extends Promise<infer T> ? T : never;
+  const listMock = mock.method(pluginsRepository, 'listPublishedCatalog', async () => catalogRows);
+
+  const result = await pluginsService.listPublishedCatalog(ctx());
+
+  assert.equal(reviewerMock.mock.calls.length, 1);
+  assert.equal(result, catalogRows);
+  assert.equal(listMock.mock.calls.length, 1);
+});
+
+// ── exportCatalog() / importCatalog() / getLastSyncedAt() ───────────────
+
+function bundleVersion(overrides: Record<string, unknown> = {}) {
+  return {
+    publisher_company_id: '123e4567-e89b-12d3-a456-426614174000',
+    publisher_company_name: 'Acme Co',
+    plugin_id: 'acme.custom',
+    version: '1.0.0',
+    version_major: 1,
+    version_minor: 0,
+    version_patch: 0,
+    origin: 'marketplace',
+    title: 'Custom Block',
+    manifest: {},
+    declared_action_kinds: [],
+    status: 'published',
+    published_at: '2026-01-01T00:00:00.000Z',
+    reviewed_by_email: 'reviewer@example.com',
+    review_reason: null,
+    ...overrides,
+  };
+}
+
+function validBundle(overrides: Record<string, unknown> = {}) {
+  return {
+    schema_version: 1,
+    exported_at: '2026-01-01T00:00:00.000Z',
+    exported_by_email: 'reviewer@example.com',
+    versions: [bundleVersion()],
+    ...overrides,
+  };
+}
+
+test('exportCatalog calls requireMarketplaceReviewer first (short-circuit assertion)', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => {
+    throw new AppError(403, 'Forbidden');
+  });
+  const exportMock = mock.method(pluginsRepository, 'exportCatalog', async () => []);
+
+  await assert.rejects(
+    pluginsService.exportCatalog(ctx()),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+  assert.equal(exportMock.mock.calls.length, 0);
+});
+
+test('exportCatalog returns schema_version/exported_at/exported_by_email plus the repository\'s versions mapped 1:1', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  const versions = [bundleVersion()];
+  mock.method(pluginsRepository, 'exportCatalog', async () => versions as never);
+
+  const result = await pluginsService.exportCatalog(ctx());
+
+  assert.equal(result.schema_version, 1);
+  assert.equal(typeof result.exported_at, 'string');
+  assert.equal(result.exported_by_email, 'reviewer@example.com');
+  assert.equal(result.versions, versions);
+});
+
+test('importCatalog rejects 403 when allowsCatalogImport is false, before parsing body or opening a transaction', async () => {
+  const connectMock = mock.method(db, 'connect', async () => makeFakeClient());
+
+  await assert.rejects(
+    pluginsService.importCatalog(
+      ctx({ deploymentCapabilities: { ...ctx().deploymentCapabilities, allowsCatalogImport: false } }),
+      // Malformed body — if the 403 check did not run FIRST, this would
+      // instead fail with a 400 from ImportBundleSchema.safeParse, proving
+      // the ordering.
+      { schema_version: 999, not: 'a valid bundle' },
+    ),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+  assert.equal(connectMock.mock.calls.length, 0);
+});
+
+test('importCatalog gates with assertCapability(workspace.admin) in addition to the deployment-mode check', async () => {
+  await assert.rejects(
+    pluginsService.importCatalog(
+      ctx({
+        roles: [],
+        deploymentCapabilities: { ...ctx().deploymentCapabilities, allowsCatalogImport: true },
+      }),
+      validBundle(),
+    ),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+});
+
+test('importCatalog rejects 400 when ImportBundleSchema.safeParse fails, with allowsCatalogImport true', async () => {
+  await assert.rejects(
+    pluginsService.importCatalog(
+      ctx({ deploymentCapabilities: { ...ctx().deploymentCapabilities, allowsCatalogImport: true } }),
+      { schema_version: 2 },
+    ),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+});
+
+test('importCatalog runs importCatalog + recordSyncLog on the SAME client inside one transaction', async () => {
+  const capturedClient = makeFakeClient();
+  const connectMock = mock.method(db, 'connect', async () => capturedClient);
+  const importMock = mock.method(pluginsRepository, 'importCatalog', async () => ({ imported: 1, skipped: 0 }));
+  const recordSyncLogMock = mock.method(pluginsRepository, 'recordSyncLog', async () => {});
+
+  await pluginsService.importCatalog(
+    ctx({ deploymentCapabilities: { ...ctx().deploymentCapabilities, allowsCatalogImport: true } }),
+    validBundle(),
+  );
+
+  assert.equal(connectMock.mock.calls.length, 1);
+  assert.equal(importMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.equal(recordSyncLogMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.deepEqual(recordSyncLogMock.mock.calls[0]!.arguments[1], {
+    importedBy: 'user-1',
+    bundleExportedAt: '2026-01-01T00:00:00.000Z',
+    versionsImported: 1,
+    versionsSkipped: 0,
+  });
+});
+
+test('importCatalog returns pluginsRepository.importCatalog()\'s { imported, skipped } result unmodified', async () => {
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'importCatalog', async () => ({ imported: 2, skipped: 1 }));
+  mock.method(pluginsRepository, 'recordSyncLog', async () => {});
+
+  const result = await pluginsService.importCatalog(
+    ctx({ deploymentCapabilities: { ...ctx().deploymentCapabilities, allowsCatalogImport: true } }),
+    validBundle(),
+  );
+
+  assert.deepEqual(result, { imported: 2, skipped: 1 });
+});
+
+test('getLastSyncedAt requires only assertCapability(program.build) and returns getLastSyncedAt()\'s result unmodified — never reviewer-gated', async () => {
+  const reviewerMock = mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  const lastSynced = new Date('2026-01-01T00:00:00.000Z');
+  mock.method(pluginsRepository, 'getLastSyncedAt', async () => lastSynced);
+
+  const result = await pluginsService.getLastSyncedAt(ctx());
+
+  assert.equal(result, lastSynced);
+  assert.equal(reviewerMock.mock.calls.length, 0);
+
+  await assert.rejects(
+    pluginsService.getLastSyncedAt(ctx({ user: null, companyId: null, roles: [] })),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+});
+
+// ── installFromCatalog() (D-06) ──────────────────────────────────────────
+
+test('installFromCatalog rejects 400 when InstallFromCatalogSchema.safeParse fails', async () => {
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: 'not-an-array' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', {}),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+});
+
+test('installFromCatalog rejects 404 when getVersionById returns null', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () => null);
+
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+});
+
+test('installFromCatalog rejects 409 when the resolved version status !== published', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () => versionRow({ status: 'draft' }));
+
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+});
+
+test('installFromCatalog rejects 400 when confirmed_action_kinds does not exactly match declared_action_kinds', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () =>
+    versionRow({ status: 'published', declared_action_kinds: ['action.workflow.run'] }),
+  );
+
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+});
+
+test('installFromCatalog calls insertInstall + replaceInstallGrants on the SAME client inside one transaction on success', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () =>
+    versionRow({
+      id: 'version-9',
+      plugin_id: 'acme.remote',
+      version: '1.0.0',
+      origin: 'marketplace',
+      status: 'published',
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  const capturedClient = makeFakeClient();
+  const connectMock = mock.method(db, 'connect', async () => capturedClient);
+  const insertInstallMock = mock.method(pluginsRepository, 'insertInstall', async () =>
+    installRow({ plugin_id: 'acme.remote', pinned_version_id: 'version-9', confirmed_action_kinds: ['action.workflow.run'] }),
+  );
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  await pluginsService.installFromCatalog(ctx(), 'version-9', {
+    confirmed_action_kinds: ['action.workflow.run'],
+  });
+
+  assert.equal(connectMock.mock.calls.length, 1);
+  assert.deepEqual(insertInstallMock.mock.calls[0]!.arguments[1], {
+    tenantId: 'tenant-1',
+    pluginId: 'acme.remote',
+    pinnedVersion: '1.0.0',
+    pinnedVersionId: 'version-9',
+    originAtInstall: 'marketplace',
+    confirmedActionKinds: ['action.workflow.run'],
+    installedBy: 'user-1',
+  });
+  assert.equal(insertInstallMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.equal(replaceGrantsMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.deepEqual(
+    (replaceGrantsMock.mock.calls[0]!.arguments[1] as { actionKinds: string[] }).actionKinds,
+    ['action.workflow.run'],
+  );
+});
+
+test('installFromCatalog rejects 409 when insertInstall returns null (already installed)', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () =>
+    versionRow({ status: 'published', declared_action_kinds: [] }),
+  );
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'insertInstall', async () => null);
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+  assert.equal(replaceGrantsMock.mock.calls.length, 0);
+});
+
+test('installFromCatalog resolves exclusively via getVersionById(tenantId, versionId) — getVersion (plugin_id-string lookup) is never called (collision-safety regression guard)', async () => {
+  const getVersionByIdMock = mock.method(pluginsRepository, 'getVersionById', async () =>
+    versionRow({ status: 'published', declared_action_kinds: [] }),
+  );
+  const getVersionMock = mock.method(pluginsRepository, 'getVersion', async () => versionRow());
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'insertInstall', async () => installRow({ confirmed_action_kinds: [] }));
+  mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  await pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] });
+
+  assert.equal(getVersionByIdMock.mock.calls.length, 1);
+  assert.deepEqual(getVersionByIdMock.mock.calls[0]!.arguments, ['tenant-1', 'version-1']);
+  assert.equal(getVersionMock.mock.calls.length, 0);
+});
+
+test('installFromCatalog returns a PluginInstallDetail-shaped object with pinned_version_status: published and revoked_reason: null on success', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () =>
+    versionRow({ status: 'published', declared_action_kinds: [] }),
+  );
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'insertInstall', async () => installRow({ confirmed_action_kinds: [] }));
+  mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  const detail = await pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] });
+
+  assert.equal(detail.pinned_version_status, 'published');
+  assert.equal(detail.revoked_reason, null);
 });

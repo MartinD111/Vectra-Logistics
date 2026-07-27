@@ -2,9 +2,23 @@ import { db } from '../../core/db';
 import { AppError } from '../../core/errors/AppError';
 import { assertCapability } from '../../core/capabilities';
 import { RequestContext, requireCompanyId, requireUserId } from '../../core/auth/request-context';
+import { requireMarketplaceReviewer } from '../../core/auth/marketplaceReviewer';
 import { pluginsRepository } from './plugins.repository';
-import { AuthorPluginSchema, InstallPluginSchema, UpgradePluginInstallSchema } from './dto/plugins.dto';
-import type { PluginInstallDetail, PluginVersionRow } from './plugins.types';
+import {
+  AuthorPluginSchema,
+  ImportBundleSchema,
+  InstallFromCatalogSchema,
+  InstallPluginSchema,
+  ReviewDecisionSchema,
+  UpgradePluginInstallSchema,
+} from './dto/plugins.dto';
+import type {
+  ExportBundle,
+  ImportCatalogResult,
+  PluginInstallDetail,
+  PluginVersionRow,
+  ReviewQueueItem,
+} from './plugins.types';
 
 function validationMessage(error: unknown): string {
   if (error && typeof error === 'object' && 'issues' in error) {
@@ -99,6 +113,98 @@ class PluginsService {
       update_available_version: null,
       pinned_version_status: version.status,
       revoked_reason: version.status === 'revoked' ? version.review_reason : null,
+    };
+  }
+
+  // D-06's install-from-catalog path — installing a marketplace-origin
+  // plugin goes through the exact same admin gate and capability-grant
+  // confirmation discipline as install() above, no exception (D-08).
+  async installFromCatalog(
+    ctx: RequestContext,
+    versionId: string,
+    body: unknown,
+  ): Promise<PluginInstallDetail> {
+    assertCapability(ctx, 'workspace.admin');
+    const tenantId = requireCompanyId(ctx);
+    const userId = requireUserId(ctx);
+
+    const parsed = InstallFromCatalogSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
+
+    // Resolved by the version row's own UUID, never by a (plugin_id,
+    // version) string — two different companies can legitimately publish
+    // under the same human-chosen plugin_id (RESEARCH.md Open Question 2 /
+    // Pattern 2's DISTINCT ON note); a string-based lookup across the now
+    // cross-company-visible catalog would be genuinely ambiguous (which
+    // company's row does it mean?), the row's own primary key never is —
+    // this is why installFromCatalog() calls getVersionById() and never
+    // getVersion().
+    const version = await pluginsRepository.getVersionById(tenantId, versionId);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+    if (version.status !== 'published') {
+      throw new AppError(
+        409,
+        `Only a published version can be installed from the catalog (current status: ${version.status})`,
+      );
+    }
+
+    // Never trust the client's confirmed_action_kinds as the authoritative
+    // grant set — re-derive and confirm the action set exactly like
+    // install() does (RESEARCH.md Pitfall 4).
+    const declared = this.normalizeActionSet(version.declared_action_kinds);
+    const confirmed = this.normalizeActionSet(parsed.data.confirmed_action_kinds);
+    if (!this.actionSetsEqual(declared, confirmed)) {
+      throw new AppError(
+        400,
+        `confirmed_action_kinds must exactly match the plugin's declared action kinds: [${declared.join(', ')}]`,
+      );
+    }
+
+    const client = await db.connect();
+    let install;
+    try {
+      await client.query('BEGIN');
+
+      install = await pluginsRepository.insertInstall(client, {
+        tenantId,
+        pluginId: version.plugin_id,
+        pinnedVersion: version.version,
+        pinnedVersionId: version.id,
+        originAtInstall: version.origin,
+        confirmedActionKinds: declared,
+        installedBy: userId,
+      });
+
+      if (!install) {
+        await client.query('ROLLBACK');
+        throw new AppError(409, 'Plugin is already installed for this company');
+      }
+
+      await pluginsRepository.replaceInstallGrants(client, {
+        tenantId,
+        installId: install.id,
+        actionKinds: declared,
+        grantedBy: userId,
+      });
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return {
+      install,
+      manifest: version.manifest,
+      granted_action_kinds: declared,
+      update_available_version: null,
+      // revoked_reason is always null here: the status guard above already
+      // rejected any non-published version, and a freshly-installed row can
+      // never itself be revoked at install time.
+      pinned_version_status: version.status,
+      revoked_reason: null,
     };
   }
 
@@ -414,6 +520,211 @@ class PluginsService {
   async listVersions(ctx: RequestContext, pluginId: string): Promise<PluginVersionRow[]> {
     assertCapability(ctx, 'program.build');
     return pluginsRepository.listVersions(requireCompanyId(ctx), pluginId);
+  }
+
+  // D-05: submission is an admin action, same gate as install()/upgrade()/
+  // uninstall(). Ownership (publisher_company_id !== tenantId) and state
+  // (status !== 'draft') guards run BEFORE any repository write — a company
+  // can never submit a builtin or another company's version for review, and
+  // a non-draft version (including a permanently dead-ended revoked row,
+  // D-11) can never be resubmitted.
+  async submitForReview(ctx: RequestContext, installId: string): Promise<PluginVersionRow> {
+    assertCapability(ctx, 'workspace.admin');
+    const tenantId = requireCompanyId(ctx);
+
+    const install = await pluginsRepository.findInstallById(tenantId, installId);
+    if (!install) throw new AppError(404, 'Plugin install not found');
+
+    const version = await pluginsRepository.getVersion(tenantId, install.plugin_id, install.pinned_version);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+
+    // D-07: ownership checks publisher_company_id only, never origin — a
+    // company can submit an origin: 'ai' plugin version directly for
+    // marketplace review with no forced promotion to origin: 'company'
+    // first. A builtin (publisher_company_id === null) and any other
+    // company's version both correctly fail this check.
+    if (version.publisher_company_id !== tenantId) {
+      throw new AppError(403, 'Only the publishing company can submit its own plugin version for review');
+    }
+    if (version.status !== 'draft') {
+      throw new AppError(409, `Version is already ${version.status} — cannot resubmit`);
+    }
+
+    // NOT cross-company; this specific publisher's own prior published
+    // lineage only — a different company's same-named plugin_id is a wholly
+    // separate lineage.
+    const priorPublished = await pluginsRepository.latestPublishedVersion(tenantId, install.plugin_id);
+
+    // A first-ever publish of this plugin_id (no priorPublished) is ALWAYS
+    // human-gated — auto-approval only applies to a patch bump of an
+    // already-reviewed lineage, per MKT-02's literal "the FIRST cross-company
+    // publish... is blocked until... approved" wording.
+    const isPatchOnly =
+      !!priorPublished &&
+      version.version_major === priorPublished.version_major &&
+      version.version_minor === priorPublished.version_minor &&
+      version.version_patch > priorPublished.version_patch;
+    const declaredNow = this.normalizeActionSet(version.declared_action_kinds);
+    const declaredPrior = priorPublished ? this.normalizeActionSet(priorPublished.declared_action_kinds) : [];
+    const actionSetUnchanged = isPatchOnly && this.actionSetsEqual(declaredNow, declaredPrior);
+
+    if (actionSetUnchanged) {
+      return pluginsRepository.markPublished(version.id, {
+        reviewedBy: null,
+        reviewedByEmail: null,
+        reviewReason: 'auto: patch release, no action-set change',
+      });
+    }
+
+    const updated = await pluginsRepository.markSubmitted(version.id);
+    if (!updated) throw new AppError(409, 'Version was already submitted or reviewed by another request');
+    return updated;
+  }
+
+  // T-39-05c: reviewer-gated, cross-tenant authority boundary. Calls
+  // requireMarketplaceReviewer(ctx) as the FIRST statement, before any
+  // repository call — defense in depth against a future route-wiring
+  // mistake (a missing middleware on one route doesn't bypass this check).
+  async approve(ctx: RequestContext, versionId: string): Promise<PluginVersionRow> {
+    const reviewerEmail = await requireMarketplaceReviewer(ctx);
+
+    const version = await pluginsRepository.findVersionById(versionId);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+    if (version.status !== 'submitted') {
+      throw new AppError(409, `Only a submitted version can be approved (current status: ${version.status})`);
+    }
+
+    const userId = requireUserId(ctx);
+    return pluginsRepository.markPublished(versionId, {
+      reviewedBy: userId,
+      reviewedByEmail: reviewerEmail,
+      reviewReason: null,
+    });
+  }
+
+  async reject(ctx: RequestContext, versionId: string, body: unknown): Promise<PluginVersionRow> {
+    const reviewerEmail = await requireMarketplaceReviewer(ctx);
+
+    const parsed = ReviewDecisionSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
+
+    const version = await pluginsRepository.findVersionById(versionId);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+    if (version.status !== 'submitted') {
+      throw new AppError(409, `Only a submitted version can be rejected (current status: ${version.status})`);
+    }
+
+    const userId = requireUserId(ctx);
+    const updated = await pluginsRepository.markRejected(versionId, {
+      reviewedBy: userId,
+      reviewedByEmail: reviewerEmail,
+      reason: parsed.data.reason,
+    });
+    if (!updated) throw new AppError(409, 'Version was already reviewed by another request');
+    return updated;
+  }
+
+  async revoke(ctx: RequestContext, versionId: string, body: unknown): Promise<PluginVersionRow> {
+    const reviewerEmail = await requireMarketplaceReviewer(ctx);
+
+    const parsed = ReviewDecisionSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
+
+    const version = await pluginsRepository.findVersionById(versionId);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+    if (version.status !== 'published') {
+      throw new AppError(409, `Only a published version can be revoked (current status: ${version.status})`);
+    }
+
+    const userId = requireUserId(ctx);
+    // D-10: this method deliberately never calls replaceInstallGrants or
+    // references installed_action_grants in any way — revocation is a
+    // read-time visual flag only (MKT-04's literal "visible flag rather
+    // than a silent uninstall"); it must never become a second, parallel
+    // enforcement path alongside Phase 35's existing per-invocation grant
+    // checks.
+    const updated = await pluginsRepository.markRevoked(versionId, {
+      reviewedBy: userId,
+      reviewedByEmail: reviewerEmail,
+      reason: parsed.data.reason,
+    });
+    if (!updated) throw new AppError(409, 'Version was already revoked or is no longer published');
+    return updated;
+  }
+
+  async listReviewQueue(ctx: RequestContext): Promise<ReviewQueueItem[]> {
+    await requireMarketplaceReviewer(ctx);
+    return pluginsRepository.listReviewQueue();
+  }
+
+  // The reviewer's browse-to-revoke list (MKT-04) — reviewer-gated
+  // identically to listReviewQueue; there is no other cross-company browse
+  // UI this phase (see UI-SPEC.md's explicit scope call against a separate
+  // install-from-catalog picker).
+  async listPublishedCatalog(ctx: RequestContext): Promise<ReviewQueueItem[]> {
+    await requireMarketplaceReviewer(ctx);
+    return pluginsRepository.listPublishedCatalog();
+  }
+
+  // D-13: export sits behind the same trust boundary as approve/reject
+  // (reviewer-only), never open to any authenticated company user.
+  async exportCatalog(ctx: RequestContext): Promise<ExportBundle> {
+    const reviewerEmail = await requireMarketplaceReviewer(ctx);
+    const versions = await pluginsRepository.exportCatalog();
+    return {
+      schema_version: 1,
+      exported_at: new Date().toISOString(),
+      exported_by_email: reviewerEmail,
+      versions,
+    };
+  }
+
+  async importCatalog(ctx: RequestContext, body: unknown): Promise<ImportCatalogResult> {
+    assertCapability(ctx, 'workspace.admin');
+
+    // D-14: this check is server-derived from ctx.deploymentCapabilities,
+    // never a client-supplied flag; it MUST run before body parsing — a
+    // cloud-mode admin cannot reach the import write path no matter what
+    // they send in the request body.
+    if (!ctx.deploymentCapabilities.allowsCatalogImport) {
+      throw new AppError(403, 'Catalog import is only available on on-prem deployments');
+    }
+
+    const parsed = ImportBundleSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
+
+    const userId = requireUserId(ctx);
+    const client = await db.connect();
+    let result: ImportCatalogResult;
+    try {
+      await client.query('BEGIN');
+
+      result = await pluginsRepository.importCatalog(client, parsed.data);
+      await pluginsRepository.recordSyncLog(client, {
+        importedBy: userId,
+        bundleExportedAt: parsed.data.exported_at,
+        versionsImported: result.imported,
+        versionsSkipped: result.skipped,
+      });
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return result;
+  }
+
+  // Any authenticated company user may read the "last synced" indicator —
+  // D-15's UI shows it wherever marketplace-origin plugins appear, which any
+  // program.build-capable user can already see. Deliberately NOT
+  // reviewer-gated.
+  async getLastSyncedAt(ctx: RequestContext): Promise<Date | null> {
+    assertCapability(ctx, 'program.build');
+    return pluginsRepository.getLastSyncedAt();
   }
 }
 
