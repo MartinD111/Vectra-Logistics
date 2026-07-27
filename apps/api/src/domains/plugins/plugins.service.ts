@@ -97,6 +97,8 @@ class PluginsService {
       manifest: version.manifest,
       granted_action_kinds: declared,
       update_available_version: null,
+      pinned_version_status: version.status,
+      revoked_reason: version.status === 'revoked' ? version.review_reason : null,
     };
   }
 
@@ -214,6 +216,8 @@ class PluginsService {
       manifest: version.manifest,
       granted_action_kinds: [],
       update_available_version: null,
+      pinned_version_status: version.status,
+      revoked_reason: version.status === 'revoked' ? version.review_reason : null,
     };
   }
 
@@ -277,6 +281,8 @@ class PluginsService {
       manifest: version.manifest,
       granted_action_kinds: declared,
       update_available_version: null,
+      pinned_version_status: version.status,
+      revoked_reason: version.status === 'revoked' ? version.review_reason : null,
     };
   }
 
@@ -356,6 +362,8 @@ class PluginsService {
       manifest: newVersion.manifest,
       granted_action_kinds: changed ? declaredNew : declaredOld,
       update_available_version: null,
+      pinned_version_status: newVersion.status,
+      revoked_reason: newVersion.status === 'revoked' ? newVersion.review_reason : null,
     };
   }
 
