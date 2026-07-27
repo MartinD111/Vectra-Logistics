@@ -17,6 +17,7 @@ import {
   useListInstalls, useUninstallPluginInstall, useUpgradePluginInstall, useGrantCapabilities,
   useSubmitForReview,
 } from '@/lib/hooks/usePluginInstalls';
+import { useSyncStatus } from '@/lib/hooks/usePluginReview';
 import { needsGrantCapabilities } from '@/lib/miniProgram/plugins/grantEligibility';
 import type { InstalledPlugin } from '@/lib/api/plugins.api';
 
@@ -54,6 +55,7 @@ export default function InstalledPluginsCard() {
   const upgrade = useUpgradePluginInstall();
   const grantCapabilities = useGrantCapabilities();
   const submitForReview = useSubmitForReview();
+  const { data: lastSyncedAt } = useSyncStatus();
 
   // Per-row inline state: uninstall error text, and the upgrade confirm flow.
   const [uninstallErrors, setUninstallErrors] = useState<Record<string, string>>({});
@@ -207,10 +209,17 @@ export default function InstalledPluginsCard() {
                       {install.pinned_version_status}
                     </span>
                   )}
-                  {install.update_available_version && (
+                  {install.pinned_version_status === 'revoked' ? (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+                      Revoked{install.revoked_reason ? `: ${install.revoked_reason}` : ''}
+                    </span>
+                  ) : install.update_available_version && (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
                       Update to {install.update_available_version} available
                     </span>
+                  )}
+                  {install.origin === 'marketplace' && lastSyncedAt && (
+                    <span className="text-xs text-gray-400">Synced {new Date(lastSyncedAt).toLocaleDateString()}</span>
                   )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
