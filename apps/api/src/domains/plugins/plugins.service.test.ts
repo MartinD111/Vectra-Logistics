@@ -1240,3 +1240,130 @@ test('getLastSyncedAt requires only assertCapability(program.build) and returns 
     (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
   );
 });
+
+// ── installFromCatalog() (D-06) ──────────────────────────────────────────
+
+test('installFromCatalog rejects 400 when InstallFromCatalogSchema.safeParse fails', async () => {
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: 'not-an-array' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', {}),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+});
+
+test('installFromCatalog rejects 404 when getVersionById returns null', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () => null);
+
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+});
+
+test('installFromCatalog rejects 409 when the resolved version status !== published', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () => versionRow({ status: 'draft' }));
+
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+});
+
+test('installFromCatalog rejects 400 when confirmed_action_kinds does not exactly match declared_action_kinds', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () =>
+    versionRow({ status: 'published', declared_action_kinds: ['action.workflow.run'] }),
+  );
+
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+});
+
+test('installFromCatalog calls insertInstall + replaceInstallGrants on the SAME client inside one transaction on success', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () =>
+    versionRow({
+      id: 'version-9',
+      plugin_id: 'acme.remote',
+      version: '1.0.0',
+      origin: 'marketplace',
+      status: 'published',
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  const capturedClient = makeFakeClient();
+  const connectMock = mock.method(db, 'connect', async () => capturedClient);
+  const insertInstallMock = mock.method(pluginsRepository, 'insertInstall', async () =>
+    installRow({ plugin_id: 'acme.remote', pinned_version_id: 'version-9', confirmed_action_kinds: ['action.workflow.run'] }),
+  );
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  await pluginsService.installFromCatalog(ctx(), 'version-9', {
+    confirmed_action_kinds: ['action.workflow.run'],
+  });
+
+  assert.equal(connectMock.mock.calls.length, 1);
+  assert.deepEqual(insertInstallMock.mock.calls[0]!.arguments[1], {
+    tenantId: 'tenant-1',
+    pluginId: 'acme.remote',
+    pinnedVersion: '1.0.0',
+    pinnedVersionId: 'version-9',
+    originAtInstall: 'marketplace',
+    confirmedActionKinds: ['action.workflow.run'],
+    installedBy: 'user-1',
+  });
+  assert.equal(insertInstallMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.equal(replaceGrantsMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.deepEqual(
+    (replaceGrantsMock.mock.calls[0]!.arguments[1] as { actionKinds: string[] }).actionKinds,
+    ['action.workflow.run'],
+  );
+});
+
+test('installFromCatalog rejects 409 when insertInstall returns null (already installed)', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () =>
+    versionRow({ status: 'published', declared_action_kinds: [] }),
+  );
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'insertInstall', async () => null);
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  await assert.rejects(
+    pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+  assert.equal(replaceGrantsMock.mock.calls.length, 0);
+});
+
+test('installFromCatalog resolves exclusively via getVersionById(tenantId, versionId) — getVersion (plugin_id-string lookup) is never called (collision-safety regression guard)', async () => {
+  const getVersionByIdMock = mock.method(pluginsRepository, 'getVersionById', async () =>
+    versionRow({ status: 'published', declared_action_kinds: [] }),
+  );
+  const getVersionMock = mock.method(pluginsRepository, 'getVersion', async () => versionRow());
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'insertInstall', async () => installRow({ confirmed_action_kinds: [] }));
+  mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  await pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] });
+
+  assert.equal(getVersionByIdMock.mock.calls.length, 1);
+  assert.deepEqual(getVersionByIdMock.mock.calls[0]!.arguments, ['tenant-1', 'version-1']);
+  assert.equal(getVersionMock.mock.calls.length, 0);
+});
+
+test('installFromCatalog returns a PluginInstallDetail-shaped object with pinned_version_status: published and revoked_reason: null on success', async () => {
+  mock.method(pluginsRepository, 'getVersionById', async () =>
+    versionRow({ status: 'published', declared_action_kinds: [] }),
+  );
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'insertInstall', async () => installRow({ confirmed_action_kinds: [] }));
+  mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  const detail = await pluginsService.installFromCatalog(ctx(), 'version-1', { confirmed_action_kinds: [] });
+
+  assert.equal(detail.pinned_version_status, 'published');
+  assert.equal(detail.revoked_reason, null);
+});

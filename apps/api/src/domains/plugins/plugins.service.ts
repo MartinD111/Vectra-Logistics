@@ -7,6 +7,7 @@ import { pluginsRepository } from './plugins.repository';
 import {
   AuthorPluginSchema,
   ImportBundleSchema,
+  InstallFromCatalogSchema,
   InstallPluginSchema,
   ReviewDecisionSchema,
   UpgradePluginInstallSchema,
@@ -112,6 +113,98 @@ class PluginsService {
       update_available_version: null,
       pinned_version_status: version.status,
       revoked_reason: version.status === 'revoked' ? version.review_reason : null,
+    };
+  }
+
+  // D-06's install-from-catalog path — installing a marketplace-origin
+  // plugin goes through the exact same admin gate and capability-grant
+  // confirmation discipline as install() above, no exception (D-08).
+  async installFromCatalog(
+    ctx: RequestContext,
+    versionId: string,
+    body: unknown,
+  ): Promise<PluginInstallDetail> {
+    assertCapability(ctx, 'workspace.admin');
+    const tenantId = requireCompanyId(ctx);
+    const userId = requireUserId(ctx);
+
+    const parsed = InstallFromCatalogSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
+
+    // Resolved by the version row's own UUID, never by a (plugin_id,
+    // version) string — two different companies can legitimately publish
+    // under the same human-chosen plugin_id (RESEARCH.md Open Question 2 /
+    // Pattern 2's DISTINCT ON note); a string-based lookup across the now
+    // cross-company-visible catalog would be genuinely ambiguous (which
+    // company's row does it mean?), the row's own primary key never is —
+    // this is why installFromCatalog() calls getVersionById() and never
+    // getVersion().
+    const version = await pluginsRepository.getVersionById(tenantId, versionId);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+    if (version.status !== 'published') {
+      throw new AppError(
+        409,
+        `Only a published version can be installed from the catalog (current status: ${version.status})`,
+      );
+    }
+
+    // Never trust the client's confirmed_action_kinds as the authoritative
+    // grant set — re-derive and confirm the action set exactly like
+    // install() does (RESEARCH.md Pitfall 4).
+    const declared = this.normalizeActionSet(version.declared_action_kinds);
+    const confirmed = this.normalizeActionSet(parsed.data.confirmed_action_kinds);
+    if (!this.actionSetsEqual(declared, confirmed)) {
+      throw new AppError(
+        400,
+        `confirmed_action_kinds must exactly match the plugin's declared action kinds: [${declared.join(', ')}]`,
+      );
+    }
+
+    const client = await db.connect();
+    let install;
+    try {
+      await client.query('BEGIN');
+
+      install = await pluginsRepository.insertInstall(client, {
+        tenantId,
+        pluginId: version.plugin_id,
+        pinnedVersion: version.version,
+        pinnedVersionId: version.id,
+        originAtInstall: version.origin,
+        confirmedActionKinds: declared,
+        installedBy: userId,
+      });
+
+      if (!install) {
+        await client.query('ROLLBACK');
+        throw new AppError(409, 'Plugin is already installed for this company');
+      }
+
+      await pluginsRepository.replaceInstallGrants(client, {
+        tenantId,
+        installId: install.id,
+        actionKinds: declared,
+        grantedBy: userId,
+      });
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return {
+      install,
+      manifest: version.manifest,
+      granted_action_kinds: declared,
+      update_available_version: null,
+      // revoked_reason is always null here: the status guard above already
+      // rejected any non-published version, and a freshly-installed row can
+      // never itself be revoked at install time.
+      pinned_version_status: version.status,
+      revoked_reason: null,
     };
   }
 
