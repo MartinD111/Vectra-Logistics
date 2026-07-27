@@ -6,11 +6,18 @@ import { requireMarketplaceReviewer } from '../../core/auth/marketplaceReviewer'
 import { pluginsRepository } from './plugins.repository';
 import {
   AuthorPluginSchema,
+  ImportBundleSchema,
   InstallPluginSchema,
   ReviewDecisionSchema,
   UpgradePluginInstallSchema,
 } from './dto/plugins.dto';
-import type { PluginInstallDetail, PluginVersionRow, ReviewQueueItem } from './plugins.types';
+import type {
+  ExportBundle,
+  ImportCatalogResult,
+  PluginInstallDetail,
+  PluginVersionRow,
+  ReviewQueueItem,
+} from './plugins.types';
 
 function validationMessage(error: unknown): string {
   if (error && typeof error === 'object' && 'issues' in error) {
@@ -564,6 +571,67 @@ class PluginsService {
   async listPublishedCatalog(ctx: RequestContext): Promise<ReviewQueueItem[]> {
     await requireMarketplaceReviewer(ctx);
     return pluginsRepository.listPublishedCatalog();
+  }
+
+  // D-13: export sits behind the same trust boundary as approve/reject
+  // (reviewer-only), never open to any authenticated company user.
+  async exportCatalog(ctx: RequestContext): Promise<ExportBundle> {
+    const reviewerEmail = await requireMarketplaceReviewer(ctx);
+    const versions = await pluginsRepository.exportCatalog();
+    return {
+      schema_version: 1,
+      exported_at: new Date().toISOString(),
+      exported_by_email: reviewerEmail,
+      versions,
+    };
+  }
+
+  async importCatalog(ctx: RequestContext, body: unknown): Promise<ImportCatalogResult> {
+    assertCapability(ctx, 'workspace.admin');
+
+    // D-14: this check is server-derived from ctx.deploymentCapabilities,
+    // never a client-supplied flag; it MUST run before body parsing — a
+    // cloud-mode admin cannot reach the import write path no matter what
+    // they send in the request body.
+    if (!ctx.deploymentCapabilities.allowsCatalogImport) {
+      throw new AppError(403, 'Catalog import is only available on on-prem deployments');
+    }
+
+    const parsed = ImportBundleSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
+
+    const userId = requireUserId(ctx);
+    const client = await db.connect();
+    let result: ImportCatalogResult;
+    try {
+      await client.query('BEGIN');
+
+      result = await pluginsRepository.importCatalog(client, parsed.data);
+      await pluginsRepository.recordSyncLog(client, {
+        importedBy: userId,
+        bundleExportedAt: parsed.data.exported_at,
+        versionsImported: result.imported,
+        versionsSkipped: result.skipped,
+      });
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return result;
+  }
+
+  // Any authenticated company user may read the "last synced" indicator —
+  // D-15's UI shows it wherever marketplace-origin plugins appear, which any
+  // program.build-capable user can already see. Deliberately NOT
+  // reviewer-gated.
+  async getLastSyncedAt(ctx: RequestContext): Promise<Date | null> {
+    assertCapability(ctx, 'program.build');
+    return pluginsRepository.getLastSyncedAt();
   }
 }
 

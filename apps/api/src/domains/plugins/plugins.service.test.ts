@@ -1091,3 +1091,152 @@ test('listPublishedCatalog calls requireMarketplaceReviewer first, then returns 
   assert.equal(result, catalogRows);
   assert.equal(listMock.mock.calls.length, 1);
 });
+
+// ── exportCatalog() / importCatalog() / getLastSyncedAt() ───────────────
+
+function bundleVersion(overrides: Record<string, unknown> = {}) {
+  return {
+    publisher_company_id: '123e4567-e89b-12d3-a456-426614174000',
+    publisher_company_name: 'Acme Co',
+    plugin_id: 'acme.custom',
+    version: '1.0.0',
+    version_major: 1,
+    version_minor: 0,
+    version_patch: 0,
+    origin: 'marketplace',
+    title: 'Custom Block',
+    manifest: {},
+    declared_action_kinds: [],
+    status: 'published',
+    published_at: '2026-01-01T00:00:00.000Z',
+    reviewed_by_email: 'reviewer@example.com',
+    review_reason: null,
+    ...overrides,
+  };
+}
+
+function validBundle(overrides: Record<string, unknown> = {}) {
+  return {
+    schema_version: 1,
+    exported_at: '2026-01-01T00:00:00.000Z',
+    exported_by_email: 'reviewer@example.com',
+    versions: [bundleVersion()],
+    ...overrides,
+  };
+}
+
+test('exportCatalog calls requireMarketplaceReviewer first (short-circuit assertion)', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => {
+    throw new AppError(403, 'Forbidden');
+  });
+  const exportMock = mock.method(pluginsRepository, 'exportCatalog', async () => []);
+
+  await assert.rejects(
+    pluginsService.exportCatalog(ctx()),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+  assert.equal(exportMock.mock.calls.length, 0);
+});
+
+test('exportCatalog returns schema_version/exported_at/exported_by_email plus the repository\'s versions mapped 1:1', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  const versions = [bundleVersion()];
+  mock.method(pluginsRepository, 'exportCatalog', async () => versions as never);
+
+  const result = await pluginsService.exportCatalog(ctx());
+
+  assert.equal(result.schema_version, 1);
+  assert.equal(typeof result.exported_at, 'string');
+  assert.equal(result.exported_by_email, 'reviewer@example.com');
+  assert.equal(result.versions, versions);
+});
+
+test('importCatalog rejects 403 when allowsCatalogImport is false, before parsing body or opening a transaction', async () => {
+  const connectMock = mock.method(db, 'connect', async () => makeFakeClient());
+
+  await assert.rejects(
+    pluginsService.importCatalog(
+      ctx({ deploymentCapabilities: { ...ctx().deploymentCapabilities, allowsCatalogImport: false } }),
+      // Malformed body — if the 403 check did not run FIRST, this would
+      // instead fail with a 400 from ImportBundleSchema.safeParse, proving
+      // the ordering.
+      { schema_version: 999, not: 'a valid bundle' },
+    ),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+  assert.equal(connectMock.mock.calls.length, 0);
+});
+
+test('importCatalog gates with assertCapability(workspace.admin) in addition to the deployment-mode check', async () => {
+  await assert.rejects(
+    pluginsService.importCatalog(
+      ctx({
+        roles: [],
+        deploymentCapabilities: { ...ctx().deploymentCapabilities, allowsCatalogImport: true },
+      }),
+      validBundle(),
+    ),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+});
+
+test('importCatalog rejects 400 when ImportBundleSchema.safeParse fails, with allowsCatalogImport true', async () => {
+  await assert.rejects(
+    pluginsService.importCatalog(
+      ctx({ deploymentCapabilities: { ...ctx().deploymentCapabilities, allowsCatalogImport: true } }),
+      { schema_version: 2 },
+    ),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+});
+
+test('importCatalog runs importCatalog + recordSyncLog on the SAME client inside one transaction', async () => {
+  const capturedClient = makeFakeClient();
+  const connectMock = mock.method(db, 'connect', async () => capturedClient);
+  const importMock = mock.method(pluginsRepository, 'importCatalog', async () => ({ imported: 1, skipped: 0 }));
+  const recordSyncLogMock = mock.method(pluginsRepository, 'recordSyncLog', async () => {});
+
+  await pluginsService.importCatalog(
+    ctx({ deploymentCapabilities: { ...ctx().deploymentCapabilities, allowsCatalogImport: true } }),
+    validBundle(),
+  );
+
+  assert.equal(connectMock.mock.calls.length, 1);
+  assert.equal(importMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.equal(recordSyncLogMock.mock.calls[0]!.arguments[0], capturedClient);
+  assert.deepEqual(recordSyncLogMock.mock.calls[0]!.arguments[1], {
+    importedBy: 'user-1',
+    bundleExportedAt: '2026-01-01T00:00:00.000Z',
+    versionsImported: 1,
+    versionsSkipped: 0,
+  });
+});
+
+test('importCatalog returns pluginsRepository.importCatalog()\'s { imported, skipped } result unmodified', async () => {
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(pluginsRepository, 'importCatalog', async () => ({ imported: 2, skipped: 1 }));
+  mock.method(pluginsRepository, 'recordSyncLog', async () => {});
+
+  const result = await pluginsService.importCatalog(
+    ctx({ deploymentCapabilities: { ...ctx().deploymentCapabilities, allowsCatalogImport: true } }),
+    validBundle(),
+  );
+
+  assert.deepEqual(result, { imported: 2, skipped: 1 });
+});
+
+test('getLastSyncedAt requires only assertCapability(program.build) and returns getLastSyncedAt()\'s result unmodified — never reviewer-gated', async () => {
+  const reviewerMock = mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  const lastSynced = new Date('2026-01-01T00:00:00.000Z');
+  mock.method(pluginsRepository, 'getLastSyncedAt', async () => lastSynced);
+
+  const result = await pluginsService.getLastSyncedAt(ctx());
+
+  assert.equal(result, lastSynced);
+  assert.equal(reviewerMock.mock.calls.length, 0);
+
+  await assert.rejects(
+    pluginsService.getLastSyncedAt(ctx({ user: null, companyId: null, roles: [] })),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+});
