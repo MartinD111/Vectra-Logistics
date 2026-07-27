@@ -2,9 +2,15 @@ import { db } from '../../core/db';
 import { AppError } from '../../core/errors/AppError';
 import { assertCapability } from '../../core/capabilities';
 import { RequestContext, requireCompanyId, requireUserId } from '../../core/auth/request-context';
+import { requireMarketplaceReviewer } from '../../core/auth/marketplaceReviewer';
 import { pluginsRepository } from './plugins.repository';
-import { AuthorPluginSchema, InstallPluginSchema, UpgradePluginInstallSchema } from './dto/plugins.dto';
-import type { PluginInstallDetail, PluginVersionRow } from './plugins.types';
+import {
+  AuthorPluginSchema,
+  InstallPluginSchema,
+  ReviewDecisionSchema,
+  UpgradePluginInstallSchema,
+} from './dto/plugins.dto';
+import type { PluginInstallDetail, PluginVersionRow, ReviewQueueItem } from './plugins.types';
 
 function validationMessage(error: unknown): string {
   if (error && typeof error === 'object' && 'issues' in error) {
@@ -473,6 +479,91 @@ class PluginsService {
     const updated = await pluginsRepository.markSubmitted(version.id);
     if (!updated) throw new AppError(409, 'Version was already submitted or reviewed by another request');
     return updated;
+  }
+
+  // T-39-05c: reviewer-gated, cross-tenant authority boundary. Calls
+  // requireMarketplaceReviewer(ctx) as the FIRST statement, before any
+  // repository call — defense in depth against a future route-wiring
+  // mistake (a missing middleware on one route doesn't bypass this check).
+  async approve(ctx: RequestContext, versionId: string): Promise<PluginVersionRow> {
+    const reviewerEmail = await requireMarketplaceReviewer(ctx);
+
+    const version = await pluginsRepository.findVersionById(versionId);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+    if (version.status !== 'submitted') {
+      throw new AppError(409, `Only a submitted version can be approved (current status: ${version.status})`);
+    }
+
+    const userId = requireUserId(ctx);
+    return pluginsRepository.markPublished(versionId, {
+      reviewedBy: userId,
+      reviewedByEmail: reviewerEmail,
+      reviewReason: null,
+    });
+  }
+
+  async reject(ctx: RequestContext, versionId: string, body: unknown): Promise<PluginVersionRow> {
+    const reviewerEmail = await requireMarketplaceReviewer(ctx);
+
+    const parsed = ReviewDecisionSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
+
+    const version = await pluginsRepository.findVersionById(versionId);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+    if (version.status !== 'submitted') {
+      throw new AppError(409, `Only a submitted version can be rejected (current status: ${version.status})`);
+    }
+
+    const userId = requireUserId(ctx);
+    const updated = await pluginsRepository.markRejected(versionId, {
+      reviewedBy: userId,
+      reviewedByEmail: reviewerEmail,
+      reason: parsed.data.reason,
+    });
+    if (!updated) throw new AppError(409, 'Version was already reviewed by another request');
+    return updated;
+  }
+
+  async revoke(ctx: RequestContext, versionId: string, body: unknown): Promise<PluginVersionRow> {
+    const reviewerEmail = await requireMarketplaceReviewer(ctx);
+
+    const parsed = ReviewDecisionSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
+
+    const version = await pluginsRepository.findVersionById(versionId);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+    if (version.status !== 'published') {
+      throw new AppError(409, `Only a published version can be revoked (current status: ${version.status})`);
+    }
+
+    const userId = requireUserId(ctx);
+    // D-10: this method deliberately never calls replaceInstallGrants or
+    // references installed_action_grants in any way — revocation is a
+    // read-time visual flag only (MKT-04's literal "visible flag rather
+    // than a silent uninstall"); it must never become a second, parallel
+    // enforcement path alongside Phase 35's existing per-invocation grant
+    // checks.
+    const updated = await pluginsRepository.markRevoked(versionId, {
+      reviewedBy: userId,
+      reviewedByEmail: reviewerEmail,
+      reason: parsed.data.reason,
+    });
+    if (!updated) throw new AppError(409, 'Version was already revoked or is no longer published');
+    return updated;
+  }
+
+  async listReviewQueue(ctx: RequestContext): Promise<ReviewQueueItem[]> {
+    await requireMarketplaceReviewer(ctx);
+    return pluginsRepository.listReviewQueue();
+  }
+
+  // The reviewer's browse-to-revoke list (MKT-04) — reviewer-gated
+  // identically to listReviewQueue; there is no other cross-company browse
+  // UI this phase (see UI-SPEC.md's explicit scope call against a separate
+  // install-from-catalog picker).
+  async listPublishedCatalog(ctx: RequestContext): Promise<ReviewQueueItem[]> {
+    await requireMarketplaceReviewer(ctx);
+    return pluginsRepository.listPublishedCatalog();
   }
 }
 

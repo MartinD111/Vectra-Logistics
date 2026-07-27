@@ -2,7 +2,9 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PoolClient } from 'pg';
 import { db } from '../../core/db';
+import { AppError } from '../../core/errors/AppError';
 import { RequestContext } from '../../core/auth/request-context';
+import * as marketplaceReviewer from '../../core/auth/marketplaceReviewer';
 import { pluginsRepository } from './plugins.repository';
 import { pluginsService } from './plugins.service';
 import type { PluginInstallRow, PluginVersionRow } from './plugins.types';
@@ -908,4 +910,184 @@ test('grantCapabilities calls updateInstallVersion with the install\'s EXISTING 
   };
   assert.equal(updateArg.pinnedVersion, '1.0.0');
   assert.equal(updateArg.pinnedVersionId, 'version-1');
+});
+
+// ── approve() / reject() / revoke() / listReviewQueue() / listPublishedCatalog() ──
+
+test('approve calls requireMarketplaceReviewer first — a rejection short-circuits with zero repository calls', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => {
+    throw new AppError(403, 'Forbidden');
+  });
+  const findVersionMock = mock.method(pluginsRepository, 'findVersionById', async () => versionRow());
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () => versionRow());
+
+  await assert.rejects(
+    pluginsService.approve(ctx(), 'version-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+  assert.equal(findVersionMock.mock.calls.length, 0);
+  assert.equal(markPublishedMock.mock.calls.length, 0);
+});
+
+test('approve rejects 404 when findVersionById returns null, and 409 when status !== submitted', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  mock.method(pluginsRepository, 'findVersionById', async () => null);
+
+  await assert.rejects(
+    pluginsService.approve(ctx(), 'version-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'draft' }));
+  await assert.rejects(
+    pluginsService.approve(ctx(), 'version-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+});
+
+test('approve calls markPublished with the resolved reviewer email — never ctx.user.id or another value', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'submitted' }));
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () =>
+    versionRow({ status: 'published' }),
+  );
+
+  await pluginsService.approve(ctx(), 'version-1');
+
+  assert.deepEqual(markPublishedMock.mock.calls[0]!.arguments[1], {
+    reviewedBy: 'user-1',
+    reviewedByEmail: 'reviewer@example.com',
+    reviewReason: null,
+  });
+});
+
+test('reject rejects 400 when ReviewDecisionSchema.safeParse fails on an empty/missing reason', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+
+  await assert.rejects(
+    pluginsService.reject(ctx(), 'version-1', { reason: '' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+  await assert.rejects(
+    pluginsService.reject(ctx(), 'version-1', {}),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+});
+
+test('reject calls requireMarketplaceReviewer first, enforces status === submitted, and calls markRejected', async () => {
+  const reviewerMock = mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => {
+    throw new AppError(403, 'Forbidden');
+  });
+  const findVersionMock = mock.method(pluginsRepository, 'findVersionById', async () => versionRow());
+
+  await assert.rejects(
+    pluginsService.reject(ctx(), 'version-1', { reason: 'bad' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+  assert.equal(findVersionMock.mock.calls.length, 0);
+  assert.equal(reviewerMock.mock.calls.length, 1);
+
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'draft' }));
+  await assert.rejects(
+    pluginsService.reject(ctx(), 'version-1', { reason: 'bad' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'submitted' }));
+  const markRejectedMock = mock.method(pluginsRepository, 'markRejected', async () =>
+    versionRow({ status: 'rejected' }),
+  );
+  await pluginsService.reject(ctx(), 'version-1', { reason: 'bad manifest' });
+  assert.deepEqual(markRejectedMock.mock.calls[0]!.arguments[1], {
+    reviewedBy: 'user-1',
+    reviewedByEmail: 'reviewer@example.com',
+    reason: 'bad manifest',
+  });
+});
+
+test('reject rejects 409 when markRejected returns null (race — reviewed by another request)', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'submitted' }));
+  mock.method(pluginsRepository, 'markRejected', async () => null);
+
+  await assert.rejects(
+    pluginsService.reject(ctx(), 'version-1', { reason: 'bad' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+});
+
+test('revoke requires a non-empty reason, rejects 409 when status !== published, and calls markRevoked', async () => {
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+
+  await assert.rejects(
+    pluginsService.revoke(ctx(), 'version-1', { reason: '' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'draft' }));
+  await assert.rejects(
+    pluginsService.revoke(ctx(), 'version-1', { reason: 'fraud' }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'published' }));
+  const markRevokedMock = mock.method(pluginsRepository, 'markRevoked', async () =>
+    versionRow({ status: 'revoked' }),
+  );
+  await pluginsService.revoke(ctx(), 'version-1', { reason: 'fraud' });
+  assert.deepEqual(markRevokedMock.mock.calls[0]!.arguments[1], {
+    reviewedBy: 'user-1',
+    reviewedByEmail: 'reviewer@example.com',
+    reason: 'fraud',
+  });
+});
+
+test('revoke never calls replaceInstallGrants under any code path (D-10 regression guard)', async () => {
+  const replaceGrantsMock = mock.method(pluginsRepository, 'replaceInstallGrants', async () => {});
+
+  // Success path.
+  mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'published' }));
+  mock.method(pluginsRepository, 'markRevoked', async () => versionRow({ status: 'revoked' }));
+  await pluginsService.revoke(ctx(), 'version-1', { reason: 'fraud' });
+
+  // Guard-rejection path (404).
+  mock.method(pluginsRepository, 'findVersionById', async () => null);
+  await assert.rejects(pluginsService.revoke(ctx(), 'missing', { reason: 'fraud' }));
+
+  // Guard-rejection path (409 — wrong status).
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'draft' }));
+  await assert.rejects(pluginsService.revoke(ctx(), 'version-1', { reason: 'fraud' }));
+
+  // Error path (markRevoked races to null).
+  mock.method(pluginsRepository, 'findVersionById', async () => versionRow({ status: 'published' }));
+  mock.method(pluginsRepository, 'markRevoked', async () => null);
+  await assert.rejects(pluginsService.revoke(ctx(), 'version-1', { reason: 'fraud' }));
+
+  assert.equal(replaceGrantsMock.mock.calls.length, 0);
+});
+
+test('listReviewQueue calls requireMarketplaceReviewer first, then returns listReviewQueue()\'s result unmodified', async () => {
+  const reviewerMock = mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  const queueRows = [versionRow({ status: 'submitted' })] as unknown as ReturnType<typeof pluginsRepository.listReviewQueue> extends Promise<infer T> ? T : never;
+  const listMock = mock.method(pluginsRepository, 'listReviewQueue', async () => queueRows);
+
+  const result = await pluginsService.listReviewQueue(ctx());
+
+  assert.equal(reviewerMock.mock.calls.length, 1);
+  assert.equal(result, queueRows);
+  assert.equal(listMock.mock.calls.length, 1);
+});
+
+test('listPublishedCatalog calls requireMarketplaceReviewer first, then returns listPublishedCatalog()\'s result unmodified', async () => {
+  const reviewerMock = mock.method(marketplaceReviewer, 'requireMarketplaceReviewer', async () => 'reviewer@example.com');
+  const catalogRows = [versionRow({ status: 'published' })] as unknown as ReturnType<typeof pluginsRepository.listPublishedCatalog> extends Promise<infer T> ? T : never;
+  const listMock = mock.method(pluginsRepository, 'listPublishedCatalog', async () => catalogRows);
+
+  const result = await pluginsService.listPublishedCatalog(ctx());
+
+  assert.equal(reviewerMock.mock.calls.length, 1);
+  assert.equal(result, catalogRows);
+  assert.equal(listMock.mock.calls.length, 1);
 });
