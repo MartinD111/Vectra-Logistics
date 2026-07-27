@@ -47,11 +47,11 @@ Depends only on PLG (not on Marketplace) — AI plugins install company-local/un
 
 Cross-company publish — deliberately the last plugin-side category, gated on ACT enforcement existing.
 
-- [ ] **MKT-01**: Publishing a plugin version across companies is an explicit per-version submission flow (`draft → submitted → approved/rejected → published`), never automatic on save.
-- [ ] **MKT-02**: A human review gate blocks the first cross-company publish of any plugin version; reviewer identity is an env-configured allow-list of operator user IDs/emails; automated structural re-review is acceptable only for patch releases that do not change the declared action set.
-- [ ] **MKT-03**: Every cross-company catalog read goes through one centralized `approved + published` repository query/view — the catalog is cross-company-visible, but installs and review records are never cross-tenant-readable (proven by a tenant-isolation test).
-- [ ] **MKT-04**: A reviewer can reject or revoke/un-publish a version after the fact; revocation surfaces as a visible flag to companies that already installed it rather than silently uninstalling.
-- [ ] **MKT-05**: On-prem/air-gapped deployments participate in the marketplace via a catalog sync / export-import bundle (not live cloud reach); behavior is gated by `deploymentCapabilities` and verified explicitly, never assumed network-reachable.
+- [x] **MKT-01**: Publishing a plugin version across companies is an explicit per-version submission flow (`draft → submitted → approved/rejected → published`), never automatic on save.
+- [x] **MKT-02**: A human review gate blocks the first cross-company publish of any plugin version; reviewer identity is an env-configured allow-list of operator user IDs/emails; automated structural re-review is acceptable only for patch releases that do not change the declared action set.
+- [x] **MKT-03**: Every cross-company catalog read goes through one centralized `approved + published` repository query/view — the catalog is cross-company-visible, but installs and review records are never cross-tenant-readable (proven by a tenant-isolation test).
+- [x] **MKT-04**: A reviewer can reject or revoke/un-publish a version after the fact; revocation surfaces as a visible flag to companies that already installed it rather than silently uninstalling.
+- [x] **MKT-05**: On-prem/air-gapped deployments participate in the marketplace via a catalog sync / export-import bundle (not live cloud reach); behavior is gated by `deploymentCapabilities` and verified explicitly, never assumed network-reachable.
 
 ### Connector Lifecycle (CONN)
 
@@ -127,11 +127,11 @@ Which phases cover which requirements. Populated during roadmap creation.
 | AIP-01 | Phase 38 | Complete |
 | AIP-02 | Phase 38 | Complete |
 | AIP-03 | Phase 38 | Complete |
-| MKT-01 | Phase 39 | Pending |
-| MKT-02 | Phase 39 | Pending |
-| MKT-03 | Phase 39 | Pending |
-| MKT-04 | Phase 39 | Pending |
-| MKT-05 | Phase 39 | Pending |
+| MKT-01 | Phase 39 | Complete |
+| MKT-02 | Phase 39 | Complete |
+| MKT-03 | Phase 39 | Complete |
+| MKT-04 | Phase 39 | Complete |
+| MKT-05 | Phase 39 | Complete |
 | CONN-01 | Phase 40 | Pending |
 | CONN-02 | Phase 40 | Pending |
 | CONN-03 | Phase 40 | Pending |
