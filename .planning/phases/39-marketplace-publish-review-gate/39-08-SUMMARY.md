@@ -96,3 +96,9 @@ None - no external service configuration required.
 ---
 *Phase: 39-marketplace-publish-review-gate*
 *Completed: 2026-07-27*
+
+## Self-Check: PASSED
+
+- FOUND: apps/workspaces/src/components/settings/InstalledPluginsCard.tsx
+- FOUND: .planning/phases/39-marketplace-publish-review-gate/39-08-SUMMARY.md
+- FOUND: b7110ed, fd2dcf8, 8b1f2f0, 02ccf91
