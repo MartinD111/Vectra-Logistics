@@ -34,8 +34,13 @@ findings:
   warning: 3
   info: 1
   total: 6
-status: issues_found
+status: fixed
+fixed_commit: 48f1cc7
 ---
+
+**Post-review update:** CR-01, WR-01, WR-02, and WR-03 were fixed in commit
+`48f1cc7` (see `git show 48f1cc7`). IN-01 (a code-comment cross-reference)
+remains open as a non-blocking documentation nit.
 
 # Phase 39: Code Review Report
 
