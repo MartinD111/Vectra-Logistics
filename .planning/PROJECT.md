@@ -48,6 +48,7 @@ Dispatchers must never be able to assign a load to a client who is over their cr
 - Workspace sidebar is a real expand/collapse tree (folder → project → page/record) with per-user persisted state, depth-aware module visibility, and live-tree breadcrumbs, replacing the flat hardcoded `ITEMS` list — v6.0
 - Users can create, rename, drag-to-reorder, drag-to-reparent, and archive (with descendant-count confirmation + undo) folders/projects from the tree, with illegal drops rejected with a clear reason — v6.0
 - AI can author new plugin manifests within the fixed vocabulary, validated through the unmodified `validateManifest()` path with no AI-only bypass; installs company-local/unpublished (`origin: 'ai'`) with zero default capability until a human explicitly grants specific actions via the existing consent affordance — v7.0 Phase 38
+- Publishing a plugin version across companies is an explicit per-version submission flow, always human-reviewed on the first cross-company publish (patch releases with no action-set change may auto-approve); every cross-company catalog read routes through one centralized visibility function with tenant-isolation proven by a real-Postgres test; reject/revoke surface as a visible flag to installing companies rather than a silent uninstall; on-prem sync is gated by `deploymentCapabilities`, never assumed network-reachable — v7.0 Phase 39
 
 ### Active
 
@@ -81,6 +82,8 @@ Dispatchers must never be able to assign a load to a client who is over their cr
 **Shipped:** v6.0 Unified Workspace Hierarchy (2026-07-20) - 4 phases, 21 plans, all 22 v6 requirements. Archived at `.planning/milestones/v6.0-{ROADMAP,REQUIREMENTS,MILESTONE-AUDIT}.md`. Milestone audit found one critical gap (folder-move non-atomicity + unvalidated descendant depth, reachable via the shipped drag-to-reparent UI) and fixed it inline rather than deferring; remaining deferred items are UI-polish tech debt and outstanding human UAT, not missing requirements.
 
 **Completed:** v7.0 Phase 38 AI-Authored Draft Plugins (2026-07-26) - 7 plans, all 3 requirements (AIP-01/02/03). Code review found and fixed a critical builtin-shadowing data-integrity bug (CR-01) plus 5 warnings before verification; live end-to-end checkpoint approved by operator.
+
+**Completed:** v7.0 Phase 39 Marketplace Publish Review Gate (2026-07-27) - 10 plans across 7 waves, all 5 requirements (MKT-01/02/03/04/05). Code review found and fixed a critical review-state race condition (CR-01: `markPublished()` missing its status guard, unlike every sibling mutator) plus an ambiguous cross-tenant version-collision lookup (WR-01) and two smaller warnings, before verification; live end-to-end checkpoint (submit → review → approve → cross-tenant install-from-catalog → reject → revoke → on-prem gate) approved by operator.
 
 ## Next Milestone Goals
 
@@ -139,4 +142,4 @@ After each milestone:
 3. Preserve core value unless the business priority explicitly changes.
 
 ---
-*Last updated: 2026-07-26 — v7.0 Phase 38 (AI-Authored Draft Plugins) complete.*
+*Last updated: 2026-07-27 — v7.0 Phase 39 (Marketplace Publish Review Gate) complete.*
