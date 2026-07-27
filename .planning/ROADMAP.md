@@ -256,8 +256,8 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 39-08-PLAN.md — InstalledPluginsCard.tsx: submit action, status badge, revocation badge, last-synced timestamp
-- [ ] 39-09-PLAN.md — MarketplaceReviewQueue.tsx + /plugins/review page: reviewer queue, approve/reject/revoke UI
+- [x] 39-08-PLAN.md — InstalledPluginsCard.tsx: submit action, status badge, revocation badge, last-synced timestamp
+- [x] 39-09-PLAN.md — MarketplaceReviewQueue.tsx + /plugins/review page: reviewer queue, approve/reject/revoke UI
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
@@ -331,7 +331,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 36. Mini Program to Durable Action Wiring | v7.0 | 3/3 | Complete   | 2026-07-22 |
 | 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete   | 2026-07-26 |
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
-| 39. Marketplace Publish & Review Gate | v7.0 | 7/10 | In Progress|  |
+| 39. Marketplace Publish & Review Gate | v7.0 | 9/10 | In Progress|  |
 | 40. Connector Registry Foundation | v7.0 | 0/TBD | Not started | - |
 | 41. Outlook + Webhooks Migration | v7.0 | 0/TBD | Not started | - |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
