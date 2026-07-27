@@ -16,6 +16,7 @@ export interface DeploymentCapabilities {
   allowsSelfSignup: boolean;
   allowsExplicitFallbacks: boolean;
   requiresTrustedPublicEdges: boolean;
+  allowsCatalogImport: boolean;
 }
 
 export interface RequestContext {
@@ -40,6 +41,7 @@ export function buildDeploymentCapabilities(mode: DeploymentMode): DeploymentCap
     allowsSelfSignup: mode === 'cloud',
     allowsExplicitFallbacks: true,
     requiresTrustedPublicEdges: true,
+    allowsCatalogImport: mode === 'on-prem',
   };
 }
 

@@ -30,6 +30,7 @@ function ctx(overrides: Partial<RequestContext> = {}): RequestContext {
       allowsSelfSignup: true,
       allowsExplicitFallbacks: true,
       requiresTrustedPublicEdges: true,
+      allowsCatalogImport: false,
     },
     ...overrides,
   };
@@ -50,6 +51,13 @@ function versionRow(overrides: Partial<PluginVersionRow> = {}): PluginVersionRow
     declared_action_kinds: [],
     created_by: null,
     created_at: new Date(),
+    status: 'published',
+    submitted_at: null,
+    reviewed_by: null,
+    reviewed_by_email: null,
+    reviewed_at: null,
+    review_reason: null,
+    published_at: null,
     ...overrides,
   };
 }

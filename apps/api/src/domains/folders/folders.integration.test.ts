@@ -43,6 +43,7 @@ function adminCtx(companyId: string): RequestContext {
       allowsSelfSignup: true,
       allowsExplicitFallbacks: true,
       requiresTrustedPublicEdges: true,
+      allowsCatalogImport: false,
     },
   };
 }

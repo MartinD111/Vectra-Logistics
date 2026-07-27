@@ -17,6 +17,57 @@ export const UpgradePluginInstallSchema = z.object({
 export type InstallPluginDto = z.infer<typeof InstallPluginSchema>;
 export type UpgradePluginInstallDto = z.infer<typeof UpgradePluginInstallSchema>;
 
+// D-05's "submit for review" endpoint takes no body — tenant/install id come
+// from the URL param + requireCompanyId(ctx), matching this file's existing
+// "deliberately does NOT include a tenant_id/company_id field" convention.
+export const SubmitForReviewSchema = z.object({});
+export type SubmitForReviewDto = z.infer<typeof SubmitForReviewSchema>;
+
+// Shared by both reject and revoke (D-04's "short text reason" requirement).
+export const ReviewDecisionSchema = z.object({
+  reason: z.string().trim().min(1, 'A reason is required'),
+});
+export type ReviewDecisionDto = z.infer<typeof ReviewDecisionSchema>;
+
+// Used by Plan 39-05's installFromCatalog() (D-06's install-from-catalog
+// path). Unlike InstallPluginSchema, this schema deliberately has NO
+// `version` field: the target version is resolved unambiguously by the
+// catalog entry's own row id (a URL param, not a body field), never by a
+// client-supplied (pluginId, version) string pair — see Plan 39-03's
+// getVersionById(), which is exactly why this schema exists as its own type
+// instead of reusing InstallPluginSchema.
+export const InstallFromCatalogSchema = z.object({
+  confirmed_action_kinds: z.array(z.string()).min(0),
+});
+export type InstallFromCatalogDto = z.infer<typeof InstallFromCatalogSchema>;
+
+// Matches ExportBundleVersion field-for-field (plugins.types.ts).
+const ImportBundleVersionSchema = z.object({
+  publisher_company_id: z.string().uuid(),
+  publisher_company_name: z.string().trim().min(1),
+  plugin_id: z.string().trim().min(1),
+  version: z.string().trim().min(1),
+  version_major: z.number().int().nonnegative(),
+  version_minor: z.number().int().nonnegative(),
+  version_patch: z.number().int().nonnegative(),
+  origin: z.enum(['builtin', 'company', 'ai', 'marketplace']),
+  title: z.string().trim().min(1),
+  manifest: z.record(z.string(), z.unknown()),
+  declared_action_kinds: z.array(z.string()),
+  status: z.enum(['published', 'revoked']),
+  published_at: z.string().nullable(),
+  reviewed_by_email: z.string().nullable(),
+  review_reason: z.string().nullable(),
+});
+
+export const ImportBundleSchema = z.object({
+  schema_version: z.literal(1),
+  exported_at: z.string(),
+  exported_by_email: z.string().nullable().optional(),
+  versions: z.array(ImportBundleVersionSchema),
+});
+export type ImportBundleDto = z.infer<typeof ImportBundleSchema>;
+
 // Deliberately does NOT include a tenant_id/company_id field; the tenant
 // scope for every plugins mutation always comes from requireCompanyId(ctx)
 // in plugins.service.ts (Plan 37-04), never from the request body.

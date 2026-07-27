@@ -15,6 +15,8 @@ import type {
 type InstallJoinRow = PluginInstallRow & {
   manifest: Record<string, unknown>;
   latest_version: string | null;
+  pinned_version_status: PluginVersionRow['status'];
+  pinned_version_review_reason: PluginVersionRow['review_reason'];
 };
 
 class PluginsRepository {
@@ -77,7 +79,8 @@ class PluginsRepository {
   // never inside a transaction.
   async listInstalls(tenantId: string): Promise<PluginInstallDetail[]> {
     const { rows } = await db.query<InstallJoinRow>(
-      `SELECT pi.*, pv.manifest AS manifest,
+      `SELECT pi.*, pv.manifest AS manifest, pv.status AS pinned_version_status,
+         pv.review_reason AS pinned_version_review_reason,
          (
            SELECT lv.version FROM plugin_versions lv
            WHERE (lv.publisher_company_id IS NULL OR lv.publisher_company_id = pi.tenant_id)
@@ -106,7 +109,7 @@ class PluginsRepository {
     }
 
     return rows.map((row) => {
-      const { manifest, latest_version, ...install } = row;
+      const { manifest, latest_version, pinned_version_status, pinned_version_review_reason, ...install } = row;
       const updateAvailableVersion =
         latest_version && latest_version !== install.pinned_version ? latest_version : null;
       return {
@@ -114,6 +117,8 @@ class PluginsRepository {
         manifest,
         granted_action_kinds: grantsByInstallId.get(install.id) ?? [],
         update_available_version: updateAvailableVersion,
+        pinned_version_status,
+        revoked_reason: pinned_version_status === 'revoked' ? pinned_version_review_reason : null,
       };
     });
   }

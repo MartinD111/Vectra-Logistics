@@ -44,6 +44,7 @@ function ctx(overrides: Partial<RequestContext> = {}): RequestContext {
       allowsSelfSignup: true,
       allowsExplicitFallbacks: true,
       requiresTrustedPublicEdges: true,
+      allowsCatalogImport: false,
     },
     ...overrides,
   };
