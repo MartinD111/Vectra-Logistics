@@ -57,9 +57,18 @@ class PluginsRepository {
 
   // Resolves the exact pinned version a user is confirming, before any
   // transaction opens — used by Plan 37-04's install/upgrade validation.
+  // Same collision as the DISTINCT ON note above: two companies can
+  // legitimately share a (plugin_id, version) string once cross-company
+  // published rows enter the visible set. `getVersionById()` closes this
+  // for row-id-based callers (installFromCatalog); this string-keyed lookup
+  // instead deterministically prefers the calling tenant's own row over any
+  // other company's same-keyed row, so install()/upgrade()/submitForReview()/
+  // grantCapabilities() never silently act on a different company's manifest.
   async getVersion(tenantId: string, pluginId: string, version: string): Promise<PluginVersionRow | null> {
     const { rows } = await db.query<PluginVersionRow>(
-      `SELECT * FROM plugin_versions_visible($1) WHERE plugin_id = $2 AND version = $3`,
+      `SELECT * FROM plugin_versions_visible($1) WHERE plugin_id = $2 AND version = $3
+       ORDER BY (publisher_company_id = $1) DESC
+       LIMIT 1`,
       [tenantId, pluginId, version],
     );
     return rows[0] ?? null;
@@ -117,19 +126,25 @@ class PluginsRepository {
   // there is deliberately no separate markAutoApproved method. D-07: origin
   // flips to 'marketplace' ONLY here, at the moment a version actually
   // becomes published — never at submit time.
+  // Guarded like every sibling review-state mutator: WHERE status IN
+  // ('submitted', 'draft') covers both callers (approve() only ever calls
+  // this from 'submitted'; submitForReview()'s auto-approval branch only
+  // ever calls this from 'draft'). Without this guard a racing approve()
+  // could unconditionally overwrite a concurrent reject()/revoke() decision,
+  // undermining D-11's "revoked is a permanent dead-end" invariant.
   async markPublished(
     versionId: string,
     input: { reviewedBy: string | null; reviewedByEmail: string | null; reviewReason: string | null },
-  ): Promise<PluginVersionRow> {
+  ): Promise<PluginVersionRow | null> {
     const { rows } = await db.query<PluginVersionRow>(
       `UPDATE plugin_versions
        SET status = 'published', origin = 'marketplace', published_at = NOW(),
            reviewed_by = $2, reviewed_by_email = $3, reviewed_at = NOW(), review_reason = $4
-       WHERE id = $1
+       WHERE id = $1 AND status IN ('submitted', 'draft')
        RETURNING *`,
       [versionId, input.reviewedBy, input.reviewedByEmail, input.reviewReason],
     );
-    return rows[0];
+    return rows[0] ?? null;
   }
 
   async markRejected(
@@ -440,8 +455,11 @@ class PluginsRepository {
   // bug to work around here. Reviewer-gated at the service layer, not here
   // — no tenant parameter.
   async exportCatalog(): Promise<ExportBundleVersion[]> {
+    // pv.id deliberately omitted from the SELECT — it's the source
+    // deployment's internal row id, not part of ExportBundleVersion, and
+    // must never leak into a bundle meant to be portable across deployments.
     const { rows } = await db.query<ExportBundleVersion>(
-      `SELECT pv.id, pv.publisher_company_id, c.name AS publisher_company_name, pv.plugin_id, pv.version,
+      `SELECT pv.publisher_company_id, c.name AS publisher_company_name, pv.plugin_id, pv.version,
               pv.version_major, pv.version_minor, pv.version_patch, pv.origin, pv.title, pv.manifest,
               pv.declared_action_kinds, pv.status, pv.published_at, pv.reviewed_by_email, pv.review_reason
        FROM plugin_versions pv

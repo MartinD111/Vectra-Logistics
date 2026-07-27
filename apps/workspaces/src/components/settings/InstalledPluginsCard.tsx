@@ -121,17 +121,18 @@ export default function InstalledPluginsCard() {
           // stable contract — see plugins.service.ts::upgrade()'s
           // 'action_set_changed' AppError).
           if (e instanceof ApiError && e.code === 'action_set_changed') {
-            // Prefer the exact declared set the backend just computed
-            // server-side (e.details.declared); fall back to the
-            // currently-known manifest shape only if that's ever absent
-            // (e.g. an older backend build without the structured field).
+            // Must use the exact declared set the backend just computed for
+            // the TARGET version (e.details.declared) — install.manifest is
+            // the CURRENTLY installed version's manifest, which is exactly
+            // the stale data this confirm step exists to warn about. If the
+            // structured field is ever absent, surface an error rather than
+            // silently showing the wrong (old) capability list.
             const fromServer = (e.details as { declared?: unknown } | undefined)?.declared;
-            const declared = Array.isArray(fromServer)
-              ? (fromServer as string[])
-              : install.manifest.durableAction
-                ? [install.manifest.durableAction.kind]
-                : [];
-            setConfirmUpgrade({ installId: install.install_id, version, actionKinds: declared });
+            if (Array.isArray(fromServer)) {
+              setConfirmUpgrade({ installId: install.install_id, version, actionKinds: fromServer as string[] });
+            } else {
+              setUpgradeError("Couldn't determine the new version's capabilities — try again");
+            }
           } else {
             setUpgradeError(errMsg(e, 'Upgrade failed'));
           }

@@ -569,11 +569,13 @@ class PluginsService {
     const actionSetUnchanged = isPatchOnly && this.actionSetsEqual(declaredNow, declaredPrior);
 
     if (actionSetUnchanged) {
-      return pluginsRepository.markPublished(version.id, {
+      const published = await pluginsRepository.markPublished(version.id, {
         reviewedBy: null,
         reviewedByEmail: null,
         reviewReason: 'auto: patch release, no action-set change',
       });
+      if (!published) throw new AppError(409, 'Version was already submitted or reviewed by another request');
+      return published;
     }
 
     const updated = await pluginsRepository.markSubmitted(version.id);
@@ -595,11 +597,13 @@ class PluginsService {
     }
 
     const userId = requireUserId(ctx);
-    return pluginsRepository.markPublished(versionId, {
+    const updated = await pluginsRepository.markPublished(versionId, {
       reviewedBy: userId,
       reviewedByEmail: reviewerEmail,
       reviewReason: null,
     });
+    if (!updated) throw new AppError(409, 'Version was already reviewed by another request');
+    return updated;
   }
 
   async reject(ctx: RequestContext, versionId: string, body: unknown): Promise<PluginVersionRow> {
