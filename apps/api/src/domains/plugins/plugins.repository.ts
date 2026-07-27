@@ -7,7 +7,6 @@ import type {
   PluginInstallDetail,
   PluginInstallRow,
   PluginOrigin,
-  PluginReviewStatus,
   PluginVersionRow,
   ReviewQueueItem,
 } from './plugins.types';
@@ -92,6 +91,137 @@ class PluginsRepository {
       `SELECT * FROM plugin_versions_visible($1) WHERE plugin_id = $2
        ORDER BY version_major DESC, version_minor DESC, version_patch DESC`,
       [tenantId, pluginId],
+    );
+    return rows;
+  }
+
+  // Review-state write methods below. Each is a single-row UPDATE guarded by
+  // a `WHERE id = $1 AND status = '<expected prior state>'` clause, returning
+  // `null` (never throwing) on a state-mismatch/no-op race — the service
+  // layer decides what a null return means for its caller.
+
+  async markSubmitted(versionId: string): Promise<PluginVersionRow | null> {
+    const { rows } = await db.query<PluginVersionRow>(
+      `UPDATE plugin_versions SET status = 'submitted', submitted_at = NOW()
+       WHERE id = $1 AND status = 'draft'
+       RETURNING *`,
+      [versionId],
+    );
+    return rows[0] ?? null;
+  }
+
+  // Used by BOTH the reviewer's manual approve (Plan 39-05's approve(),
+  // reviewedBy/reviewedByEmail set, reviewReason: null) and the patch-release
+  // auto-approval path (submitForReview(), reviewedBy: null,
+  // reviewedByEmail: null, reviewReason: 'auto: patch release, no
+  // action-set change') — the service layer decides the argument values,
+  // there is deliberately no separate markAutoApproved method. D-07: origin
+  // flips to 'marketplace' ONLY here, at the moment a version actually
+  // becomes published — never at submit time.
+  async markPublished(
+    versionId: string,
+    input: { reviewedBy: string | null; reviewedByEmail: string | null; reviewReason: string | null },
+  ): Promise<PluginVersionRow> {
+    const { rows } = await db.query<PluginVersionRow>(
+      `UPDATE plugin_versions
+       SET status = 'published', origin = 'marketplace', published_at = NOW(),
+           reviewed_by = $2, reviewed_by_email = $3, reviewed_at = NOW(), review_reason = $4
+       WHERE id = $1
+       RETURNING *`,
+      [versionId, input.reviewedBy, input.reviewedByEmail, input.reviewReason],
+    );
+    return rows[0];
+  }
+
+  async markRejected(
+    versionId: string,
+    input: { reviewedBy: string; reviewedByEmail: string; reason: string },
+  ): Promise<PluginVersionRow | null> {
+    const { rows } = await db.query<PluginVersionRow>(
+      `UPDATE plugin_versions
+       SET status = 'rejected', reviewed_by = $2, reviewed_by_email = $3, reviewed_at = NOW(), review_reason = $4
+       WHERE id = $1 AND status = 'submitted'
+       RETURNING *`,
+      [versionId, input.reviewedBy, input.reviewedByEmail, input.reason],
+    );
+    return rows[0] ?? null;
+  }
+
+  // D-10: this method must NEVER touch `installed_action_grants` —
+  // revocation is a read-time visual flag only, never a second enforcement
+  // path on top of the existing 403 install/assignment gate.
+  async markRevoked(
+    versionId: string,
+    input: { reviewedBy: string; reviewedByEmail: string; reason: string },
+  ): Promise<PluginVersionRow | null> {
+    const { rows } = await db.query<PluginVersionRow>(
+      `UPDATE plugin_versions
+       SET status = 'revoked', reviewed_by = $2, reviewed_by_email = $3, reviewed_at = NOW(), review_reason = $4
+       WHERE id = $1 AND status = 'published'
+       RETURNING *`,
+      [versionId, input.reviewedBy, input.reviewedByEmail, input.reason],
+    );
+    return rows[0] ?? null;
+  }
+
+  // Used by approve/reject/revoke, which are cross-tenant reviewer actions by
+  // design — ownership is irrelevant there, unlike submitForReview's explicit
+  // ownership check in Plan 39-05. No tenant param.
+  async findVersionById(versionId: string): Promise<PluginVersionRow | null> {
+    const { rows } = await db.query<PluginVersionRow>(
+      `SELECT * FROM plugin_versions WHERE id = $1`,
+      [versionId],
+    );
+    return rows[0] ?? null;
+  }
+
+  // Used by Plan 39-05's patch-release auto-approval comparison.
+  async latestPublishedVersion(publisherCompanyId: string, pluginId: string): Promise<PluginVersionRow | null> {
+    const { rows } = await db.query<PluginVersionRow>(
+      `SELECT * FROM plugin_versions
+       WHERE publisher_company_id = $1 AND plugin_id = $2 AND status = 'published'
+       ORDER BY version_major DESC, version_minor DESC, version_patch DESC
+       LIMIT 1`,
+      [publisherCompanyId, pluginId],
+    );
+    return rows[0] ?? null;
+  }
+
+  // `listReviewQueue()` and `listPublishedCatalog()` below are the
+  // *reviewer* visibility boundary — deliberately unscoped by tenant because
+  // reviewers are cross-tenant by design (D-02/D-03/MKT-04), and the
+  // authorization boundary lives at the service layer
+  // (`requireMarketplaceReviewer`, Plan 39-05), not here. This is
+  // structurally DISTINCT from `plugin_versions_visible()`'s *company*
+  // visibility boundary above, which every company-facing catalog read
+  // (`listVisiblePlugins`/`getVersion`/`getVersionById`/`latestVersionFor`/
+  // `listVersions`) routes through. Call this out explicitly so a future 4th
+  // read path never wrongly assumes `plugin_versions_visible()` alone covers
+  // reviewer access, or mistakes these two methods' lack of a tenant filter
+  // for a bug rather than a deliberate, differently-gated trust boundary.
+  async listReviewQueue(): Promise<ReviewQueueItem[]> {
+    const { rows } = await db.query<ReviewQueueItem>(
+      `SELECT pv.*, c.name AS publisher_company_name
+       FROM plugin_versions pv
+       JOIN companies c ON c.id = pv.publisher_company_id
+       WHERE pv.status = 'submitted'
+       ORDER BY pv.submitted_at ASC`,
+    );
+    return rows;
+  }
+
+  // This is the reviewer's browse-to-revoke list (MKT-04) — including
+  // 'revoked' rows lets the UI show already-revoked versions for
+  // reference/audit alongside currently-revocable 'published' ones; the
+  // frontend (Plan 39-09) only enables the revoke action on
+  // status === 'published' rows.
+  async listPublishedCatalog(): Promise<ReviewQueueItem[]> {
+    const { rows } = await db.query<ReviewQueueItem>(
+      `SELECT pv.*, c.name AS publisher_company_name
+       FROM plugin_versions pv
+       JOIN companies c ON c.id = pv.publisher_company_id
+       WHERE pv.status IN ('published', 'revoked')
+       ORDER BY pv.published_at DESC`,
     );
     return rows;
   }

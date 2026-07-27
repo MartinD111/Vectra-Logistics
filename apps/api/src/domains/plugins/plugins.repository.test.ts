@@ -191,6 +191,193 @@ test('listInstalls issues exactly 2 SQL statements regardless of row count, tena
   assert.deepEqual(result[1].granted_action_kinds, []);
 });
 
+// 39-03 Task 2, Test 9
+test('listInstalls surfaces pinned_version_status and derives revoked_reason only when revoked', async () => {
+  mock.method(db, 'query', async (sql: string) => {
+    if (/FROM plugin_installs pi/.test(sql)) {
+      return {
+        rows: [
+          {
+            ...installRow({ id: 'install-1', plugin_id: 'vectra.dedupe' }),
+            manifest: {},
+            latest_version: '1.0.0',
+            pinned_version_status: 'revoked',
+            pinned_version_review_reason: 'security issue',
+          },
+          {
+            ...installRow({ id: 'install-2', plugin_id: 'vectra.wordcount' }),
+            manifest: {},
+            latest_version: '1.0.0',
+            pinned_version_status: 'published',
+            pinned_version_review_reason: null,
+          },
+        ],
+      };
+    }
+    return { rows: [] };
+  });
+
+  const result = await pluginsRepository.listInstalls('tenant-1');
+
+  assert.equal(result[0].pinned_version_status, 'revoked');
+  assert.equal(result[0].revoked_reason, 'security issue');
+  assert.equal(result[1].pinned_version_status, 'published');
+  assert.equal(result[1].revoked_reason, null);
+});
+
+// 39-03 Task 2, Tests 1-8, 10
+test('markSubmitted guards with status = draft and returns null on no match', async () => {
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    capturedSql = sql;
+    capturedParams = params;
+    return { rows: [] };
+  });
+
+  const result = await pluginsRepository.markSubmitted('version-1');
+
+  assert.match(capturedSql, /UPDATE plugin_versions/);
+  assert.match(capturedSql, /SET status = 'submitted', submitted_at = NOW\(\)/);
+  assert.match(capturedSql, /WHERE id = \$1 AND status = 'draft'/);
+  assert.match(capturedSql, /RETURNING \*/);
+  assert.deepEqual(capturedParams, ['version-1']);
+  assert.equal(result, null);
+});
+
+test('markPublished sets origin = marketplace and accepts reviewedBy: null (auto-approval)', async () => {
+  let capturedSql = '';
+  mock.method(db, 'query', async (sql: string) => {
+    capturedSql = sql;
+    return { rows: [versionRow({ status: 'published' })] };
+  });
+
+  const result = await pluginsRepository.markPublished('version-1', {
+    reviewedBy: null,
+    reviewedByEmail: null,
+    reviewReason: 'auto: patch release, no action-set change',
+  });
+
+  assert.match(capturedSql, /status = 'published'/);
+  assert.match(capturedSql, /origin = 'marketplace'/);
+  assert.match(capturedSql, /published_at = NOW\(\)/);
+  assert.ok(result);
+});
+
+test('markRejected guards with status = submitted and returns null on no match', async () => {
+  let capturedSql = '';
+  mock.method(db, 'query', async (sql: string) => {
+    capturedSql = sql;
+    return { rows: [] };
+  });
+
+  const result = await pluginsRepository.markRejected('version-1', {
+    reviewedBy: 'user-1',
+    reviewedByEmail: 'reviewer@vectra.local',
+    reason: 'incomplete manifest',
+  });
+
+  assert.match(capturedSql, /status = 'rejected'/);
+  assert.match(capturedSql, /WHERE id = \$1 AND status = 'submitted'/);
+  assert.equal(result, null);
+});
+
+test('markRevoked guards with status = published, returns null on no match, and never touches installed_action_grants', async () => {
+  let capturedSql = '';
+  mock.method(db, 'query', async (sql: string) => {
+    capturedSql = sql;
+    return { rows: [] };
+  });
+
+  const result = await pluginsRepository.markRevoked('version-1', {
+    reviewedBy: 'user-1',
+    reviewedByEmail: 'reviewer@vectra.local',
+    reason: 'security issue',
+  });
+
+  assert.match(capturedSql, /status = 'revoked'/);
+  assert.match(capturedSql, /WHERE id = \$1 AND status = 'published'/);
+  assert.doesNotMatch(capturedSql, /installed_action_grants/);
+  assert.equal(result, null);
+});
+
+test('findVersionById takes no tenant-scoping parameter', async () => {
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    capturedSql = sql;
+    capturedParams = params;
+    return { rows: [versionRow({ id: 'version-1' })] };
+  });
+
+  await pluginsRepository.findVersionById('version-1');
+
+  assert.match(capturedSql, /SELECT \* FROM plugin_versions WHERE id = \$1/);
+  assert.deepEqual(capturedParams, ['version-1']);
+});
+
+test('latestPublishedVersion filters by publisher_company_id, plugin_id, status = published, semver DESC', async () => {
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    capturedSql = sql;
+    capturedParams = params;
+    return { rows: [versionRow()] };
+  });
+
+  await pluginsRepository.latestPublishedVersion('company-1', 'vectra.dedupe');
+
+  assert.match(capturedSql, /WHERE publisher_company_id = \$1 AND plugin_id = \$2 AND status = 'published'/);
+  assert.match(capturedSql, /version_major DESC, version_minor DESC, version_patch DESC/);
+  assert.deepEqual(capturedParams, ['company-1', 'vectra.dedupe']);
+});
+
+test('listReviewQueue joins companies, filters status = submitted, orders by submitted_at ASC, no tenant param, documents the reviewer visibility boundary', async () => {
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    capturedSql = sql;
+    capturedParams = params;
+    return { rows: [] };
+  });
+
+  await pluginsRepository.listReviewQueue();
+
+  assert.match(capturedSql, /JOIN companies c ON c\.id = pv\.publisher_company_id/);
+  assert.match(capturedSql, /c\.name AS publisher_company_name/);
+  assert.match(capturedSql, /WHERE pv\.status = 'submitted'/);
+  assert.match(capturedSql, /ORDER BY pv\.submitted_at ASC/);
+  assert.deepEqual(capturedParams, undefined);
+});
+
+test('listPublishedCatalog joins companies, filters status IN (published, revoked), orders by published_at DESC, no tenant param', async () => {
+  let capturedSql = '';
+  mock.method(db, 'query', async (sql: string) => {
+    capturedSql = sql;
+    return { rows: [] };
+  });
+
+  await pluginsRepository.listPublishedCatalog();
+
+  assert.match(capturedSql, /JOIN companies c ON c\.id = pv\.publisher_company_id/);
+  assert.match(capturedSql, /WHERE pv\.status IN \('published', 'revoked'\)/);
+  assert.match(capturedSql, /ORDER BY pv\.published_at DESC/);
+});
+
+test('listReviewQueue and listPublishedCatalog source carries a comment distinguishing the reviewer visibility boundary from plugin_versions_visible()', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const source = fs.readFileSync(
+    path.join(__dirname, 'plugins.repository.ts'),
+    'utf-8',
+  );
+  // The shared doc comment sits directly above `listReviewQueue()`, covering
+  // both it and `listPublishedCatalog()` immediately below.
+  const commentToMethods = /reviewer[\s\S]{0,600}?async listReviewQueue[\s\S]{0,2000}?async listPublishedCatalog/i;
+  assert.match(source, commentToMethods);
+  assert.match(source, /plugin_versions_visible\(\)`'s \*company\*[\s\S]{0,20}visibility boundary/i);
+});
+
 test('findInstallById is tenant-scoped', async () => {
   let capturedSql = '';
   let capturedParams: unknown[] = [];
