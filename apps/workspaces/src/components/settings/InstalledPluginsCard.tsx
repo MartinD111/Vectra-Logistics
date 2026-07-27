@@ -9,17 +9,17 @@
 
 import { useState } from 'react';
 import {
-  Puzzle, Loader2, Trash2, RefreshCw, AlertTriangle, CheckCircle2, ShieldCheck, Send,
+  Puzzle, Loader2, Trash2, RefreshCw, AlertTriangle, CheckCircle2, ShieldCheck, Send, Download,
 } from 'lucide-react';
 import { ApiError } from '@vectra/api-client';
 import { useAuth } from '@/context/AuthContext';
 import {
   useListInstalls, useUninstallPluginInstall, useUpgradePluginInstall, useGrantCapabilities,
-  useSubmitForReview,
+  useSubmitForReview, useAvailablePlugins, useInstallFromCatalog,
 } from '@/lib/hooks/usePluginInstalls';
 import { useSyncStatus } from '@/lib/hooks/usePluginReview';
 import { needsGrantCapabilities } from '@/lib/miniProgram/plugins/grantEligibility';
-import type { InstalledPlugin } from '@/lib/api/plugins.api';
+import type { InstalledPlugin, AvailablePlugin } from '@/lib/api/plugins.api';
 
 // Local per-component color map — this codebase's convention is a small
 // tone map per component rather than a shared constants module (mirrors
@@ -56,6 +56,8 @@ export default function InstalledPluginsCard() {
   const grantCapabilities = useGrantCapabilities();
   const submitForReview = useSubmitForReview();
   const { data: lastSyncedAt } = useSyncStatus();
+  const { data: available } = useAvailablePlugins();
+  const installFromCatalog = useInstallFromCatalog();
 
   // Per-row inline state: uninstall error text, and the upgrade confirm flow.
   const [uninstallErrors, setUninstallErrors] = useState<Record<string, string>>({});
@@ -76,6 +78,13 @@ export default function InstalledPluginsCard() {
   // grant, opening the confirm panel on first click with no network call yet.
   const [confirmSubmit, setConfirmSubmit] = useState<{ installId: string } | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // D-06's install-from-catalog confirm flow — same two-step consent pattern
+  // as grant/submit, keyed by the catalog row's own `id` (never `plugin_id`,
+  // which is ambiguous once cross-company rows are visible).
+  const [confirmInstall, setConfirmInstall] = useState<{
+    versionId: string; title: string; version: string; actionKinds: string[];
+  } | null>(null);
+  const [installError, setInstallError] = useState<string | null>(null);
 
   if (!isAdmin) return null;
 
@@ -177,6 +186,42 @@ export default function InstalledPluginsCard() {
       onSuccess: () => setConfirmSubmit(null),
       onError: (e) => setSubmitError(errMsg(e, 'Submit failed')),
     });
+  };
+
+  // D-06: only OTHER companies' approved+published plugins the current
+  // company hasn't already installed — own-company published rows are
+  // excluded since the publishing company already has its own install row
+  // pointing at the same version, visible in the list above.
+  const installedPluginIds = new Set((installs ?? []).map((i) => i.plugin_id));
+  const catalogEntries = (available ?? []).filter(
+    (p) => p.origin === 'marketplace'
+      && p.publisher_company_id !== user?.company_id
+      && !installedPluginIds.has(p.plugin_id),
+  );
+
+  // Opens the install confirm panel only, no network call yet — mirrors
+  // onGrantClick's/onSubmitClick's pattern, using this file's own
+  // established manifest.durableAction derivation (see onGrantClick) to
+  // compute the declared action list D-08 requires disclosing before install.
+  const onInstallClick = (p: AvailablePlugin) => {
+    setInstallError(null);
+    setConfirmInstall({
+      versionId: p.id,
+      title: p.manifest.title,
+      version: p.version,
+      actionKinds: p.manifest.durableAction ? [p.manifest.durableAction.kind] : [],
+    });
+  };
+
+  const onConfirmInstall = () => {
+    if (!confirmInstall) return;
+    installFromCatalog.mutate(
+      { versionId: confirmInstall.versionId, confirmedActionKinds: confirmInstall.actionKinds },
+      {
+        onSuccess: () => setConfirmInstall(null),
+        onError: (e) => setInstallError(errMsg(e, 'Install failed')),
+      },
+    );
   };
 
   return (
@@ -386,6 +431,76 @@ export default function InstalledPluginsCard() {
             <p className="text-xs text-red-500 flex items-start gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {submitError}
             </p>
+          )}
+
+          {catalogEntries.length > 0 && (
+            <>
+              <h4 className="text-sm font-semibold text-gray-900 dark:text-white mt-6 mb-2">
+                Available from other companies
+              </h4>
+              {catalogEntries.map((p) => (
+                <div key={p.id} className="rounded-xl border-2 border-gray-200 dark:border-dark-border p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-semibold text-gray-900 dark:text-white truncate">{p.manifest.title}</span>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${ORIGIN_TONE.marketplace}`}>
+                        marketplace
+                      </span>
+                      <span className="font-mono text-xs text-gray-400">v{p.version}</span>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onInstallClick(p)}
+                        disabled={installFromCatalog.isPending}
+                        className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                      >
+                        {installFromCatalog.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} Install
+                      </button>
+                    </div>
+                  </div>
+
+                  {confirmInstall?.versionId === p.id && (
+                    <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/10 p-3">
+                      <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5 mb-1">
+                        <AlertTriangle className="w-3.5 h-3.5" /> Install this marketplace plugin?
+                      </p>
+                      <p className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+                        This plugin grants the actions listed below to your company once installed — the same confirmation required for any company-authored or AI-authored plugin.
+                      </p>
+                      <ul className="text-xs font-mono text-amber-800 dark:text-amber-300 mb-3 list-disc list-inside">
+                        {confirmInstall.actionKinds.length > 0
+                          ? confirmInstall.actionKinds.map((kind) => <li key={kind}>{kind}</li>)
+                          : <li>(none)</li>}
+                      </ul>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={onConfirmInstall}
+                          disabled={installFromCatalog.isPending}
+                          className="saas-button bg-primary-600 hover:bg-primary-500 text-white inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                        >
+                          {installFromCatalog.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Confirm and install
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmInstall(null)}
+                          className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 !py-1.5 !px-3 text-xs"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {installError && (
+                <p className="text-xs text-red-500 flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {installError}
+                </p>
+              )}
+            </>
           )}
         </div>
       )}
