@@ -415,6 +415,65 @@ class PluginsService {
     assertCapability(ctx, 'program.build');
     return pluginsRepository.listVersions(requireCompanyId(ctx), pluginId);
   }
+
+  // D-05: submission is an admin action, same gate as install()/upgrade()/
+  // uninstall(). Ownership (publisher_company_id !== tenantId) and state
+  // (status !== 'draft') guards run BEFORE any repository write — a company
+  // can never submit a builtin or another company's version for review, and
+  // a non-draft version (including a permanently dead-ended revoked row,
+  // D-11) can never be resubmitted.
+  async submitForReview(ctx: RequestContext, installId: string): Promise<PluginVersionRow> {
+    assertCapability(ctx, 'workspace.admin');
+    const tenantId = requireCompanyId(ctx);
+
+    const install = await pluginsRepository.findInstallById(tenantId, installId);
+    if (!install) throw new AppError(404, 'Plugin install not found');
+
+    const version = await pluginsRepository.getVersion(tenantId, install.plugin_id, install.pinned_version);
+    if (!version) throw new AppError(404, 'Plugin version not found');
+
+    // D-07: ownership checks publisher_company_id only, never origin — a
+    // company can submit an origin: 'ai' plugin version directly for
+    // marketplace review with no forced promotion to origin: 'company'
+    // first. A builtin (publisher_company_id === null) and any other
+    // company's version both correctly fail this check.
+    if (version.publisher_company_id !== tenantId) {
+      throw new AppError(403, 'Only the publishing company can submit its own plugin version for review');
+    }
+    if (version.status !== 'draft') {
+      throw new AppError(409, `Version is already ${version.status} — cannot resubmit`);
+    }
+
+    // NOT cross-company; this specific publisher's own prior published
+    // lineage only — a different company's same-named plugin_id is a wholly
+    // separate lineage.
+    const priorPublished = await pluginsRepository.latestPublishedVersion(tenantId, install.plugin_id);
+
+    // A first-ever publish of this plugin_id (no priorPublished) is ALWAYS
+    // human-gated — auto-approval only applies to a patch bump of an
+    // already-reviewed lineage, per MKT-02's literal "the FIRST cross-company
+    // publish... is blocked until... approved" wording.
+    const isPatchOnly =
+      !!priorPublished &&
+      version.version_major === priorPublished.version_major &&
+      version.version_minor === priorPublished.version_minor &&
+      version.version_patch > priorPublished.version_patch;
+    const declaredNow = this.normalizeActionSet(version.declared_action_kinds);
+    const declaredPrior = priorPublished ? this.normalizeActionSet(priorPublished.declared_action_kinds) : [];
+    const actionSetUnchanged = isPatchOnly && this.actionSetsEqual(declaredNow, declaredPrior);
+
+    if (actionSetUnchanged) {
+      return pluginsRepository.markPublished(version.id, {
+        reviewedBy: null,
+        reviewedByEmail: null,
+        reviewReason: 'auto: patch release, no action-set change',
+      });
+    }
+
+    const updated = await pluginsRepository.markSubmitted(version.id);
+    if (!updated) throw new AppError(409, 'Version was already submitted or reviewed by another request');
+    return updated;
+  }
 }
 
 export const pluginsService = new PluginsService();

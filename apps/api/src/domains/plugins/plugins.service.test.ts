@@ -682,6 +682,206 @@ test('grantCapabilities runs replaceInstallGrants + updateInstallVersion on the 
   assert.equal(updateVersionMock.mock.calls[0]!.arguments[0], capturedClient);
 });
 
+// ── submitForReview() ────────────────────────────────────────────────────
+
+test('submitForReview rejects 404 when findInstallById returns null', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => null);
+
+  await assert.rejects(
+    pluginsService.submitForReview(ctx(), 'missing-install'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+});
+
+test('submitForReview rejects 404 when getVersion returns null', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () => null);
+
+  await assert.rejects(
+    pluginsService.submitForReview(ctx(), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+});
+
+test('submitForReview rejects 403 when version.publisher_company_id !== tenantId', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({ publisher_company_id: 'other-tenant', status: 'draft' }),
+  );
+
+  await assert.rejects(
+    pluginsService.submitForReview(ctx(), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 403,
+  );
+});
+
+test('submitForReview rejects 409 when version.status !== draft', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({ publisher_company_id: 'tenant-1', status: 'submitted' }),
+  );
+
+  await assert.rejects(
+    pluginsService.submitForReview(ctx(), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+});
+
+test('submitForReview auto-approves a patch release with an unchanged action set', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'draft',
+      version_major: 1,
+      version_minor: 2,
+      version_patch: 1,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  mock.method(pluginsRepository, 'latestPublishedVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'published',
+      version_major: 1,
+      version_minor: 2,
+      version_patch: 0,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () =>
+    versionRow({ status: 'published' }),
+  );
+  const markSubmittedMock = mock.method(pluginsRepository, 'markSubmitted', async () => versionRow());
+
+  await pluginsService.submitForReview(ctx(), 'install-1');
+
+  assert.equal(markPublishedMock.mock.calls.length, 1);
+  assert.deepEqual(markPublishedMock.mock.calls[0]!.arguments[1], {
+    reviewedBy: null,
+    reviewedByEmail: null,
+    reviewReason: 'auto: patch release, no action-set change',
+  });
+  assert.equal(markSubmittedMock.mock.calls.length, 0);
+});
+
+test('submitForReview requires human review when the action set changed on an otherwise-patch release', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'draft',
+      version_major: 1,
+      version_minor: 2,
+      version_patch: 1,
+      declared_action_kinds: ['action.notification.create'],
+    }),
+  );
+  mock.method(pluginsRepository, 'latestPublishedVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'published',
+      version_major: 1,
+      version_minor: 2,
+      version_patch: 0,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () =>
+    versionRow({ status: 'published' }),
+  );
+  const markSubmittedMock = mock.method(pluginsRepository, 'markSubmitted', async () =>
+    versionRow({ status: 'submitted' }),
+  );
+
+  await pluginsService.submitForReview(ctx(), 'install-1');
+
+  assert.equal(markSubmittedMock.mock.calls.length, 1);
+  assert.equal(markPublishedMock.mock.calls.length, 0);
+});
+
+test('submitForReview requires human review on a minor/major bump even with an unchanged action set', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'draft',
+      version_major: 1,
+      version_minor: 3,
+      version_patch: 0,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  mock.method(pluginsRepository, 'latestPublishedVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'published',
+      version_major: 1,
+      version_minor: 2,
+      version_patch: 0,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () =>
+    versionRow({ status: 'published' }),
+  );
+  const markSubmittedMock = mock.method(pluginsRepository, 'markSubmitted', async () =>
+    versionRow({ status: 'submitted' }),
+  );
+
+  await pluginsService.submitForReview(ctx(), 'install-1');
+
+  assert.equal(markSubmittedMock.mock.calls.length, 1);
+  assert.equal(markPublishedMock.mock.calls.length, 0);
+});
+
+test('submitForReview always human-gates the first-ever publish, regardless of the submitted version\'s own numbers (MKT-02)', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'draft',
+      version_major: 1,
+      version_minor: 0,
+      version_patch: 0,
+      declared_action_kinds: ['action.workflow.run'],
+    }),
+  );
+  mock.method(pluginsRepository, 'latestPublishedVersion', async () => null);
+  const markPublishedMock = mock.method(pluginsRepository, 'markPublished', async () =>
+    versionRow({ status: 'published' }),
+  );
+  const markSubmittedMock = mock.method(pluginsRepository, 'markSubmitted', async () =>
+    versionRow({ status: 'submitted' }),
+  );
+
+  await pluginsService.submitForReview(ctx(), 'install-1');
+
+  assert.equal(markSubmittedMock.mock.calls.length, 1);
+  assert.equal(markPublishedMock.mock.calls.length, 0);
+});
+
+test('submitForReview rejects 409 when markSubmitted returns null (race — already transitioned out of draft)', async () => {
+  mock.method(pluginsRepository, 'findInstallById', async () => installRow());
+  mock.method(pluginsRepository, 'getVersion', async () =>
+    versionRow({
+      publisher_company_id: 'tenant-1',
+      status: 'draft',
+      version_major: 1,
+      version_minor: 0,
+      version_patch: 0,
+      declared_action_kinds: [],
+    }),
+  );
+  mock.method(pluginsRepository, 'latestPublishedVersion', async () => null);
+  mock.method(pluginsRepository, 'markSubmitted', async () => null);
+
+  await assert.rejects(
+    pluginsService.submitForReview(ctx(), 'install-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409,
+  );
+});
+
 test('grantCapabilities calls updateInstallVersion with the install\'s EXISTING pinnedVersion/pinnedVersionId unchanged (D-10 — not a version bump)', async () => {
   mock.method(pluginsRepository, 'findInstallById', async () =>
     installRow({
