@@ -12,6 +12,7 @@ import {
   getMarketplaceSyncStatus,
   grantInstallCapabilities,
   importMarketplaceCatalog,
+  installMarketplaceVersion,
   installPlugin,
   listAvailablePlugins,
   listMarketplacePublished,
@@ -74,6 +75,10 @@ router.post('/marketplace/:versionId/reject', requireMarketplaceReviewerMw, reje
 router.post('/marketplace/:versionId/revoke', requireMarketplaceReviewerMw, revokeMarketplaceVersion);
 router.get('/marketplace/export', requireMarketplaceReviewerMw, exportMarketplaceCatalog);
 router.post('/marketplace/import', requireCapability('workspace.admin'), requireOnPremImport, importMarketplaceCatalog);
+// D-08 — installing a marketplace-origin plugin is an ordinary company-admin
+// action, not a reviewer action; any authenticated admin of any company may
+// install any `published` catalog entry, cross-company by design.
+router.post('/marketplace/:versionId/install', requireCapability('workspace.admin'), installMarketplaceVersion);
 
 router.get('/', requireCapability('program.build'), listAvailablePlugins);
 router.get('/:id/versions', requireCapability('program.build'), listPluginVersions);

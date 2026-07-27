@@ -91,3 +91,12 @@ export const getMarketplaceSyncStatus = asyncHandler(async (req: RequestWithCont
   const lastSyncedAt = await pluginsService.getLastSyncedAt(requireRequestContext(req));
   res.json({ last_synced_at: lastSyncedAt });
 });
+
+// D-06 install-from-catalog path — mirrors installPlugin's exact response
+// shape ({ install }, status 201), differing only in which service method it
+// calls and that the target is identified by versionId (a catalog row id),
+// not pluginId + body version string.
+export const installMarketplaceVersion = asyncHandler(async (req: RequestWithContext, res: Response) => {
+  const install = await pluginsService.installFromCatalog(requireRequestContext(req), req.params.versionId, req.body);
+  res.status(201).json({ install });
+});
