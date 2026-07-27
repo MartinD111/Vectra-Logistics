@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import { db } from '../../core/db';
 import { pluginsRepository } from './plugins.repository';
 import type { PluginInstallRow, PluginVersionRow } from './plugins.types';
+import type { ImportBundleDto } from './dto/plugins.dto';
 
 afterEach(() => {
   mock.restoreAll();
@@ -680,4 +681,170 @@ test('ensureBuiltinInstalls is scoped to a single tenant, idempotent, and never 
   assert.match(calls[1].sql, /INSERT INTO installed_action_grants/);
   assert.match(calls[1].sql, /WHERE pi\.tenant_id = \$1 AND pi\.origin_at_install = 'builtin'/);
   assert.deepEqual(calls[1].params, ['tenant-1']);
+});
+
+// 39-03 Task 3, Test 1
+test('exportCatalog joins companies, filters status IN (published, revoked), no tenant param', async () => {
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    capturedSql = sql;
+    capturedParams = params;
+    return { rows: [] };
+  });
+
+  await pluginsRepository.exportCatalog();
+
+  assert.match(capturedSql, /JOIN companies c ON c\.id = pv\.publisher_company_id/);
+  assert.match(capturedSql, /WHERE pv\.status IN \('published', 'revoked'\)/);
+  assert.deepEqual(capturedParams, undefined);
+});
+
+type ImportBundleVersionFixture = ImportBundleDto['versions'][number];
+
+function importBundleVersion(overrides: Partial<ImportBundleVersionFixture> = {}): ImportBundleVersionFixture {
+  return {
+    publisher_company_id: 'company-1',
+    publisher_company_name: 'Acme Co',
+    plugin_id: 'acme.tool',
+    version: '1.0.0',
+    version_major: 1,
+    version_minor: 0,
+    version_patch: 0,
+    origin: 'marketplace',
+    title: 'Acme Tool',
+    manifest: { id: 'acme.tool' },
+    declared_action_kinds: [],
+    status: 'published',
+    published_at: '2026-01-01T00:00:00.000Z',
+    reviewed_by_email: 'reviewer@acme.local',
+    review_reason: null,
+    ...overrides,
+  };
+}
+
+function importBundle(versions: ImportBundleVersionFixture[]): ImportBundleDto {
+  return {
+    schema_version: 1,
+    exported_at: '2026-01-01T00:00:00.000Z',
+    exported_by_email: null,
+    versions,
+  };
+}
+
+// Test 2, 3
+test('importCatalog upserts a placeholder company row then inserts plugin_versions with ON CONFLICT DO NOTHING, always on the passed-in client', async () => {
+  let ranOnDb = false;
+  mock.method(db, 'query', async () => {
+    ranOnDb = true;
+    return { rows: [] };
+  });
+
+  const calls: { sql: string; params: unknown[] }[] = [];
+  const fakeClient = {
+    query: async (sql: string, params: unknown[]) => {
+      calls.push({ sql, params });
+      return { rowCount: 1 };
+    },
+  } as unknown as PoolClient;
+
+  const bundle = importBundle([importBundleVersion()]);
+
+  await pluginsRepository.importCatalog(fakeClient, bundle);
+
+  assert.equal(ranOnDb, false);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].sql, /INSERT INTO companies \(id, name\) VALUES \(\$1, \$2\) ON CONFLICT \(id\) DO NOTHING/);
+  assert.deepEqual(calls[0].params, ['company-1', 'Acme Co']);
+
+  assert.match(calls[1].sql, /INSERT INTO plugin_versions/);
+  assert.match(calls[1].sql, /ON CONFLICT ON CONSTRAINT plugin_versions_publisher_id_version_uniq DO NOTHING/);
+  assert.doesNotMatch(calls[1].sql, /UPDATE/);
+  // params order: publisher_company_id, plugin_id, version, version_major,
+  // version_minor, version_patch, origin, title, manifest,
+  // declared_action_kinds, status, published_at, reviewed_by_email, review_reason
+  assert.equal(calls[1].params[10], 'published');
+  assert.equal(calls[1].params[12], 'reviewer@acme.local');
+});
+
+test('importCatalog always passes created_by: NULL and reviewed_by: NULL regardless of bundle content', async () => {
+  const calls: { sql: string; params: unknown[] }[] = [];
+  const fakeClient = {
+    query: async (sql: string, params: unknown[]) => {
+      calls.push({ sql, params });
+      return { rowCount: 1 };
+    },
+  } as unknown as PoolClient;
+
+  const bundle = importBundle([importBundleVersion()]);
+
+  await pluginsRepository.importCatalog(fakeClient, bundle);
+
+  const insertSql = calls[1].sql;
+  assert.match(insertSql, /created_by[\s\S]*?NULL/);
+  assert.match(insertSql, /reviewed_by[\s\S]*?NULL/);
+});
+
+// Test 4
+test('importCatalog returns { imported, skipped } counted from each row rowCount', async () => {
+  let callIndex = 0;
+  const fakeClient = {
+    query: async (sql: string) => {
+      if (/INSERT INTO companies/.test(sql)) {
+        return { rowCount: 1 };
+      }
+      callIndex += 1;
+      // first version's plugin_versions insert affects a row, second is a no-op
+      return { rowCount: callIndex === 1 ? 1 : 0 };
+    },
+  } as unknown as PoolClient;
+
+  const bundle = importBundle([
+    importBundleVersion({ plugin_id: 'acme.tool-a' }),
+    importBundleVersion({ plugin_id: 'acme.tool-b' }),
+  ]);
+
+  const result = await pluginsRepository.importCatalog(fakeClient, bundle);
+
+  assert.deepEqual(result, { imported: 1, skipped: 1 });
+});
+
+// Test 5
+test('recordSyncLog inserts into marketplace_sync_log on the passed-in client', async () => {
+  let capturedSql = '';
+  let capturedParams: unknown[] = [];
+  const fakeClient = {
+    query: async (sql: string, params: unknown[]) => {
+      capturedSql = sql;
+      capturedParams = params;
+      return { rows: [] };
+    },
+  } as unknown as PoolClient;
+
+  await pluginsRepository.recordSyncLog(fakeClient, {
+    importedBy: 'user-1',
+    bundleExportedAt: '2026-01-01T00:00:00.000Z',
+    versionsImported: 3,
+    versionsSkipped: 1,
+  });
+
+  assert.match(
+    capturedSql,
+    /INSERT INTO marketplace_sync_log \(imported_by, bundle_exported_at, versions_imported, versions_skipped\)/,
+  );
+  assert.deepEqual(capturedParams, ['user-1', '2026-01-01T00:00:00.000Z', 3, 1]);
+});
+
+// Test 6
+test('getLastSyncedAt returns null (not undefined or wrapped-null Date) when the log table is empty', async () => {
+  let capturedSql = '';
+  mock.method(db, 'query', async (sql: string) => {
+    capturedSql = sql;
+    return { rows: [{ last_synced_at: null }] };
+  });
+
+  const result = await pluginsRepository.getLastSyncedAt();
+
+  assert.match(capturedSql, /SELECT MAX\(imported_at\) AS last_synced_at FROM marketplace_sync_log/);
+  assert.equal(result, null);
 });

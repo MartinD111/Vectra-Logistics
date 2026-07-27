@@ -3,7 +3,6 @@ import { db } from '../../core/db';
 import type {
   ExportBundleVersion,
   ImportCatalogResult,
-  MarketplaceSyncLogRow,
   PluginInstallDetail,
   PluginInstallRow,
   PluginOrigin,
@@ -428,6 +427,93 @@ class PluginsRepository {
       [tenantId, pluginId],
     );
     return rows[0]?.count ?? 0;
+  }
+
+  // Curated cross-tenant dump of the marketplace catalog for on-prem sync
+  // (D-12: export/import is the ONLY marketplace sync path this phase ships
+  // — a manual export/import JSON bundle, never a live/optional network
+  // pull). Exporting both 'published' and 'revoked' rows lets a freshly
+  // syncing on-prem deployment learn about revocations from day one; per
+  // D-14, a version already imported once will never be *updated* by a
+  // later re-import (skip-on-conflict is always correct for immutable
+  // versions) — this is an accepted, explicitly-locked limitation, not a
+  // bug to work around here. Reviewer-gated at the service layer, not here
+  // — no tenant parameter.
+  async exportCatalog(): Promise<ExportBundleVersion[]> {
+    const { rows } = await db.query<ExportBundleVersion>(
+      `SELECT pv.id, pv.publisher_company_id, c.name AS publisher_company_name, pv.plugin_id, pv.version,
+              pv.version_major, pv.version_minor, pv.version_patch, pv.origin, pv.title, pv.manifest,
+              pv.declared_action_kinds, pv.status, pv.published_at, pv.reviewed_by_email, pv.review_reason
+       FROM plugin_versions pv
+       JOIN companies c ON c.id = pv.publisher_company_id
+       WHERE pv.status IN ('published', 'revoked')
+       ORDER BY pv.plugin_id, pv.version_major, pv.version_minor, pv.version_patch`,
+    );
+    return rows;
+  }
+
+  // `created_by`/`reviewed_by` are ALWAYS NULL on import — the real FK
+  // columns cannot possibly reference the exporting deployment's user UUIDs
+  // on a structurally independent on-prem instance; `reviewed_by_email` is
+  // the durable, portable audit trail. Runs entirely on the passed-in
+  // `client` (never `db.query`) so the caller can wrap the whole bundle
+  // import in one transaction. `ON CONFLICT ... DO NOTHING` only — never an
+  // UPDATE (D-14) — an already-imported version's row can never be silently
+  // overwritten by a malicious or malformed bundle.
+  async importCatalog(client: PoolClient, bundle: ImportBundleDto): Promise<ImportCatalogResult> {
+    let imported = 0;
+    for (const v of bundle.versions) {
+      // Placeholder company row — never overwrites a real local company
+      // that happens to reuse the id.
+      await client.query(
+        `INSERT INTO companies (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`,
+        [v.publisher_company_id, v.publisher_company_name],
+      );
+      const { rowCount } = await client.query(
+        `INSERT INTO plugin_versions
+           (publisher_company_id, plugin_id, version, version_major, version_minor, version_patch,
+            origin, title, manifest, declared_action_kinds, created_by, status, published_at,
+            reviewed_by, reviewed_by_email, review_reason)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULL,$11,$12,NULL,$13,$14)
+         ON CONFLICT ON CONSTRAINT plugin_versions_publisher_id_version_uniq DO NOTHING`,
+        [
+          v.publisher_company_id,
+          v.plugin_id,
+          v.version,
+          v.version_major,
+          v.version_minor,
+          v.version_patch,
+          v.origin,
+          v.title,
+          JSON.stringify(v.manifest),
+          v.declared_action_kinds,
+          v.status,
+          v.published_at,
+          v.reviewed_by_email,
+          v.review_reason,
+        ],
+      );
+      imported += rowCount ? 1 : 0;
+    }
+    return { imported, skipped: bundle.versions.length - imported };
+  }
+
+  async recordSyncLog(
+    client: PoolClient,
+    input: { importedBy: string | null; bundleExportedAt: string; versionsImported: number; versionsSkipped: number },
+  ): Promise<void> {
+    await client.query(
+      `INSERT INTO marketplace_sync_log (imported_by, bundle_exported_at, versions_imported, versions_skipped)
+       VALUES ($1, $2, $3, $4)`,
+      [input.importedBy, input.bundleExportedAt, input.versionsImported, input.versionsSkipped],
+    );
+  }
+
+  async getLastSyncedAt(): Promise<Date | null> {
+    const { rows } = await db.query<{ last_synced_at: Date | null }>(
+      `SELECT MAX(imported_at) AS last_synced_at FROM marketplace_sync_log`,
+    );
+    return rows[0]?.last_synced_at ?? null;
   }
 
   // Lazy per-tenant self-heal for companies created after the Plan 37-01
