@@ -61,6 +61,7 @@ test('createCollection calls createCollectionWithDefaultView exactly once and re
       allowsSelfSignup: true,
       allowsExplicitFallbacks: true,
       requiresTrustedPublicEdges: true,
+      allowsCatalogImport: false,
     },
   });
 
