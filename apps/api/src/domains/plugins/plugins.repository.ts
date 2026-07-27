@@ -1,11 +1,17 @@
 import type { PoolClient } from 'pg';
 import { db } from '../../core/db';
 import type {
+  ExportBundleVersion,
+  ImportCatalogResult,
+  MarketplaceSyncLogRow,
   PluginInstallDetail,
   PluginInstallRow,
   PluginOrigin,
+  PluginReviewStatus,
   PluginVersionRow,
+  ReviewQueueItem,
 } from './plugins.types';
+import type { ImportBundleDto } from './dto/plugins.dto';
 
 // Every install row this repository ever assembles into a `PluginInstallDetail`
 // is a join of `plugin_installs` + `plugin_versions` (for the pinned version's
@@ -20,16 +26,22 @@ type InstallJoinRow = PluginInstallRow & {
 };
 
 class PluginsRepository {
-  // Centralized cross-tenant-visibility query: builtin (publisher_company_id
-  // IS NULL) or the caller's own company-published rows, DISTINCT ON plugin_id
-  // taking the highest semver (major/minor/patch, never a lexicographic
-  // `version` sort). Every other "latest version" query in this file mirrors
-  // this exact ORDER BY. Plain pooled read — never called inside a transaction.
+  // Centralized cross-tenant-visibility read: every method below selects FROM
+  // the single `plugin_versions_visible($1)` function defined in
+  // `032_plugin_marketplace_review.sql` (builtin / own-company / published) —
+  // no method in this file re-derives that WHERE clause by hand (MKT-03/
+  // Pitfall 5). `DISTINCT ON (publisher_company_id, plugin_id)` — not bare
+  // `plugin_id` — is required because two different companies can legitimately
+  // publish under the same human-chosen `plugin_id` string once cross-company
+  // (published) rows enter the visible set; collapsing on `plugin_id` alone
+  // would silently drop one company's row. Ordered by the highest semver
+  // (major/minor/patch, never a lexicographic `version` sort). Every other
+  // "latest version" query in this file mirrors this exact ORDER BY. Plain
+  // pooled read — never called inside a transaction.
   async listVisiblePlugins(tenantId: string): Promise<PluginVersionRow[]> {
     const { rows } = await db.query<PluginVersionRow>(
-      `SELECT DISTINCT ON (plugin_id) * FROM plugin_versions
-       WHERE publisher_company_id IS NULL OR publisher_company_id = $1
-       ORDER BY plugin_id, version_major DESC, version_minor DESC, version_patch DESC`,
+      `SELECT DISTINCT ON (publisher_company_id, plugin_id) * FROM plugin_versions_visible($1)
+       ORDER BY publisher_company_id, plugin_id, version_major DESC, version_minor DESC, version_patch DESC`,
       [tenantId],
     );
     return rows;
@@ -37,8 +49,7 @@ class PluginsRepository {
 
   async latestVersionFor(tenantId: string, pluginId: string): Promise<PluginVersionRow | null> {
     const { rows } = await db.query<PluginVersionRow>(
-      `SELECT * FROM plugin_versions
-       WHERE (publisher_company_id IS NULL OR publisher_company_id = $1) AND plugin_id = $2
+      `SELECT * FROM plugin_versions_visible($1) WHERE plugin_id = $2
        ORDER BY version_major DESC, version_minor DESC, version_patch DESC
        LIMIT 1`,
       [tenantId, pluginId],
@@ -50,18 +61,35 @@ class PluginsRepository {
   // transaction opens — used by Plan 37-04's install/upgrade validation.
   async getVersion(tenantId: string, pluginId: string, version: string): Promise<PluginVersionRow | null> {
     const { rows } = await db.query<PluginVersionRow>(
-      `SELECT * FROM plugin_versions
-       WHERE (publisher_company_id IS NULL OR publisher_company_id = $1)
-         AND plugin_id = $2 AND version = $3`,
+      `SELECT * FROM plugin_versions_visible($1) WHERE plugin_id = $2 AND version = $3`,
       [tenantId, pluginId, version],
+    );
+    return rows[0] ?? null;
+  }
+
+  // D-06's install-from-catalog resolution path (Plan 39-05's
+  // installFromCatalog()) — resolving by the version row's own UUID rather
+  // than by a `(plugin_id, version)` string pair is what actually closes
+  // RESEARCH.md's Open Question 2 / this file's own DISTINCT ON collision
+  // note above: two different companies can legitimately publish under the
+  // same human-chosen `plugin_id`, so a string-based lookup across the now
+  // cross-company-visible catalog is genuinely ambiguous (which company's
+  // row does it mean?) — the row's own primary key never is. Still routes
+  // through plugin_versions_visible($1), so a tenant can only resolve a
+  // version that's actually visible to them (their own row regardless of
+  // status, or any company's published row) — never another company's
+  // draft/submitted/rejected/revoked row.
+  async getVersionById(tenantId: string, versionId: string): Promise<PluginVersionRow | null> {
+    const { rows } = await db.query<PluginVersionRow>(
+      `SELECT * FROM plugin_versions_visible($1) WHERE id = $2`,
+      [tenantId, versionId],
     );
     return rows[0] ?? null;
   }
 
   async listVersions(tenantId: string, pluginId: string): Promise<PluginVersionRow[]> {
     const { rows } = await db.query<PluginVersionRow>(
-      `SELECT * FROM plugin_versions
-       WHERE (publisher_company_id IS NULL OR publisher_company_id = $1) AND plugin_id = $2
+      `SELECT * FROM plugin_versions_visible($1) WHERE plugin_id = $2
        ORDER BY version_major DESC, version_minor DESC, version_patch DESC`,
       [tenantId, pluginId],
     );

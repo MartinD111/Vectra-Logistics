@@ -52,7 +52,7 @@ function installRow(overrides: Partial<PluginInstallRow> = {}): PluginInstallRow
 }
 
 // Test 1
-test('listVisiblePlugins issues one DISTINCT ON query, tenant-visibility filtered, semver-ordered', async () => {
+test('listVisiblePlugins issues one DISTINCT ON query routed through plugin_versions_visible(), semver-ordered', async () => {
   let capturedSql = '';
   let capturedParams: unknown[] = [];
   mock.method(db, 'query', async (sql: string, params: unknown[]) => {
@@ -63,12 +63,65 @@ test('listVisiblePlugins issues one DISTINCT ON query, tenant-visibility filtere
 
   const result = await pluginsRepository.listVisiblePlugins('tenant-1');
 
-  assert.match(capturedSql, /publisher_company_id IS NULL OR publisher_company_id = \$1/);
-  assert.match(capturedSql, /DISTINCT ON \(plugin_id\)/);
+  assert.match(capturedSql, /FROM plugin_versions_visible\(\$1\)/);
+  assert.match(capturedSql, /DISTINCT ON \(publisher_company_id, plugin_id\)/);
   assert.match(capturedSql, /version_major DESC, version_minor DESC, version_patch DESC/);
   assert.doesNotMatch(capturedSql, /ORDER BY version DESC/);
+  assert.doesNotMatch(capturedSql, /publisher_company_id IS NULL/);
   assert.deepEqual(capturedParams, ['tenant-1']);
   assert.equal(result.length, 1);
+});
+
+// Plan 39-03 Task 1, Tests 1-7
+test('39-03 Task 1: listVisiblePlugins/getVersion/latestVersionFor/listVersions/getVersionById all route through plugin_versions_visible() with no hand-duplicated predicate', async () => {
+  const calls: { sql: string; params: unknown[] }[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    calls.push({ sql, params });
+    return { rows: [versionRow()] };
+  });
+
+  // Test 1
+  await pluginsRepository.listVisiblePlugins('tenant-1');
+  assert.match(calls[0].sql, /FROM plugin_versions_visible\(\$1\)/);
+  assert.doesNotMatch(calls[0].sql, /FROM plugin_versions\s+WHERE/);
+
+  // Test 2
+  assert.match(calls[0].sql, /DISTINCT ON \(publisher_company_id, plugin_id\)/);
+  assert.doesNotMatch(calls[0].sql, /DISTINCT ON \(plugin_id\)/);
+
+  // Test 3
+  await pluginsRepository.getVersion('tenant-1', 'vectra.dedupe', '1.0.0');
+  assert.match(calls[1].sql, /FROM plugin_versions_visible\(\$1\)/);
+  assert.deepEqual(calls[1].params, ['tenant-1', 'vectra.dedupe', '1.0.0']);
+
+  // Test 4
+  await pluginsRepository.latestVersionFor('tenant-1', 'vectra.dedupe');
+  await pluginsRepository.listVersions('tenant-1', 'vectra.dedupe');
+  assert.match(calls[2].sql, /FROM plugin_versions_visible\(\$1\)/);
+  assert.match(calls[3].sql, /FROM plugin_versions_visible\(\$1\)/);
+
+  // Test 5 - none of the 4 rewritten methods' SQL contains the hand-duplicated predicate
+  for (const call of calls.slice(0, 4)) {
+    assert.doesNotMatch(call.sql, /publisher_company_id IS NULL/);
+  }
+
+  // Test 6
+  await pluginsRepository.getVersionById('tenant-1', 'version-1');
+  const lastCall = calls[calls.length - 1];
+  assert.match(lastCall.sql, /FROM plugin_versions_visible\(\$1\)\s+WHERE id = \$2/);
+  assert.deepEqual(lastCall.params, ['tenant-1', 'version-1']);
+});
+
+// Test 7
+test('getVersionById returns rows[0] ?? null', async () => {
+  mock.method(db, 'query', async () => ({ rows: [] }));
+  const empty = await pluginsRepository.getVersionById('tenant-1', 'missing-id');
+  assert.equal(empty, null);
+  mock.restoreAll();
+
+  mock.method(db, 'query', async () => ({ rows: [versionRow({ id: 'version-1' })] }));
+  const found = await pluginsRepository.getVersionById('tenant-1', 'version-1');
+  assert.equal(found?.id, 'version-1');
 });
 
 // Test 2
@@ -83,7 +136,7 @@ test('latestVersionFor returns null on zero rows and the row on a single match',
   assert.deepEqual(found, versionRow({ plugin_id: 'vectra.runworkflow' }));
 });
 
-test('getVersion and listVersions apply the same tenant-visibility filter and semver ordering', async () => {
+test('getVersion and listVersions apply the same centralized visibility function and semver ordering', async () => {
   const calls: string[] = [];
   mock.method(db, 'query', async (sql: string) => {
     calls.push(sql);
@@ -93,8 +146,8 @@ test('getVersion and listVersions apply the same tenant-visibility filter and se
   await pluginsRepository.getVersion('tenant-1', 'vectra.dedupe', '1.0.0');
   await pluginsRepository.listVersions('tenant-1', 'vectra.dedupe');
 
-  assert.match(calls[0], /publisher_company_id IS NULL OR publisher_company_id = \$1/);
-  assert.match(calls[1], /publisher_company_id IS NULL OR publisher_company_id = \$1/);
+  assert.match(calls[0], /FROM plugin_versions_visible\(\$1\)/);
+  assert.match(calls[1], /FROM plugin_versions_visible\(\$1\)/);
   assert.match(calls[1], /version_major DESC, version_minor DESC, version_patch DESC/);
 });
 
