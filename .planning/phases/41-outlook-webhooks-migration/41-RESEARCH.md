@@ -512,14 +512,14 @@ function extractApiKey(credentialsJson: string): string {
 | A2 | No live company currently has an `api_credentials` row for `webfleet`/`wialon`/`transporeon`/`alpega` that anyone actually depends on | Pitfall 4 | If such rows exist and someone assumed they were "live," excluding them from the migration silently orphans that company's credentials in the renamed table with no read path. Low risk given `telematics.worker.ts` never reads those providers, but not verified against production data in this research pass. |
 | A3 | Each company can/will re-register their Samsara/Geotab webhook URL with the new `:connectionId`-suffixed path without platform-side automation | Pattern 2 / Runtime State Inventory | If any company currently has a live, actively-used Samsara/Geotab webhook integration in production (uncertain given Samsara/Geotab are "coming-soon" placeholders per D-05), their inbound webhook traffic breaks silently until they update the URL in their own provider dashboard. Since D-05 confirms no real connect UI/business logic exists yet, this risk is likely theoretical, but should be confirmed before treating it as zero-impact. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Does any production/staging database actually have live `api_credentials` rows today?**
+1. **Does any production/staging database actually have live `api_credentials` rows today?** (RESOLVED — the plan does not gate on a pre-known answer: 41-01-PLAN.md Task 2 runs the read-only baseline count query live, immediately before applying migration 034, and asserts the post-migration `connections` row counts match whatever that live count turns out to be. No assumption about the answer was baked into any plan.)
    - What we know: The code path exists (`integrations.service.ts::saveIntegration`) and is reachable via `POST /integrations/settings`.
    - What's unclear: Whether any real company has ever used it, given Samsara/Geotab are UI-placeholder "coming soon" entries.
    - Recommendation: Run a read-only `SELECT count(*), provider FROM api_credentials GROUP BY provider` against the target environment before finalizing migration row-count expectations in the plan's verification step.
 
-2. **Should the `outlook` connector_definitions row's `declared_action_kinds` stay empty, or should Outlook eventually expose `action.connector.invoke` for mini-program/plugin use?**
+2. **Should the `outlook` connector_definitions row's `declared_action_kinds` stay empty, or should Outlook eventually expose `action.connector.invoke` for mini-program/plugin use?** (RESOLVED — 41-01-PLAN.md Task 1 implements the Recommendation below verbatim: the `outlook` catalog row is seeded with `declared_action_kinds='{}'`, deferring `action.connector.invoke` wiring to a future phase, not this migration.)
    - What we know: CONN-06's capability model exists and Outlook could theoretically be invoked as an action target (e.g., "send email via Outlook" as a durable action) in a future phase.
    - What's unclear: Whether this phase should reserve that hook now (empty array is safe and additive-later) or if it's explicitly out of scope.
    - Recommendation: Leave `declared_action_kinds='{}'` this phase — Outlook's own bespoke controller/routes (D-04) are the only invocation path today; wiring `action.connector.invoke` for Outlook would be new scope, not a migration concern. Flag for a future phase if desired.
