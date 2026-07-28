@@ -38,6 +38,9 @@ export interface ConnectionRow {
   connected_at: Date | null;
   last_health_check_at: Date | null;
   next_health_check_at: Date;
+  // Nullable — only Outlook (Plan 41-05) populates this field this phase.
+  // Mirrors the last_sync_at column added by Plan 41-01's migration.
+  last_sync_at: Date | null;
   locked_at: Date | null;
   locked_by: string | null;
   last_error: string | null;
