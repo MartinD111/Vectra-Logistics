@@ -9,8 +9,13 @@ import type {
   ConnectionDetail,
   ConnectionLogRow,
   ConnectionRow,
+  ConnectionStatus,
   ConnectorCatalogEntry,
 } from './connectors.types';
+
+// Stagger between claimed connections in a health-check sweep, mirroring
+// telematics.worker.ts's sweepCompany STAGGER_MS idiom.
+const HEALTH_CHECK_STAGGER_MS = 250;
 
 // D-03: every connector in this phase's catalog is fully simulated — no real
 // network call. Fresh access/refresh tokens are random strings, never
@@ -175,6 +180,124 @@ class ConnectorsService {
       const updated = await connectorsRepository.getConnection(tenantId, connection.id);
       return updated ?? connection;
     }
+  }
+
+  // CONN-03 on-demand path. Routes through the same ensureFreshToken lock
+  // guard the scheduled sweep uses.
+  async testConnection(ctx: RequestContext, id: string): Promise<ConnectionRow> {
+    const tenantId = requireCompanyId(ctx);
+    const connection = await connectorsRepository.getConnection(tenantId, id);
+    if (!connection) throw new AppError(404, 'Connection not found');
+    const statusBeforeProbe = connection.status;
+
+    const refreshed = await this.ensureFreshToken(tenantId, connection, 'on-demand-test');
+
+    // D-03: health probe always succeeds for the Test Connector — no real
+    // network call.
+    await connectorsRepository.insertLog({
+      tenantId, connectionId: id, kind: 'health_check', status: 'succeeded',
+    });
+
+    // If the connection was previously error/needs_reauth and the probe
+    // (including any refresh attempt above) didn't itself just fail, clear
+    // it back to connected.
+    if (
+      (statusBeforeProbe === 'error' || statusBeforeProbe === 'needs_reauth') &&
+      refreshed.status !== 'needs_reauth'
+    ) {
+      const cleared = await connectorsRepository.setStatus(tenantId, id, 'connected', null);
+      if (cleared) return cleared;
+    }
+
+    return refreshed;
+  }
+
+  // CONN-03 scheduled path, called only by connectorHealthCheck.worker.ts
+  // (Plan 40-05).
+  async runHealthCheckSweep(
+    workerId: string,
+    limit = 25,
+  ): Promise<{ claimed: number; succeeded: number; failed: number }> {
+    const claimed = await connectorsRepository.claimDueConnectionsForHealthCheck(workerId, limit);
+    const results = await Promise.allSettled(
+      claimed.map((connection, index) => this.healthCheckOne(connection, index, workerId)),
+    );
+    const succeeded = results.filter((r) => r.status === 'fulfilled' && r.value === true).length;
+    return { claimed: claimed.length, succeeded, failed: claimed.length - succeeded };
+  }
+
+  // Staggered by index * HEALTH_CHECK_STAGGER_MS (mirrors
+  // telematics.worker.ts's sweepCompany) and fully isolated per connection —
+  // a thrown error here can never wedge this connection's lock past the
+  // sweep (T-40-11) or abort sibling connections in the same
+  // Promise.allSettled batch.
+  private async healthCheckOne(connection: ConnectionRow, index: number, workerId: string): Promise<boolean> {
+    if (index > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, index * HEALTH_CHECK_STAGGER_MS));
+    }
+
+    try {
+      // alreadyLocked=true: this row is already locked by this sweep's own
+      // claimDueConnectionsForHealthCheck batch claim above — see
+      // ensureFreshToken's doc comment for why it must not re-attempt
+      // claimConnectionForRefresh here.
+      const refreshed = await this.ensureFreshToken(connection.tenant_id, connection, workerId, true);
+      const resultStatus: ConnectionStatus = refreshed.status === 'needs_reauth' ? 'needs_reauth' : 'connected';
+      const nextHealthCheckAt = new Date(Date.now() + 5 * 60_000 + Math.floor(Math.random() * 60_000));
+      const errorText = resultStatus === 'needs_reauth' ? refreshed.last_error : null;
+
+      await connectorsRepository.completeHealthCheck(
+        connection.tenant_id, connection.id, resultStatus, nextHealthCheckAt, errorText,
+      );
+      await connectorsRepository.insertLog({
+        tenantId: connection.tenant_id,
+        connectionId: connection.id,
+        kind: 'health_check',
+        status: resultStatus === 'needs_reauth' ? 'failed' : 'succeeded',
+        errorText,
+      });
+      return resultStatus !== 'needs_reauth';
+    } catch (err) {
+      console.error('[Connectors] health check failed for connection', connection.id, err);
+      await connectorsRepository.releaseLock(connection.tenant_id, connection.id);
+      return false;
+    }
+  }
+
+  async getLogs(ctx: RequestContext, id: string, limit = 10): Promise<ConnectionLogRow[]> {
+    const tenantId = requireCompanyId(ctx);
+    const connection = await connectorsRepository.getConnection(tenantId, id);
+    if (!connection) throw new AppError(404, 'Connection not found');
+    return connectorsRepository.listLogs(tenantId, id, limit);
+  }
+
+  // CONN-06 entry point, called from actions.handlers.ts's
+  // ACTION_HANDLERS['action.connector.invoke']. This connection-scoped grant
+  // check is independent of and in addition to actions.service.ts::invoke()'s
+  // tenant-wide installed_action_grants check — a tenant with the coarse
+  // grant still cannot invoke a specific connection that hasn't itself been
+  // granted that action (T-40-08).
+  async invokeConnectorAction(
+    ctx: RequestContext,
+    connectorId: string,
+    operation: string,
+    payload: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    const tenantId = requireCompanyId(ctx);
+    const connection = await connectorsRepository.findConnectionByConnector(tenantId, connectorId);
+    if (!connection) throw new AppError(404, `No connection for connector: ${connectorId}`);
+    if (!connection.enabled) throw new AppError(403, 'Connection is disabled');
+    if (connection.status !== 'connected') throw new AppError(403, 'Connection is not connected');
+    if (!connection.granted_action_kinds.includes('action.connector.invoke')) {
+      throw new AppError(403, 'Connector is not granted action.connector.invoke');
+    }
+
+    await connectorsRepository.insertLog({
+      tenantId, connectionId: connection.id, kind: 'invoke', status: 'succeeded',
+    });
+
+    // D-03: the Test Connector has no real backend — simulate the operation.
+    return { operation, payload, simulated: true };
   }
 }
 
