@@ -138,15 +138,23 @@ class ConnectorsService {
     alreadyLocked = false,
   ): Promise<ConnectionRow> {
     let creds: ConnectionCredentials;
+    // WR-02: distinct from "no credentials at all" (legitimately { demo: true },
+    // no expires_at) — an actual decrypt/parse failure (key rotation without
+    // re-encryption, corrupted envelope) must never be silently treated as
+    // "fresh forever." Log it and fall through to the refresh-now path below
+    // instead of early-returning.
+    let decryptFailed = false;
     try {
       creds = connection.credentials_json
         ? (JSON.parse(decryptSecret(connection.credentials_json)) as ConnectionCredentials)
         : { demo: true };
-    } catch {
+    } catch (err) {
+      console.error('[Connectors] failed to decrypt credentials for', connection.id, err);
+      decryptFailed = true;
       creds = { demo: true };
     }
 
-    if (!creds.expires_at || creds.expires_at > Date.now() + 60_000) {
+    if (!decryptFailed && (!creds.expires_at || creds.expires_at > Date.now() + 60_000)) {
       return connection; // still fresh
     }
 
