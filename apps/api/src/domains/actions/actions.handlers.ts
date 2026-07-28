@@ -2,6 +2,7 @@ import { AppError } from '../../core/errors/AppError';
 import { requireUserId } from '../../core/auth/request-context';
 import { notificationsService } from '../notifications/notifications.service';
 import { workflowsService } from '../workflows/workflows.service';
+import { connectorsService } from '../connectors/connectors.service';
 import type { ActionHandlerFn, ActionKind } from './actions.types';
 
 /**
@@ -62,5 +63,13 @@ export const ACTION_HANDLERS: Record<ActionKind, ActionHandlerFn> = {
     return { workflow_run_id: detail.run.id, status: detail.run.status };
   },
   'action.record.update': notImplemented('action.record.update'),
-  'action.connector.invoke': notImplemented('action.connector.invoke'),
+  'action.connector.invoke': async (ctx, input) => {
+    const { connector_id, operation, payload } = input as {
+      connector_id: string;
+      operation: string;
+      payload?: Record<string, unknown>;
+    };
+    const result = await connectorsService.invokeConnectorAction(ctx, connector_id, operation, payload ?? {});
+    return { result };
+  },
 };
