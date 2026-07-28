@@ -283,7 +283,7 @@ Plans:
 Plans:
 **Wave 1**
 
-- [ ] 40-01-PLAN.md — Contracts: 033_connector_registry.sql migration (connector_definitions/connections/connection_logs + Test Connector seed), connectors.types.ts, secretBox.ts key_id/key_version reservation
+- [x] 40-01-PLAN.md — Contracts: 033_connector_registry.sql migration (connector_definitions/connections/connection_logs + Test Connector seed), connectors.types.ts, secretBox.ts key_id/key_version reservation
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -363,7 +363,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete   | 2026-07-26 |
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
-| 40. Connector Registry Foundation | v7.0 | 0/8 | Planned | - |
+| 40. Connector Registry Foundation | v7.0 | 1/8 | In Progress|  |
 | 41. Outlook + Webhooks Migration | v7.0 | 0/TBD | Not started | - |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
