@@ -109,3 +109,7 @@ Schema and type contracts are locked for all downstream Phase 40 plans (reposito
 ---
 *Phase: 40-connector-registry-foundation*
 *Completed: 2026-07-28*
+
+## Self-Check: PASSED
+
+All created files verified present on disk (`database/migrations/033_connector_registry.sql`, `apps/api/src/domains/connectors/connectors.types.ts`, `apps/api/src/core/crypto/secretBox.ts`, this SUMMARY.md). All 4 commit hashes (`78a6ef1`, `856494c`, `d3663ca`, `8af975d`) confirmed present in `git log --oneline --all`.
