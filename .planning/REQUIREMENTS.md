@@ -58,10 +58,10 @@ Cross-company publish — deliberately the last plugin-side category, gated on A
 Generic Integration Engine. Independent of the plugin-side categories except for reusing the ACT capability model — a parallel workstream once ACT lands.
 
 - [x] **CONN-01**: A generic connector catalog + per-tenant `connection` record exists (connector id, company-scoped, declared auth type, credential blob encrypted via the existing `secretBox` AES-256-GCM envelope with a reserved `key_id`/`key_version` field for future rotation).
-- [ ] **CONN-02**: A connection can be enabled/disabled per tenant without deleting its stored credentials.
-- [ ] **CONN-03**: Each connection surfaces a health/status indicator (active / error / needs re-auth) with an on-demand "test connection" action and a scheduled background health check that is jittered and lock-safe (no thundering-herd, mirroring the `event_outbox` claim pattern).
-- [ ] **CONN-04**: Each connection has a per-connection run/attempt log (timestamp, outcome, error), reusing the shipped `workflow_run`/step-log shape rather than a new logging table.
-- [ ] **CONN-05**: OAuth2 connections refresh their token transparently in the background, guarded against refresh races; the user is only prompted to re-auth when the refresh itself fails.
+- [x] **CONN-02**: A connection can be enabled/disabled per tenant without deleting its stored credentials.
+- [x] **CONN-03**: Each connection surfaces a health/status indicator (active / error / needs re-auth) with an on-demand "test connection" action and a scheduled background health check that is jittered and lock-safe (no thundering-herd, mirroring the `event_outbox` claim pattern).
+- [x] **CONN-04**: Each connection has a per-connection run/attempt log (timestamp, outcome, error), reusing the shipped `workflow_run`/step-log shape rather than a new logging table.
+- [x] **CONN-05**: OAuth2 connections refresh their token transparently in the background, guarded against refresh races; the user is only prompted to re-auth when the refresh itself fails.
 - [x] **CONN-06**: A connector declares which actions it can perform using the same ACT capability model as plugin installs — one shared security model, not a parallel one.
 
 ### Connector Migration & Gmail Connector (CMIG)
@@ -133,10 +133,10 @@ Which phases cover which requirements. Populated during roadmap creation.
 | MKT-04 | Phase 39 | Complete |
 | MKT-05 | Phase 39 | Complete |
 | CONN-01 | Phase 40 | Complete |
-| CONN-02 | Phase 40 | Pending |
-| CONN-03 | Phase 40 | Pending |
-| CONN-04 | Phase 40 | Pending |
-| CONN-05 | Phase 40 | Pending |
+| CONN-02 | Phase 40 | Complete |
+| CONN-03 | Phase 40 | Complete |
+| CONN-04 | Phase 40 | Complete |
+| CONN-05 | Phase 40 | Complete |
 | CONN-06 | Phase 40 | Complete |
 | CMIG-01 | Phase 41 | Pending |
 | CMIG-02 | Phase 41 | Pending |
