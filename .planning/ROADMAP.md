@@ -295,8 +295,8 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion — 40-04 and 40-05 run in parallel)*
 
-- [ ] 40-04-PLAN.md — connectors.controller.ts/connectors.routes.ts + domains/index.ts mount
-- [ ] 40-05-PLAN.md — connectorHealthCheck.worker.ts + server.ts bootstrap registration
+- [x] 40-04-PLAN.md — connectors.controller.ts/connectors.routes.ts + domains/index.ts mount
+- [x] 40-05-PLAN.md — connectorHealthCheck.worker.ts + server.ts bootstrap registration
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -363,7 +363,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete   | 2026-07-26 |
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
-| 40. Connector Registry Foundation | v7.0 | 3/8 | In Progress|  |
+| 40. Connector Registry Foundation | v7.0 | 5/8 | In Progress|  |
 | 41. Outlook + Webhooks Migration | v7.0 | 0/TBD | Not started | - |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
