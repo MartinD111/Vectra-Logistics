@@ -16,6 +16,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import OutlookCard from '@/components/integrations/OutlookCard';
+import ConnectorCard from '@/components/integrations/ConnectorCard';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -345,6 +346,7 @@ export default function IntegrationsPage() {
 
         {/* ── Live connections ── */}
         <OutlookCard />
+        <ConnectorCard connectorId="test-connector" />
 
         {/* ── Tab Navigation ── */}
         <div className="flex flex-wrap gap-0 border-b border-gray-200 dark:border-dark-border mb-8">
