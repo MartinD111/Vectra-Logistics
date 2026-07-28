@@ -300,7 +300,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 40-06-PLAN.md — Frontend contracts: connectors.api.ts, useConnectors.ts hooks
+- [x] 40-06-PLAN.md — Frontend contracts: connectors.api.ts, useConnectors.ts hooks
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
@@ -363,7 +363,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete   | 2026-07-26 |
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
-| 40. Connector Registry Foundation | v7.0 | 5/8 | In Progress|  |
+| 40. Connector Registry Foundation | v7.0 | 6/8 | In Progress|  |
 | 41. Outlook + Webhooks Migration | v7.0 | 0/TBD | Not started | - |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
