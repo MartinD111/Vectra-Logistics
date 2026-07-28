@@ -103,3 +103,7 @@ The connector lifecycle built across Plans 40-01 through 40-06 (registry seed, c
 ---
 *Phase: 40-connector-registry-foundation*
 *Completed: 2026-07-28*
+
+## Self-Check: PASSED
+
+All created/modified files verified present on disk (`apps/workspaces/src/components/integrations/ConnectorCard.tsx`, `apps/workspaces/src/app/integrations/page.tsx` with the `<ConnectorCard connectorId="test-connector" />` mount line, this SUMMARY.md). All three commit hashes (`7a29336`, `d6b4d07`, `528ffb8`) confirmed present in `git log --oneline --all`.
