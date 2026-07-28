@@ -15,6 +15,7 @@ import documentsRoutes from "./routes/documentsRoutes";
 import { startMatchingWorker } from "./workers/matchingJob";
 import { startEmailWorker, scheduleEmailSync } from "./workers/email.worker";
 import { startEventOutboxWorker, scheduleEventOutboxDispatch } from "./workers/eventOutbox.worker";
+import { startConnectorHealthCheckWorker, scheduleConnectorHealthCheckDispatch } from "./workers/connectorHealthCheck.worker";
 import integrationsRoutes from "./routes/integrationsRoutes";
 import webhookRoutes from "./routes/webhookRoutes";
 import podPublicRoutes from "./domains/pod/pod.public.routes";
@@ -130,6 +131,8 @@ async function bootstrap() {
     startEventOutboxWorker();
     await scheduleEmailSync();
     await scheduleEventOutboxDispatch();
+    startConnectorHealthCheckWorker();
+    await scheduleConnectorHealthCheckDispatch();
 
     server.listen(PORT, () => {
       console.log(`Backend server running on port ${PORT}`);
