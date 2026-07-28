@@ -1,5 +1,8 @@
 import { db } from '../../core/db';
 import type {
+  ConnectionLogKind,
+  ConnectionLogRow,
+  ConnectionLogStatus,
   ConnectionRow,
   ConnectionStatus,
   ConnectorCatalogEntry,
@@ -164,6 +167,151 @@ class ConnectorsRepository {
        WHERE id = $1 AND tenant_id = $2
        RETURNING *`,
       [id, tenantId],
+    );
+    return rows[0] ?? null;
+  }
+
+  // --- Claim-with-lock (CONN-03/CONN-05, Pitfall 10) ---
+
+  // Multi-row batch claim for scheduled health-check sweeps. Mirrors
+  // outbox.ts::claimDueEvents's FOR UPDATE SKIP LOCKED idiom exactly: this is
+  // the correct semantics here because we're scanning-and-skipping locked
+  // candidate rows across many connections, not targeting one known row.
+  // The WITH ... FOR UPDATE SKIP LOCKED CTE and the UPDATE are one statement,
+  // one round-trip, so the lock and the claim happen atomically within
+  // Postgres's own execution, not across two separate db.query() calls.
+  async claimDueConnectionsForHealthCheck(workerId: string, limit = 25): Promise<ConnectionRow[]> {
+    const { rows } = await db.query<ConnectionRow>(
+      `WITH due AS (
+         SELECT id
+         FROM connections
+         WHERE enabled = true
+           AND (
+             next_health_check_at <= NOW()
+             OR (locked_at IS NOT NULL AND locked_at < NOW() - INTERVAL '5 minutes')
+           )
+         ORDER BY next_health_check_at ASC
+         FOR UPDATE SKIP LOCKED
+         LIMIT $1
+       )
+       UPDATE connections c
+       SET locked_at = NOW(),
+           locked_by = $2,
+           updated_at = NOW()
+       FROM due
+       WHERE c.id = due.id
+       RETURNING c.*`,
+      [limit, workerId],
+    );
+    return rows;
+  }
+
+  // Single-row claim for the refresh-race guard (CONN-05, Pitfall 10). This
+  // is NOT a batch scan — it targets exactly one known row by id — so it
+  // does NOT use SELECT ... FOR UPDATE followed by a separate UPDATE:
+  // because db (apps/api/src/core/db/index.ts) is a raw pg.Pool, each
+  // db.query() call implicitly commits its own transaction, meaning a row
+  // lock taken by a SELECT ... FOR UPDATE in one db.query() call is already
+  // released before a second db.query() call could run its UPDATE — two
+  // concurrent callers could both pass the "is it locked" check and then
+  // both proceed to mutate credentials. Instead this is a SINGLE atomic
+  // conditional UPDATE (no separate SELECT, one db.query() call).
+  // Postgres's own row-level locking serializes concurrent UPDATEs against
+  // the same row — the WHERE clause's lock-freshness condition is
+  // re-evaluated per-row inside that serialized execution, so only one of
+  // two concurrent callers can ever have their UPDATE match and return a
+  // row. Returns null when rows.length === 0 (either the row doesn't
+  // exist/isn't this tenant's, or another process already holds an
+  // unexpired claim — the caller treats both as "skip, do not mutate
+  // credentials").
+  async claimConnectionForRefresh(tenantId: string, id: string, workerId: string): Promise<ConnectionRow | null> {
+    const { rows } = await db.query<ConnectionRow>(
+      `UPDATE connections
+       SET locked_at = NOW(), locked_by = $3, updated_at = NOW()
+       WHERE id = $1 AND tenant_id = $2
+         AND (locked_at IS NULL OR locked_at < NOW() - INTERVAL '5 minutes')
+       RETURNING *`,
+      [id, tenantId, workerId],
+    );
+    if (rows.length === 0) return null;
+    return rows[0];
+  }
+
+  // Clears the lock taken by either claim method above, mirrors
+  // markEventPublished's lock-clearing shape.
+  async completeHealthCheck(
+    tenantId: string,
+    id: string,
+    status: ConnectionStatus,
+    nextHealthCheckAt: Date,
+    lastError: string | null,
+  ): Promise<void> {
+    await db.query(
+      `UPDATE connections
+       SET status = $3,
+           last_health_check_at = NOW(),
+           next_health_check_at = $4,
+           last_error = $5,
+           locked_at = NULL,
+           locked_by = NULL,
+           updated_at = NOW()
+       WHERE id = $1 AND tenant_id = $2`,
+      [id, tenantId, status, nextHealthCheckAt, lastError],
+    );
+  }
+
+  // Used when a refresh attempt throws before reaching completeHealthCheck,
+  // so the lock never wedges past the 5-minute stale-reclaim window either
+  // way.
+  async releaseLock(tenantId: string, id: string): Promise<void> {
+    await db.query(
+      `UPDATE connections
+       SET locked_at = NULL, locked_by = NULL, updated_at = NOW()
+       WHERE id = $1 AND tenant_id = $2`,
+      [id, tenantId],
+    );
+  }
+
+  // --- connection_logs persistence (CONN-04) ---
+
+  async insertLog(input: {
+    tenantId: string;
+    connectionId: string;
+    kind: ConnectionLogKind;
+    status: ConnectionLogStatus;
+    errorText?: string | null;
+  }): Promise<ConnectionLogRow> {
+    const { rows } = await db.query<ConnectionLogRow>(
+      `INSERT INTO connection_logs
+         (tenant_id, connection_id, kind, status, attempts, started_at, completed_at, failed_at, error_text)
+       VALUES ($1, $2, $3, $4, 1, NOW(),
+               CASE WHEN $4 = 'succeeded' THEN NOW() ELSE NULL END,
+               CASE WHEN $4 = 'failed' THEN NOW() ELSE NULL END,
+               $5)
+       RETURNING *`,
+      [input.tenantId, input.connectionId, input.kind, input.status, input.errorText ?? null],
+    );
+    return rows[0];
+  }
+
+  async listLogs(tenantId: string, connectionId: string, limit = 10): Promise<ConnectionLogRow[]> {
+    const { rows } = await db.query<ConnectionLogRow>(
+      `SELECT * FROM connection_logs
+       WHERE tenant_id = $1 AND connection_id = $2
+       ORDER BY created_at DESC
+       LIMIT $3`,
+      [tenantId, connectionId, limit],
+    );
+    return rows;
+  }
+
+  async latestLog(tenantId: string, connectionId: string): Promise<ConnectionLogRow | null> {
+    const { rows } = await db.query<ConnectionLogRow>(
+      `SELECT * FROM connection_logs
+       WHERE tenant_id = $1 AND connection_id = $2
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [tenantId, connectionId],
     );
     return rows[0] ?? null;
   }
