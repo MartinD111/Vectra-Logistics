@@ -165,11 +165,16 @@ class ConnectorsRepository {
   // ensureFreshToken's "no expiry -> still fresh" early return). Reconnect
   // always goes through upsertConnection, which unconditionally forces
   // enabled = TRUE again, so this does not block re-connecting.
+  // WR-03: also clears locked_at/locked_by so a disconnect always wins
+  // last-writer-wins on updated_at over an in-flight health-check sweep that
+  // claimed this row moments earlier — the user's disconnect is the freshest
+  // intent and must not leave a stale lock a later completeHealthCheck could
+  // still act on top of.
   async disconnectConnection(tenantId: string, id: string): Promise<ConnectionRow | null> {
     const { rows } = await db.query<ConnectionRow>(
       `UPDATE connections
        SET status = 'disconnected', credentials_json = NULL, connected_at = NULL,
-           enabled = FALSE, updated_at = NOW()
+           enabled = FALSE, locked_at = NULL, locked_by = NULL, updated_at = NOW()
        WHERE id = $1 AND tenant_id = $2
        RETURNING *`,
       [id, tenantId],
