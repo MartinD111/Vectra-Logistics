@@ -103,3 +103,7 @@ The frontend now has a complete, typed client + hook layer for every backend con
 ---
 *Phase: 40-connector-registry-foundation*
 *Completed: 2026-07-28*
+
+## Self-Check: PASSED
+
+All created files verified present on disk (`apps/workspaces/src/lib/api/connectors.api.ts`, `apps/workspaces/src/lib/hooks/useConnectors.ts`, this SUMMARY.md). All three commit hashes (`2c612b2`, `5a84351`, `a71d298`) confirmed present in `git log --oneline --all`.
