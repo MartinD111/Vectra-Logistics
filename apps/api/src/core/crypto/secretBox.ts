@@ -18,6 +18,12 @@ export interface EncryptedEnvelope {
   iv: string;         // hex
   tag: string;        // hex — GCM auth tag
   ciphertext: string; // hex
+  // Pitfall 8: reserved now (additive/optional) so a future key rotation
+  // (DEF-06, deferred) doesn't require a flag-day re-encryption of every
+  // secret. decryptSecret ignores these — actual per-key-id key selection
+  // is out of scope for this phase.
+  key_id?: string;
+  key_version?: number;
 }
 
 function getEncryptionKey(): Buffer {
@@ -28,7 +34,7 @@ function getEncryptionKey(): Buffer {
   return Buffer.from(hex, 'hex');
 }
 
-export function encryptSecret(plaintext: string): string {
+export function encryptSecret(plaintext: string, keyId: string = 'default', keyVersion: number = 1): string {
   const key = getEncryptionKey();
   const iv = crypto.randomBytes(12); // 96-bit IV recommended for GCM
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
@@ -39,6 +45,8 @@ export function encryptSecret(plaintext: string): string {
     iv:         iv.toString('hex'),
     tag:        tag.toString('hex'),
     ciphertext: ciphertext.toString('hex'),
+    key_id:      keyId,
+    key_version: keyVersion,
   };
   return JSON.stringify(envelope);
 }
