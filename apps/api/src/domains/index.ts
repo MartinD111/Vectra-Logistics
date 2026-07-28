@@ -24,6 +24,7 @@ import recordsRouter from './records/records.routes';
 import workflowsRouter from './workflows/workflows.routes';
 import actionsRouter from './actions/actions.routes';
 import pluginsRouter from './plugins/plugins.routes';
+import connectorsRouter from './connectors/connectors.routes';
 
 const router = Router();
 
@@ -52,6 +53,7 @@ router.use('/records', recordsRouter);
 router.use('/workflows', workflowsRouter);
 router.use('/actions', actionsRouter);
 router.use('/plugins', pluginsRouter);
+router.use('/connectors', connectorsRouter);
 
 // Future domains mount here:
 // router.use('/routes', routesDomainRouter);
