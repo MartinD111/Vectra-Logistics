@@ -100,3 +100,7 @@ None - no external service configuration required.
 ---
 *Phase: 40-connector-registry-foundation*
 *Completed: 2026-07-28*
+
+## Self-Check: PASSED
+
+All created files verified present on disk (`apps/api/src/domains/connectors/dto/connectors.dto.ts`, `apps/api/src/domains/connectors/connectors.repository.ts`, this SUMMARY.md). All 4 commit hashes (`85920c0`, `e9dda3e`, `b4291dc`, `20a1f65`) confirmed present in `git log --oneline --all`.
