@@ -236,6 +236,17 @@ class ConnectorsService {
       await new Promise<void>((resolve) => setTimeout(resolve, index * HEALTH_CHECK_STAGGER_MS));
     }
 
+    // CR-01 defense in depth: claimDueConnectionsForHealthCheck already
+    // excludes status = 'disconnected', but a row can only ever have real
+    // credentials to refresh/probe when credentials_json is set. Never
+    // infer 'connected' for a credential-less row just because
+    // ensureFreshToken's "no expiry -> still fresh" branch returns the
+    // connection unmodified.
+    if (connection.credentials_json === null) {
+      await connectorsRepository.releaseLock(connection.tenant_id, connection.id);
+      return false;
+    }
+
     try {
       // alreadyLocked=true: this row is already locked by this sweep's own
       // claimDueConnectionsForHealthCheck batch claim above — see

@@ -157,13 +157,19 @@ class ConnectorsRepository {
 
   // Credentials are dropped here, distinct from setEnabled which never
   // touches credentials_json — this is D-09's "toggle vs disconnect"
-  // distinction enforced at the data layer. disconnectConnection also
-  // intentionally leaves enabled untouched — only upsertConnection's
-  // reconnect path forces enabled = TRUE.
+  // distinction enforced at the data layer. enabled is also forced to
+  // FALSE here (CR-01 fix): otherwise the disconnected-but-still-enabled
+  // row remains visible to claimDueConnectionsForHealthCheck's
+  // WHERE enabled = true filter, and once next_health_check_at elapses the
+  // sweep silently resurrects the disconnected row back to 'connected' (see
+  // ensureFreshToken's "no expiry -> still fresh" early return). Reconnect
+  // always goes through upsertConnection, which unconditionally forces
+  // enabled = TRUE again, so this does not block re-connecting.
   async disconnectConnection(tenantId: string, id: string): Promise<ConnectionRow | null> {
     const { rows } = await db.query<ConnectionRow>(
       `UPDATE connections
-       SET status = 'disconnected', credentials_json = NULL, connected_at = NULL, updated_at = NOW()
+       SET status = 'disconnected', credentials_json = NULL, connected_at = NULL,
+           enabled = FALSE, updated_at = NOW()
        WHERE id = $1 AND tenant_id = $2
        RETURNING *`,
       [id, tenantId],
@@ -186,6 +192,7 @@ class ConnectorsRepository {
          SELECT id
          FROM connections
          WHERE enabled = true
+           AND status <> 'disconnected'
            AND (
              next_health_check_at <= NOW()
              OR (locked_at IS NOT NULL AND locked_at < NOW() - INTERVAL '5 minutes')
