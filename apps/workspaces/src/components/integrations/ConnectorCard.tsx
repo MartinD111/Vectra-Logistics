@@ -37,7 +37,7 @@ function LogRow({ log }: { log: ConnectionLog }) {
 }
 
 export default function ConnectorCard({ connectorId }: { connectorId: string }) {
-  const { data: catalog, isLoading } = useConnectorCatalog();
+  const { data: catalog, isLoading, isError } = useConnectorCatalog();
   const connect = useConnectConnector();
   const disconnect = useDisconnectConnector();
   const toggle = useToggleConnection();
@@ -53,6 +53,17 @@ export default function ConnectorCard({ connectorId }: { connectorId: string }) 
     return (
       <div className="saas-card mb-8 flex items-center gap-2 text-gray-400">
         <Loader2 className="w-5 h-5 animate-spin" /> Loading connector…
+      </div>
+    );
+  }
+
+  // WR-04: distinguish "catalog fetch failed" from "connector legitimately
+  // not in the catalog" — without this, a failed fetch silently renders
+  // nothing, indistinguishable from the connector not existing.
+  if (isError) {
+    return (
+      <div className="saas-card mb-8 flex items-center gap-2 text-red-500 dark:text-red-400 text-sm">
+        <AlertTriangle className="w-5 h-5" /> Couldn&apos;t load connector status. Try refreshing the page.
       </div>
     );
   }
