@@ -85,6 +85,8 @@ Dispatchers must never be able to assign a load to a client who is over their cr
 
 **Completed:** v7.0 Phase 39 Marketplace Publish Review Gate (2026-07-27) - 10 plans across 7 waves, all 5 requirements (MKT-01/02/03/04/05). Code review found and fixed a critical review-state race condition (CR-01: `markPublished()` missing its status guard, unlike every sibling mutator) plus an ambiguous cross-tenant version-collision lookup (WR-01) and two smaller warnings, before verification; live end-to-end checkpoint (submit → review → approve → cross-tenant install-from-catalog → reject → revoke → on-prem gate) approved by operator.
 
+**Completed:** v7.0 Phase 40 Connector Registry Foundation (2026-07-28) - 8 plans across 7 waves, all 6 requirements (CONN-01/02/03/04/05/06). Code review found and fixed 2 critical issues (CR-01: disconnected connections silently resurrected to "connected" by the background health-check sweep; CR-02: connector API responses leaked the encrypted credential envelope and lock metadata to any authenticated tenant user) plus 4 warnings, before verification. Live end-to-end checkpoint (connect → toggle → test → scheduled sweep → forced re-auth → disconnect → action-invoke) approved by operator, but predated the code-review fixes — two fixed behaviors (CR-01, WR-02) are tracked as pending human UAT in `40-HUMAN-UAT.md` rather than re-verified live in this environment (no functioning Docker/Postgres/Redis available).
+
 ## Next Milestone Goals
 
 v7.0 Mini Program v3 & Connector Lifecycle is the active milestone (see Current Milestone above). Phase numbering continues from v6 (ended at Phase 34) → v7 starts at Phase 35.
@@ -142,4 +144,4 @@ After each milestone:
 3. Preserve core value unless the business priority explicitly changes.
 
 ---
-*Last updated: 2026-07-27 — v7.0 Phase 39 (Marketplace Publish Review Gate) complete.*
+*Last updated: 2026-07-28 — v7.0 Phase 40 (Connector Registry Foundation) complete.*
