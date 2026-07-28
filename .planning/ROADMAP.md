@@ -82,7 +82,7 @@ Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-
 - [x] **Phase 38: AI-Authored Draft Plugins** - AI authors new plugin manifests within the fixed vocabulary, installed company-local/unpublished with human capability consent. (completed 2026-07-26)
 - [x] **Phase 39: Marketplace Publish & Review Gate** - Cross-company plugin publishing gated by explicit per-version human review, with on-prem catalog sync. (10 plans across 7 waves)
  (completed 2026-07-27)
-- [ ] **Phase 40: Connector Registry Foundation** - Generic connector catalog + per-tenant connection lifecycle (auth/health/enable-disable/logs), reusing the existing secret envelope.
+- [x] **Phase 40: Connector Registry Foundation** - Generic connector catalog + per-tenant connection lifecycle (auth/health/enable-disable/logs), reusing the existing secret envelope. (completed 2026-07-28)
 - [ ] **Phase 41: Outlook + Webhooks Migration** - Retires the two hardcoded integration paths onto the generic connector lifecycle, closing the cross-tenant webhook-secret gap.
 - [ ] **Phase 42: Gmail Connector, End to End** - A new connector built entirely on the finished generic lifecycle, proving the seam.
 
@@ -308,7 +308,7 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 40-08-PLAN.md — Live end-to-end verification checkpoint
+- [x] 40-08-PLAN.md — Live end-to-end verification checkpoint
 
 ### Phase 41: Outlook + Webhooks Migration
 
@@ -363,7 +363,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete   | 2026-07-26 |
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
-| 40. Connector Registry Foundation | v7.0 | 7/8 | In Progress|  |
+| 40. Connector Registry Foundation | v7.0 | 8/8 | Complete   | 2026-07-28 |
 | 41. Outlook + Webhooks Migration | v7.0 | 0/TBD | Not started | - |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
