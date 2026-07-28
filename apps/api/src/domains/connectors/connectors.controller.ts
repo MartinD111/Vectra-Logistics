@@ -3,8 +3,18 @@ import { asyncHandler } from '../../core/errors/asyncHandler';
 import { requireRequestContext, RequestWithContext } from '../../core/auth/request-context';
 import { AppError } from '../../core/errors/AppError';
 import { connectorsService } from './connectors.service';
-import { CreateConnectionSchema, ToggleConnectionSchema } from './dto/connectors.dto';
+import { ConnectionIdParamSchema, CreateConnectionSchema, ToggleConnectionSchema } from './dto/connectors.dto';
 import type { ConnectionRow } from './connectors.types';
+
+// WR-01: shared guard for every handler that takes a connection id from the
+// route — throws a clean 400 instead of letting a malformed id reach the
+// repository and surface as an opaque Postgres "invalid input syntax for
+// type uuid" 500.
+function parseConnectionId(raw: string): string {
+  const parsed = ConnectionIdParamSchema.safeParse(raw);
+  if (!parsed.success) throw new AppError(400, 'Invalid connection id');
+  return parsed.data;
+}
 
 // CR-02: strip the encrypted credential envelope and internal lock/audit
 // metadata before any connection ever crosses the controller boundary.
@@ -27,7 +37,8 @@ export const listCatalog = asyncHandler(async (req: RequestWithContext, res: Res
 });
 
 export const getConnectionDetail = asyncHandler(async (req: RequestWithContext, res: Response) => {
-  const detail = await connectorsService.getConnectionDetail(requireRequestContext(req), req.params.id);
+  const id = parseConnectionId(req.params.id);
+  const detail = await connectorsService.getConnectionDetail(requireRequestContext(req), id);
   res.json({ ...detail, connection: toPublicConnection(detail.connection) });
 });
 
@@ -39,24 +50,29 @@ export const createConnection = asyncHandler(async (req: RequestWithContext, res
 });
 
 export const disconnectConnection = asyncHandler(async (req: RequestWithContext, res: Response) => {
-  await connectorsService.disconnect(requireRequestContext(req), req.params.id);
+  const id = parseConnectionId(req.params.id);
+  await connectorsService.disconnect(requireRequestContext(req), id);
   res.status(204).send();
 });
 
 export const toggleConnection = asyncHandler(async (req: RequestWithContext, res: Response) => {
+  const id = parseConnectionId(req.params.id);
   const parsed = ToggleConnectionSchema.safeParse(req.body);
   if (!parsed.success) throw new AppError(400, parsed.error.issues[0]?.message ?? 'Invalid request');
-  const connection = await connectorsService.setEnabled(requireRequestContext(req), req.params.id, parsed.data.enabled);
+  const connection = await connectorsService.setEnabled(requireRequestContext(req), id, parsed.data.enabled);
   res.json({ connection: toPublicConnection(connection) });
 });
 
 export const testConnection = asyncHandler(async (req: RequestWithContext, res: Response) => {
-  const connection = await connectorsService.testConnection(requireRequestContext(req), req.params.id);
+  const id = parseConnectionId(req.params.id);
+  const connection = await connectorsService.testConnection(requireRequestContext(req), id);
   res.json({ connection: toPublicConnection(connection) });
 });
 
 export const listConnectionLogs = asyncHandler(async (req: RequestWithContext, res: Response) => {
-  const limit = req.query.limit ? Number(req.query.limit) : 10;
-  const logs = await connectorsService.getLogs(requireRequestContext(req), req.params.id, limit);
+  const id = parseConnectionId(req.params.id);
+  const rawLimit = Number(req.query.limit);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 10;
+  const logs = await connectorsService.getLogs(requireRequestContext(req), id, limit);
   res.json({ logs });
 });
