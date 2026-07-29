@@ -84,7 +84,7 @@ Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-
  (completed 2026-07-27)
 - [x] **Phase 40: Connector Registry Foundation** - Generic connector catalog + per-tenant connection lifecycle (auth/health/enable-disable/logs), reusing the existing secret envelope.
  (completed 2026-07-28)
-- [ ] **Phase 41: Outlook + Webhooks Migration** - Retires the two hardcoded integration paths onto the generic connector lifecycle, closing the cross-tenant webhook-secret gap. (7 plans across 2 waves)
+- [x] **Phase 41: Outlook + Webhooks Migration** - Retires the two hardcoded integration paths onto the generic connector lifecycle, closing the cross-tenant webhook-secret gap. (7 plans across 2 waves) (completed 2026-07-29)
 - [ ] **Phase 42: Gmail Connector, End to End** - A new connector built entirely on the finished generic lifecycle, proving the seam.
 
 ## Phase Details
@@ -334,9 +334,9 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 41-05-PLAN.md — Outlook migration: outlook.repository.ts/outlook.service.ts repointed at connections + connectors/oauth2.ts
-- [ ] 41-06-PLAN.md — Per-connection webhook secrets: webhook.service.ts/webhook.controller.ts/integrations.routes.ts + CMIG-02 negative cross-tenant test
-- [ ] 41-07-PLAN.md — telematics.worker.ts + integrations.repository.ts/service.ts repointed at connections (D-06 secretBox consolidation) + D-08 webhook-secret backfill script
+- [x] 41-05-PLAN.md — Outlook migration: outlook.repository.ts/outlook.service.ts repointed at connections + connectors/oauth2.ts
+- [x] 41-06-PLAN.md — Per-connection webhook secrets: webhook.service.ts/webhook.controller.ts/integrations.routes.ts + CMIG-02 negative cross-tenant test
+- [x] 41-07-PLAN.md — telematics.worker.ts + integrations.repository.ts/service.ts repointed at connections (D-06 secretBox consolidation) + D-08 webhook-secret backfill script
 
 ### Phase 42: Gmail Connector, End to End
 
@@ -379,7 +379,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
 | 40. Connector Registry Foundation | v7.0 | 8/8 | Complete    | 2026-07-28 |
-| 41. Outlook + Webhooks Migration | v7.0 | 4/7 | In Progress|  |
+| 41. Outlook + Webhooks Migration | v7.0 | 7/7 | Complete   | 2026-07-29 |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
 ---
