@@ -5,13 +5,13 @@ import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import { verifyTrustedPublicRequest } from './webhook.service';
 
-test('verifyTrustedPublicRequest resolves gate company identity from a signed token', () => {
+test('verifyTrustedPublicRequest resolves gate company identity from a signed token', async () => {
   const gateToken = jwt.sign(
     { company_id: 'company-1', gate: 'Gate A' },
     process.env.JWT_SECRET!,
   );
 
-  const trust = verifyTrustedPublicRequest({
+  const trust = await verifyTrustedPublicRequest({
     edge: 'gate-anpr',
     gateToken,
   });
@@ -19,8 +19,8 @@ test('verifyTrustedPublicRequest resolves gate company identity from a signed to
   assert.deepEqual(trust, { companyId: 'company-1', gate: 'Gate A' });
 });
 
-test('verifyTrustedPublicRequest rejects missing gate tokens', () => {
-  assert.throws(
+test('verifyTrustedPublicRequest rejects missing gate tokens', async () => {
+  await assert.rejects(
     () => verifyTrustedPublicRequest({ edge: 'gate-ocr' }),
     (error: unknown) => error instanceof Error && (error as { status?: number }).status === 401,
   );
