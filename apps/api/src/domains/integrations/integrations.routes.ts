@@ -38,7 +38,7 @@ const captureRawBody = (req: Request, _res: Response, next: NextFunction): void 
   });
 };
 
-router.post('/webhooks/samsara', captureRawBody, handleSamsaraWebhook);
-router.post('/webhooks/geotab',  handleGeotabWebhook);
+router.post('/webhooks/samsara/:connectionId', captureRawBody, handleSamsaraWebhook);
+router.post('/webhooks/geotab/:connectionId',  handleGeotabWebhook);
 
 export default router;

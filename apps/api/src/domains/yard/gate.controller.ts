@@ -27,10 +27,10 @@ export async function anprWebhook(req: Request, res: Response): Promise<void> {
     res.status(400).json({ error: parsed.error.issues[0].message });
     return;
   }
-  const trust = verifyTrustedPublicRequest({
+  const trust = (await verifyTrustedPublicRequest({
     edge: 'gate-anpr',
     gateToken: req.headers['x-gate-token'] as string | undefined,
-  })!;
+  }))!;
   const { plate, gate, label } = parsed.data;
   try {
     const result = await yardService.gateCheckIn(trust.companyId, {
@@ -53,10 +53,10 @@ export async function ocrWebhook(req: Request, res: Response): Promise<void> {
     res.status(400).json({ error: parsed.error.issues[0].message });
     return;
   }
-  const trust = verifyTrustedPublicRequest({
+  const trust = (await verifyTrustedPublicRequest({
     edge: 'gate-ocr',
     gateToken: req.headers['x-gate-token'] as string | undefined,
-  })!;
+  }))!;
   const { container_number, gate, label } = parsed.data;
   try {
     const result = await yardService.gateCheckIn(trust.companyId, {

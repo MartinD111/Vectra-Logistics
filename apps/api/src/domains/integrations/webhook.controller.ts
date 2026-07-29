@@ -10,9 +10,11 @@ export const handleSamsaraWebhook = asyncHandler(async (req: Request, res: Respo
   // req.body is the parsed JSON; for signature verification we need the raw buffer.
   // express.raw() middleware must be applied before this route (see integrations.routes.ts).
   const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+  const connectionId = req.params.connectionId;
 
-  verifyTrustedPublicRequest({
+  await verifyTrustedPublicRequest({
     edge: 'samsara',
+    connectionId,
     rawBody,
     signatureHeader: req.headers['x-samsara-signature'] as string | undefined,
   });
@@ -24,8 +26,11 @@ export const handleSamsaraWebhook = asyncHandler(async (req: Request, res: Respo
 });
 
 export const handleGeotabWebhook = asyncHandler(async (req: Request, res: Response) => {
-  verifyTrustedPublicRequest({
+  const connectionId = req.params.connectionId;
+
+  await verifyTrustedPublicRequest({
     edge: 'geotab',
+    connectionId,
     authorizationHeader: req.headers['authorization'] as string | undefined,
   });
 
