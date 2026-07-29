@@ -2,6 +2,7 @@ import axios, { AxiosError } from 'axios';
 import { Worker, Job } from 'bullmq';
 import { db } from '../core/db';
 import { queueConnection } from '../core/queue';
+import { decryptSecret } from '../core/crypto/secretBox';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -27,29 +28,18 @@ interface LocationFix {
   lng: number;
 }
 
-// ── Encrypted envelope (mirrors integrations.types.ts) ────────────────────────
+// ── Crypto helper — shared secretBox implementation (D-06) ────────────────────
+//
+// Decrypted credentials_json may still be in the legacy `{ key: string }`
+// shape (rows migrated by Plan 41-01) or the canonical `{ api_key: string }`
+// shape (rows saved after this plan's Task 2 change) — the `api_key ?? key`
+// fallback keeps both readable.
 
-interface EncryptedEnvelope {
-  iv: string;
-  tag: string;
-  ciphertext: string;
-}
-
-// ── Crypto helper — mirrors integrations.service.ts decrypt() ─────────────────
-
-import crypto from 'crypto';
-
-function decryptApiKey(envelopeJson: string): string {
-  const keyHex = process.env.ENCRYPTION_KEY;
-  if (!keyHex || keyHex.length !== 64) {
-    throw new Error('[Telematics] ENCRYPTION_KEY env var is missing or invalid');
-  }
-  const key = Buffer.from(keyHex, 'hex');
-  const { iv, tag, ciphertext } = JSON.parse(envelopeJson) as EncryptedEnvelope;
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'hex'));
-  decipher.setAuthTag(Buffer.from(tag, 'hex'));
-  const plain = decipher.update(Buffer.from(ciphertext, 'hex')) + decipher.final('utf8');
-  return (JSON.parse(plain) as { key: string }).key;
+export function extractApiKey(credentialsJson: string): string {
+  const parsed = JSON.parse(decryptSecret(credentialsJson)) as { api_key?: string; key?: string };
+  const apiKey = parsed.api_key ?? parsed.key;
+  if (!apiKey) throw new Error('No api_key/key field in decrypted credentials');
+  return apiKey;
 }
 
 // ── Provider adapters ─────────────────────────────────────────────────────────
@@ -114,12 +104,13 @@ async function fetchGeotabPositions(
 
 // ── DB helpers ────────────────────────────────────────────────────────────────
 
-async function fetchActiveIntegrations(): Promise<ActiveIntegration[]> {
+export async function fetchActiveIntegrations(): Promise<ActiveIntegration[]> {
   const { rows } = await db.query<ActiveIntegration>(
-    `SELECT company_id, provider, credentials_json
-     FROM api_credentials
-     WHERE provider IN ('samsara', 'geotab')
-       AND status = 'active'`,
+    `SELECT tenant_id AS company_id, connector_id AS provider, credentials_json
+     FROM connections
+     WHERE connector_id IN ('samsara', 'geotab')
+       AND status = 'connected'
+       AND enabled = true`,
   );
   return rows;
 }
@@ -193,7 +184,7 @@ async function sweepCompany(
 
   let apiKey: string;
   try {
-    apiKey = decryptApiKey(integration.credentials_json);
+    apiKey = extractApiKey(integration.credentials_json);
   } catch (err) {
     console.warn(
       `[Telematics] Failed to decrypt key for company ${integration.company_id}:`,
