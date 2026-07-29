@@ -1,5 +1,5 @@
 // Microsoft 365 / Outlook mail connection (per-company), stored in
-// integration_credentials with provider_id = 'outlook'.
+// connections with connector_id = 'outlook'.
 
 export interface OutlookStatus {
   connected: boolean;
@@ -10,7 +10,7 @@ export interface OutlookStatus {
   demo: boolean;
 }
 
-/** What we persist in integration_credentials.credentials_json — encrypted at rest (secretBox). */
+/** What we persist in connections.credentials_json (connector_id = 'outlook') — encrypted at rest (secretBox). */
 export interface OutlookCredentials {
   demo: boolean;
   email: string | null;
