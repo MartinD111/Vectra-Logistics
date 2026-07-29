@@ -154,6 +154,20 @@ class ConnectorsService {
       creds = { demo: true };
     }
 
+    // D-03's simulateCredentials is Test-Connector-only; a non-demo
+    // connector (Outlook, Phase 41 — see connectors.repository.ts's
+    // demo_only-scoped claim query) has no generic simulated-refresh
+    // implementation this phase — its own domain service owns its real
+    // refresh via connectors/oauth2.ts. This guard also covers
+    // testConnection's on-demand path, which does not go through the claim
+    // query's demo_only filter. Runs before the freshness check below so it
+    // also short-circuits connections whose token IS expired, not just
+    // fresh ones.
+    const definition = await connectorsRepository.getDefinition(connection.connector_id);
+    if (!definition?.demo_only) {
+      return connection;
+    }
+
     if (!decryptFailed && (!creds.expires_at || creds.expires_at > Date.now() + 60_000)) {
       return connection; // still fresh
     }
@@ -199,6 +213,19 @@ class ConnectorsService {
     const statusBeforeProbe = connection.status;
 
     const refreshed = await this.ensureFreshToken(tenantId, connection, 'on-demand-test');
+
+    // Non-demo connectors (Outlook, Phase 41) have no generic probe
+    // implementation this phase — logging a fake 'succeeded' health_check or
+    // clearing an error status here would claim a verification that never
+    // happened. Real connectors own their own real health-check/status logic
+    // in their own domain service (see Plan 41-05 for Outlook). This mirrors
+    // ensureFreshToken's own guard but is a separate check because this
+    // log-write/status-clear logic runs AFTER ensureFreshToken returns, not
+    // inside it.
+    const definition = await connectorsRepository.getDefinition(connection.connector_id);
+    if (!definition?.demo_only) {
+      return refreshed;
+    }
 
     // D-03: health probe always succeeds for the Test Connector — no real
     // network call.

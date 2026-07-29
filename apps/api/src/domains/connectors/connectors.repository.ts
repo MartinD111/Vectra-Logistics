@@ -72,6 +72,20 @@ class ConnectorsRepository {
     return rows[0] ?? null;
   }
 
+  // Deliberate, singular exception to this class's universal tenant-scoping
+  // rule (see top-of-class comment). The only caller is the unauthenticated
+  // inbound webhook route (Plan 41-06), where the connection_id embedded in
+  // the URL path IS the lookup key by design — not attacker-controlled
+  // tenant data. Real authentication happens afterward via per-connection
+  // secret comparison, not via this lookup.
+  async getConnectionById(id: string): Promise<ConnectionRow | null> {
+    const { rows } = await db.query<ConnectionRow>(
+      `SELECT * FROM connections WHERE id = $1`,
+      [id],
+    );
+    return rows[0] ?? null;
+  }
+
   // --- Connection writes (tenant-scoped) ---
 
   // The enabled = TRUE in the DO UPDATE SET is deliberate and required: a
@@ -191,19 +205,27 @@ class ConnectorsRepository {
   // The WITH ... FOR UPDATE SKIP LOCKED CTE and the UPDATE are one statement,
   // one round-trip, so the lock and the claim happen atomically within
   // Postgres's own execution, not across two separate db.query() calls.
+  // demo_only-scoped: Phase 41 starts writing real (non-demo) connector rows
+  // — Outlook — into this same connections table, and
+  // connectorsService.ensureFreshToken's only implemented refresh strategy
+  // (simulateCredentials) is Test-Connector-only. Without this filter, the
+  // scheduled sweep would periodically overwrite a real Outlook
+  // access/refresh token with a fabricated demo_at_.../demo_rt_... string.
   async claimDueConnectionsForHealthCheck(workerId: string, limit = 25): Promise<ConnectionRow[]> {
     const { rows } = await db.query<ConnectionRow>(
       `WITH due AS (
-         SELECT id
-         FROM connections
-         WHERE enabled = true
-           AND status <> 'disconnected'
+         SELECT c.id
+         FROM connections c
+         JOIN connector_definitions cd ON cd.id = c.connector_id
+         WHERE c.enabled = true
+           AND c.status <> 'disconnected'
+           AND cd.demo_only = true
            AND (
-             next_health_check_at <= NOW()
-             OR (locked_at IS NOT NULL AND locked_at < NOW() - INTERVAL '5 minutes')
+             c.next_health_check_at <= NOW()
+             OR (c.locked_at IS NOT NULL AND c.locked_at < NOW() - INTERVAL '5 minutes')
            )
-         ORDER BY next_health_check_at ASC
-         FOR UPDATE SKIP LOCKED
+         ORDER BY c.next_health_check_at ASC
+         FOR UPDATE OF c SKIP LOCKED
          LIMIT $1
        )
        UPDATE connections c
