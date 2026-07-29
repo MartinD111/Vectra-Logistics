@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { db } from '../../core/db';
 import { outlookRepository } from './outlook.repository';
 
+// secretBox.getEncryptionKey() requires a 64-char hex ENCRYPTION_KEY at call
+// time; upsert() encrypts credentials, so tests need a value present.
+process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'a'.repeat(64);
+
 afterEach(() => {
   mock.restoreAll();
 });
