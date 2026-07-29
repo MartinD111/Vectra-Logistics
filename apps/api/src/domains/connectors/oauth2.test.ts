@@ -24,6 +24,7 @@ const CONNECTION_ROW: ConnectionRow = {
   granted_action_kinds: [],
   connected_at: new Date(),
   last_health_check_at: null,
+  last_sync_at: null,
   next_health_check_at: new Date(),
   locked_at: new Date(),
   locked_by: 'worker-1',
