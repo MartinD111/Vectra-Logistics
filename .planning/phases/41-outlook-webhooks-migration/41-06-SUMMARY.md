@@ -126,3 +126,12 @@ None - no external service configuration required. Note: any deployed/other dev 
 ---
 *Phase: 41-outlook-webhooks-migration*
 *Completed: 2026-07-29*
+
+## Self-Check: PASSED
+
+- FOUND: apps/api/src/domains/integrations/webhook.connection-secret.integration.test.ts
+- FOUND: .planning/phases/41-outlook-webhooks-migration/41-06-SUMMARY.md
+- FOUND commit: 6b8d805
+- FOUND commit: 3c461c1
+- FOUND commit: 25df716
+- FOUND commit: 0b244cf
