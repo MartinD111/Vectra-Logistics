@@ -1,8 +1,8 @@
 // Live fleet telematics for the dispatcher's "My Fleet" block: positions, ETA
 // progress and AETR driving-hour status per truck. Follows the Outlook
 // connector's demo-mode pattern: with no Geotab/Samsara credentials connected
-// (integration_credentials), deterministic synthetic data is served so the
-// widget works out of the box; real provider adapters plug into fetchLive().
+// (connections), deterministic synthetic data is served so the widget works
+// out of the box; real provider adapters plug into fetchLive().
 
 import { db } from '../../core/db';
 
@@ -139,13 +139,13 @@ function demoVehicle(companyId: string, index: number, base?: { id: string; plat
 class TelematicsService {
   /** Connected telematics provider for the company, if any. */
   private async connectedProvider(companyId: string): Promise<string | null> {
-    const { rows } = await db.query<{ provider_id: string }>(
-      `SELECT provider_id FROM integration_credentials
-       WHERE company_id = $1 AND provider_id IN ('samsara', 'geotab') AND status = 'connected'
+    const { rows } = await db.query<{ connector_id: string }>(
+      `SELECT connector_id FROM connections
+       WHERE tenant_id = $1 AND connector_id IN ('samsara', 'geotab') AND status = 'connected'
        LIMIT 1`,
       [companyId],
     );
-    return rows[0]?.provider_id ?? null;
+    return rows[0]?.connector_id ?? null;
   }
 
   async getSnapshot(companyId: string): Promise<TelematicsSnapshot> {
