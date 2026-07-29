@@ -11,6 +11,7 @@ import { OutlookStatus, OutlookCredentials } from './outlook.types';
 import { getJwtSecret } from '../../core/config/secrets';
 import { buildServiceRequestContext } from '../../core/auth/request-context';
 import { capabilityService } from '../../core/capabilities';
+import { beginAuthorize, exchangeCode, ensureFreshToken as oauthEnsureFreshToken, type OAuth2ProviderConfig } from '../connectors/oauth2';
 
 const SCOPES = 'openid profile email offline_access Mail.Read Mail.Send Calendars.Read';
 
@@ -26,6 +27,21 @@ function msConfig() {
   return {
     clientId, clientSecret, redirectUri, tenant,
     configured: Boolean(clientId && clientSecret && redirectUri),
+  };
+}
+
+// Maps msConfig()'s Outlook-specific shape onto connectors/oauth2.ts's
+// generic provider config, so beginAuthorize/exchangeCode/ensureFreshToken
+// (shared with Gmail in Phase 42) can drive Microsoft's identity endpoints.
+function toOAuth2Config(cfg: ReturnType<typeof msConfig>): OAuth2ProviderConfig {
+  return {
+    configured: cfg.configured,
+    clientId: cfg.clientId,
+    clientSecret: cfg.clientSecret,
+    redirectUri: cfg.redirectUri,
+    authorizeUrl: `https://login.microsoftonline.com/${cfg.tenant}/oauth2/v2.0/authorize`,
+    tokenUrl: `https://login.microsoftonline.com/${cfg.tenant}/oauth2/v2.0/token`,
+    scopes: SCOPES,
   };
 }
 
@@ -74,15 +90,7 @@ class OutlookService {
     }
 
     const state = jwt.sign({ companyId, userId } as OAuthState, getJwtSecret(), { expiresIn: '10m' });
-    const params = new URLSearchParams({
-      client_id: cfg.clientId!,
-      response_type: 'code',
-      redirect_uri: cfg.redirectUri!,
-      response_mode: 'query',
-      scope: SCOPES,
-      state,
-    });
-    const authorizeUrl = `https://login.microsoftonline.com/${cfg.tenant}/oauth2/v2.0/authorize?${params}`;
+    const authorizeUrl = await beginAuthorize(toOAuth2Config(cfg), state);
     return { mode: 'redirect', authorizeUrl };
   }
 
@@ -98,23 +106,7 @@ class OutlookService {
       throw new AppError(400, 'Invalid or expired OAuth state');
     }
 
-    const body = new URLSearchParams({
-      client_id: cfg.clientId!,
-      client_secret: cfg.clientSecret!,
-      redirect_uri: cfg.redirectUri!,
-      grant_type: 'authorization_code',
-      code,
-      scope: SCOPES,
-    });
-    const tokenRes = await fetch(`https://login.microsoftonline.com/${cfg.tenant}/oauth2/v2.0/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body,
-    });
-    if (!tokenRes.ok) throw new AppError(502, 'Token exchange with Microsoft failed');
-    const tok = (await tokenRes.json()) as {
-      access_token: string; refresh_token?: string; expires_in?: number; scope?: string;
-    };
+    const tok = await exchangeCode(toOAuth2Config(cfg), code);
 
     // Best-effort: fetch the mailbox address from Microsoft Graph.
     let email: string | null = null;
@@ -133,7 +125,7 @@ class OutlookService {
       email,
       access_token: tok.access_token,
       refresh_token: tok.refresh_token,
-      expires_at: tok.expires_in ? Date.now() + tok.expires_in * 1000 : undefined,
+      expires_at: tok.expires_at,
       scope: tok.scope,
     };
     await outlookRepository.upsert(parsed.companyId, creds);
@@ -161,7 +153,7 @@ class OutlookService {
   async getFreshAccessToken(companyId: string): Promise<{ accessToken: string; email: string | null } | null> {
     const conn = await outlookRepository.find(companyId);
     if (!conn || conn.status !== 'connected' || conn.creds.demo) return null;
-    const creds = await this.ensureFreshToken(companyId, conn.creds);
+    const creds = await this.ensureFreshToken(companyId, conn.id, conn.creds);
     if (!creds.access_token) return null;
     return { accessToken: creds.access_token, email: creds.email };
   }
@@ -179,7 +171,7 @@ class OutlookService {
     if (!conn || conn.status !== 'connected') return { synced: 0, skipped: 'not connected' };
     if (conn.creds.demo) return { synced: 0, skipped: 'demo mode has no real calendar to sync' };
 
-    const creds = await this.ensureFreshToken(companyId, conn.creds);
+    const creds = await this.ensureFreshToken(companyId, conn.id, conn.creds);
     if (!creds.access_token) return { synced: 0, skipped: 'no access token' };
 
     const start = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
@@ -240,7 +232,7 @@ class OutlookService {
     if (!conn || conn.status !== 'connected') return { synced: 0, skipped: 'not connected' };
     if (conn.creds.demo) return { synced: 0, skipped: 'demo mode has no real mailbox to sync' };
 
-    const creds = await this.ensureFreshToken(companyId, conn.creds);
+    const creds = await this.ensureFreshToken(companyId, conn.id, conn.creds);
     if (!creds.access_token) return { synced: 0, skipped: 'no access token' };
 
     const since = conn.last_sync_at ?? new Date(Date.now() - 90 * 24 * 3600 * 1000);
@@ -308,37 +300,25 @@ class OutlookService {
     return { synced: rows.length };
   }
 
-  /** Refresh the access token via refresh_token if it's expired, persisting the new one. */
-  private async ensureFreshToken(companyId: string, creds: OutlookCredentials): Promise<OutlookCredentials> {
-    if (!creds.expires_at || creds.expires_at > Date.now() + 60_000) return creds;
-    if (!creds.refresh_token) return creds;
-    const cfg = msConfig();
-    if (!cfg.configured) return creds;
-
-    const body = new URLSearchParams({
-      client_id: cfg.clientId!,
-      client_secret: cfg.clientSecret!,
-      redirect_uri: cfg.redirectUri!,
-      grant_type: 'refresh_token',
-      refresh_token: creds.refresh_token,
-      scope: SCOPES,
-    });
-    const res = await fetch(`https://login.microsoftonline.com/${cfg.tenant}/oauth2/v2.0/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body,
-    });
-    if (!res.ok) return creds;
-    const tok = (await res.json()) as { access_token: string; refresh_token?: string; expires_in?: number; scope?: string };
-    const refreshed: OutlookCredentials = {
-      ...creds,
-      access_token: tok.access_token,
-      refresh_token: tok.refresh_token ?? creds.refresh_token,
-      expires_at: tok.expires_in ? Date.now() + tok.expires_in * 1000 : undefined,
-      scope: tok.scope ?? creds.scope,
-    };
-    await outlookRepository.upsert(companyId, refreshed);
-    return refreshed;
+  /**
+   * Refresh the access token via refresh_token if it's expired, persisting
+   * the new one. Delegates to connectors/oauth2.ts::ensureFreshToken, which
+   * lock-guards the refresh via connectorsRepository.claimConnectionForRefresh
+   * so concurrent callers can't race a dead token (Pitfall 10 / T-41-05).
+   */
+  private async ensureFreshToken(companyId: string, connectionId: string, creds: OutlookCredentials): Promise<OutlookCredentials> {
+    const refreshed = await oauthEnsureFreshToken(
+      toOAuth2Config(msConfig()),
+      companyId,
+      connectionId,
+      creds,
+      'outlook-refresh',
+      async (tok) => {
+        const merged: OutlookCredentials = { ...creds, ...tok };
+        await outlookRepository.upsert(companyId, merged);
+      },
+    );
+    return refreshed ? { ...creds, ...refreshed } : creds;
   }
 }
 
