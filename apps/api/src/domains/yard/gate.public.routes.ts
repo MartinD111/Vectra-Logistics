@@ -1,0 +1,16 @@
+// Public (no-auth) gate-camera surface for ANPR/OCR reads. Mounted at
+// /api/webhooks in server.ts — deliberately NOT behind authenticateToken.
+// The gate JWT, verified inside each handler via verifyTrustedPublicRequest,
+// is the only credential (mirrors pod.public.routes.ts's single-use-token
+// pattern). Replaces webhookRoutes.ts's carrying of these two routes,
+// which was deleted along with the unauthenticated /:provider catch-all (D-01).
+
+import { Router } from 'express';
+import { anprWebhook, ocrWebhook } from './gate.controller';
+
+const router = Router();
+
+router.post('/anpr', anprWebhook);
+router.post('/ocr', ocrWebhook);
+
+export default router;

@@ -16,8 +16,7 @@ import { startMatchingWorker } from "./workers/matchingJob";
 import { startEmailWorker, scheduleEmailSync } from "./workers/email.worker";
 import { startEventOutboxWorker, scheduleEventOutboxDispatch } from "./workers/eventOutbox.worker";
 import { startConnectorHealthCheckWorker, scheduleConnectorHealthCheckDispatch } from "./workers/connectorHealthCheck.worker";
-import integrationsRoutes from "./routes/integrationsRoutes";
-import webhookRoutes from "./routes/webhookRoutes";
+import gatePublicRoutes from "./domains/yard/gate.public.routes";
 import podPublicRoutes from "./domains/pod/pod.public.routes";
 import ratingsRoutes from "./routes/ratingsRoutes";
 import companyRoutes from "./routes/companyRoutes";
@@ -77,8 +76,7 @@ app.use("/api/profile", profileRoutes);
 app.use("/api/documents", documentsRoutes);
 app.use("/api/shipments", shipmentRoutes);
 app.use("/api/capacity", capacityRoutes);
-app.use("/api/integrations", integrationsRoutes);
-app.use("/api/webhooks", webhookRoutes);
+app.use("/api/webhooks", gatePublicRoutes); // public, gate-JWT-scoped ANPR/OCR camera reads
 app.use("/api/pod", podPublicRoutes); // public, token-scoped driver POD uploads
 app.use("/api/ratings", ratingsRoutes);
 app.use("/api/companies", companyRoutes);
