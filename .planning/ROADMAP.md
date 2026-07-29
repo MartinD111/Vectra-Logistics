@@ -327,10 +327,10 @@ Plans:
 Plans:
 **Wave 1**
 
-- [ ] 41-01-PLAN.md — 034_connector_reconciliation.sql migration: api_credentials schema formalization, connections.last_sync_at column, outlook/samsara/geotab catalog seed, opaque credential reconciliation, legacy table rename
-- [ ] 41-02-PLAN.md — connectors.types.ts/repository.ts/service.ts: getConnectionById, demo_only-scoped health-check claim guard (protects real connectors from Test-Connector-only simulated refresh)
-- [ ] 41-03-PLAN.md — connectors/oauth2.ts: shared provider-config-parameterized OAuth2 helper with lock-guarded refresh (Pitfall 10 fix)
-- [ ] 41-04-PLAN.md — Delete legacy dead /api/webhooks/:provider + /api/integrations mount (D-01); re-home ANPR/OCR onto gate.public.routes.ts
+- [x] 41-01-PLAN.md — 034_connector_reconciliation.sql migration: api_credentials schema formalization, connections.last_sync_at column, outlook/samsara/geotab catalog seed, opaque credential reconciliation, legacy table rename
+- [x] 41-02-PLAN.md — connectors.types.ts/repository.ts/service.ts: getConnectionById, demo_only-scoped health-check claim guard (protects real connectors from Test-Connector-only simulated refresh)
+- [x] 41-03-PLAN.md — connectors/oauth2.ts: shared provider-config-parameterized OAuth2 helper with lock-guarded refresh (Pitfall 10 fix)
+- [x] 41-04-PLAN.md — Delete legacy dead /api/webhooks/:provider + /api/integrations mount (D-01); re-home ANPR/OCR onto gate.public.routes.ts
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -379,7 +379,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
 | 40. Connector Registry Foundation | v7.0 | 8/8 | Complete    | 2026-07-28 |
-| 41. Outlook + Webhooks Migration | v7.0 | 0/7 | Planned | - |
+| 41. Outlook + Webhooks Migration | v7.0 | 4/7 | In Progress|  |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
 ---
