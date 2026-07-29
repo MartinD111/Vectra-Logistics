@@ -25,10 +25,10 @@ See: .planning/PROJECT.md (updated 2026-07-20)
 
 ## Current Position
 
-Phase: 41 (outlook-webhooks-migration) — GAPS FOUND
-Plan: 7 of 7
-Status: All plans executed; verification found 3 critical gaps (see 41-VERIFICATION.md) — awaiting gap-closure plan
-Last activity: 2026-07-29 -- Phase 41 execution + verification complete, gaps found
+Phase: 41 (outlook-webhooks-migration) — GAP CLOSURE PLANNED
+Plan: 10 of 10 (7 original + 3 gap-closure)
+Status: Gap-closure plans 41-08/41-09/41-10 created (1 wave, parallel) addressing CR-01/CR-02/CR-03 from 41-VERIFICATION.md — ready for /gsd:execute-phase 41 --gaps-only
+Last activity: 2026-07-29 -- Phase 41 gap-closure plans created
 
 ## Accumulated Context
 
@@ -128,8 +128,8 @@ Items acknowledged and deferred during v7.0 Phase 36 execution (2026-07-22):
 
 Last session: 2026-07-28T19:28:12.828Z
 Stopped at: Phase 41 context gathered
-Resume file: .planning/phases/41-outlook-webhooks-migration/41-CONTEXT.md
+Resume file: .planning/phases/41-outlook-webhooks-migration/41-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Run `/gsd:plan-phase 39` to plan Marketplace Publish & Review Gate (research-flagged — take a research-phase pass before task-level planning)
+- Run `/gsd:execute-phase 41 --gaps-only` to execute gap-closure plans 41-08/41-09/41-10 (CR-01/CR-02/CR-03 fixes), then re-verify Phase 41 before proceeding to Phase 42.

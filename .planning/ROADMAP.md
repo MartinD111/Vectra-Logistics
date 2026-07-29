@@ -84,7 +84,7 @@ Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-
  (completed 2026-07-27)
 - [x] **Phase 40: Connector Registry Foundation** - Generic connector catalog + per-tenant connection lifecycle (auth/health/enable-disable/logs), reusing the existing secret envelope.
  (completed 2026-07-28)
-- [ ] **Phase 41: Outlook + Webhooks Migration** - Retires the two hardcoded integration paths onto the generic connector lifecycle, closing the cross-tenant webhook-secret gap. (7 plans across 2 waves) (gaps found 2026-07-29 - see 41-VERIFICATION.md)
+- [ ] **Phase 41: Outlook + Webhooks Migration** - Retires the two hardcoded integration paths onto the generic connector lifecycle, closing the cross-tenant webhook-secret gap. (10 plans across 3 waves) (gaps found 2026-07-29 - see 41-VERIFICATION.md; gap-closure plans 41-08/09/10 created 2026-07-29)
 - [ ] **Phase 42: Gmail Connector, End to End** - A new connector built entirely on the finished generic lifecycle, proving the seam.
 
 ## Phase Details
@@ -322,7 +322,7 @@ Plans:
   2. Inbound webhooks use a per-connection encrypted secret generated at connect time, replacing the global per-provider-type secret; a negative test proves company A's webhook secret cannot authenticate company B's traffic.
   3. The legacy `integration_credentials` and `api_credentials` tables are reconciled into `connections` via a numbered migration and retired with no parallel path, and `fleet/telematics` reads from the reconciled table.
 
-**Plans**: 7 plans across 2 waves
+**Plans**: 10 plans across 3 waves (7 original + 3 gap-closure)
 
 Plans:
 **Wave 1**
@@ -337,6 +337,12 @@ Plans:
 - [x] 41-05-PLAN.md — Outlook migration: outlook.repository.ts/outlook.service.ts repointed at connections + connectors/oauth2.ts
 - [x] 41-06-PLAN.md — Per-connection webhook secrets: webhook.service.ts/webhook.controller.ts/integrations.routes.ts + CMIG-02 negative cross-tenant test
 - [x] 41-07-PLAN.md — telematics.worker.ts + integrations.repository.ts/service.ts repointed at connections (D-06 secretBox consolidation) + D-08 webhook-secret backfill script
+
+**Wave 3 — Gap closure** *(41-VERIFICATION.md found 3 CRITICAL defects post-execution; independent of each other, run in parallel)*
+
+- [ ] 41-08-PLAN.md — CR-01 fix: express.json({verify}) raw-body capture ahead of route dispatch (server.ts) + delete broken route-local captureRawBody listener + real-HTTP-pipeline test proving Samsara webhook signatures verify over actual Express traffic
+- [ ] 41-09-PLAN.md — CR-02 fix: integrations.service.ts::saveIntegration generates/preserves a per-connection webhook_secret on every connect and re-save (not only via the one-time backfill script)
+- [ ] 41-10-PLAN.md — CR-03 fix: connectors/oauth2.ts::ensureFreshToken catches refresh failures (needs_reauth status flip + connection_logs entry) instead of throwing uncaught; email.worker.ts logs rejected per-company syncs
 
 ### Phase 42: Gmail Connector, End to End
 
@@ -379,8 +385,8 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
 | 40. Connector Registry Foundation | v7.0 | 8/8 | Complete    | 2026-07-28 |
-| 41. Outlook + Webhooks Migration | v7.0 | 7/7 | Complete   | 2026-07-29 |
+| 41. Outlook + Webhooks Migration | v7.0 | 7/10 | Gap closure planned | - |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
 ---
-*Roadmap updated: 2026-07-28 — Phase 41 planned (7 plans across 2 waves). Next: `/gsd:execute-phase 41`.*
+*Roadmap updated: 2026-07-29 — Phase 41 gap-closure plans 41-08/09/10 created (3 plans, 1 wave, run in parallel) per 41-VERIFICATION.md. Next: `/gsd:execute-phase 41 --gaps-only`.*
