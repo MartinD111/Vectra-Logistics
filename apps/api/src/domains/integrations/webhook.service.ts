@@ -2,37 +2,51 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { AppError } from '../../core/errors/AppError';
 import { getJwtSecret } from '../../core/config/secrets';
+import { connectorsRepository } from '../connectors/connectors.repository';
+import { decryptSecret } from '../../core/crypto/secretBox';
 import { SamsaraWebhookSchema, SamsaraWebhookDto } from './dto/samsara-webhook.dto';
 import { GeotabWebhookSchema, GeotabWebhookDto } from './dto/geotab-webhook.dto';
 
 // ── Signature verification ────────────────────────────────────────────────
 
+// Resolves the per-connection webhook secret (CMIG-02): Samsara/Geotab
+// webhook auth is no longer a single shared process.env secret used by
+// every tenant — the connection_id embedded in the webhook URL path
+// identifies exactly which tenant's connection (and thus which secret)
+// must be used to verify the inbound request.
+async function getConnectionWebhookSecret(
+  connectionId: string,
+): Promise<{ tenantId: string; secret: string } | null> {
+  const connection = await connectorsRepository.getConnectionById(connectionId);
+  if (!connection || !connection.credentials_json) return null;
+
+  const creds = JSON.parse(decryptSecret(connection.credentials_json)) as { webhook_secret?: string };
+  if (!creds.webhook_secret) return null;
+
+  return { tenantId: connection.tenant_id, secret: creds.webhook_secret };
+}
+
 /**
- * Verifies Samsara's HMAC-SHA256 webhook signature.
+ * Verifies Samsara's HMAC-SHA256 webhook signature against the secret
+ * belonging to the connection identified by `connectionId`.
  * Samsara sends the signature in the `X-Samsara-Signature` header as:
  *   sha256=<hex_digest>
  * Docs: https://developers.samsara.com/docs/webhook-authentication
  */
-export function verifySamsaraSignature(
+export async function verifySamsaraConnectionSignature(
+  connectionId: string,
   rawBody: Buffer | undefined,
   signatureHeader: string | undefined,
-): void {
+): Promise<string> {
   if (!rawBody) throw new AppError(400, 'Raw request body is missing — captureRawBody middleware must precede this route');
 
-  const secret = process.env.SAMSARA_WEBHOOK_SECRET;
-  if (!secret) {
-    // If no secret is configured, skip verification in development only
-    if (process.env.NODE_ENV === 'production') {
-      throw new AppError(500, 'SAMSARA_WEBHOOK_SECRET is not configured');
-    }
-    console.warn('[WebhookService] SAMSARA_WEBHOOK_SECRET not set — skipping signature verification');
-    return;
-  }
+  const resolved = await getConnectionWebhookSecret(connectionId);
+  if (!resolved) throw new AppError(404, 'No connection found for this webhook URL');
 
   if (!signatureHeader) throw new AppError(401, 'Missing X-Samsara-Signature header');
 
   const expected = 'sha256=' + crypto
-    .createHmac('sha256', secret)
+    .createHmac('sha256', resolved.secret)
     .update(rawBody)
     .digest('hex');
 
@@ -45,30 +59,28 @@ export function verifySamsaraSignature(
   ) {
     throw new AppError(401, 'Invalid Samsara webhook signature');
   }
+
+  return resolved.tenantId;
 }
 
 /**
- * Verifies Geotab's webhook by checking a shared secret token.
- * Geotab sends the token as a query parameter or in the `Authorization` header
+ * Verifies Geotab's webhook by checking the token against the secret
+ * belonging to the connection identified by `connectionId`. Geotab sends
+ * the token as a query parameter or in the `Authorization` header
  * depending on the integration setup.
  */
-export function verifyGeotabSignature(
+export async function verifyGeotabConnectionToken(
+  connectionId: string,
   tokenHeader: string | undefined,
-): void {
-  const secret = process.env.GEOTAB_WEBHOOK_SECRET;
-  if (!secret) {
-    if (process.env.NODE_ENV === 'production') {
-      throw new AppError(500, 'GEOTAB_WEBHOOK_SECRET is not configured');
-    }
-    console.warn('[WebhookService] GEOTAB_WEBHOOK_SECRET not set — skipping signature verification');
-    return;
-  }
+): Promise<string> {
+  const resolved = await getConnectionWebhookSecret(connectionId);
+  if (!resolved) throw new AppError(404, 'No connection found for this webhook URL');
 
   if (!tokenHeader) throw new AppError(401, 'Missing Authorization header');
 
   const provided = tokenHeader.startsWith('Bearer ') ? tokenHeader.slice(7) : tokenHeader;
   const providedBuf = Buffer.from(provided);
-  const secretBuf   = Buffer.from(secret);
+  const secretBuf   = Buffer.from(resolved.secret);
 
   if (
     providedBuf.length !== secretBuf.length ||
@@ -76,12 +88,15 @@ export function verifyGeotabSignature(
   ) {
     throw new AppError(401, 'Invalid Geotab webhook token');
   }
+
+  return resolved.tenantId;
 }
 
 export type TrustedPublicEdge = 'gate-anpr' | 'gate-ocr' | 'samsara' | 'geotab';
 
 export interface TrustedPublicRequest {
   edge: TrustedPublicEdge;
+  connectionId?: string;
   rawBody?: Buffer;
   signatureHeader?: string;
   authorizationHeader?: string;
@@ -116,14 +131,18 @@ function decodeTrustedGateToken(token: string | undefined): TrustedGateIdentity 
   };
 }
 
-export function verifyTrustedPublicRequest(input: TrustedPublicRequest): TrustedGateIdentity | null {
+export async function verifyTrustedPublicRequest(input: TrustedPublicRequest): Promise<TrustedGateIdentity | null> {
   switch (input.edge) {
-    case 'samsara':
-      verifySamsaraSignature(input.rawBody, input.signatureHeader);
-      return null;
-    case 'geotab':
-      verifyGeotabSignature(input.authorizationHeader);
-      return null;
+    case 'samsara': {
+      if (!input.connectionId) throw new AppError(400, 'Missing connection id');
+      const tenantId = await verifySamsaraConnectionSignature(input.connectionId, input.rawBody, input.signatureHeader);
+      return { companyId: tenantId, gate: null };
+    }
+    case 'geotab': {
+      if (!input.connectionId) throw new AppError(400, 'Missing connection id');
+      const tenantId = await verifyGeotabConnectionToken(input.connectionId, input.authorizationHeader);
+      return { companyId: tenantId, gate: null };
+    }
     case 'gate-anpr':
     case 'gate-ocr':
       return decodeTrustedGateToken(input.gateToken);
