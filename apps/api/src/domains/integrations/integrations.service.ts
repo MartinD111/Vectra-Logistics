@@ -36,8 +36,19 @@ class IntegrationsService {
 
     const { provider, api_key } = parsed.data;
 
+    // connections has a connector_definitions FK — only samsara/geotab have a
+    // catalog row seeded (D-05), so any other IntegrationProvider union
+    // member would otherwise fail upsertCredential with an opaque Postgres
+    // FK-violation 500. Reject early with a clean, actionable 400 instead.
+    if (provider !== 'samsara' && provider !== 'geotab') {
+      throw new AppError(
+        400,
+        `Provider "${provider}" is not available for connection — only samsara and geotab are currently supported`,
+      );
+    }
+
     // Encrypt before persisting — fixes plaintext storage security risk in legacy code
-    const encryptedJson = encrypt(JSON.stringify({ key: api_key }));
+    const encryptedJson = encrypt(JSON.stringify({ api_key }));
 
     return integrationsRepository.upsertCredential(companyId, provider, encryptedJson);
   }
@@ -49,7 +60,9 @@ class IntegrationsService {
     );
     if (!row) throw new AppError(404, `No ${provider} integration found for this company`);
 
-    const { key } = JSON.parse(decrypt(row.credentials_json)) as { key: string };
+    const parsedCreds = JSON.parse(decrypt(row.credentials_json)) as { api_key?: string; key?: string };
+    const key = parsedCreds.api_key ?? parsedCreds.key;
+    if (!key) throw new AppError(404, `No ${provider} credential found`);
 
     switch (provider) {
       case 'samsara': return fetchSamsaraLocation(key, vehicleId);

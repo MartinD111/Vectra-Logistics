@@ -18,6 +18,6 @@ test('findCredentialRow scopes the lookup by company_id and provider', async () 
 
   await integrationsRepository.findCredentialRow('company-1', 'samsara');
 
-  assert.match(capturedSql, /company_id = \$1 AND provider = \$2/);
+  assert.match(capturedSql, /tenant_id = \$1 AND connector_id = \$2/);
   assert.deepEqual(capturedParams, ['company-1', 'samsara']);
 });

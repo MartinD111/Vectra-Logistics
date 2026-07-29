@@ -1,29 +1,72 @@
 import { db } from '../../core/db';
 import { ApiCredential, ApiCredentialRow, InternalApiKey } from './integrations.types';
-import { IntegrationProvider } from './integrations.types';
+import { IntegrationProvider, IntegrationStatus } from './integrations.types';
+
+// connections.status ('connected'/'disconnected'/'error'/'needs_reauth') uses
+// the generic connector-lifecycle vocabulary (connectors.types.ts); this
+// domain's public ApiCredential shape still speaks the legacy
+// 'active'/'inactive'/'error' vocabulary — map defensively so any
+// unrecognized future connections.status value degrades to 'error' rather
+// than leaking an unknown string through the typed API surface.
+function mapConnectionStatus(status: string): IntegrationStatus {
+  switch (status) {
+    case 'connected':
+      return 'active';
+    case 'disconnected':
+      return 'inactive';
+    case 'error':
+      return 'error';
+    case 'needs_reauth':
+      return 'error';
+    default:
+      return 'error';
+  }
+}
 
 class IntegrationsRepository {
   // ── Third-party credentials ───────────────────────────────────────────────
 
   async findCredentialsByCompany(companyId: string): Promise<ApiCredential[]> {
-    const { rows } = await db.query<ApiCredential>(
-      `SELECT id, provider, status, updated_at
-       FROM api_credentials
-       WHERE company_id = $1`,
+    const { rows } = await db.query<{ id: string; connector_id: string; status: string; updated_at: Date }>(
+      `SELECT id, connector_id, status, updated_at
+       FROM connections
+       WHERE tenant_id = $1 AND connector_id IN ('samsara', 'geotab')`,
       [companyId],
     );
-    return rows;
+    return rows.map((row) => ({
+      id: row.id,
+      company_id: companyId,
+      provider: row.connector_id as IntegrationProvider,
+      status: mapConnectionStatus(row.status),
+      updated_at: row.updated_at,
+    }));
   }
 
   async findCredentialRow(
     companyId: string,
     provider: IntegrationProvider,
   ): Promise<ApiCredentialRow | null> {
-    const { rows } = await db.query<ApiCredentialRow>(
-      `SELECT * FROM api_credentials WHERE company_id = $1 AND provider = $2`,
+    const { rows } = await db.query<{
+      id: string;
+      connector_id: string;
+      status: string;
+      updated_at: Date;
+      credentials_json: string | null;
+    }>(
+      `SELECT id, connector_id, status, updated_at, credentials_json
+       FROM connections WHERE tenant_id = $1 AND connector_id = $2`,
       [companyId, provider],
     );
-    return rows[0] ?? null;
+    const row = rows[0];
+    if (!row || row.credentials_json === null) return null;
+    return {
+      id: row.id,
+      company_id: companyId,
+      provider: row.connector_id as IntegrationProvider,
+      status: mapConnectionStatus(row.status),
+      updated_at: row.updated_at,
+      credentials_json: row.credentials_json,
+    };
   }
 
   async upsertCredential(
@@ -31,18 +74,28 @@ class IntegrationsRepository {
     provider: IntegrationProvider,
     encryptedJson: string,
   ): Promise<ApiCredential> {
-    const { rows } = await db.query<ApiCredential>(
-      `INSERT INTO api_credentials (company_id, provider, credentials_json, status)
-       VALUES ($1, $2, $3, 'active')
-       ON CONFLICT (company_id, provider)
+    const { rows } = await db.query<{ id: string; connector_id: string; status: string; updated_at: Date }>(
+      `INSERT INTO connections (tenant_id, connector_id, status, enabled, credentials_json, granted_action_kinds, connected_at, updated_at)
+       VALUES ($1, $2, 'connected', TRUE, $3, '{}', NOW(), NOW())
+       ON CONFLICT (tenant_id, connector_id)
        DO UPDATE SET
+         status           = 'connected',
+         enabled          = TRUE,
          credentials_json = EXCLUDED.credentials_json,
-         status           = 'active',
+         connected_at     = NOW(),
+         last_error       = NULL,
          updated_at       = NOW()
-       RETURNING id, provider, status, updated_at`,
+       RETURNING id, connector_id, status, updated_at`,
       [companyId, provider, encryptedJson],
     );
-    return rows[0];
+    const row = rows[0];
+    return {
+      id: row.id,
+      company_id: companyId,
+      provider: row.connector_id as IntegrationProvider,
+      status: mapConnectionStatus(row.status),
+      updated_at: row.updated_at,
+    };
   }
 
   // ── Internal API keys ─────────────────────────────────────────────────────
