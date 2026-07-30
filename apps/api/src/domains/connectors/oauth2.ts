@@ -127,6 +127,19 @@ export async function ensureFreshToken(
     // read — a "release-then-persist" ordering would leave that race open.
     await onRefreshed(refreshed);
     return refreshed;
+  } catch (err) {
+    // CR-03 fix: pre-phase-41, a failed Outlook refresh never threw
+    // (`if (!res.ok) return creds;`) — callers (getFreshAccessToken/
+    // syncCalendar/syncEmails) carry an explicit "never throws" contract.
+    // Mirrors connectors.service.ts's own private ensureFreshToken D-10
+    // catch block, minus its extra getConnection re-fetch: this function's
+    // return type is `OAuth2TokenCredentials | null`, and its only caller
+    // (outlook.service.ts's wrapper) already treats `null` as "keep the
+    // existing, possibly-stale creds" — the exact contract this restores.
+    const message = (err as Error).message.slice(0, 2000);
+    await connectorsRepository.insertLog({ tenantId, connectionId, kind: 'refresh', status: 'failed', errorText: message });
+    await connectorsRepository.setStatus(tenantId, connectionId, 'needs_reauth', message);
+    return null;
   } finally {
     await connectorsRepository.releaseLock(tenantId, connectionId);
   }
