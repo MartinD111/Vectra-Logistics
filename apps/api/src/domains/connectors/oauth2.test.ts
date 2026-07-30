@@ -2,7 +2,7 @@ import { test, mock, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { connectorsRepository } from './connectors.repository';
 import { exchangeCode, ensureFreshToken, type OAuth2ProviderConfig, type OAuth2TokenCredentials } from './oauth2';
-import type { ConnectionRow } from './connectors.types';
+import type { ConnectionLogRow, ConnectionRow } from './connectors.types';
 
 const CFG: OAuth2ProviderConfig = {
   configured: true,
@@ -111,6 +111,64 @@ test('ensureFreshToken: successful claim refreshes, persists before releasing lo
     access_token: 'new-access', refresh_token: 'new-refresh', expires_at: result!.expires_at, scope: 'scope.a scope.b',
   });
   assert.ok(result!.expires_at! > Date.now());
+});
+
+test('ensureFreshToken: failed refresh logs, flips to needs_reauth, releases lock, and resolves null (never throws)', async () => {
+  const order: string[] = [];
+  mock.method(connectorsRepository, 'claimConnectionForRefresh', async () => {
+    order.push('claim');
+    return CONNECTION_ROW;
+  });
+  const insertLogMock = mock.method(connectorsRepository, 'insertLog', async () => {
+    order.push('insertLog');
+    return {} as ConnectionLogRow;
+  });
+  const setStatusMock = mock.method(connectorsRepository, 'setStatus', async () => {
+    order.push('setStatus');
+    return CONNECTION_ROW;
+  });
+  mock.method(connectorsRepository, 'releaseLock', async () => {
+    order.push('release');
+  });
+
+  const fetchMock = mock.fn(async () => {
+    order.push('fetch');
+    return { ok: false, status: 502 } as unknown as Response;
+  });
+  global.fetch = fetchMock as unknown as typeof fetch;
+
+  const onRefreshed = mock.fn(async (_tok: OAuth2TokenCredentials) => {});
+
+  const creds: OAuth2TokenCredentials = {
+    access_token: 'old-access', refresh_token: 'old-refresh', expires_at: Date.now() - 1000,
+  };
+  const result = await ensureFreshToken(CFG, 'tenant-1', 'conn-1', creds, 'worker-1', onRefreshed);
+
+  assert.equal(result, null);
+  assert.equal(insertLogMock.mock.calls.length, 1);
+  assert.equal(insertLogMock.mock.calls[0]!.arguments[0]!.kind, 'refresh');
+  assert.equal(insertLogMock.mock.calls[0]!.arguments[0]!.status, 'failed');
+  assert.equal(setStatusMock.mock.calls.length, 1);
+  assert.equal(setStatusMock.mock.calls[0].arguments[2], 'needs_reauth');
+  assert.deepEqual(order, ['claim', 'fetch', 'insertLog', 'setStatus', 'release']);
+});
+
+test('ensureFreshToken: failed refresh never invokes the onRefreshed callback', async () => {
+  mock.method(connectorsRepository, 'claimConnectionForRefresh', async () => CONNECTION_ROW);
+  mock.method(connectorsRepository, 'insertLog', async () => ({} as ConnectionLogRow));
+  mock.method(connectorsRepository, 'setStatus', async () => CONNECTION_ROW);
+  mock.method(connectorsRepository, 'releaseLock', async () => {});
+
+  global.fetch = (async () => ({ ok: false, status: 502 } as unknown as Response)) as unknown as typeof fetch;
+
+  const onRefreshed = mock.fn(async (_tok: OAuth2TokenCredentials) => {});
+
+  const creds: OAuth2TokenCredentials = {
+    access_token: 'old-access', refresh_token: 'old-refresh', expires_at: Date.now() - 1000,
+  };
+  await ensureFreshToken(CFG, 'tenant-1', 'conn-1', creds, 'worker-1', onRefreshed);
+
+  assert.equal(onRefreshed.mock.calls.length, 0);
 });
 
 test('exchangeCode: non-ok response throws AppError with status 502', async () => {
