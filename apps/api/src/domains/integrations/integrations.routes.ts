@@ -1,4 +1,4 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { Router } from 'express';
 import { authenticateToken, requireRole } from '../../core/auth/middleware';
 import { requireCapability } from '../../core/capabilities';
 import {
@@ -20,25 +20,11 @@ router.post('/settings/keys', authenticateToken, requireRole(['admin']), require
 // ── Webhook routes (NO JWT — provider-specific auth in controller) ─────────
 //
 // Samsara requires signature verification against the raw request body.
-// We capture the raw body via a per-route express.raw() middleware so that
-// the global express.json() parser does not consume it before we can verify.
-const captureRawBody = (req: Request, _res: Response, next: NextFunction): void => {
-  const chunks: Buffer[] = [];
-  req.on('data', (chunk: Buffer) => chunks.push(chunk));
-  req.on('end', () => {
-    const raw = Buffer.concat(chunks);
-    (req as Request & { rawBody: Buffer }).rawBody = raw;
-    // Re-parse JSON manually so req.body is still available downstream
-    try {
-      (req as Request & { body: unknown }).body = JSON.parse(raw.toString('utf8'));
-    } catch {
-      (req as Request & { body: unknown }).body = {};
-    }
-    next();
-  });
-};
+// The raw body is captured globally in server.ts via express.json()'s
+// `verify` hook (req.rawBody), before this router ever runs — no route-local
+// raw-body middleware needed here.
 
-router.post('/webhooks/samsara/:connectionId', captureRawBody, handleSamsaraWebhook);
+router.post('/webhooks/samsara/:connectionId', handleSamsaraWebhook);
 router.post('/webhooks/geotab/:connectionId',  handleGeotabWebhook);
 
 export default router;

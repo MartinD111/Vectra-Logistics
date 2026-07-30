@@ -62,7 +62,24 @@ app.use(
     },
   }),
 );
-app.use(express.json());
+// Capture the raw request body during express.json()'s own parsing pass via
+// its standard `verify` hook (the same pattern Stripe/GitHub-style webhook
+// verifiers use). This runs globally, ahead of route dispatch, for every
+// request under /api/v1 — cheap, and it does not change req.body's parsed
+// JSON shape or express.json()'s behavior for any other route. Samsara's
+// webhook HMAC verification (webhook.controller.ts) reads req.rawBody set
+// here. This replaces the previous route-local `captureRawBody` middleware
+// in integrations.routes.ts, which attached req.on('data')/req.on('end')
+// listeners *after* this same global parser had already fully consumed the
+// stream — those listeners could never fire, so the webhook route hung
+// forever on real HTTP traffic (CR-01, 41-VERIFICATION.md).
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      (req as typeof req & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+    },
+  }),
+);
 
 // Domain routes (DDD) — new canonical URLs
 app.use("/api/v1", domainRouter);
