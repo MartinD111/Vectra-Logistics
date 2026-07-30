@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { AppError } from '../../core/errors/AppError';
 import { encryptSecret as encrypt, decryptSecret as decrypt } from '../../core/crypto/secretBox';
 import { integrationsRepository } from './integrations.repository';
-import { ApiCredential, InternalApiKey, InternalApiKeyCreated } from './integrations.types';
+import { ApiCredential, ApiCredentialRow, InternalApiKey, InternalApiKeyCreated } from './integrations.types';
 import { SaveIntegrationSchema } from './dto/save-integration.dto';
 import { GenerateApiKeySchema } from './dto/generate-api-key.dto';
 
@@ -47,10 +47,36 @@ class IntegrationsService {
       );
     }
 
+    // CMIG-02: resolve (preserve or generate) this connection's per-connection
+    // webhook_secret before persisting, so getConnectionWebhookSecret() never
+    // sees a null secret for a connection created/re-saved through this path.
+    const existing = await integrationsRepository.findCredentialRow(companyId, provider);
+    const webhookSecret = this.resolveWebhookSecret(existing);
+
     // Encrypt before persisting — fixes plaintext storage security risk in legacy code
-    const encryptedJson = encrypt(JSON.stringify({ api_key }));
+    const encryptedJson = encrypt(JSON.stringify({ api_key, webhook_secret: webhookSecret }));
 
     return integrationsRepository.upsertCredential(companyId, provider, encryptedJson);
+  }
+
+  // Preserve an existing connection's webhook_secret across a re-save (e.g.
+  // api_key rotation) so an already-registered provider webhook URL keeps
+  // authenticating. Generates a fresh secret on first connect, or if the
+  // existing envelope can't be decrypted (T-41-14: accepted degrade — no way
+  // to recover a secret from ciphertext that cannot be decrypted).
+  private resolveWebhookSecret(existing: ApiCredentialRow | null): string {
+    if (existing) {
+      try {
+        const parsed = JSON.parse(decrypt(existing.credentials_json)) as { webhook_secret?: string };
+        if (parsed.webhook_secret) return parsed.webhook_secret;
+      } catch (err) {
+        console.error(
+          '[IntegrationsService] failed to decrypt existing credentials while resolving webhook_secret:',
+          (err as Error).message,
+        );
+      }
+    }
+    return crypto.randomBytes(32).toString('hex');
   }
 
   async getVehicleLocation(companyId: string, provider: string, vehicleId: string) {
