@@ -84,7 +84,7 @@ Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-
  (completed 2026-07-27)
 - [x] **Phase 40: Connector Registry Foundation** - Generic connector catalog + per-tenant connection lifecycle (auth/health/enable-disable/logs), reusing the existing secret envelope.
  (completed 2026-07-28)
-- [ ] **Phase 41: Outlook + Webhooks Migration** - Retires the two hardcoded integration paths onto the generic connector lifecycle, closing the cross-tenant webhook-secret gap. (10 plans across 3 waves) (gaps found 2026-07-29 - see 41-VERIFICATION.md; gap-closure plans 41-08/09/10 created 2026-07-29)
+- [x] **Phase 41: Outlook + Webhooks Migration** - Retires the two hardcoded integration paths onto the generic connector lifecycle, closing the cross-tenant webhook-secret gap. (10 plans across 3 waves) (gaps found 2026-07-29 - see 41-VERIFICATION.md; gap-closure plans 41-08/09/10 created 2026-07-29) (completed 2026-07-30)
 - [ ] **Phase 42: Gmail Connector, End to End** - A new connector built entirely on the finished generic lifecycle, proving the seam.
 
 ## Phase Details
@@ -340,9 +340,9 @@ Plans:
 
 **Wave 3 — Gap closure** *(41-VERIFICATION.md found 3 CRITICAL defects post-execution; independent of each other, run in parallel)*
 
-- [ ] 41-08-PLAN.md — CR-01 fix: express.json({verify}) raw-body capture ahead of route dispatch (server.ts) + delete broken route-local captureRawBody listener + real-HTTP-pipeline test proving Samsara webhook signatures verify over actual Express traffic
-- [ ] 41-09-PLAN.md — CR-02 fix: integrations.service.ts::saveIntegration generates/preserves a per-connection webhook_secret on every connect and re-save (not only via the one-time backfill script)
-- [ ] 41-10-PLAN.md — CR-03 fix: connectors/oauth2.ts::ensureFreshToken catches refresh failures (needs_reauth status flip + connection_logs entry) instead of throwing uncaught; email.worker.ts logs rejected per-company syncs
+- [x] 41-08-PLAN.md — CR-01 fix: express.json({verify}) raw-body capture ahead of route dispatch (server.ts) + delete broken route-local captureRawBody listener + real-HTTP-pipeline test proving Samsara webhook signatures verify over actual Express traffic
+- [x] 41-09-PLAN.md — CR-02 fix: integrations.service.ts::saveIntegration generates/preserves a per-connection webhook_secret on every connect and re-save (not only via the one-time backfill script)
+- [x] 41-10-PLAN.md — CR-03 fix: connectors/oauth2.ts::ensureFreshToken catches refresh failures (needs_reauth status flip + connection_logs entry) instead of throwing uncaught; email.worker.ts logs rejected per-company syncs
 
 ### Phase 42: Gmail Connector, End to End
 
@@ -385,7 +385,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete    | 2026-07-26 |
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
 | 40. Connector Registry Foundation | v7.0 | 8/8 | Complete    | 2026-07-28 |
-| 41. Outlook + Webhooks Migration | v7.0 | 7/10 | Gap closure planned | - |
+| 41. Outlook + Webhooks Migration | v7.0 | 10/10 | Complete   | 2026-07-30 |
 | 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
 
 ---
