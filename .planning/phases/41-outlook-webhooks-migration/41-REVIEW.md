@@ -1,8 +1,8 @@
 ---
 phase: 41-outlook-webhooks-migration
-reviewed: 2026-07-29T00:00:00Z
+reviewed: 2026-07-30T00:00:00Z
 depth: standard
-files_reviewed: 26
+files_reviewed: 28
 files_reviewed_list:
   - apps/api/src/domains/connectors/connectors.repository.ts
   - apps/api/src/domains/connectors/connectors.service.test.ts
@@ -17,6 +17,7 @@ files_reviewed_list:
   - apps/api/src/domains/integrations/integrations.service.ts
   - apps/api/src/domains/integrations/webhook.connection-secret.integration.test.ts
   - apps/api/src/domains/integrations/webhook.controller.ts
+  - apps/api/src/domains/integrations/webhook.http-pipeline.integration.test.ts
   - apps/api/src/domains/integrations/webhook.service.test.ts
   - apps/api/src/domains/integrations/webhook.service.ts
   - apps/api/src/domains/outlook/outlook.repository.test.ts
@@ -24,173 +25,138 @@ files_reviewed_list:
   - apps/api/src/domains/outlook/outlook.service.ts
   - apps/api/src/domains/outlook/outlook.types.ts
   - apps/api/src/domains/yard/gate.controller.ts
-  - apps/api/src/domains/yard/gate.public.routes.ts
   - apps/api/src/scripts/backfill-connection-webhook-secrets.ts
   - apps/api/src/server.ts
+  - apps/api/src/workers/email.worker.test.ts
+  - apps/api/src/workers/email.worker.ts
   - apps/api/src/workers/telematics.worker.test.ts
   - apps/api/src/workers/telematics.worker.ts
   - database/migrations/034_connector_reconciliation.sql
 findings:
-  critical: 3
+  critical: 0
   warning: 5
-  info: 0
-  total: 8
+  info: 4
+  total: 9
 status: issues_found
 ---
 
 # Phase 41: Code Review Report
 
-**Reviewed:** 2026-07-29T00:00:00Z
+**Reviewed:** 2026-07-30T00:00:00Z
 **Depth:** standard
-**Files Reviewed:** 26
+**Files Reviewed:** 28
 **Status:** issues_found
 
 ## Summary
 
-The connector-registry formalization (migration 034), the shared lock-guarded OAuth2 helper (`connectors/oauth2.ts`), and the deletion of the legacy unauthenticated webhook mount are all solid — the row-level-lock CTE/UPDATE patterns are correctly atomic, the migration is idempotent and non-destructive, and the cross-tenant webhook-secret isolation is genuinely proven at the DB level by `webhook.connection-secret.integration.test.ts`.
+This is a re-review of Phase 41 after gap-closure plans 41-08/09/10, which targeted the three BLOCKER findings from the prior review round (`41-REVIEW.md`'s CR-01/CR-02/CR-03). All three are verified fixed, correctly, and with real coverage:
 
-However, three defects undermine the phase's core promises and would ship broken or silently-degraded behavior:
+- **CR-01 (webhook raw-body hang):** `server.ts` now captures `req.rawBody` via `express.json()`'s own `verify` hook, registered once, globally, ahead of all route dispatch — the same parsing pass that produces `req.body`, so there is no second stream read. The old route-local `captureRawBody` middleware (which raced the global parser and could never see the stream) is gone. `webhook.http-pipeline.integration.test.ts` proves this over a real `http.createServer(app)` instance (valid signature → 200, forged signature → 401, missing signature → 401 — none of which hang), which is exactly the class of test that would have caught the original bug and didn't exist before.
+- **CR-02 (missing webhook_secret on save):** `integrationsService.saveIntegration` now calls `resolveWebhookSecret()`, which preserves an existing connection's secret across re-save (key rotation) or generates a fresh 32-byte secret on first connect / when the existing envelope can't be decrypted. `integrations.service.test.ts` (found alongside `integrations.repository.test.ts`, not in the required-reading list but directly relevant) covers all three branches.
+- **CR-03 ("never throws" contract):** `connectors/oauth2.ts::ensureFreshToken` now catches refresh failures, logs a `connection_logs` entry, calls `setStatus(..., 'needs_reauth', message)`, releases the lock in `finally`, and resolves `null` instead of throwing — mirroring `connectors.service.ts`'s own D-10 pattern. `oauth2.test.ts` explicitly asserts the failure path resolves `null`, never invokes `onRefreshed`, and preserves lock-release ordering. `email.worker.ts`'s sweep also now inspects every `Promise.allSettled` result and logs rejections per company (this closes the former WR-04 as a side effect, even though it wasn't part of the three named fixes).
 
-1. The Samsara webhook route's raw-body capture is defeated by Express middleware ordering — `express.json()` is registered globally in `server.ts` *before* the domain router, so by the time the route-local `captureRawBody` middleware runs, the request stream has already been fully consumed by the global JSON parser. Samsara HMAC verification will never succeed.
-2. `integrations.service.ts::saveIntegration` (the standard "connect a provider" endpoint) never generates a `webhook_secret` for new or re-saved Samsara/Geotab connections — only the one-time backfill script populates it for pre-existing rows. Every connection created after this ships has no secret, so its inbound webhooks 404 forever.
-3. The new shared `connectors/oauth2.ts::ensureFreshToken` lets refresh failures propagate uncaught and never persists a `needs_reauth` status, which breaks the explicit "never throws" contract documented on `outlook.service.ts`'s `getFreshAccessToken`/`syncCalendar`/`syncEmails`, and — combined with `email.worker.ts`'s un-inspected `Promise.allSettled` — makes broken Outlook connections fail completely silently.
-
-See Critical Issues below for details and fixes; Warnings cover secondary lock/isolation gaps in the same areas.
-
-## Critical Issues
-
-### CR-01: Samsara webhook raw-body capture never runs — global `express.json()` already drained the stream
-
-**File:** `apps/api/src/server.ts:65` (global `app.use(express.json())`) and `apps/api/src/domains/integrations/integrations.routes.ts:25-41` (`captureRawBody`)
-
-**Issue:** `server.ts` registers `express.json()` globally *before* mounting `domainRouter` (`app.use(express.json())` at line 65, `app.use("/api/v1", domainRouter)` at line 68). Every request — including `POST /api/v1/integrations/webhooks/samsara/:connectionId` — is fully parsed by the global JSON body-parser first, which consumes the entire underlying request stream and emits `'end'`.
-
-`integrations.routes.ts`'s route-local `captureRawBody` middleware then attaches its own `req.on('data', …)` / `req.on('end', …)` listeners, assuming the stream hasn't been read yet:
-```ts
-const captureRawBody = (req: Request, _res: Response, next: NextFunction): void => {
-  const chunks: Buffer[] = [];
-  req.on('data', (chunk: Buffer) => chunks.push(chunk));
-  req.on('end', () => { ... next(); });
-};
-```
-Because the underlying Node stream already emitted `'end'` inside the global JSON parser, these listeners are attached *after* the stream is in its ended state — `'data'` will never fire again and `'end'` will never re-fire for a newly-attached listener. `next()` is therefore never called and the request hangs until the client or a proxy times it out. Even in the best case (some proxy/framework quirk causes `chunks` to stay empty instead of hanging), `rawBody` would be `Buffer.alloc(0)` — an empty but truthy Buffer, so the `if (!rawBody) throw …` guard in `verifySamsaraConnectionSignature` doesn't catch it — and the HMAC would be computed over the wrong (empty) body, so every legitimate Samsara signature fails with 401.
-
-This single-handedly defeats CMIG-02's whole point for Samsara: the per-connection webhook signature check documented as "closing a cross-tenant webhook-spoofing gap" cannot pass for real traffic. No test in this phase exercises the full Express pipeline (`webhook.connection-secret.integration.test.ts` calls `verifySamsaraConnectionSignature` directly, bypassing the routing/middleware layer entirely), so this was never caught.
-
-**Fix:** Capture the raw body via `express.json()`'s own `verify` option (scoped to the webhook route only, mounted *before* the global JSON parser touches it), e.g.:
-```ts
-// integrations.routes.ts
-const rawBodySaver = (req: Request, _res: Response, buf: Buffer) => {
-  (req as Request & { rawBody?: Buffer }).rawBody = buf;
-};
-router.post(
-  '/webhooks/samsara/:connectionId',
-  express.json({ verify: rawBodySaver }),
-  handleSamsaraWebhook,
-);
-```
-and ensure this route (or an `express.raw()`-based variant) is registered **before** `app.use(express.json())` runs for it — either by excluding `/api/*/integrations/webhooks/*` from the global JSON parser, or by mounting the webhook router ahead of the global parser in `server.ts`.
-
-### CR-02: New/updated Samsara & Geotab connections never get a `webhook_secret` — webhook verification 404s forever
-
-**File:** `apps/api/src/domains/integrations/integrations.service.ts:33-54` (`saveIntegration`), `apps/api/src/domains/integrations/integrations.repository.ts:72-99` (`upsertCredential`)
-
-**Issue:** `saveIntegration` only ever encrypts `{ api_key }`:
-```ts
-const encryptedJson = encrypt(JSON.stringify({ api_key }));
-return integrationsRepository.upsertCredential(companyId, provider, encryptedJson);
-```
-No `webhook_secret` is ever generated or merged in. `webhook.service.ts::getConnectionWebhookSecret` requires `creds.webhook_secret` to be truthy or it returns `null`, which makes `verifySamsaraConnectionSignature`/`verifyGeotabConnectionToken` throw `404 No connection found for this webhook URL` for that connection's webhooks — permanently, until someone manually re-runs `backfill-connection-webhook-secrets.ts` (which explicitly skips rows that already have *any* `webhook_secret`, so it can't "top up" newly created secret-less rows created after its one-time run without being re-run again, and it still won't run automatically going forward).
-
-In other words: the "closes the cross-tenant webhook-spoofing gap" fix only covers connections that existed at migration time. Every company that connects Samsara/Geotab for the first time (or re-saves their key) from this point forward gets a connection with no working webhooks at all.
-
-**Fix:** Generate a per-connection `webhook_secret` the same way the backfill script does, inside `saveIntegration`, and merge it into the encrypted payload — generating a fresh one only when the row doesn't already have one (preserve on key-rotation re-save):
-```ts
-const existing = await integrationsRepository.findCredentialRow(companyId, provider);
-let webhookSecret = existing ? safeExtractWebhookSecret(existing.credentials_json) : null;
-if (!webhookSecret) webhookSecret = crypto.randomBytes(32).toString('hex');
-const encryptedJson = encrypt(JSON.stringify({ api_key, webhook_secret: webhookSecret }));
-```
-
-### CR-03: OAuth2 refresh failures propagate uncaught, breaking Outlook's documented "never throws" contract and hiding broken connections forever
-
-**File:** `apps/api/src/domains/connectors/oauth2.ts:79-133` (`ensureFreshToken`), `apps/api/src/domains/outlook/outlook.service.ts:153-159, 169-219, 230-301, 309-322`, `apps/api/src/workers/email.worker.ts:23-25`
-
-**Issue:** `connectors/oauth2.ts::ensureFreshToken` throws `AppError(502, 'Token refresh failed')` (or any other error from the `fetch`/`onRefreshed` calls) straight through — the only error handling is a `finally` block that releases the lock:
-```ts
-try {
-  ... // fetch, may throw
-  await onRefreshed(refreshed);
-  return refreshed;
-} finally {
-  await connectorsRepository.releaseLock(tenantId, connectionId);
-}
-```
-Unlike `connectors.service.ts`'s own `ensureFreshToken` (the demo-connector implementation, D-10), there is no `catch` here that records a `connection_logs` entry or calls `setStatus(..., 'needs_reauth', message)`. The lock is released cleanly, but the connection's `status` and `last_error` are never updated on a real refresh failure.
-
-`outlook.service.ts`'s private `ensureFreshToken` wrapper (line 309) calls the shared helper with no `try`/`catch` either, and its three public callers all document a no-throw contract explicitly in their JSDoc:
-- `getFreshAccessToken` (line 151): "**never throws**, so callers can degrade gracefully instead of failing a whole flow."
-- `syncCalendar` (line 168): "**never throws** into a scheduled/best-effort caller's happy path."
-- `syncEmails` (line 228): "**never throws** into a scheduled/best-effort caller's happy path."
-
-All three violate their own contract the moment a refresh_token is rejected by Microsoft (expired/revoked consent, the single most common real-world OAuth failure mode). Concretely:
-- `campaigns.service.ts` calls `outlookService.getFreshAccessToken(companyId)` directly (not wrapped in try/catch there either) — a broken mailbox connection will throw out of a campaign-send flow instead of degrading.
-- `email.worker.ts`'s scheduled sweep wraps calls in `Promise.allSettled` (line 23-25) but never inspects the settled results, so the rejection is silently swallowed with **no log line at all** — contrast with `telematics.worker.ts`'s `sweepCompany`, which explicitly catches and `console.error`s per-company failures.
-
-Net effect: once a company's Outlook refresh_token stops working, `connections.status` stays `'connected'` forever (nothing ever transitions it to `needs_reauth`), the UI never surfaces a reconnect prompt, and the scheduled sync silently no-ops every 15 minutes with zero operational visibility.
-
-**Fix:** Either (a) have `connectors/oauth2.ts::ensureFreshToken` catch refresh failures itself and call `connectorsRepository.setStatus(tenantId, connectionId, 'needs_reauth', message)` + an `insertLog` entry before releasing the lock (mirroring `connectors.service.ts`'s D-10 pattern), so every caller — Outlook now, Gmail in Phase 42 — gets this for free; or (b) wrap each call site in `outlook.service.ts` in a `try/catch` that persists the failure status and returns the documented graceful-degradation value. Option (a) is preferable since it's the one shared helper meant to serve every future OAuth2 connector.
+No new BLOCKER-severity defects were introduced by the fixes. However, two of the fixes have a residual gap worth flagging (see WR-04/WR-05 below), and three WARNINGs from the prior review round (webhook-secret provider confusion, lock-bypassing upserts, disabled connections still accepting webhooks) were **not** addressed by this gap-closure round and remain open — they're carried forward here since this review covers the same file set.
 
 ## Warnings
 
-### WR-01: Webhook secret lookup doesn't verify the connection's provider matches the route
+### WR-01: `ensureFreshToken`'s wrapper in `outlook.service.ts` returns a known-stale access token instead of signaling failure when refresh fails
+
+**File:** `apps/api/src/domains/outlook/outlook.service.ts:309-322` (private `ensureFreshToken`), consumed by `getFreshAccessToken:153-159`, `syncCalendar:169-179`, `syncEmails:230-237`
+
+**Issue:** CR-03 fixed `connectors/oauth2.ts::ensureFreshToken` so a failed refresh resolves `null` instead of throwing. But `outlook.service.ts`'s private wrapper collapses "refresh not needed" and "refresh failed" into the same fallback:
+```ts
+private async ensureFreshToken(companyId, connectionId, creds): Promise<OutlookCredentials> {
+  const refreshed = await oauthEnsureFreshToken(..., creds, ...);
+  return refreshed ? { ...creds, ...refreshed } : creds;   // <- creds is the ORIGINAL, still-expired object on failure
+}
+```
+When `oauthEnsureFreshToken` resolves `null` because the refresh *failed* (Microsoft rejected the refresh_token — the single most common real-world OAuth failure per the original CR-03 write-up), this wrapper returns the original `creds` unchanged. Since `creds.access_token` was already a truthy string (just expired), `getFreshAccessToken`'s `if (!creds.access_token) return null;` guard does **not** catch this — it returns the stale/known-dead token as if it were valid, contradicting its own JSDoc ("Returns null … when no token can be obtained").
+
+In practice the blast radius is limited: `oauth2.ts`'s catch block already flips `connections.status` to `needs_reauth` in the DB *before* returning, so the connection correctly surfaces as needing reconnect on the next `getStatus()` call, and every downstream Graph call already checks `res.ok` and degrades gracefully (`syncEmails`/`syncCalendar` return a `skipped` result; `campaigns.service.ts::createAndSend` marks a per-recipient `send_error`). So this doesn't crash, corrupt data, or hide the status flip — but it does mean one avoidable Graph API call is made per cycle with a token already known to be dead, and `outlook.service.test.ts` has no test covering "expired token + failed refresh" at all (all fixtures use a token expiring an hour in the future), so this path is unverified.
+
+**Fix:** Have the wrapper distinguish the two `null` cases, e.g. re-check `creds.expires_at` after the call and drop `access_token` if still expired:
+```ts
+private async ensureFreshToken(companyId, connectionId, creds): Promise<OutlookCredentials> {
+  const refreshed = await oauthEnsureFreshToken(..., creds, ...);
+  if (refreshed) return { ...creds, ...refreshed };
+  if (creds.expires_at && creds.expires_at <= Date.now()) return { ...creds, access_token: undefined };
+  return creds;
+}
+```
+and add a test exercising an expired token whose refresh fails, asserting `getFreshAccessToken`/`syncEmails`/`syncCalendar` all degrade to their documented "no token" result rather than attempting a Graph call.
+
+### WR-02: The atomic refresh lock prevents concurrent double-refresh but not a stale-creds refresh *after* a completed one
+
+**File:** `apps/api/src/domains/connectors/oauth2.ts:79-146` (also present in `connectors.service.ts`'s private `ensureFreshToken`, same pattern)
+
+**Issue:** `claimConnectionForRefresh`'s single atomic `UPDATE` correctly prevents two *concurrent* callers from both refreshing at once (documented and tested). It does **not** protect against a *sequential* race: caller A reads expired `creds` from `outlookRepository.find()`, starts a refresh, completes it, and releases the lock — all before caller B (which read the *same, now-stale* `creds` moments earlier, e.g. an overlapping `syncCalendar`/`syncEmails`/`getFreshAccessToken` call for the same company) reaches its own `claimConnectionForRefresh` call. B's claim succeeds (the lock is free again), and B then POSTs a refresh request using the `refresh_token` value it read *before* A's refresh rotated it. If the provider single-uses/rotates refresh tokens (Microsoft Entra ID does this for some app/flow configurations), B's request is rejected even though a perfectly good, newly-refreshed token already exists in the DB — and B's failure then flips a *healthy* connection to `needs_reauth`, forcing an unnecessary user reconnect.
+
+**Fix:** Re-read the connection's current `credentials_json` immediately *after* winning the claim (inside the lock), and use that as the source of `refresh_token` for the outbound request instead of the value captured before the claim — so a caller that lost the sequential race picks up the already-refreshed token instead of retrying with a dead one.
+
+## Carried forward from the prior review round (not addressed by this gap-closure)
+
+The following three WARNINGs from the previous `41-REVIEW.md` were not in scope for plans 41-08/09/10 (which targeted only CR-01/02/03) and remain unresolved in the current code:
+
+### WR-03: Webhook secret lookup still doesn't verify the connection's provider matches the route
 
 **File:** `apps/api/src/domains/integrations/webhook.service.ts:17-27`
 
-**Issue:** `getConnectionWebhookSecret(connectionId)` looks up the connection by id alone and returns its `webhook_secret` field if present, with no check that `connection.connector_id` is actually `'samsara'` (for `verifySamsaraConnectionSignature`) or `'geotab'` (for `verifyGeotabConnectionToken`). Today no other connector's credential shape happens to contain a `webhook_secret` key, so this is not currently exploitable, but it's a latent cross-provider confusion gap: a future connector (or a bug that copies fields between credential shapes) could let a Samsara webhook URL authenticate against a Geotab (or any other) connection's secret.
+`getConnectionWebhookSecret(connectionId)` still resolves any connection's `webhook_secret` by id alone, with no assertion that `connection.connector_id === 'samsara'`/`'geotab'` matching the calling route. Not currently exploitable (no other connector's credential shape has a `webhook_secret` key yet), but latent cross-provider confusion risk once Outlook/Gmail credentials also carry a `webhook_secret`-shaped field in the future.
 
-**Fix:** Assert `connection.connector_id === 'samsara'` / `'geotab'` inside `getConnectionWebhookSecret` (or pass the expected provider in and check it there), returning `null` (→ 404) on mismatch just like a missing connection.
+**Fix:** unchanged from prior review — assert the expected provider inside `getConnectionWebhookSecret` and treat a mismatch as "not found" (404).
 
-### WR-02: Reconnect/re-save upserts bypass the refresh lock and never clear stale locks
+### WR-04: Reconnect/re-save upserts still bypass the refresh lock and never clear stale locks
 
 **File:** `apps/api/src/domains/outlook/outlook.repository.ts:47-59` (`upsert`), `apps/api/src/domains/integrations/integrations.repository.ts:72-99` (`upsertCredential`)
 
-**Issue:** `connectors/oauth2.ts::ensureFreshToken` (CONN-05/Pitfall 10) guards refreshes with `claimConnectionForRefresh`'s atomic lock, but the write paths outside of the refresh flow — `outlookRepository.upsert()` (new OAuth handshake completing) and `integrationsRepository.upsertCredential()` (saving a new API key) — perform an unconditional `INSERT ... ON CONFLICT DO UPDATE` that ignores `locked_at` entirely. If a user reconnects while a background refresh holds the lock, the refresh's `onRefreshed` callback (which itself just calls the same unconditional `upsert`) can complete afterward and overwrite the fresh reconnect credentials with a token derived from the *old* refresh_token. Additionally, neither upsert clears `locked_at`/`locked_by` on write, unlike `connectorsRepository.disconnectConnection`'s WR-03 fix, which was specifically added so a disconnect always "wins" over a stale lock from an in-flight sweep.
+Both upserts remain unconditional `INSERT … ON CONFLICT DO UPDATE`s that ignore `locked_at`/`locked_by` entirely and never clear them — unlike `connectorsRepository.disconnectConnection`, which was specifically fixed (see its own WR-03 code comment) to force-clear `locked_at`/`locked_by` so a user action always wins over a stale in-flight lock. A reconnect/re-save that lands while a background refresh holds the lock can still be silently clobbered once that refresh's `onRefreshed` callback (itself just another unconditional upsert) completes afterward.
 
-**Fix:** Have both upserts also clear `locked_at = NULL, locked_by = NULL` on write (matching `disconnectConnection`'s precedent), and consider having the OAuth callback path (`handleCallback`) explicitly call `releaseLock`/short-circuit any in-flight refresh for that connection id before writing new credentials.
+**Fix:** unchanged from prior review — clear `locked_at = NULL, locked_by = NULL` in both upserts, matching `disconnectConnection`'s precedent.
 
-### WR-03: Manual raw-body stream reader has no error handling or size limit
-
-**File:** `apps/api/src/domains/integrations/integrations.routes.ts:25-39`
-
-**Issue:** `captureRawBody` attaches `req.on('data', …)` / `req.on('end', …)` but no `req.on('error', …)` or `req.on('aborted', …)` handler, and buffers the entire body into memory with no size cap. If a client aborts mid-request, `next()` is never called and the middleware chain hangs indefinitely (compounds CR-01: once CR-01 is fixed and the stream is actually live here, this becomes reachable). There's also no protection against an oversized payload being fully buffered before any validation runs.
-
-**Fix:** Replace the manual stream-reading with `express.json({ verify })` or `express.raw({ limit: '256kb', type: 'application/json' })` scoped to this route (see CR-01 fix), which gives size-limiting and error handling for free instead of hand-rolling it.
-
-### WR-04: Scheduled worker discards `Promise.allSettled` failures with zero logging
-
-**File:** `apps/api/src/workers/email.worker.ts:23-25`
-
-**Issue:**
-```ts
-await Promise.allSettled(
-  mailboxes.map((mb) => outlookService.syncEmails(mb.company_id, null)),
-);
-```
-The settled results (including any `status: 'rejected'` entries — see CR-03) are never inspected or logged. Contrast with `telematics.worker.ts`'s `sweepCompany`, which explicitly `console.error`s failures per company before returning. This means any exception thrown out of `syncEmails` for one company is completely invisible in the logs, making CR-03 even harder to notice operationally.
-
-**Fix:** Iterate the settled results and `console.error` any `rejected` entries with the associated `company_id`, mirroring `telematics.worker.ts`'s per-company error logging.
-
-### WR-05: Disabling a connection doesn't stop its inbound webhooks from being verified/processed
+### WR-05: Disabling a connection still doesn't stop its inbound webhooks from being verified/processed
 
 **File:** `apps/api/src/domains/integrations/webhook.service.ts:17-27, 36-93`
 
-**Issue:** `getConnectionWebhookSecret` / `verifySamsaraConnectionSignature` / `verifyGeotabConnectionToken` only check `credentials_json`/`webhook_secret` presence — they never check `connection.enabled`. Per `connectors.service.ts`'s own D-09 doc comment, "enable/disable is a lightweight toggle" that's supposed to structurally pause background activity (the health-check sweep explicitly filters `WHERE enabled = true`). A user who disables a Samsara/Geotab connection from the UI would reasonably expect inbound webhooks to also stop being accepted/processed, but today a disabled-but-still-credentialed connection continues to authenticate and process incoming webhook payloads.
+`getConnectionWebhookSecret`/`verifySamsaraConnectionSignature`/`verifyGeotabConnectionToken` still never check `connection.enabled`. Per `connectors.service.ts`'s own D-09 doc comment, disabling a connection is supposed to structurally pause all background activity; today a disabled-but-still-credentialed Samsara/Geotab connection continues to authenticate and process inbound webhook payloads.
 
-**Fix:** Add an `connection.enabled` check in `getConnectionWebhookSecret` (treat disabled the same as "no secret" → 404, or a more specific "connection disabled" response) so pausing a connection also pauses its webhook intake.
+**Fix:** unchanged from prior review — add an `enabled` check in `getConnectionWebhookSecret`, treating disabled the same as "no secret" (404).
+
+## Info
+
+### IN-01: Stale error message still references the removed `captureRawBody` middleware
+
+**File:** `apps/api/src/domains/integrations/webhook.service.ts:41`
+
+**Issue:** `if (!rawBody) throw new AppError(400, 'Raw request body is missing — captureRawBody middleware must precede this route');` — `captureRawBody` no longer exists anywhere in the codebase (removed as part of the CR-01 fix; raw-body capture now happens via `express.json()`'s `verify` hook in `server.ts`). A future engineer debugging a missing `rawBody` in production would be pointed at a middleware that doesn't exist.
+
+**Fix:** Update the message to reference the actual mechanism, e.g. `'Raw request body is missing — express.json()'s verify hook in server.ts must run before this route'`.
+
+### IN-02: `verifyTrustedPublicRequest`'s `| null` return type is dead — every branch either returns a value or throws
+
+**File:** `apps/api/src/domains/integrations/webhook.service.ts:134-152`, called with a non-null assertion at `apps/api/src/domains/yard/gate.controller.ts:30-33, 56-59`
+
+**Issue:** `verifyTrustedPublicRequest`'s signature is `Promise<TrustedGateIdentity | null>`, but tracing all four `switch` branches shows every path either returns a `TrustedGateIdentity` object or throws an `AppError` — none return `null`. Both call sites in `gate.controller.ts` compensate with a non-null assertion (`(await verifyTrustedPublicRequest({...}))!`), which silently suppresses type-checking if a future edge case is added that *does* legitimately return `null`.
+
+**Fix:** Narrow the return type to `Promise<TrustedGateIdentity>` (drop `| null`) and remove the `!` assertions at both call sites, or if `null` is meant to be a real future possibility, handle it explicitly at the call sites instead of asserting it away.
+
+### IN-03: `server.ts`'s CR-01 comment overstates the scope of the global JSON parser
+
+**File:** `apps/api/src/server.ts:65-82`
+
+**Issue:** The comment says the `express.json({ verify })` middleware "runs globally, ahead of route dispatch, for every request under `/api/v1`" — but it's registered with no path prefix (`app.use(express.json({...}))`), so it actually runs for *every* request to the app (legacy `/api/auth`, `/api/documents`, `/api/webhooks`, `/api/pod`, etc.), not just `/api/v1`. This isn't a functional problem (non-JSON content types are unaffected), just a documentation accuracy issue for future readers reasoning about middleware scope.
+
+**Fix:** Reword to "runs globally, ahead of route dispatch, for every request" (drop the `/api/v1`-specific framing).
+
+### IN-04: `telematics.worker.ts`'s worker/scheduler are still never started
+
+**File:** `apps/api/src/workers/telematics.worker.ts:223, 274`; `apps/api/src/server.ts`
+
+**Issue:** `startTelematicsWorker` and `scheduleTelematicsSync` are exported but never imported or invoked from `server.ts`'s `bootstrap()` (which does start `startEmailWorker`, `startEventOutboxWorker`, and `startConnectorHealthCheckWorker`). This predates Phase 41 (confirmed via `git log`/`git diff` against the pre-phase base — the file was never wired up), so it isn't a regression introduced by this phase, but Plan 41-07 touched this same file (repointing it to `connections` + shared `secretBox`) without wiring it up, and `telematics.worker.test.ts` in this same file set only unit-tests the exported helpers, not that the worker actually runs. Until it's started, `connections` rows for `samsara`/`geotab` never get a real (simulated) location sweep — `telematics.service.ts`'s demo-fallback path is what dispatchers actually see today regardless of connection status.
+
+**Fix:** Either wire `startTelematicsWorker()`/`scheduleTelematicsSync()` into `server.ts`'s `bootstrap()` alongside the other workers, or, if this is intentionally deferred to a later phase, leave a `// TODO(phase-NN):` marker in `server.ts` near the other `start*Worker()` calls so the gap is discoverable instead of silent.
 
 ---
 
-_Reviewed: 2026-07-29T00:00:00Z_
+_Reviewed: 2026-07-30T00:00:00Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
