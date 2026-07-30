@@ -85,3 +85,11 @@ None - no external service configuration required.
 ---
 *Phase: 41-outlook-webhooks-migration*
 *Completed: 2026-07-30*
+
+## Self-Check: PASSED
+
+- FOUND: apps/api/src/domains/integrations/integrations.service.ts
+- FOUND: apps/api/src/domains/integrations/integrations.service.test.ts
+- FOUND: .planning/phases/41-outlook-webhooks-migration/41-09-SUMMARY.md
+- FOUND commit: b28700e (fix: saveIntegration webhook_secret)
+- FOUND commit: 3ec5d69 (docs: SUMMARY.md)
