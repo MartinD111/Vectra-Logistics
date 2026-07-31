@@ -355,8 +355,25 @@ Plans:
   2. The Gmail connection supports connect/refresh, an on-demand health check, enable/disable, and a visible run/attempt log — exercising every piece of the CONN and CMIG schema and helper code.
   3. No Gmail-specific hardcoded path exists outside the generic connector lifecycle.
 
-**Plans**: TBD
+**Plans**: 4 plans across 4 waves
 **Research flag**: yes — Gmail's specific OAuth2 scopes/API shape (vs. Outlook/Graph) are external-API-specific and not yet verified beyond "OAuth2-shaped and well-documented"; confirm the concrete API surface during planning.
+
+Plans:
+**Wave 1**
+
+- [ ] 42-01-PLAN.md — Contracts: oauth2.ts extraAuthorizeParams, 035_gmail_connector.sql catalog seed + GOOGLE_* env vars, connectors.repository.ts widened health-check sweep claim
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 42-02-PLAN.md — connectors.service.ts real Gmail OAuth2 branch (connect/callback/refresh/health-check) + connectors.controller.ts/connectors.routes.ts callback wiring
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 42-03-PLAN.md — Frontend: connectors.api.ts ConnectResult union, useConnectors.ts redirect branch, integrations/page.tsx Gmail card mount
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 42-04-PLAN.md — Full suite + live callback-route auth-bypass curl proof + live end-to-end verification checkpoint
 
 ## Progress
 
@@ -386,7 +403,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
 | 40. Connector Registry Foundation | v7.0 | 8/8 | Complete    | 2026-07-28 |
 | 41. Outlook + Webhooks Migration | v7.0 | 10/10 | Complete    | 2026-07-31 |
-| 42. Gmail Connector, End to End | v7.0 | 0/TBD | Not started | - |
+| 42. Gmail Connector, End to End | v7.0 | 0/4 | Not started | - |
 
 ---
 *Roadmap updated: 2026-07-29 — Phase 41 gap-closure plans 41-08/09/10 created (3 plans, 1 wave, run in parallel) per 41-VERIFICATION.md. Next: `/gsd:execute-phase 41 --gaps-only`.*
