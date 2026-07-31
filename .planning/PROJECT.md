@@ -87,6 +87,8 @@ Dispatchers must never be able to assign a load to a client who is over their cr
 
 **Completed:** v7.0 Phase 40 Connector Registry Foundation (2026-07-28) - 8 plans across 7 waves, all 6 requirements (CONN-01/02/03/04/05/06). Code review found and fixed 2 critical issues (CR-01: disconnected connections silently resurrected to "connected" by the background health-check sweep; CR-02: connector API responses leaked the encrypted credential envelope and lock metadata to any authenticated tenant user) plus 4 warnings, before verification. Live end-to-end checkpoint (connect → toggle → test → scheduled sweep → forced re-auth → disconnect → action-invoke) approved by operator, but predated the code-review fixes — two fixed behaviors (CR-01, WR-02) are tracked as pending human UAT in `40-HUMAN-UAT.md` rather than re-verified live in this environment (no functioning Docker/Postgres/Redis available).
 
+**Completed:** v7.0 Phase 41 Outlook + Webhooks Migration (2026-07-31) - 10 plans across 2 waves plus 3 gap-closure plans, all 3 requirements (CMIG-01/02/03). Outlook's OAuth2 mechanics and data layer were migrated onto the generic connector lifecycle; the legacy `integration_credentials`/`api_credentials` tables were reconciled into `connections` and retired; Samsara/Geotab webhooks moved from global per-provider-type secrets to per-connection encrypted secrets; the dead, unauthenticated legacy webhook/integration mount was deleted. First code review found 3 BLOCKER-severity gaps (CR-01: the webhook raw-body stream was consumed by the global `express.json()` parser before the route-local listener could ever attach, hanging every request; CR-02: `saveIntegration` never generated a `webhook_secret`, so new/re-saved connections would 404 on webhook verification; CR-03: the new shared `oauth2.ts::ensureFreshToken` threw uncaught on refresh failure, breaking a "never throws" contract 3 callers relied on) — all 3 closed by gap-closure plans 41-08/09/10 and independently re-verified against current code. Live-Postgres confirmation of the DB-backed webhook tests is tracked as pending human UAT in `41-HUMAN-UAT.md` (no functioning Docker/Postgres available in this environment).
+
 ## Next Milestone Goals
 
 v7.0 Mini Program v3 & Connector Lifecycle is the active milestone (see Current Milestone above). Phase numbering continues from v6 (ended at Phase 34) → v7 starts at Phase 35.
@@ -144,4 +146,4 @@ After each milestone:
 3. Preserve core value unless the business priority explicitly changes.
 
 ---
-*Last updated: 2026-07-28 — v7.0 Phase 40 (Connector Registry Foundation) complete.*
+*Last updated: 2026-07-31 — v7.0 Phase 41 (Outlook + Webhooks Migration) complete.*
