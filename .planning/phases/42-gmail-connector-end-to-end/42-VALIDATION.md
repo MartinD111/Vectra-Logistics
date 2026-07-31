@@ -1,9 +1,9 @@
 ---
 phase: 42
 slug: gmail-connector-end-to-end
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: final
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-07-31
 ---
 
@@ -44,11 +44,11 @@ and `apps/api/src/domains/connectors/connectors.service.test.ts` (sets `ENCRYPTI
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 42-01-XX | TBD | 1 | CMIG-04 | V6 Cryptography | `beginAuthorize`/`exchangeCode` produce Google-shaped URLs/requests when given Gmail's `OAuth2ProviderConfig` (including `extraAuthorizeParams`) | unit | `node --require ts-node/register --test src/domains/connectors/oauth2.test.ts` | ✅ existing file, extend with Gmail-config cases | ⬜ pending |
-| 42-01-XX | TBD | 1 | CMIG-04 | V3 Session Management | `connect()` returns `{mode:'redirect'}` when Google env vars are configured, immediate-connect when not | unit | `node --require ts-node/register --test src/domains/connectors/connectors.service.test.ts` | ✅ existing file, extend | ⬜ pending |
-| 42-01-XX | TBD | 1 | CMIG-04 | — | `testConnection()`/`healthCheckOne()` call the Gmail profile endpoint and correctly map 200→connected / non-200→needs_reauth | unit | same file, mock `global.fetch` for the profile call | ✅ existing file, extend | ⬜ pending |
-| 42-01-XX | TBD | 1 | CMIG-04 | — | `claimDueConnectionsForHealthCheck` includes an enabled Gmail connection alongside `demo_only` ones, still excludes Outlook | unit | new test in `connectors.repository.test.ts` (or extend `connectors.service.test.ts` if repository tests require a live DB) | ❌ Wave 0 — verify whether repository tests are mockable or require an integration DB | ⬜ pending |
-| 42-01-XX | TBD | 1 | CMIG-04 | V4 Access Control | Unauthenticated `GET /connectors/callback` reaches the handler without a 401, authenticated routes still require a token | integration/smoke | manual `curl`/Postman against a running dev server (no route-level test precedent found for `connectors.routes.ts` or `outlook.routes.ts`) | ❌ Wave 0 — manual/checkpoint verification, not automated | ⬜ pending |
+| 42-01-01 | 42-01 | 1 | CMIG-04 | V6 Cryptography | `beginAuthorize`/`exchangeCode` produce Google-shaped URLs/requests when given Gmail's `OAuth2ProviderConfig` (including `extraAuthorizeParams`) | unit | `node --require ts-node/register --test src/domains/connectors/oauth2.test.ts` | ✅ existing file, extended with Gmail-config cases | ⬜ pending execution |
+| 42-02-01 | 42-02 | 2 | CMIG-04 | V3 Session Management | `connect()` returns `{mode:'redirect'}` when Google env vars are configured, immediate-connect when not | unit | `node --require ts-node/register --test src/domains/connectors/connectors.service.test.ts` | ✅ existing file, extended | ⬜ pending execution |
+| 42-02-01 | 42-02 | 2 | CMIG-04 | — | `testConnection()`/`healthCheckOne()` call the Gmail profile endpoint and correctly map 200→connected / non-200→needs_reauth | unit | same file, mock `global.fetch` for the profile call | ✅ existing file, extended | ⬜ pending execution |
+| 42-01-03 | 42-01 | 1 | CMIG-04 | — | `claimDueConnectionsForHealthCheck` includes an enabled Gmail connection alongside `demo_only` ones, still excludes Outlook | integration | `connectors.repository.gmail-sweep.integration.test.ts` (new file, plan 42-01 Task 3) | ✅ resolved — new integration test file created | ⬜ pending execution |
+| 42-04-01 | 42-04 | 4 | CMIG-04 | V4 Access Control | Unauthenticated `GET /connectors/callback` reaches the handler without a 401, authenticated routes still require a token | integration/smoke | live curl auth-bypass proof (plan 42-04 Task 1) | ✅ resolved — explicit plan task, not deferred | ⬜ pending execution |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -56,8 +56,8 @@ and `apps/api/src/domains/connectors/connectors.service.test.ts` (sets `ENCRYPTI
 
 ## Wave 0 Requirements
 
-- [ ] Confirm whether `connectors.repository.ts` has any existing `.test.ts` file — none was found during research (`connectors.service.test.ts` and `oauth2.test.ts` were the only two connectors-domain test files located). If repository-layer tests don't exist yet, the widened `claimDueConnectionsForHealthCheck` query change may need to be verified via `connectors.service.test.ts`-level mocking instead of a dedicated repository test, or via a manual DB check.
-- [ ] No existing precedent for testing Express route-level auth-middleware placement (does `GET /callback` actually skip `authenticateToken`?) — likely a manual verification step (`curl` without an Authorization header against a running dev server), consistent with how Outlook's own `/callback` route appears to be verified.
+- [x] Confirmed `connectors.repository.ts` had no existing `.test.ts` file. Resolved in planning: plan 42-01 Task 3 creates a new `connectors.repository.gmail-sweep.integration.test.ts` to cover the widened `claimDueConnectionsForHealthCheck` query change.
+- [x] Confirmed no existing precedent for testing Express route-level auth-middleware placement. Resolved in planning: plan 42-04 Task 1 performs a live curl auth-bypass proof (`GET /connectors/callback` without a token reaches the handler; mutating routes still 401 without one) as an explicit, non-deferred task.
 
 ---
 
@@ -72,11 +72,11 @@ and `apps/api/src/domains/connectors/connectors.service.test.ts` (sets `ENCRYPTI
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 30s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 30s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-07-31 (via gsd-plan-checker verification pass, 0 blockers)

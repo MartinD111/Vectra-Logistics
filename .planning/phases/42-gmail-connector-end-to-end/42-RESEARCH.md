@@ -516,17 +516,19 @@ router.post('/connect', authenticateToken, connect);
 the two LOW-risk assumptions above are about unrecognized-extra-param tolerance, which is a
 one-time empirical check during execution, not a planning blocker.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Should the widened health-check sweep filter be `connector_id = 'gmail'` (hardcoded) or a new `connector_definitions.demo_only`-adjacent column (e.g. `supports_generic_sweep BOOLEAN`)?**
    - What we know: hardcoding `'gmail'` into `connectors.repository.ts`'s SQL works and is minimal, but reintroduces a connector-specific `if` into otherwise-generic code — arguably in tension with D-02's "prove the seam is generic" framing.
    - What's unclear: whether a third real OAuth2 connector is likely enough, soon enough, to justify a schema column now vs. YAGNI.
    - Recommendation: hardcode `connector_id = 'gmail'` for this phase (matches the scope of "prove it works for one new connector," not "build a fully generic N-connector sweep dispatcher") — but flag the column-based alternative in the plan as a note for whoever adds connector #3.
+   - **RESOLVED:** hardcoded `connector_id = 'gmail'`, adopted verbatim in 42-01 Task 3's SQL change to `claimDueConnectionsForHealthCheck`.
 
 2. **Does `handleOAuthCallback` need its own DTO/Zod validation for `code`/`state` query params, or is it fine to follow Outlook's precedent of just checking `if (!code || !state)`?**
    - What we know: `outlook.controller.ts::callback` does raw presence checks, no Zod schema, and redirects to an error page rather than throwing — this is intentional since it's an unauthenticated GET a hostile actor could hit with malformed params, and a raw 400 JSON error would be a worse UX than a redirect.
    - What's unclear: whether the project's Zod-everywhere convention should still apply here for consistency, even though the existing precedent doesn't use it.
    - Recommendation: mirror Outlook's precedent exactly (raw presence check + redirect-on-failure) for consistency with the one existing OAuth callback in this codebase — don't introduce a new validation style for this one route.
+   - **RESOLVED:** mirrored Outlook's precedent (raw presence check, no Zod), adopted verbatim in 42-02 Task 2's `oauthCallback` handler.
 
 ## Environment Availability
 
