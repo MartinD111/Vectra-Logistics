@@ -68,9 +68,9 @@ Generic Integration Engine. Independent of the plugin-side categories except for
 
 Retires the hardcoded paths onto the new lifecycle and proves the seam end-to-end.
 
-- [ ] **CMIG-01**: Outlook is migrated onto the connector lifecycle, with its OAuth2 mechanics extracted into a shared `connectors/oauth2.ts` helper and the domain repointed at the generic `connections` table.
-- [ ] **CMIG-02**: Inbound webhooks are migrated onto the lifecycle with per-connection encrypted secrets generated at connect time, retiring the global per-provider-type secrets; a negative test proves company A's webhook secret cannot authenticate company B's traffic.
-- [ ] **CMIG-03**: The two legacy, mutually-unaware credential tables (`integration_credentials`, `api_credentials`) are reconciled into the generic `connections` table via a numbered migration, the legacy table(s) retired with no parallel path, and `fleet/telematics` repointed at the reconciled table.
+- [x] **CMIG-01**: Outlook is migrated onto the connector lifecycle, with its OAuth2 mechanics extracted into a shared `connectors/oauth2.ts` helper and the domain repointed at the generic `connections` table.
+- [x] **CMIG-02**: Inbound webhooks are migrated onto the lifecycle with per-connection encrypted secrets generated at connect time, retiring the global per-provider-type secrets; a negative test proves company A's webhook secret cannot authenticate company B's traffic.
+- [x] **CMIG-03**: The two legacy, mutually-unaware credential tables (`integration_credentials`, `api_credentials`) are reconciled into the generic `connections` table via a numbered migration, the legacy table(s) retired with no parallel path, and `fleet/telematics` repointed at the reconciled table.
 - [ ] **CMIG-04**: A new Gmail connector is built end-to-end on the new lifecycle (catalog entry, OAuth2 connect/refresh, health check, enable/disable, logs), exercising every piece of the CONN + CMIG schema and helper code.
 
 ## v2 Requirements
@@ -138,9 +138,9 @@ Which phases cover which requirements. Populated during roadmap creation.
 | CONN-04 | Phase 40 | Complete |
 | CONN-05 | Phase 40 | Complete |
 | CONN-06 | Phase 40 | Complete |
-| CMIG-01 | Phase 41 | Pending |
-| CMIG-02 | Phase 41 | Pending |
-| CMIG-03 | Phase 41 | Pending |
+| CMIG-01 | Phase 41 | Complete |
+| CMIG-02 | Phase 41 | Complete |
+| CMIG-03 | Phase 41 | Complete |
 | CMIG-04 | Phase 42 | Pending |
 
 **Coverage:**
