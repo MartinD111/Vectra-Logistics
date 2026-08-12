@@ -85,7 +85,7 @@ Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-
 - [x] **Phase 40: Connector Registry Foundation** - Generic connector catalog + per-tenant connection lifecycle (auth/health/enable-disable/logs), reusing the existing secret envelope.
  (completed 2026-07-28)
 - [x] **Phase 41: Outlook + Webhooks Migration** - Retires the two hardcoded integration paths onto the generic connector lifecycle, closing the cross-tenant webhook-secret gap. (10 plans across 3 waves) (gaps found 2026-07-29 - see 41-VERIFICATION.md; gap-closure plans 41-08/09/10 created 2026-07-29) (completed 2026-07-30)
-- [ ] **Phase 42: Gmail Connector, End to End** - A new connector built entirely on the finished generic lifecycle, proving the seam.
+- [x] **Phase 42: Gmail Connector, End to End** - A new connector built entirely on the finished generic lifecycle, proving the seam. (completed 2026-08-12)
 
 ## Phase Details
 
@@ -373,7 +373,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 42-04-PLAN.md — Full suite + live callback-route auth-bypass curl proof + live end-to-end verification checkpoint
+- [x] 42-04-PLAN.md — Full suite + live callback-route auth-bypass curl proof + live end-to-end verification checkpoint
 
 ## Progress
 
@@ -403,7 +403,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
 | 40. Connector Registry Foundation | v7.0 | 8/8 | Complete    | 2026-07-28 |
 | 41. Outlook + Webhooks Migration | v7.0 | 10/10 | Complete    | 2026-07-31 |
-| 42. Gmail Connector, End to End | v7.0 | 3/4 | In Progress|  |
+| 42. Gmail Connector, End to End | v7.0 | 4/4 | Complete   | 2026-08-12 |
 
 ---
 *Roadmap updated: 2026-07-29 — Phase 41 gap-closure plans 41-08/09/10 created (3 plans, 1 wave, run in parallel) per 41-VERIFICATION.md. Next: `/gsd:execute-phase 41 --gaps-only`.*
