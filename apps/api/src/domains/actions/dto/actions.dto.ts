@@ -49,6 +49,16 @@ const ActionConnectorInvokeOutputSchema = z.object({
   result: z.record(z.string(), z.unknown()),
 });
 
+const ActionLoadAssignInputSchema = z.object({
+  client_id: z.string().optional(),
+  load_amount: z.number().min(0).optional(),
+});
+
+const ActionLoadAssignOutputSchema = z.object({
+  status: z.string(),
+  client_id: z.string().nullable(),
+});
+
 // Registries indexed by ActionKind — actions.service.ts (Plan 35-05) indexes
 // into these after the outer envelope confirms the kind is valid.
 
@@ -57,6 +67,7 @@ export const ACTION_INPUT_SCHEMAS: Record<ActionKind, z.ZodTypeAny> = {
   'action.workflow.run': ActionWorkflowRunInputSchema,
   'action.record.update': ActionRecordUpdateInputSchema,
   'action.connector.invoke': ActionConnectorInvokeInputSchema,
+  'action.load.assign': ActionLoadAssignInputSchema,
 };
 
 export const ACTION_OUTPUT_SCHEMAS: Record<ActionKind, z.ZodTypeAny> = {
@@ -64,6 +75,7 @@ export const ACTION_OUTPUT_SCHEMAS: Record<ActionKind, z.ZodTypeAny> = {
   'action.workflow.run': ActionWorkflowRunOutputSchema,
   'action.record.update': ActionRecordUpdateOutputSchema,
   'action.connector.invoke': ActionConnectorInvokeOutputSchema,
+  'action.load.assign': ActionLoadAssignOutputSchema,
 };
 
 // z.enum(ACTION_KINDS) on action_kind is what makes ACT-01's "invoking an
