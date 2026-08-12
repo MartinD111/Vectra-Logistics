@@ -28,12 +28,13 @@ See: .planning/PROJECT.md (updated 2026-08-12)
 - [x] Phase 46: Credit Risk KPI Engine Wiring
 - [x] Phase 47: Telematics & Map Updates
 - [x] Phase 48: Action-Driven Notifications
+- [x] Phase 49: Verify Core Models
 
 ## Current State
 
-- **Current Phase:** 48
+- **Current Phase:** 49
 - **Phase Status:** COMPLETED
-- **Recent Progress:** Completed Phase 48 (Action-Driven Notifications) implementation and automated unit tests.
+- **Recent Progress:** Completed Phase 49 (Verify Core Models) by documenting verification of Shipments, Loads, and generic Collection Views.
 
 ## Accumulated Context
 
