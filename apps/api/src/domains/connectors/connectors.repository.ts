@@ -207,10 +207,11 @@ class ConnectorsRepository {
   // Postgres's own execution, not across two separate db.query() calls.
   // demo_only-scoped: Phase 41 starts writing real (non-demo) connector rows
   // — Outlook — into this same connections table, and
-  // connectorsService.ensureFreshToken's only implemented refresh strategy
-  // (simulateCredentials) is Test-Connector-only. Without this filter, the
-  // scheduled sweep would periodically overwrite a real Outlook
-  // access/refresh token with a fabricated demo_at_.../demo_rt_... string.
+  // Scheduled health-check sweep claim query. Filtered to demo_only connectors
+  // and Gmail (Phase 42) — Outlook manages its own background sync/refresh
+  // outside this sweep in outlook.service.ts. Gmail (Phase 42) is now included
+  // alongside demo_only rows because, unlike Outlook, Gmail's refresh is
+  // implemented generically in connectors.service.ts and is safe for this sweep to drive.
   async claimDueConnectionsForHealthCheck(workerId: string, limit = 25): Promise<ConnectionRow[]> {
     const { rows } = await db.query<ConnectionRow>(
       `WITH due AS (
@@ -219,7 +220,7 @@ class ConnectorsRepository {
          JOIN connector_definitions cd ON cd.id = c.connector_id
          WHERE c.enabled = true
            AND c.status <> 'disconnected'
-           AND cd.demo_only = true
+           AND (cd.demo_only = true OR cd.id = 'gmail')
            AND (
              c.next_health_check_at <= NOW()
              OR (c.locked_at IS NOT NULL AND c.locked_at < NOW() - INTERVAL '5 minutes')
