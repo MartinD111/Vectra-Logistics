@@ -38,7 +38,13 @@ export function useConnectConnector() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (connectorId: string) => connectorsApi.connect(connectorId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.catalog }),
+    onSuccess: (result) => {
+      if (result.mode === 'redirect') {
+        window.location.href = result.authorizeUrl;
+      } else {
+        qc.invalidateQueries({ queryKey: qk.catalog });
+      }
+    },
   });
 }
 

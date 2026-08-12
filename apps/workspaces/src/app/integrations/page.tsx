@@ -347,6 +347,7 @@ export default function IntegrationsPage() {
         {/* ── Live connections ── */}
         <OutlookCard />
         <ConnectorCard connectorId="test-connector" />
+        <ConnectorCard connectorId="gmail" />
 
         {/* ── Tab Navigation ── */}
         <div className="flex flex-wrap gap-0 border-b border-gray-200 dark:border-dark-border mb-8">
