@@ -9,12 +9,12 @@
 - **Phase 54**: NOTIF-01, NOTIF-02
 
 ## Core Operations & Data Models (CORE)
-- [ ] **CORE-01**: User can create and manage lifecycle of shipments as collection records
-- [ ] **CORE-02**: User can build loads by grouping multiple shipments together
+- [x] **CORE-01**: User can create and manage lifecycle of shipments as collection records
+- [x] **CORE-02**: User can build loads by grouping multiple shipments together
 - [ ] **CORE-03**: User can assign carriers and drivers to a load
 - [ ] **CORE-04**: User can define and reorder a sequence of stops for a load
 - [ ] **CORE-05**: System blocks load assignment to clients who exceed their credit limit, with visual indicator and 403 response
-- [ ] **CORE-06**: User can manage shipments, loads, and stops using unified collection views (board/table)
+- [x] **CORE-06**: User can manage shipments, loads, and stops using unified collection views (board/table)
 
 ## Execution & Telematics (EXEC)
 - [ ] **EXEC-01**: User can view driver status updates (dispatched, arrived, loaded, in transit, delivered)

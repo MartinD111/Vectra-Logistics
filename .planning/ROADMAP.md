@@ -10,7 +10,7 @@
 | 46 | Execution & Overrides | Manual stop status overrides and driver updates | EXEC-01, EXEC-02 | 2 |
 | 47 | Telematics & Mapping | 1/1 | Complete   | 2026-08-12 |
 | 48 | Action-Driven Notifications | Dispatch actions emit events for email and workflows | NOTIF-01, NOTIF-02 | 2 |
-| 49 | Verify Core Models | Missing verification for Phase 43 | CORE-01, CORE-02, CORE-06 | 1 |
+| 49 | Verify Core Models | 1/1 | Complete   | 2026-08-12 |
 | 50 | Implement Carrier & Driver Dispatching | Close uncompleted Phase 44 gaps | CORE-03, CORE-04 | 3 |
 | 51 | Verify Risk Semaphore | Missing verification for Phase 45 | CORE-05 | 1 |
 | 52 | Implement Telematics Status | Close missing Phase 46 gaps | EXEC-01, EXEC-02 | 3 |
