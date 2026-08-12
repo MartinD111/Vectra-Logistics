@@ -6,7 +6,7 @@
 |---|-------|------|--------------|------------------|
 | 43 | Logistics Core Models | Shipment and load creation using collection_records and collection-views | CORE-01, CORE-02, CORE-06 | 3 |
 | 44 | Carrier & Driver Dispatching | Assign carriers, drivers, and build stop sequences | CORE-03, CORE-04 | 3 |
-| 45 | Risk Semaphore Enforcement | Credit limit hard block on load assignment using action framework | CORE-05 | 2 |
+| 45 | Risk Semaphore Enforcement | 1/1 | Complete   | 2026-08-12 |
 | 46 | Execution & Overrides | Manual stop status overrides and driver updates | EXEC-01, EXEC-02 | 2 |
 | 47 | Telematics & Mapping | Real-time map views and automated arrival via Samsara/Geotab | EXEC-03, EXEC-04 | 3 |
 | 48 | Action-Driven Notifications | Dispatch actions emit events for email and workflows | NOTIF-01, NOTIF-02 | 2 |

@@ -13,7 +13,7 @@
 - [ ] **CORE-02**: User can build loads by grouping multiple shipments together
 - [ ] **CORE-03**: User can assign carriers and drivers to a load
 - [ ] **CORE-04**: User can define and reorder a sequence of stops for a load
-- [ ] **CORE-05**: System blocks load assignment to clients who exceed their credit limit, with visual indicator and 403 response
+- [x] **CORE-05**: System blocks load assignment to clients who exceed their credit limit, with visual indicator and 403 response
 - [ ] **CORE-06**: User can manage shipments, loads, and stops using unified collection views (board/table)
 
 ## Execution & Telematics (EXEC)
