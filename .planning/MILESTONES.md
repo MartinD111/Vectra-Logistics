@@ -1,5 +1,21 @@
 # Milestones
 
+## v7.0 Mini Program v3 & Connector Lifecycle (Shipped: 2026-08-12)
+
+**Phases completed:** 8 phases, 56 plans, 104 tasks
+
+**Key accomplishments:**
+
+- Wired the `actions` domain onto the main HTTP router — thin controller delegates, capability-gated routes, and mounting — then had the operator confirm the whole phase works end-to-end against a live API and database (D-04).
+- Additive `durableAction` field on `PluginBlockManifest` with closed-vocabulary validation restricted to the 2 real (non-501) action handlers, a mirrored `actions.api.ts` frontend client for `POST /api/v1/actions/invoke`, and an automated text-parsing drift test enforcing frontend/backend allow-list lockstep.
+- Extended `DynamicBlockView.tsx`'s `runAction()` to call the real `POST /api/v1/actions/invoke` endpoint strictly after the sandbox call returns, using one fresh per-click UUID reused across both idempotency-key fields, and shipped a working "Run Workflow" builtin plugin proving the whole chain end-to-end.
+- Operator accepted Phase 36 as code-complete (Waves 1 & 2 shipped and green); the live, human-verified end-to-end proof (real `workflow_runs` row, double-click idempotency, failure-path inline error) is recorded as deferred human-UAT rather than executed during this run.
+- Human operator confirmed all 8 live verification steps of the AI-plugin-authoring flow (generate, preview, save, grant, and duplicate-id collision auto-suffix) against a real running API + Postgres + workspaces frontend, closing out Phase 38 with live evidence for all three success criteria
+- Live end-to-end verification of the marketplace publish/review/install-from-catalog flow — user confirmed all 11 checkpoint steps pass against a running stack
+- Operator-confirmed live walkthrough of the full connector lifecycle (connect/disable/enable/test/scheduled-health-check/re-auth/disconnect/action-invoke) against the real running stack, closing out CONN-01 through CONN-06.
+
+---
+
 ## v6.0 Unified Workspace Hierarchy (Shipped: 2026-07-20)
 
 **Phases completed:** 4 phases, 21 plans, 35 tasks
