@@ -34,7 +34,8 @@ export function PodTrackerView({ block }: { block: PodTrackerBlockType }) {
   const delivered = (requests ?? []).filter((r) => r.status === 'delivered');
 
   const selectedClient = (clients ?? []).find((c) => c.id === clientId);
-  const isOverLimit = !!selectedClient && selectedClient.outstanding_balance >= selectedClient.credit_limit;
+  const loadAmount = rate ? Number(rate) : 0;
+  const isOverLimit = !!selectedClient && selectedClient.outstanding_balance + loadAmount > selectedClient.credit_limit;
 
   const submit = () => {
     if (!label.trim()) return;
@@ -79,10 +80,17 @@ export function PodTrackerView({ block }: { block: PodTrackerBlockType }) {
             </select>
             <input value={rate} onChange={(e) => setRate(e.target.value)} type="number"
               placeholder="Rate €" className="saas-input !py-1.5 text-sm w-24" />
-            <button onClick={submit} disabled={!label.trim() || create.isPending}
+            <button onClick={submit} disabled={!label.trim() || create.isPending || isOverLimit}
               className="px-3 py-1.5 rounded-lg bg-primary-600 text-white text-xs font-semibold hover:bg-primary-700 disabled:opacity-60">Create</button>
           </div>
-          {isOverLimit && selectedClient && <CreditWarningBanner clientName={selectedClient.name} />}
+          {isOverLimit && selectedClient && (
+            <CreditWarningBanner
+              clientName={selectedClient.name}
+              outstanding={selectedClient.outstanding_balance}
+              loadAmount={loadAmount}
+              limit={selectedClient.credit_limit}
+            />
+          )}
           {create.isError && (
             <div className="mt-1.5 rounded-lg border border-red-300/50 dark:border-red-500/30 bg-red-50/70 dark:bg-red-950/40 backdrop-blur-sm px-3 py-2 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0" />
@@ -113,11 +121,23 @@ export function PodTrackerView({ block }: { block: PodTrackerBlockType }) {
   );
 }
 
-function CreditWarningBanner({ clientName }: { clientName: string }) {
+function CreditWarningBanner({
+  clientName,
+  outstanding,
+  loadAmount,
+  limit,
+}: {
+  clientName: string;
+  outstanding: number;
+  loadAmount: number;
+  limit: number;
+}) {
   return (
-    <div className="mb-2 rounded-lg border border-red-300/50 dark:border-red-500/30 bg-red-50/70 dark:bg-red-950/40 backdrop-blur-sm px-3 py-2 flex items-center gap-2">
+    <div className="mb-2 rounded-lg bg-red-500/15 backdrop-blur-md border border-red-500/30 px-3 py-2 flex items-center gap-2">
       <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0" />
-      <p className="text-xs font-semibold text-red-700 dark:text-red-300">{clientName} is over their credit limit — this load will be blocked.</p>
+      <p className="text-xs font-semibold text-red-700 dark:text-red-300">
+        {clientName} is over credit limit — Outstanding €{outstanding} + Load €{loadAmount} &gt; Limit €{limit}
+      </p>
     </div>
   );
 }
