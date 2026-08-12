@@ -369,7 +369,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 42-03-PLAN.md — Frontend: connectors.api.ts ConnectResult union, useConnectors.ts redirect branch, integrations/page.tsx Gmail card mount
+- [x] 42-03-PLAN.md — Frontend: connectors.api.ts ConnectResult union, useConnectors.ts redirect branch, integrations/page.tsx Gmail card mount
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -403,7 +403,7 @@ Phases execute in numeric order: 31 → 32 → 33 → 34 → 35 → 36 → 37 �
 | 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete    | 2026-07-27 |
 | 40. Connector Registry Foundation | v7.0 | 8/8 | Complete    | 2026-07-28 |
 | 41. Outlook + Webhooks Migration | v7.0 | 10/10 | Complete    | 2026-07-31 |
-| 42. Gmail Connector, End to End | v7.0 | 2/4 | In Progress|  |
+| 42. Gmail Connector, End to End | v7.0 | 3/4 | In Progress|  |
 
 ---
 *Roadmap updated: 2026-07-29 — Phase 41 gap-closure plans 41-08/09/10 created (3 plans, 1 wave, run in parallel) per 41-VERIFICATION.md. Next: `/gsd:execute-phase 41 --gaps-only`.*
