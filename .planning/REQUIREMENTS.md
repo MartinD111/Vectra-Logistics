@@ -1,19 +1,19 @@
 # Milestone v8.0 Requirements
 
 ## Traceability
-- **Phase 43**: CORE-01, CORE-02, CORE-06
-- **Phase 44**: CORE-03, CORE-04
-- **Phase 45**: CORE-05
-- **Phase 46**: EXEC-01, EXEC-02
-- **Phase 47**: EXEC-03, EXEC-04
-- **Phase 48**: NOTIF-01, NOTIF-02
+- **Phase 49**: CORE-01, CORE-02, CORE-06
+- **Phase 50**: CORE-03, CORE-04
+- **Phase 51**: CORE-05
+- **Phase 52**: EXEC-01, EXEC-02
+- **Phase 53**: EXEC-03, EXEC-04
+- **Phase 54**: NOTIF-01, NOTIF-02
 
 ## Core Operations & Data Models (CORE)
 - [ ] **CORE-01**: User can create and manage lifecycle of shipments as collection records
 - [ ] **CORE-02**: User can build loads by grouping multiple shipments together
 - [ ] **CORE-03**: User can assign carriers and drivers to a load
 - [ ] **CORE-04**: User can define and reorder a sequence of stops for a load
-- [x] **CORE-05**: System blocks load assignment to clients who exceed their credit limit, with visual indicator and 403 response
+- [ ] **CORE-05**: System blocks load assignment to clients who exceed their credit limit, with visual indicator and 403 response
 - [ ] **CORE-06**: User can manage shipments, loads, and stops using unified collection views (board/table)
 
 ## Execution & Telematics (EXEC)

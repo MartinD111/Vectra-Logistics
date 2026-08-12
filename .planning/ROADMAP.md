@@ -1,6 +1,6 @@
 # Milestone v8.0 Roadmap
 
-**6 phases** | **12 requirements mapped** | All covered ✓
+**12 phases** | **12 requirements mapped** | All covered ✓
 
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|-------|------|--------------|------------------|
@@ -8,8 +8,14 @@
 | 44 | Carrier & Driver Dispatching | Assign carriers, drivers, and build stop sequences | CORE-03, CORE-04 | 3 |
 | 45 | Risk Semaphore Enforcement | 1/1 | Complete   | 2026-08-12 |
 | 46 | Execution & Overrides | Manual stop status overrides and driver updates | EXEC-01, EXEC-02 | 2 |
-| 47 | Telematics & Mapping | Real-time map views and automated arrival via Samsara/Geotab | EXEC-03, EXEC-04 | 3 |
+| 47 | Telematics & Mapping | 1/1 | Complete   | 2026-08-12 |
 | 48 | Action-Driven Notifications | Dispatch actions emit events for email and workflows | NOTIF-01, NOTIF-02 | 2 |
+| 49 | Verify Core Models | Missing verification for Phase 43 | CORE-01, CORE-02, CORE-06 | 1 |
+| 50 | Implement Carrier & Driver Dispatching | Close uncompleted Phase 44 gaps | CORE-03, CORE-04 | 3 |
+| 51 | Verify Risk Semaphore | Missing verification for Phase 45 | CORE-05 | 1 |
+| 52 | Implement Telematics Status | Close missing Phase 46 gaps | EXEC-01, EXEC-02 | 3 |
+| 53 | Verify Telematics Mapping | Missing verification for Phase 47 | EXEC-03, EXEC-04 | 1 |
+| 54 | Verify Action-Driven Notifications | Missing verification for Phase 48 | NOTIF-01, NOTIF-02 | 1 |
 
 ## Phase Details
 
@@ -57,3 +63,33 @@
 **Success criteria:**
 1. Dispatching a load emits a durable outbox event that triggers a basic email notification.
 2. Action-driven workflow plugins (e.g., Gmail connector) successfully receive the dispatch event and send the corresponding templated message.
+
+### Phase 49: Verify Core Models
+**Goal:** Close verification gaps from Phase 43
+**Requirements:** CORE-01, CORE-02, CORE-06
+**Gap Closure:** Closes gaps from audit (missing VERIFICATION.md)
+
+### Phase 50: Implement Carrier & Driver Dispatching
+**Goal:** Implement features and close gaps for uncompleted Phase 44
+**Requirements:** CORE-03, CORE-04
+**Gap Closure:** Closes gaps from audit
+
+### Phase 51: Verify Risk Semaphore Enforcement
+**Goal:** Close verification gaps from Phase 45
+**Requirements:** CORE-05
+**Gap Closure:** Closes gaps from audit (missing VERIFICATION.md)
+
+### Phase 52: Implement Telematics Status
+**Goal:** Implement features and close gaps for missing Phase 46
+**Requirements:** EXEC-01, EXEC-02
+**Gap Closure:** Closes gaps from audit
+
+### Phase 53: Verify Telematics Mapping
+**Goal:** Close verification gaps from Phase 47
+**Requirements:** EXEC-03, EXEC-04
+**Gap Closure:** Closes gaps from audit (missing VERIFICATION.md)
+
+### Phase 54: Verify Action-Driven Notifications
+**Goal:** Close verification gaps from Phase 48
+**Requirements:** NOTIF-01, NOTIF-02
+**Gap Closure:** Closes gaps from audit (missing VERIFICATION.md)
