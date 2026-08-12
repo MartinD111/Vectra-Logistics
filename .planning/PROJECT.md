@@ -18,7 +18,7 @@ The product already has seven shipped foundations:
 
 Dispatchers must never be able to assign a load to a client who is over their credit limit or has a bad payment history. The risk semaphore is a hard, visible block, not a suggestion.
 
-## Current Milestone: v8.0 Logistics Vertical Slice (Planning)
+## Current Milestone: v8.0 Logistics Vertical Slice
 
 **Goal:** Build the first production logistics vertical slice (shipments, loads, stops, routes, driver/carrier dispatch) on top of the unified workspace hierarchy, records/views database, durable action spine, and connector lifecycle.
 
@@ -56,7 +56,7 @@ Dispatchers must never be able to assign a load to a client who is over their cr
 
 ### Active
 
-- v8.0 requirements being defined — Logistics Vertical Slice (shipment/load models, carrier/driver dispatch, route execution, telematics wiring).
+- Requirements for v8.0 Logistics Vertical Slice are being defined.
 
 ### Out of Scope
 
@@ -83,7 +83,24 @@ Dispatchers must never be able to assign a load to a client who is over their cr
 
 ## Next Milestone Goals
 
-v8.0 Logistics Vertical Slice (Shipments, loads, carriers, routes, dispatch actions, and telematics integration). Phase numbering continues from v7 (ended at Phase 42) → v8 starts at Phase 43.
+To be defined at the end of v8.0.
+
+## Evolution
+
+This document evolves at phase transitions and milestone boundaries.
+
+**After each phase transition** (via `/gsd-transition`):
+1. Requirements invalidated? → Move to Out of Scope with reason
+2. Requirements validated? → Move to Validated with phase reference
+3. New requirements emerged? → Add to Active
+4. Decisions to log? → Add to Key Decisions
+5. "What This Is" still accurate? → Update if drifted
+
+**After each milestone** (via `/gsd-complete-milestone`):
+1. Full review of all sections
+2. Core Value check — still the right priority?
+3. Audit Out of Scope — reasons still valid?
+4. Update Context with current state
 
 ---
-*Last updated: 2026-08-12 — v7.0 Mini Program v3 & Connector Lifecycle shipped.*
+*Last updated: 2026-08-12 — Milestone v8.0 started.*
