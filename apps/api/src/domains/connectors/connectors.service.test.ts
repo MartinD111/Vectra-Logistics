@@ -12,6 +12,7 @@ import type { ConnectionRow, ConnectorDefinitionRow } from './connectors.types';
 // DEPLOYMENT_MODE set before buildServiceRequestContext() is called below.
 process.env.ENCRYPTION_KEY = 'a'.repeat(64);
 process.env.DEPLOYMENT_MODE = process.env.DEPLOYMENT_MODE || 'cloud';
+process.env.JWT_SECRET = 'a'.repeat(32);
 
 const ctx = buildServiceRequestContext('company-1');
 
@@ -60,8 +61,18 @@ function expiredCredentialsJson(): string {
   );
 }
 
+let originalFetch: typeof fetch;
+
+beforeEach(() => {
+  originalFetch = global.fetch;
+});
+
 afterEach(() => {
   mock.restoreAll();
+  global.fetch = originalFetch;
+  delete process.env.GOOGLE_CLIENT_ID;
+  delete process.env.GOOGLE_CLIENT_SECRET;
+  delete process.env.GOOGLE_REDIRECT_URI;
 });
 
 test('ensureFreshToken (via testConnection): non-demo connector with expired creds is returned unchanged, no updateCredentials', async () => {
@@ -146,3 +157,140 @@ test('testConnection: demo_only connector with prior error status logs succeeded
   assert.deepEqual(setStatusMock.mock.calls[0].arguments, ['company-1', 'conn-1', 'connected', null]);
   assert.equal(result, cleared);
 });
+
+const userCtx = {
+  ...ctx,
+  user: { id: 'user-1', role: 'admin', company_id: 'company-1', is_verified: true },
+  roles: ['admin'],
+};
+
+test('connect: gmail with GOOGLE_* env vars unset resolves {mode: "connected"} immediately (demo mode)', async () => {
+  const fetchMock = mock.fn();
+  global.fetch = fetchMock as unknown as typeof fetch;
+
+  const conn = baseConnection({ connector_id: 'gmail', status: 'connected' });
+  mock.method(connectorsRepository, 'getDefinition', async () => ({
+    ...definitionRow(false), id: 'gmail', name: 'Gmail',
+  }));
+  mock.method(connectorsRepository, 'upsertConnection', async () => conn);
+  mock.method(connectorsRepository, 'insertLog', async () => ({}) as any);
+
+  const result = await connectorsService.connect(userCtx, 'gmail');
+
+  assert.equal(result.mode, 'connected');
+  if (result.mode === 'connected') {
+    assert.equal(result.connection.status, 'connected');
+  }
+  assert.equal(fetchMock.mock.calls.length, 0);
+});
+
+test('connect: gmail with GOOGLE_* env vars set resolves {mode: "redirect", authorizeUrl} with Google params', async () => {
+  process.env.GOOGLE_CLIENT_ID = 'google-id';
+  process.env.GOOGLE_CLIENT_SECRET = 'google-secret';
+  process.env.GOOGLE_REDIRECT_URI = 'http://localhost:8080/api/v1/connectors/callback';
+
+  mock.method(connectorsRepository, 'getDefinition', async () => ({
+    ...definitionRow(false), id: 'gmail', name: 'Gmail',
+  }));
+
+  const result = await connectorsService.connect(userCtx, 'gmail');
+
+  assert.equal(result.mode, 'redirect');
+  if (result.mode === 'redirect') {
+    assert.ok(result.authorizeUrl.startsWith('https://accounts.google.com/o/oauth2/v2/auth?'));
+    const parsed = new URL(result.authorizeUrl);
+    assert.equal(parsed.searchParams.get('access_type'), 'offline');
+    assert.equal(parsed.searchParams.get('prompt'), 'consent');
+    assert.equal(parsed.searchParams.get('scope'), 'https://www.googleapis.com/auth/gmail.readonly');
+  }
+});
+
+test('testConnection: real gmail connection with 200 profile probe sets status connected and logs succeeded', async () => {
+  const realCredsJson = encryptSecret(
+    JSON.stringify({ demo: false, access_token: 'valid-google-tok', refresh_token: 'rt', expires_at: Date.now() + 3600_000 }),
+  );
+  const conn = baseConnection({ connector_id: 'gmail', credentials_json: realCredsJson, status: 'connected' });
+
+  mock.method(connectorsRepository, 'getConnection', async () => conn);
+  mock.method(connectorsRepository, 'getDefinition', async () => ({
+    ...definitionRow(false), id: 'gmail', name: 'Gmail',
+  }));
+  const insertLogMock = mock.method(connectorsRepository, 'insertLog', async () => ({}) as any);
+
+  const fetchMock = mock.fn(async (url: string | URL) => {
+    assert.equal(url.toString(), 'https://www.googleapis.com/gmail/v1/users/me/profile');
+    return {
+      ok: true,
+      json: async () => ({ emailAddress: 'a@b.com', messagesTotal: 1, threadsTotal: 1, historyId: '1' }),
+    } as unknown as Response;
+  });
+  global.fetch = fetchMock as unknown as typeof fetch;
+
+  const result = await connectorsService.testConnection(ctx, 'conn-1');
+
+  assert.equal(result.status, 'connected');
+  assert.equal(fetchMock.mock.calls.length, 1);
+  const healthCheckLogCall = insertLogMock.mock.calls.find(
+    (call) => (call.arguments[0] as any).kind === 'health_check',
+  );
+  assert.ok(healthCheckLogCall);
+  assert.equal((healthCheckLogCall!.arguments[0] as any).status, 'succeeded');
+});
+
+test('testConnection: real gmail connection with 403 profile probe sets status needs_reauth and logs failed', async () => {
+  const realCredsJson = encryptSecret(
+    JSON.stringify({ demo: false, access_token: 'invalid-google-tok', refresh_token: 'rt', expires_at: Date.now() + 3600_000 }),
+  );
+  const conn = baseConnection({ connector_id: 'gmail', credentials_json: realCredsJson, status: 'connected' });
+  const needsReauthConn = { ...conn, status: 'needs_reauth' as const, last_error: 'Gmail profile probe failed' };
+
+  mock.method(connectorsRepository, 'getConnection', async () => conn);
+  mock.method(connectorsRepository, 'getDefinition', async () => ({
+    ...definitionRow(false), id: 'gmail', name: 'Gmail',
+  }));
+  const insertLogMock = mock.method(connectorsRepository, 'insertLog', async () => ({}) as any);
+  const setStatusMock = mock.method(connectorsRepository, 'setStatus', async () => needsReauthConn);
+
+  const fetchMock = mock.fn(async () => {
+    return { ok: false, status: 403 } as unknown as Response;
+  });
+  global.fetch = fetchMock as unknown as typeof fetch;
+
+  const result = await connectorsService.testConnection(ctx, 'conn-1');
+
+  assert.equal(result.status, 'needs_reauth');
+  assert.equal(fetchMock.mock.calls.length, 1);
+  assert.equal(setStatusMock.mock.calls.length, 1);
+  const healthCheckLogCall = insertLogMock.mock.calls.find(
+    (call) => (call.arguments[0] as any).kind === 'health_check',
+  );
+  assert.ok(healthCheckLogCall);
+  assert.equal((healthCheckLogCall!.arguments[0] as any).status, 'failed');
+});
+
+test('testConnection: demo-mode gmail connection never calls global.fetch and logs succeeded health_check', async () => {
+  const demoCredsJson = encryptSecret(
+    JSON.stringify({ demo: true, access_token: 'demo_at_123', refresh_token: 'demo_rt_123', expires_at: Date.now() + 3600_000 }),
+  );
+  const conn = baseConnection({ connector_id: 'gmail', credentials_json: demoCredsJson, status: 'connected' });
+
+  mock.method(connectorsRepository, 'getConnection', async () => conn);
+  mock.method(connectorsRepository, 'getDefinition', async () => ({
+    ...definitionRow(false), id: 'gmail', name: 'Gmail',
+  }));
+  const insertLogMock = mock.method(connectorsRepository, 'insertLog', async () => ({}) as any);
+
+  const fetchMock = mock.fn();
+  global.fetch = fetchMock as unknown as typeof fetch;
+
+  const result = await connectorsService.testConnection(ctx, 'conn-1');
+
+  assert.equal(result.status, 'connected');
+  assert.equal(fetchMock.mock.calls.length, 0);
+  const healthCheckLogCall = insertLogMock.mock.calls.find(
+    (call) => (call.arguments[0] as any).kind === 'health_check',
+  );
+  assert.ok(healthCheckLogCall);
+  assert.equal((healthCheckLogCall!.arguments[0] as any).status, 'succeeded');
+});
+

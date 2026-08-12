@@ -1,9 +1,18 @@
 import { randomUUID } from 'crypto';
+import jwt from 'jsonwebtoken';
+import { getJwtSecret } from '../../core/config/secrets';
 import { AppError } from '../../core/errors/AppError';
 import { recordEvent } from '../../core/events/activityLog';
 import { decryptSecret, encryptSecret } from '../../core/crypto/secretBox';
 import { requireCompanyId, requireUserId, type RequestContext } from '../../core/auth/request-context';
 import { connectorsRepository } from './connectors.repository';
+import {
+  beginAuthorize,
+  exchangeCode,
+  ensureFreshToken as oauthEnsureFreshToken,
+  type OAuth2ProviderConfig,
+  type OAuth2TokenCredentials,
+} from './oauth2';
 import type {
   ConnectionCredentials,
   ConnectionDetail,
@@ -11,11 +20,46 @@ import type {
   ConnectionRow,
   ConnectionStatus,
   ConnectorCatalogEntry,
+  ConnectorDefinitionRow,
 } from './connectors.types';
 
 // Stagger between claimed connections in a health-check sweep, mirroring
 // telematics.worker.ts's sweepCompany STAGGER_MS idiom.
 const HEALTH_CHECK_STAGGER_MS = 250;
+
+interface OAuthState {
+  connectorId: string;
+  companyId: string;
+  userId: string | null;
+}
+
+function googleConfig() {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const redirectUri = process.env.GOOGLE_REDIRECT_URI;
+  return {
+    clientId,
+    clientSecret,
+    redirectUri,
+    configured: Boolean(clientId && clientSecret && redirectUri),
+  };
+}
+
+function toGoogleOAuth2Config(cfg: ReturnType<typeof googleConfig>): OAuth2ProviderConfig {
+  return {
+    configured: cfg.configured,
+    clientId: cfg.clientId,
+    clientSecret: cfg.clientSecret,
+    redirectUri: cfg.redirectUri,
+    authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+    tokenUrl: 'https://oauth2.googleapis.com/token',
+    scopes: 'https://www.googleapis.com/auth/gmail.readonly',
+    extraAuthorizeParams: {
+      access_type: 'offline',
+      prompt: 'consent',
+    },
+  };
+}
 
 // D-03: every connector in this phase's catalog is fully simulated — no real
 // network call. Fresh access/refresh tokens are random strings, never
@@ -32,6 +76,55 @@ function simulateCredentials(scope: string): ConnectionCredentials {
 }
 
 class ConnectorsService {
+  private async fetchGmailProfile(accessToken: string): Promise<boolean> {
+    try {
+      const res = await fetch('https://www.googleapis.com/gmail/v1/users/me/profile', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  private async connectSimulated(
+    tenantId: string,
+    userId: string | null,
+    connectorId: string,
+    definition: ConnectorDefinitionRow,
+    scope: string,
+  ): Promise<ConnectionRow> {
+    const creds = simulateCredentials(scope);
+    const encrypted = encryptSecret(JSON.stringify(creds), 'default', 1);
+    const connection = await connectorsRepository.upsertConnection(tenantId, connectorId, {
+      status: 'connected',
+      credentialsJson: encrypted,
+      connectedAt: new Date(),
+      grantedActionKinds: definition.declared_action_kinds,
+    });
+
+    await connectorsRepository.insertLog({
+      tenantId, connectionId: connection.id, kind: 'connect', status: 'succeeded',
+    });
+    await recordEvent({
+      tenantId, actorId: userId, verb: 'connector.connected', objectType: 'connection',
+      objectId: connection.id, payload: { connector_id: connectorId, demo: true },
+    });
+    return connection;
+  }
+
+  private async gmailProbeOk(connection: ConnectionRow): Promise<boolean> {
+    let creds: ConnectionCredentials;
+    try {
+      creds = connection.credentials_json
+        ? (JSON.parse(decryptSecret(connection.credentials_json)) as ConnectionCredentials)
+        : { demo: true };
+    } catch {
+      creds = { demo: true };
+    }
+    return creds.demo === true ? true : await this.fetchGmailProfile(creds.access_token ?? '');
+  }
+
   // No capability check here — mirrors outlook.service.ts's getStatus: any
   // authenticated company user can view connector/connection status.
   async listCatalog(ctx: RequestContext): Promise<ConnectorCatalogEntry[]> {
@@ -49,25 +142,77 @@ class ConnectorsService {
     return { connection, definition, latest_log };
   }
 
-  // D-03: simulates a full OAuth2 token issuance in-process (no real network
-  // call) for demo-only connectors (the Test Connector). A future real
-  // connector (Phase 41/42) adds a `cfg.configured` branch here, mirroring
-  // outlook.service.ts's msConfig() gate, instead of always taking this
-  // simulated path.
-  async connect(ctx: RequestContext, connectorId: string): Promise<ConnectionRow> {
+  async connect(
+    ctx: RequestContext,
+    connectorId: string,
+  ): Promise<{ mode: 'connected'; connection: ConnectionRow } | { mode: 'redirect'; authorizeUrl: string }> {
     const tenantId = requireCompanyId(ctx);
     const userId = requireUserId(ctx);
     const definition = await connectorsRepository.getDefinition(connectorId);
     if (!definition) throw new AppError(404, 'Connector not found in catalog');
-    if (!definition.demo_only) {
-      // Only demo_only connectors have real connect behavior implemented
-      // this phase — do not silently no-op for anything else.
+
+    if (definition.demo_only) {
+      const connection = await this.connectSimulated(tenantId, userId, connectorId, definition, 'test.read test.write');
+      return { mode: 'connected', connection };
+    }
+
+    if (connectorId === 'gmail') {
+      const cfg = googleConfig();
+      if (!cfg.configured) {
+        const connection = await this.connectSimulated(
+          tenantId,
+          userId,
+          'gmail',
+          definition,
+          'https://www.googleapis.com/auth/gmail.readonly',
+        );
+        return { mode: 'connected', connection };
+      }
+
+      const state = jwt.sign(
+        { connectorId: 'gmail', companyId: tenantId, userId } as OAuthState,
+        getJwtSecret(),
+        { expiresIn: '10m' },
+      );
+      const authorizeUrl = await beginAuthorize(toGoogleOAuth2Config(cfg), state);
+      return { mode: 'redirect', authorizeUrl };
+    }
+
+    throw new AppError(404, 'Connector not found in catalog');
+  }
+
+  async handleOAuthCallback(connectorId: string, code: string, state: string): Promise<void> {
+    let parsed: OAuthState;
+    try {
+      parsed = jwt.verify(state, getJwtSecret()) as OAuthState;
+    } catch {
+      throw new AppError(400, 'Invalid or expired OAuth state');
+    }
+    if (parsed.connectorId !== connectorId) {
+      throw new AppError(400, 'OAuth state does not match connector');
+    }
+    if (connectorId !== 'gmail') {
       throw new AppError(404, 'Connector not found in catalog');
     }
 
-    const creds = simulateCredentials('test.read test.write');
+    const definition = await connectorsRepository.getDefinition('gmail');
+    if (!definition) throw new AppError(404, 'Connector not found in catalog');
+
+    const tok = await exchangeCode(toGoogleOAuth2Config(googleConfig()), code);
+
+    // Best-effort profile fetch
+    await this.fetchGmailProfile(tok.access_token!).catch(() => false);
+
+    const creds: ConnectionCredentials = {
+      demo: false,
+      access_token: tok.access_token,
+      refresh_token: tok.refresh_token,
+      expires_at: tok.expires_at,
+      scope: tok.scope,
+    };
     const encrypted = encryptSecret(JSON.stringify(creds), 'default', 1);
-    const connection = await connectorsRepository.upsertConnection(tenantId, connectorId, {
+
+    const connection = await connectorsRepository.upsertConnection(parsed.companyId, 'gmail', {
       status: 'connected',
       credentialsJson: encrypted,
       connectedAt: new Date(),
@@ -75,13 +220,19 @@ class ConnectorsService {
     });
 
     await connectorsRepository.insertLog({
-      tenantId, connectionId: connection.id, kind: 'connect', status: 'succeeded',
+      tenantId: parsed.companyId,
+      connectionId: connection.id,
+      kind: 'connect',
+      status: 'succeeded',
     });
     await recordEvent({
-      tenantId, actorId: userId, verb: 'connector.connected', objectType: 'connection',
-      objectId: connection.id, payload: { connector_id: connectorId, demo: true },
+      tenantId: parsed.companyId,
+      actorId: parsed.userId,
+      verb: 'connector.connected',
+      objectType: 'connection',
+      objectId: connection.id,
+      payload: { connector_id: 'gmail', demo: false },
     });
-    return connection;
   }
 
   async disconnect(ctx: RequestContext, id: string): Promise<void> {
@@ -154,22 +305,50 @@ class ConnectorsService {
       creds = { demo: true };
     }
 
+    const isRealGmail = connection.connector_id === 'gmail' && creds.demo !== true;
+
     // D-03's simulateCredentials is Test-Connector-only; a non-demo
     // connector (Outlook, Phase 41 — see connectors.repository.ts's
     // demo_only-scoped claim query) has no generic simulated-refresh
     // implementation this phase — its own domain service owns its real
-    // refresh via connectors/oauth2.ts. This guard also covers
-    // testConnection's on-demand path, which does not go through the claim
-    // query's demo_only filter. Runs before the freshness check below so it
-    // also short-circuits connections whose token IS expired, not just
-    // fresh ones.
+    // refresh via connectors/oauth2.ts. Real Gmail handles its own refresh below.
     const definition = await connectorsRepository.getDefinition(connection.connector_id);
-    if (!definition?.demo_only) {
+    if (!definition?.demo_only && !isRealGmail) {
       return connection;
     }
 
     if (!decryptFailed && (!creds.expires_at || creds.expires_at > Date.now() + 60_000)) {
       return connection; // still fresh
+    }
+
+    if (isRealGmail) {
+      if (alreadyLocked) {
+        await connectorsRepository.releaseLock(tenantId, connection.id);
+      }
+      const refreshed = await oauthEnsureFreshToken(
+        toGoogleOAuth2Config(googleConfig()),
+        tenantId,
+        connection.id,
+        creds as OAuth2TokenCredentials,
+        workerId,
+        async (tok) => {
+          const merged: ConnectionCredentials = { ...creds, ...tok, demo: false };
+          await connectorsRepository.updateCredentials(
+            tenantId,
+            connection.id,
+            encryptSecret(JSON.stringify(merged), 'default', 1),
+          );
+        },
+      );
+      if (refreshed) {
+        await connectorsRepository.insertLog({
+          tenantId, connectionId: connection.id, kind: 'refresh', status: 'succeeded',
+        });
+        const nextHealthCheckAt = new Date(Date.now() + 5 * 60_000 + Math.floor(Math.random() * 60_000));
+        await connectorsRepository.completeHealthCheck(tenantId, connection.id, 'connected', nextHealthCheckAt, null);
+      }
+      const updated = await connectorsRepository.getConnection(tenantId, connection.id);
+      return updated ?? connection;
     }
 
     if (!alreadyLocked) {
@@ -213,6 +392,29 @@ class ConnectorsService {
     const statusBeforeProbe = connection.status;
 
     const refreshed = await this.ensureFreshToken(tenantId, connection, 'on-demand-test');
+
+    if (connection.connector_id === 'gmail') {
+      const ok = await this.gmailProbeOk(refreshed);
+      if (ok) {
+        await connectorsRepository.insertLog({
+          tenantId, connectionId: id, kind: 'health_check', status: 'succeeded',
+        });
+        if (
+          (statusBeforeProbe === 'error' || statusBeforeProbe === 'needs_reauth') &&
+          refreshed.status !== 'needs_reauth'
+        ) {
+          const cleared = await connectorsRepository.setStatus(tenantId, id, 'connected', null);
+          if (cleared) return cleared;
+        }
+        return refreshed;
+      } else {
+        await connectorsRepository.insertLog({
+          tenantId, connectionId: id, kind: 'health_check', status: 'failed', errorText: 'Gmail profile probe failed',
+        });
+        const updated = await connectorsRepository.setStatus(tenantId, id, 'needs_reauth', 'Gmail profile probe failed');
+        return updated ?? refreshed;
+      }
+    }
 
     // Non-demo connectors (Outlook, Phase 41) have no generic probe
     // implementation this phase — logging a fake 'succeeded' health_check or
@@ -288,9 +490,18 @@ class ConnectorsService {
       // ensureFreshToken's doc comment for why it must not re-attempt
       // claimConnectionForRefresh here.
       const refreshed = await this.ensureFreshToken(connection.tenant_id, connection, workerId, true);
-      const resultStatus: ConnectionStatus = refreshed.status === 'needs_reauth' ? 'needs_reauth' : 'connected';
+      let resultStatus: ConnectionStatus = refreshed.status === 'needs_reauth' ? 'needs_reauth' : 'connected';
+      let errorText = resultStatus === 'needs_reauth' ? refreshed.last_error : null;
+
+      if (connection.connector_id === 'gmail' && resultStatus !== 'needs_reauth') {
+        const ok = await this.gmailProbeOk(refreshed);
+        if (!ok) {
+          resultStatus = 'needs_reauth';
+          errorText = 'Gmail profile probe failed';
+        }
+      }
+
       const nextHealthCheckAt = new Date(Date.now() + 5 * 60_000 + Math.floor(Math.random() * 60_000));
-      const errorText = resultStatus === 'needs_reauth' ? refreshed.last_error : null;
 
       await connectorsRepository.completeHealthCheck(
         connection.tenant_id, connection.id, resultStatus, nextHealthCheckAt, errorText,
@@ -348,3 +559,4 @@ class ConnectorsService {
 }
 
 export const connectorsService = new ConnectorsService();
+
