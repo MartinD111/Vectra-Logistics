@@ -1,106 +1,59 @@
-# Roadmap: Vectra
+# Milestone v8.0 Roadmap
 
-## Milestones
+**6 phases** | **12 requirements mapped** | All covered ✓
 
-- ✅ **v1.0 CRM Rework** — Phases 1-6 (shipped 2026-07-06) — [archive](milestones/v1.0-ROADMAP.md)
-- ✅ **v2.0 Workspace Engine — Engine Unification** — Phases 7-13 (shipped 2026-07-12) — [archive](milestones/v2.0-ROADMAP.md)
-- ✅ **v3.0 On-Premise GA** — Phases 14-20 (shipped 2026-07-13) — [archive](milestones/v3.0-ROADMAP.md)
-- ✅ **v4.0 Workspace Records & Views** — Phases 21-26 (shipped 2026-07-15) — [archive](milestones/v4.0-ROADMAP.md)
-- ✅ **v5.0 Platform Foundation & Durable Execution** — Phases 27-30 (shipped 2026-07-15) — [archive](milestones/v5.0-ROADMAP.md)
-- ✅ **v6.0 Unified Workspace Hierarchy** — Phases 31-34 (shipped 2026-07-20) — [archive](milestones/v6.0-ROADMAP.md)
-- ✅ **v7.0 Mini Program v3 & Connector Lifecycle** — Phases 35-42 (shipped 2026-08-12) — [archive](milestones/v7.0-ROADMAP.md)
+| # | Phase | Goal | Requirements | Success Criteria |
+|---|-------|------|--------------|------------------|
+| 43 | Logistics Core Models | Shipment and load creation using collection_records and collection-views | CORE-01, CORE-02, CORE-06 | 3 |
+| 44 | Carrier & Driver Dispatching | Assign carriers, drivers, and build stop sequences | CORE-03, CORE-04 | 3 |
+| 45 | Risk Semaphore Enforcement | Credit limit hard block on load assignment using action framework | CORE-05 | 2 |
+| 46 | Execution & Overrides | Manual stop status overrides and driver updates | EXEC-01, EXEC-02 | 2 |
+| 47 | Telematics & Mapping | Real-time map views and automated arrival via Samsara/Geotab | EXEC-03, EXEC-04 | 3 |
+| 48 | Action-Driven Notifications | Dispatch actions emit events for email and workflows | NOTIF-01, NOTIF-02 | 2 |
 
-## Phases
+## Phase Details
 
-<details>
-<summary>✅ v1.0 CRM Rework (Phases 1-6) — SHIPPED 2026-07-06</summary>
+### Phase 43: Logistics Core Models
+**Goal:** Shipment and load creation using collection_records and collection-views
+**Requirements:** CORE-01, CORE-02, CORE-06
+**Success criteria:**
+1. User can create a shipment record using the collection schema.
+2. User can group multiple shipments into a single load record.
+3. Users can view shipments and loads in the standard `collection-view` board/table.
 
-Full detail: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md)
+### Phase 44: Carrier & Driver Dispatching
+**Goal:** Assign carriers, drivers, and build stop sequences
+**Requirements:** CORE-03, CORE-04
+**Success criteria:**
+1. User can assign a carrier and a driver to an existing load.
+2. User can create a sequence of stops for a load.
+3. User can reorder stops and see the updated sequence.
 
-</details>
+### Phase 45: Risk Semaphore Enforcement
+**Goal:** Credit limit hard block on load assignment using action framework
+**Requirements:** CORE-05
+**Success criteria:**
+1. Selecting an over-limit client for a load shows an immediate visual warning (red frosted-glass).
+2. The `load.assign` action rejects the request with a 403 error if the client's `credit_risk` exceeds thresholds.
 
-<details>
-<summary>✅ v2.0 Workspace Engine — Engine Unification (Phases 7-13) — SHIPPED 2026-07-12</summary>
+### Phase 46: Execution & Overrides
+**Goal:** Manual stop status overrides and driver updates
+**Requirements:** EXEC-01, EXEC-02
+**Success criteria:**
+1. Dispatchers can see driver statuses correctly reflected in the UI.
+2. Dispatchers can manually override a stop status (e.g. mark as arrived).
 
-Full detail: [milestones/v2.0-ROADMAP.md](milestones/v2.0-ROADMAP.md)
-Milestone audit: [milestones/v2.0-MILESTONE-AUDIT.md](milestones/v2.0-MILESTONE-AUDIT.md)
+### Phase 47: Telematics & Mapping
+**Goal:** Real-time map views and automated arrival via Samsara/Geotab
+**Requirements:** EXEC-03, EXEC-04
+**Success criteria:**
+1. Webhooks from telematics connectors successfully update stop arrival/departure status automatically.
+2. Real-time map component renders active loads and current known stop positions using Leaflet.
+3. Map view correctly handles empty states and gracefully falls back on missing GPS data.
 
-</details>
-
-<details>
-<summary>✅ v3.0 On-Premise GA (Phases 14-20) — SHIPPED 2026-07-13</summary>
-
-Full detail: [milestones/v3.0-ROADMAP.md](milestones/v3.0-ROADMAP.md)
-Milestone audit: [milestones/v3.0-MILESTONE-AUDIT.md](milestones/v3.0-MILESTONE-AUDIT.md)
-
-</details>
-
-<details>
-<summary>✅ v4.0 Workspace Records & Views (Phases 21-26) — SHIPPED 2026-07-15</summary>
-
-Full detail: [milestones/v4.0-ROADMAP.md](milestones/v4.0-ROADMAP.md)
-Requirements archive: [milestones/v4.0-REQUIREMENTS.md](milestones/v4.0-REQUIREMENTS.md)
-Milestone audit: [milestones/v4.0-MILESTONE-AUDIT.md](milestones/v4.0-MILESTONE-AUDIT.md)
-
-</details>
-
-<details>
-<summary>✅ v5.0 Platform Foundation & Durable Execution (Phases 27-30) — SHIPPED 2026-07-15</summary>
-
-- [x] Phase 27: Baseline Truth & Roadmap Reconciliation (1/1 plans)
-- [x] Phase 28: Security, Tenancy & Capabilities Foundation (4/4 plans)
-- [x] Phase 29: Event Spine & Durable Outbox (2/2 plans)
-- [x] Phase 30: Workflow MVP Persistence & Manual Trigger (1/1 plans)
-
-Full detail: [milestones/v5.0-ROADMAP.md](milestones/v5.0-ROADMAP.md)
-Requirements archive: [milestones/v5.0-REQUIREMENTS.md](milestones/v5.0-REQUIREMENTS.md)
-Milestone audit: [milestones/v5.0-MILESTONE-AUDIT.md](milestones/v5.0-MILESTONE-AUDIT.md)
-
-</details>
-
-<details>
-<summary>✅ v6.0 Unified Workspace Hierarchy (Phases 31-34) — SHIPPED 2026-07-20</summary>
-
-- [x] Phase 31: Data Model + Modernize Folders Domain (6/6 plans)
-- [x] Phase 32: Aggregated Tree Read API + Reorder/Move Endpoints (5/5 plans)
-- [x] Phase 33: Tree-Based Sidebar UI (Read + Navigate) (4/4 plans)
-- [x] Phase 34: Drag-to-Reorder/Reparent + Create/Rename/Archive Flows (6/6 plans)
-
-Full detail: [milestones/v6.0-ROADMAP.md](milestones/v6.0-ROADMAP.md)
-Requirements archive: [milestones/v6.0-REQUIREMENTS.md](milestones/v6.0-REQUIREMENTS.md)
-Milestone audit: [milestones/v6.0-MILESTONE-AUDIT.md](milestones/v6.0-MILESTONE-AUDIT.md)
-
-</details>
-
-<details>
-<summary>✅ v7.0 Mini Program v3 & Connector Lifecycle (Phases 35-42) — SHIPPED 2026-08-12</summary>
-
-- [x] Phase 35: Action & Capability Foundation (6/6 plans)
-- [x] Phase 36: Mini Program to Durable Action Wiring (3/3 plans)
-- [x] Phase 37: Backend Plugin Registry & Install (8/8 plans)
-- [x] Phase 38: AI-Authored Draft Plugins (7/7 plans)
-- [x] Phase 39: Marketplace Publish & Review Gate (10/10 plans)
-- [x] Phase 40: Connector Registry Foundation (8/8 plans)
-- [x] Phase 41: Outlook + Webhooks Migration (10/10 plans)
-- [x] Phase 42: Gmail Connector, End to End (4/4 plans)
-
-Full detail: [milestones/v7.0-ROADMAP.md](milestones/v7.0-ROADMAP.md)
-Requirements archive: [milestones/v7.0-REQUIREMENTS.md](milestones/v7.0-REQUIREMENTS.md)
-
-</details>
-
-## Progress
-
-| Phase | Milestone | Plans Complete | Status | Completed |
-|-------|-----------|----------------|--------|-----------|
-| 35. Action & Capability Foundation | v7.0 | 6/6 | Complete | 2026-07-21 |
-| 36. Mini Program to Durable Action Wiring | v7.0 | 3/3 | Complete | 2026-07-22 |
-| 37. Backend Plugin Registry & Install | v7.0 | 8/8 | Complete | 2026-07-26 |
-| 38. AI-Authored Draft Plugins | v7.0 | 7/7 | Complete | 2026-07-26 |
-| 39. Marketplace Publish & Review Gate | v7.0 | 10/10 | Complete | 2026-07-27 |
-| 40. Connector Registry Foundation | v7.0 | 8/8 | Complete | 2026-07-28 |
-| 41. Outlook + Webhooks Migration | v7.0 | 10/10 | Complete | 2026-07-31 |
-| 42. Gmail Connector, End to End | v7.0 | 4/4 | Complete | 2026-08-12 |
-
----
-*Roadmap updated: 2026-08-12 — Milestone v7.0 completed and archived.*
+### Phase 48: Action-Driven Notifications
+**Goal:** Dispatch actions emit events for email and workflows
+**Requirements:** NOTIF-01, NOTIF-02
+**Success criteria:**
+1. Dispatching a load emits a durable outbox event that triggers a basic email notification.
+2. Action-driven workflow plugins (e.g., Gmail connector) successfully receive the dispatch event and send the corresponding templated message.
