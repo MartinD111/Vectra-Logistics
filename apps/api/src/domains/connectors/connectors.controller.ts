@@ -1,10 +1,12 @@
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import { asyncHandler } from '../../core/errors/asyncHandler';
 import { requireRequestContext, RequestWithContext } from '../../core/auth/request-context';
 import { AppError } from '../../core/errors/AppError';
 import { connectorsService } from './connectors.service';
 import { ConnectionIdParamSchema, CreateConnectionSchema, ToggleConnectionSchema } from './dto/connectors.dto';
 import type { ConnectionRow } from './connectors.types';
+
+const APP_URL = process.env.WORKSPACES_APP_URL || 'http://localhost:3001';
 
 // WR-01: shared guard for every handler that takes a connection id from the
 // route — throws a clean 400 instead of letting a malformed id reach the
@@ -27,6 +29,23 @@ function toPublicConnection(row: ConnectionRow) {
   return pub;
 }
 
+export const oauthCallback = asyncHandler(async (req: Request, res: Response) => {
+  const connectorId = 'gmail';
+  const code = req.query.code as string | undefined;
+  const state = req.query.state as string | undefined;
+
+  if (!code || !state) {
+    return res.redirect(`${APP_URL}/integrations?error=${connectorId}`);
+  }
+
+  try {
+    await connectorsService.handleOAuthCallback(connectorId, code, state);
+    res.redirect(`${APP_URL}/integrations?connected=${connectorId}`);
+  } catch {
+    res.redirect(`${APP_URL}/integrations?error=${connectorId}`);
+  }
+});
+
 export const listCatalog = asyncHandler(async (req: RequestWithContext, res: Response) => {
   const catalog = await connectorsService.listCatalog(requireRequestContext(req));
   const publicCatalog = catalog.map((entry) => ({
@@ -45,8 +64,14 @@ export const getConnectionDetail = asyncHandler(async (req: RequestWithContext, 
 export const createConnection = asyncHandler(async (req: RequestWithContext, res: Response) => {
   const parsed = CreateConnectionSchema.safeParse(req.body);
   if (!parsed.success) throw new AppError(400, parsed.error.issues[0]?.message ?? 'Invalid request');
-  const connection = await connectorsService.connect(requireRequestContext(req), parsed.data.connector_id);
-  res.status(201).json({ connection: toPublicConnection(connection) });
+  const result = await connectorsService.connect(requireRequestContext(req), parsed.data.connector_id);
+
+  if (result.mode === 'redirect') {
+    res.status(200).json({ mode: 'redirect', authorizeUrl: result.authorizeUrl });
+    return;
+  }
+
+  res.status(201).json({ mode: 'connected', connection: toPublicConnection(result.connection) });
 });
 
 export const disconnectConnection = asyncHandler(async (req: RequestWithContext, res: Response) => {
