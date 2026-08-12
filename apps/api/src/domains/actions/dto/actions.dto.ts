@@ -52,11 +52,19 @@ const ActionConnectorInvokeOutputSchema = z.object({
 const ActionLoadAssignInputSchema = z.object({
   client_id: z.string().optional(),
   load_amount: z.number().min(0).optional(),
+  load_id: z.string().optional(),
+  load_number: z.string().optional(),
+  carrier_name: z.string().optional(),
+  carrier_email: z.string().optional(),
+  driver_name: z.string().optional(),
+  driver_email: z.string().optional(),
 });
 
 const ActionLoadAssignOutputSchema = z.object({
   status: z.string(),
   client_id: z.string().nullable(),
+  event_name: z.string().optional(),
+  payload: z.record(z.string(), z.unknown()).optional(),
 });
 
 // Registries indexed by ActionKind — actions.service.ts (Plan 35-05) indexes

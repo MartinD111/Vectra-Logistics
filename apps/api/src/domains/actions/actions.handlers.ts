@@ -80,6 +80,20 @@ export const ACTION_HANDLERS: Record<ActionKind, ActionHandlerFn> = {
     if (clientId) {
       await invoicingService.assertCreditOk(clientId, companyId, loadAmount);
     }
-    return { status: 'success', client_id: clientId ?? null };
+    const loadPayload = {
+      load_id: (input.load_id as string) ?? null,
+      load_number: (input.load_number as string) ?? null,
+      carrier_name: (input.carrier_name as string) ?? null,
+      carrier_email: (input.carrier_email as string) ?? null,
+      driver_name: (input.driver_name as string) ?? null,
+      driver_email: (input.driver_email as string) ?? null,
+      assigned_at: new Date().toISOString(),
+    };
+    return {
+      status: 'success',
+      client_id: clientId ?? null,
+      event_name: 'dispatch.load.assigned',
+      payload: loadPayload,
+    };
   },
 };
