@@ -5,6 +5,7 @@ export const ACTION_KINDS = [
   'action.workflow.run',
   'action.record.update',
   'action.connector.invoke',
+  'action.load.assign',
 ] as const;
 
 export type ActionKind = typeof ACTION_KINDS[number];

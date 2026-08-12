@@ -1,8 +1,9 @@
 import { AppError } from '../../core/errors/AppError';
-import { requireUserId } from '../../core/auth/request-context';
+import { requireUserId, requireCompanyId } from '../../core/auth/request-context';
 import { notificationsService } from '../notifications/notifications.service';
 import { workflowsService } from '../workflows/workflows.service';
 import { connectorsService } from '../connectors/connectors.service';
+import { invoicingService } from '../billing/invoicing.service';
 import type { ActionHandlerFn, ActionKind } from './actions.types';
 
 /**
@@ -71,5 +72,14 @@ export const ACTION_HANDLERS: Record<ActionKind, ActionHandlerFn> = {
     };
     const result = await connectorsService.invokeConnectorAction(ctx, connector_id, operation, payload ?? {});
     return { result };
+  },
+  'action.load.assign': async (ctx, input) => {
+    const clientId = input.client_id as string | undefined;
+    const loadAmount = typeof input.load_amount === 'number' ? input.load_amount : 0;
+    const companyId = requireCompanyId(ctx);
+    if (clientId) {
+      await invoicingService.assertCreditOk(clientId, companyId, loadAmount);
+    }
+    return { status: 'success', client_id: clientId ?? null };
   },
 };
