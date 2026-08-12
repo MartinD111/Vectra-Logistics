@@ -38,6 +38,10 @@ export interface ConnectionLog {
   created_at: string;
 }
 
+export type ConnectResult =
+  | { mode: 'connected'; connection: ConnectionSummary }
+  | { mode: 'redirect'; authorizeUrl: string };
+
 const BASE = '/api/v1/connectors';
 
 export const connectorsApi = {
@@ -50,9 +54,7 @@ export const connectorsApi = {
   logs: (id: string, limit = 10) =>
     apiFetch<{ logs: ConnectionLog[] }>(`${BASE}/connections/${id}/logs?limit=${limit}`).then((r) => r.logs),
   connect: (connectorId: string) =>
-    apiFetch<{ connection: ConnectionSummary }>(`${BASE}/connections`, 'POST', { connector_id: connectorId }).then(
-      (r) => r.connection
-    ),
+    apiFetch<ConnectResult>(`${BASE}/connections`, 'POST', { connector_id: connectorId }),
   disconnect: (id: string) => apiFetch<void>(`${BASE}/connections/${id}/disconnect`, 'POST'),
   toggle: (id: string, enabled: boolean) =>
     apiFetch<{ connection: ConnectionSummary }>(`${BASE}/connections/${id}/toggle`, 'POST', { enabled }).then(
