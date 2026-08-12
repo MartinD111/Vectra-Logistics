@@ -25,10 +25,10 @@ See: .planning/PROJECT.md (updated 2026-08-12)
 
 ## Current Position
 
-Phase: Not started (ready for Phase 43)
+Phase: 43 (Logistics Core Models)
 Plan: —
-Status: Roadmap created
-Last activity: 2026-08-12 — Roadmap generated
+Status: Phase 43 context gathered
+Last activity: 2026-08-12 — Context captured
 
 ## Accumulated Context
 
@@ -127,8 +127,9 @@ Items acknowledged and deferred during v7.0 Phase 36 execution (2026-07-22):
 ## Session Continuity
 
 Last session: 2026-08-12
-Stopped at: Milestone v8.0 initialized
+Stopped at: Phase 43 context gathered
+Resume file: .planning/phases/43-logistics-core-models/43-CONTEXT.md
 
 ## Operator Next Steps
 
-- Define requirements for v8.0 Logistics Vertical Slice
+- Run `/gsd-plan-phase 43` to generate the implementation plan for Logistics Core Models.
