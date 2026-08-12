@@ -17,6 +17,8 @@ export interface OAuth2ProviderConfig {
   authorizeUrl: string;
   tokenUrl: string;
   scopes: string;
+  /** e.g. Google's access_type/prompt; Microsoft's flow doesn't use this */
+  extraAuthorizeParams?: Record<string, string>;
 }
 
 // Epoch-ms absolute expiry (expires_at), not a relative TTL — callers convert
@@ -44,6 +46,7 @@ export async function beginAuthorize(cfg: OAuth2ProviderConfig, state: string): 
     response_mode: 'query',
     scope: cfg.scopes,
     state,
+    ...cfg.extraAuthorizeParams,
   });
   return `${cfg.authorizeUrl}?${params}`;
 }

@@ -1,7 +1,7 @@
 import { test, mock, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { connectorsRepository } from './connectors.repository';
-import { exchangeCode, ensureFreshToken, type OAuth2ProviderConfig, type OAuth2TokenCredentials } from './oauth2';
+import { exchangeCode, ensureFreshToken, beginAuthorize, type OAuth2ProviderConfig, type OAuth2TokenCredentials } from './oauth2';
 import type { ConnectionLogRow, ConnectionRow } from './connectors.types';
 
 const CFG: OAuth2ProviderConfig = {
@@ -182,3 +182,32 @@ test('exchangeCode: non-ok response throws AppError with status 502', async () =
     },
   );
 });
+
+test('beginAuthorize: without extraAuthorizeParams produces standard URL query params', async () => {
+  const urlStr = await beginAuthorize(CFG, 'state-abc');
+  const url = new URL(urlStr);
+  assert.equal(url.searchParams.get('client_id'), 'client-id');
+  assert.equal(url.searchParams.get('response_type'), 'code');
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://app.local/callback');
+  assert.equal(url.searchParams.get('scope'), 'scope.a scope.b');
+  assert.equal(url.searchParams.get('state'), 'state-abc');
+  assert.equal(url.searchParams.has('access_type'), false);
+  assert.equal(url.searchParams.has('prompt'), false);
+});
+
+test('beginAuthorize: with extraAuthorizeParams includes access_type and prompt params', async () => {
+  const cfgWithExtra: OAuth2ProviderConfig = {
+    ...CFG,
+    extraAuthorizeParams: { access_type: 'offline', prompt: 'consent' },
+  };
+  const urlStr = await beginAuthorize(cfgWithExtra, 'state-abc');
+  const url = new URL(urlStr);
+  assert.equal(url.searchParams.get('client_id'), 'client-id');
+  assert.equal(url.searchParams.get('response_type'), 'code');
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://app.local/callback');
+  assert.equal(url.searchParams.get('scope'), 'scope.a scope.b');
+  assert.equal(url.searchParams.get('state'), 'state-abc');
+  assert.equal(url.searchParams.get('access_type'), 'offline');
+  assert.equal(url.searchParams.get('prompt'), 'consent');
+});
+
