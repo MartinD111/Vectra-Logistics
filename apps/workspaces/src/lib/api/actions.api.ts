@@ -6,7 +6,7 @@ import { apiFetch } from './client';
 // future phase adds a non-stub handler for 'action.record.update' or
 // 'action.connector.invoke' (same documented, not automatically synced,
 // cross-file convention as manifest.ts's IMPLEMENTED_DURABLE_ACTION_KINDS).
-export type ActionKind = 'action.notification.create' | 'action.workflow.run';
+export type ActionKind = 'action.notification.create' | 'action.workflow.run' | 'action.load.assign';
 
 export interface ActionInvokeRequest {
   action_kind: ActionKind;

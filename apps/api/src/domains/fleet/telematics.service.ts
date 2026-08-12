@@ -19,7 +19,7 @@ export interface TelematicsVehicle {
   plate: string;
   driver_name: string;
   provider: string;
-  trip_status: 'in_transit' | 'stopped' | 'idle';
+  trip_status: 'dispatched' | 'arrived' | 'loaded' | 'in_transit' | 'delivered' | 'stopped' | 'idle';
   position: { lat: number; lng: number };
   speed_kmh: number;
   route: {
@@ -118,13 +118,20 @@ function demoVehicle(companyId: string, index: number, base?: { id: string; plat
   if (index % DEMO_CORRIDORS.length === 2) daily = 545;                                 // over the 9 h limit
   const weekly = 1800 + Math.round(rand() * 1200);
 
-  return {
-    id: base?.id ?? `demo-${index}`,
-    plate: base?.plate ?? `LJ ${(index + 1) * 111}-KR`,
-    driver_name: base?.driverName ?? DEMO_DRIVERS[index % DEMO_DRIVERS.length],
-    provider: 'demo',
-    trip_status: driving ? 'in_transit' : 'stopped',
-    position: { lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)) },
+    let trip_status: TelematicsVehicle['trip_status'] = 'stopped';
+    if (t < 0.05) trip_status = 'dispatched';
+    else if (t < 0.10) trip_status = 'arrived';
+    else if (t < 0.15) trip_status = 'loaded';
+    else if (t < 0.92) trip_status = 'in_transit';
+    else if (t < 0.95) trip_status = 'delivered';
+    
+    return {
+      id: base?.id ?? `demo-${index}`,
+      plate: base?.plate ?? `LJ ${(index + 1) * 111}-KR`,
+      driver_name: base?.driverName ?? DEMO_DRIVERS[index % DEMO_DRIVERS.length],
+      provider: 'demo',
+      trip_status,
+      position: { lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)) },
     speed_kmh: driving ? 72 + Math.round(rand() * 16) : 0,
     route: {
       origin: corridor.origin,

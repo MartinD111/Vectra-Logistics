@@ -13,6 +13,7 @@ import { PropertyField } from '@/components/records/PropertyField';
 import type {
   DataCollection, CollectionRecord, UpdateRecordInput,
 } from '@/lib/api/records.api';
+import { StopStatusOverride } from '@/components/records/StopStatusOverride';
 
 // Tailwind conventions follow TableBlock.tsx's CONTAINER_CLASS/HEADER_ROW_CLASS/
 // CELL_CLASS DOM structure, with the header typography adjusted to this
@@ -66,15 +67,22 @@ export function CollectionTableView({
             <tr key={record.id}>
               {collection.schema.map((property) => (
                 <td key={property.id} className={CELL_CLASS}>
-                  <PropertyField
-                    property={property}
-                    value={record.props[property.id]}
-                    onCommit={(v) =>
-                      updateRecord.mutate({
-                        id: record.id,
-                        data: { props: { ...record.props, [property.id]: v } },
-                      })}
-                  />
+                  {property.id === 'status' && collection.name.toLowerCase().includes('stop') ? (
+                    <StopStatusOverride
+                      record={record}
+                      onUpdateProps={(props) => updateRecord.mutate({ id: record.id, data: { props } })}
+                    />
+                  ) : (
+                    <PropertyField
+                      property={property}
+                      value={record.props[property.id]}
+                      onCommit={(v) =>
+                        updateRecord.mutate({
+                          id: record.id,
+                          data: { props: { ...record.props, [property.id]: v } },
+                        })}
+                    />
+                  )}
                 </td>
               ))}
             </tr>

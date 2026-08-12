@@ -5,10 +5,11 @@
 // same numbers the backend uses to 403 an over-limit assignment.
 
 import { useState } from 'react';
-import { Loader2, Building2, Plus, AlertTriangle } from 'lucide-react';
+import { Loader2, Building2, Plus, AlertTriangle, Truck } from 'lucide-react';
 import type { CrmClientsBlock as CrmClientsBlockType } from '@/lib/projectPage/blocks';
 import { useClients, useCreateClient } from '@/lib/hooks/useCrm';
 import type { CrmClient } from '@/lib/api/crm.api';
+import { LoadAssignmentModal } from './LoadAssignmentModal';
 
 const COUNTRIES = ['SI', 'DE', 'AT', 'IT', 'HR', 'HU', 'FR', 'NL', 'BE', 'PL', 'CZ', 'SK', 'ES', 'RS', 'CH', 'GB', 'TR'];
 
@@ -40,6 +41,8 @@ export function CrmClientsView({ block }: { block: CrmClientsBlockType }) {
   const { data: clients, isLoading } = useClients();
   const create = useCreateClient();
   const [showForm, setShowForm] = useState(false);
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [selectedClientForAssign, setSelectedClientForAssign] = useState('');
   const [name, setName] = useState('');
   const [country, setCountry] = useState('DE');
   const [vatId, setVatId] = useState('');
@@ -66,10 +69,16 @@ export function CrmClientsView({ block }: { block: CrmClientsBlockType }) {
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-300">{clients!.length}</span>
           )}
         </h3>
-        <button onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:underline">
-          <Plus className="w-3.5 h-3.5" /> Client
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={() => { setSelectedClientForAssign(''); setShowAssignModal(true); }}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:underline">
+            <Truck className="w-3.5 h-3.5" /> Assign Load
+          </button>
+          <button onClick={() => setShowForm((v) => !v)}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:underline">
+            <Plus className="w-3.5 h-3.5" /> Client
+          </button>
+        </div>
       </div>
 
       {showForm && (
@@ -105,13 +114,24 @@ export function CrmClientsView({ block }: { block: CrmClientsBlockType }) {
                 <span className="text-sm font-semibold text-gray-900 dark:text-white truncate">{c.name}</span>
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-300">{c.country}</span>
                 {c.vat_id && <span className="text-[10px] text-gray-400 font-mono truncate">{c.vat_id}</span>}
-                {c.default_rate_eur != null && <span className="text-[10px] text-gray-400 ml-auto flex-shrink-0">{eur(c.default_rate_eur)}/load</span>}
+                <button
+                  onClick={() => { setSelectedClientForAssign(c.id); setShowAssignModal(true); }}
+                  className="text-[10px] font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 ml-auto flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800"
+                >
+                  <Truck className="w-3 h-3" /> Assign Load
+                </button>
               </div>
               <CreditBar client={c} />
             </div>
           ))}
         </div>
       )}
+
+      <LoadAssignmentModal
+        isOpen={showAssignModal}
+        onClose={() => setShowAssignModal(false)}
+        initialClientId={selectedClientForAssign}
+      />
     </div>
   );
 }

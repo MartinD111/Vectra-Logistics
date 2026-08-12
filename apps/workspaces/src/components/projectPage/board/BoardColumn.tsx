@@ -141,6 +141,7 @@ export function BoardColumn({
               autoFocusEdit={editingNewCardId === card.id}
               onExitEdit={() => setEditingNewCardId((cur) => (cur === card.id ? null : cur))}
               cardProperties={cardProperties}
+              collectionName={collection.name}
             />
           ))}
         </SortableContext>

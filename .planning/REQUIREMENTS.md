@@ -19,8 +19,8 @@
 ## Execution & Telematics (EXEC)
 - [ ] **EXEC-01**: User can view driver status updates (dispatched, arrived, loaded, in transit, delivered)
 - [ ] **EXEC-02**: Dispatchers can manually override stop statuses
-- [ ] **EXEC-03**: System automatically updates stop arrival/departure status based on Samsara/Geotab connector events
-- [ ] **EXEC-04**: User can view real-time map displaying active loads and stops
+- [x] **EXEC-03**: System automatically updates stop arrival/departure status based on Samsara/Geotab connector events
+- [x] **EXEC-04**: User can view real-time map displaying active loads and stops
 
 ## Notifications & Actions (NOTIF)
 - [ ] **NOTIF-01**: System sends basic email notifications upon load assignment

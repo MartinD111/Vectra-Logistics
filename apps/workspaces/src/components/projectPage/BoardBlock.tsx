@@ -181,9 +181,20 @@ export function BoardBlock({
       targetIndex = targetColumn.cards.findIndex((card) => card.id === overId);
     }
 
+    const extraProps: Record<string, unknown> = {};
+    const sequenceProp = collection.schema.find(
+      (p) => p.id === 'sequence_index' || p.name.toLowerCase() === 'sequence' || p.name.toLowerCase() === 'sequence index'
+    );
+    if (sequenceProp) {
+      extraProps[sequenceProp.id] = targetIndex + 1;
+    }
+
     updateRecord.mutate({
       id: activeId,
-      data: { props: { ...activeRecord.props, [groupByPropId]: targetColumnId }, sort_order: targetIndex },
+      data: {
+        props: { ...activeRecord.props, [groupByPropId]: targetColumnId, ...extraProps },
+        sort_order: targetIndex,
+      },
     });
   }
 
@@ -210,6 +221,7 @@ export function BoardBlock({
           collectionId={block.collectionId as string}
           titlePropId={titlePropId}
           cardProperties={cardProperties}
+          updateRecord={updateRecord}
         />
       ) : view.type === 'calendar' ? (
         <CollectionCalendarView

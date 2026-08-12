@@ -28,3 +28,27 @@ test('Migration 036_logistics_collections.sql exists and contains valid SQL for 
   assert.match(sql, /CREATE TRIGGER trigger_seed_logistics_collections/i);
   assert.match(sql, /AFTER INSERT ON companies/i);
 });
+
+test('Migration 037_carrier_driver_dispatching.sql exists and contains valid SQL for Stops and Loads updates', () => {
+  const migrationPath = path.join(__dirname, '../../../../../database/migrations/037_carrier_driver_dispatching.sql');
+  assert.ok(fs.existsSync(migrationPath), 'Migration 037 file must exist');
+
+  const sql = fs.readFileSync(migrationPath, 'utf-8');
+
+  // Verify Loads update
+  assert.match(sql, /UPDATE data_collections/i);
+  assert.match(sql, /'Loads'/i);
+  assert.match(sql, /"carrier_name"/i);
+  assert.match(sql, /"driver_name"/i);
+  assert.match(sql, /"stops"/i);
+
+  // Verify Stops seeding
+  assert.match(sql, /INSERT INTO data_collections/i);
+  assert.match(sql, /'Stops'/i);
+  assert.match(sql, /"location_name"/i);
+  assert.match(sql, /"stop_type"/i);
+  assert.match(sql, /"sequence_index"/i);
+
+  // Verify Trigger updates
+  assert.match(sql, /CREATE OR REPLACE FUNCTION seed_logistics_collections\(\)/i);
+});

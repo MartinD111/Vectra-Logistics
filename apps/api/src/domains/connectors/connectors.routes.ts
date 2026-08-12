@@ -12,7 +12,12 @@ import {
   toggleConnection,
 } from './connectors.controller';
 
+import webhookRouter from './webhooks';
+
 const router = Router();
+
+// Webhook endpoints from telematics providers (Samsara, Geotab) are unauthenticated via JWT and validated via signatures/tokens
+router.use('/webhooks', webhookRouter);
 
 // OAuth callback is unauthenticated (Google redirects the browser here); it is validated by the signed state param. Registered before any authenticated route.
 router.get('/callback', oauthCallback);

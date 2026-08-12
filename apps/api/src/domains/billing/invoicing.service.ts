@@ -71,9 +71,10 @@ class InvoicingService {
   async assertCreditOk(clientId: string, companyId: string, amount: number): Promise<ClientRecord> {
     const client = await billingRepository.findClient(clientId, companyId);
     if (!client) throw new AppError(404, 'Client not found');
-    if (client.outstanding_balance + amount > client.credit_limit) {
+    const effectiveAmount = (amount && amount > 0) ? amount : (client.default_rate_eur ?? 0);
+    if (client.outstanding_balance + effectiveAmount > client.credit_limit) {
       throw new AppError(403,
-        `Credit limit exceeded for ${client.name}: outstanding €${client.outstanding_balance.toFixed(2)} + €${amount.toFixed(2)} > limit €${client.credit_limit.toFixed(2)}. Settle open invoices or raise the limit.`);
+        `Credit limit exceeded for ${client.name}: outstanding €${client.outstanding_balance.toFixed(2)} + €${effectiveAmount.toFixed(2)} > limit €${client.credit_limit.toFixed(2)}. Settle open invoices or raise the limit.`);
     }
     return client;
   }

@@ -74,7 +74,7 @@
 **Requirements:** CORE-03, CORE-04
 **Gap Closure:** Closes gaps from audit
 
-### Phase 51: Verify Risk Semaphore Enforcement
+### Phase 51: Verify Risk Semaphore Enforcement (Completed)
 **Goal:** Close verification gaps from Phase 45
 **Requirements:** CORE-05
 **Gap Closure:** Closes gaps from audit (missing VERIFICATION.md)

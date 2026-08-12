@@ -11,6 +11,7 @@ import { CSS } from '@dnd-kit/utilities';
 import type { CollectionPropertyDef, CollectionRecord } from '@/lib/api/records.api';
 import { useUpdateAnyRecord } from '@/lib/hooks/useRecords';
 import { useTeam } from '@/lib/hooks/useTeam';
+import { StopStatusOverride } from '@/components/records/StopStatusOverride';
 
 // Card-face property values are READ-ONLY previews (D-03) -- the card's
 // onClick (opening the record detail page in a new tab) remains the sole
@@ -62,6 +63,7 @@ export function BoardCard({
   autoFocusEdit = false,
   onExitEdit,
   cardProperties,
+  collectionName,
 }: {
   record: CollectionRecord;
   titlePropId: string;
@@ -69,6 +71,7 @@ export function BoardCard({
   autoFocusEdit?: boolean;
   onExitEdit?: () => void;
   cardProperties?: CollectionPropertyDef[];
+  collectionName?: string;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: record.id });
   const updateRecord = useUpdateAnyRecord(collectionId);
@@ -149,8 +152,17 @@ export function BoardCard({
       {(cardProperties ?? []).length > 0 && (
         <div className="mt-1.5 space-y-1">
           {cardProperties!.map((property) => (
-            <div key={property.id} className="text-xs text-gray-500 dark:text-gray-400 truncate">
-              {formatCardPropertyValue(record.props[property.id], property, personNames)}
+            <div key={property.id} className="text-xs text-gray-500 dark:text-gray-400 truncate overflow-visible">
+              {property.id === 'status' && collectionName?.toLowerCase().includes('stop') ? (
+                <div className="mt-2 mb-1" onClick={(e) => e.stopPropagation()}>
+                  <StopStatusOverride
+                    record={record}
+                    onUpdateProps={(props) => updateRecord.mutate({ id: record.id, data: { props } })}
+                  />
+                </div>
+              ) : (
+                formatCardPropertyValue(record.props[property.id], property, personNames)
+              )}
             </div>
           ))}
         </div>

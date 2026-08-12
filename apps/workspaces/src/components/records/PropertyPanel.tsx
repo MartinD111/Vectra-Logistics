@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { PropertyField } from './PropertyField';
+import { StopStatusOverride } from './StopStatusOverride';
 import { AddPropertyModal } from './AddPropertyModal';
 import type { CollectionPropertyDef, DataCollection, CollectionRecord } from '@/lib/api/records.api';
 
@@ -46,11 +47,18 @@ export function PropertyPanel({
       {otherProperties.map((property) => (
         <div key={property.id} className="mb-3">
           <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">{property.name}</p>
-          <PropertyField
-            property={property}
-            value={record.props[property.id]}
-            onCommit={(v) => onUpdateRecord.mutate({ props: { ...record.props, [property.id]: v } })}
-          />
+          {property.id === 'status' && collection.name.toLowerCase().includes('stop') ? (
+            <StopStatusOverride
+              record={record}
+              onUpdateProps={(props) => onUpdateRecord.mutate({ props })}
+            />
+          ) : (
+            <PropertyField
+              property={property}
+              value={record.props[property.id]}
+              onCommit={(v) => onUpdateRecord.mutate({ props: { ...record.props, [property.id]: v } })}
+            />
+          )}
         </div>
       ))}
 
