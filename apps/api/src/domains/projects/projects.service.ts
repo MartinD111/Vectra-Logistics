@@ -10,6 +10,8 @@ import { CreateProgramSchema, UpdateProgramSchema } from './dto/program.dto';
 import { CreatePageSchema, UpdatePageSchema } from './dto/page.dto';
 import { CreateProgramRunSchema } from './dto/create-program-run.dto';
 import { UpdateProgramRunSchema } from './dto/update-program-run.dto';
+import { metricsService } from '../metrics/metrics.service';
+import { emitToRoom } from '../../core/realtime/bus';
 
 class ProjectsService {
   // ── Projects ────────────────────────────────────────────────────────────────
@@ -279,6 +281,16 @@ class ProjectsService {
 
     const run = await projectsRepository.updateProgramRun(runId, updates);
     if (!run) throw new AppError(404, 'Program run not found');
+
+    if (run.status === 'completed' || run.status === 'failed') {
+      try {
+        await metricsService.recalculateProjectMetrics(companyId, projectId);
+        emitToRoom(`project:${projectId}`, 'project:metrics:updated', { projectId });
+      } catch (err) {
+        console.error('Failed to update project metrics on run update:', err);
+      }
+    }
+
     return run;
   }
 

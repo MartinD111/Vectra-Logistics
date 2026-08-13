@@ -26,6 +26,7 @@ import actionsRouter from './actions/actions.routes';
 import pluginsRouter from './plugins/plugins.routes';
 import connectorsRouter from './connectors/connectors.routes';
 import intakeRouter from './intake/intake.routes';
+import metricsRouter from './metrics/metrics.routes';
 
 const router = Router();
 
@@ -34,6 +35,7 @@ router.use('/marketplace', marketplaceRouter);
 router.use('/workspace', workspaceRouter);
 router.use('/workspaces', workspacesRouter);
 router.use('/projects', projectsRouter);
+router.use('/projects', metricsRouter);
 router.use('/folders', foldersRouter);
 router.use('/team', teamRouter);
 router.use('/kpi', kpiRouter);
