@@ -82,6 +82,7 @@ app.use(
 );
 
 // Domain routes (DDD) — new canonical URLs
+// app.use('/api/v1/intake', intakeRoutes) via domainRouter
 app.use("/api/v1", domainRouter);
 
 // Legacy aliases — kept for zero-downtime; remove after frontend migrates
