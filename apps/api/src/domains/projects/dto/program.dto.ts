@@ -6,6 +6,7 @@ export const CreateProgramSchema = z.object({
   type: z.enum(['transform', 'document', 'import', 'dashboard']).optional(),
   project_id: z.string().uuid().nullable().optional(),
   folder_id: z.string().uuid().nullable().optional(),
+  is_template: z.boolean().default(false).optional(),
   config: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -14,7 +15,8 @@ export const UpdateProgramSchema = z.object({
   description: z.string().max(2000).nullable().optional(),
   project_id: z.string().uuid().nullable().optional(),
   folder_id: z.string().uuid().nullable().optional(),
-  status: z.enum(['draft', 'published']).optional(),
+  status: z.enum(['draft', 'review', 'approved', 'active', 'archived', 'published']).optional(),
+  is_template: z.boolean().optional(),
   config: z.record(z.string(), z.unknown()).optional(),
 });
 

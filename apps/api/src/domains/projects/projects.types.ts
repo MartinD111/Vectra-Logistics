@@ -1,6 +1,8 @@
 // Projects organize a tenant's programs and provide automatic per-project
 // statistics (read from the activity_events event spine via project_id).
 
+export type ProjectType = 'generic' | 'logistics' | 'ltl';
+
 export interface Project {
   id: string;
   company_id: string;
@@ -8,6 +10,7 @@ export interface Project {
   description: string | null;
   color: string | null;
   folder_id: string | null;
+  type: ProjectType;
   status: string;
   owner_id: string | null;
   created_by: string | null;
@@ -25,6 +28,7 @@ export interface Program {
   description: string | null;
   type: string;
   status: string;
+  is_template: boolean;
   config: Record<string, unknown>;
   created_by: string | null;
   created_at: Date;

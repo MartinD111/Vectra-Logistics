@@ -104,3 +104,11 @@ export const recordsApi = {
   updateView: (id: string, data: UpdateViewInput) =>
     apiFetch<{ view: CollectionView }>(`${BASE}/views/${id}`, 'PATCH', data).then((r) => r.view),
 };
+
+export async function saveProjectContext(projectId: string, contextJson: any): Promise<CollectionRecord> {
+  return recordsApi.createRecord('system:project_contexts', {
+    props: { projectId },
+    body: contextJson,
+  });
+}
+

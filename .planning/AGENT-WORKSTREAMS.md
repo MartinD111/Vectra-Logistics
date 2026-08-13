@@ -1,28 +1,23 @@
-# Agent Workstreams: v5 Platform Foundation & Durable Execution
+# Agent Workstreams: v9.0 AI Project Programs & Dashboards
 
-**Created:** 2026-07-15
-**Purpose:** Assign focused Codex workstreams for the continuation plan without losing ownership boundaries.
+## Active Workstreams
 
-## Active v5 Agents
+| Workstream | Focus | Boundary |
+|---|---|---|
+| Product Contract | Project lifecycle, first market use case, acceptance criteria | No new logistics vertical scope |
+| Program Architecture | Catalogue, project mapping, templates, registry and runtime contracts | Reuse existing Mini Program engine |
+| AI GSD Orchestration | Discuss, plan, execute, approvals, evidence and failure recovery | AI must not bypass approval boundaries |
+| Metrics & Dashboard | Run events, result model, KPI definitions and dashboard views | No hardcoded success statistics |
+| Pilot Readiness | Onboarding, permissions, audit, recovery, support and Coming Soon boundary | Pilot only after end-to-end evidence |
 
-| Agent | Ownership | First Deliverable |
-|-------|-----------|-------------------|
-| Lead Architect Agent | Roadmap reconciliation, ADR decisions, dependency gates, milestone acceptance | v5 ADR gap list and phase dependency review |
-| Repo Auditor Agent | Apps/packages/services, migrations, public routes, queues, demo/stub inventory, baseline commands | `docs/architecture/current-state-truth-matrix.md` updates during Phase 27 |
-| Backend Security Agent | `RequestContext`, capability checks, tenant hardening, signed public endpoints, credential safety | Security/tenancy design and pilot implementation in Phase 28 |
-| Data/Event Agent | SQL migrations, event envelope, outbox, idempotency, dispatcher/worker behavior | `026_event_outbox.sql` or next verified migration in Phase 29 |
-| Workspace UX Agent | Unified navigation/tree UX, sidebar replacement, page/record polish, manual UAT surfaces | v6 workspace hierarchy UI contract after v5 foundation |
-| Programs/Automation Agent | Mini Program v3 contracts, workflow persistence, manual trigger/action registry, run logs | Persisted Workflow MVP in Phase 30 |
-| Integration Agent | Outlook/webhook/polling connectors, credentials, sync cursors, capability status | Connector/capability audit feeding v7 |
-| Logistics Vertical Agent | Inquiry to RFQ to shipment to driver/POD/invoice slice | v8 vertical-slice design after action/event contracts stabilize |
-| QA/Release Agent | Cross-tenant tests, migration dry-runs, builds, smoke tests, release gates | Baseline build/test report and reusable tenant test harness |
-| Docs/Ops Agent | ADRs, truth matrix, deployment docs, operator runbooks, capability matrix, archives | v4 closeout archives and v5 planning documentation |
+## Deferred Workstreams
+
+Dispatching, Vectra Delivery, Vectra Routes, railway agency, GPS, tachograph, Sombara and complex APIs, LTL, warehouse marketplace, air freight, maritime freight and external commercial program marketplace are future workstreams. They remain documented as `Coming Soon` and are not active execution targets in v9.0.
 
 ## Coordination Rules
 
-- Agents work in disjoint file scopes unless the Lead Architect explicitly merges ownership.
-- All implementation packets preserve unrelated user changes and avoid rebuilding v1-v4 shipped surfaces.
-- Every backend write packet must include tenant-scope tests or explicitly explain why the touched path is tenant-neutral.
-- Event/outbox, workflow, and integration work must share one capability and idempotency model; no parallel action systems.
-- App Store/package work remains blocked until the action/capability boundary is enforced.
-
+- All workstreams use `.planning/PROJECT.md`, `.planning/REQUIREMENTS.md` and `.planning/ROADMAP.md` as the source of truth.
+- No workstream may introduce a second Project/Program/Run/Result terminology.
+- AI-generated plans and programs require explicit user approval before execution.
+- Statistics must be traceable to real project/program events.
+- Application code changes belong to later execution phases; this roadmap reset changes planning artifacts only.

@@ -9,7 +9,7 @@ Vse ostale logistične in horizontalne funkcije ostanejo v produktu vidne, venda
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|-------|------|--------------|------------------|
 | 55 | Product Direction & Project Operating Model | 1/1 | Complete   | 2026-08-13 |
-| 56 | Project-Based Program Catalogue | Mini programe preurediti po projektih, z jasnimi template metadata in lifecycle statusom | PROG-01, PROG-02, PROG-03 | 4 |
+| 56 | Project-Based Program Catalogue | 1/1 | Complete   | 2026-08-13 |
 | 57 | AI Intake & Attachment Understanding | Iz vnosa stranke in prilog ustvariti strukturiran, sledljiv projektni brief | AI-01, AI-02, AI-03 | 4 |
 | 58 | GSD Discuss Skill Integration | AI iz briefa izvede razumevanje, vprašanja, nejasnosti in odločitve | AI-04, AI-05 | 4 |
 | 59 | GSD Plan Skill & Program Blueprint | AI izdela preverljiv plan in mini-program blueprint z odobritvenimi točkami | AI-06, AI-07, PROG-04 | 4 |

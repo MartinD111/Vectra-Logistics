@@ -100,15 +100,26 @@ class ProjectsService {
   }
 
   async updateProgram(id: string, companyId: string, actorId: string | null, body: unknown): Promise<Program> {
-    await this.assertOwnedProgram(id, companyId);
+    const existing = await this.assertOwnedProgram(id, companyId);
     const parsed = UpdateProgramSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
     if (parsed.data.project_id) await this.assertOwnedProject(parsed.data.project_id, companyId);
     if (parsed.data.folder_id) await this.assertOwnedFolder(parsed.data.folder_id, companyId);
 
+    if (parsed.data.status === 'approved' || parsed.data.status === 'archived') {
+      const targetProjectId = parsed.data.project_id ?? existing.project_id;
+      if (targetProjectId) {
+        const project = await projectsRepository.findProject(targetProjectId);
+        const isOwner = project && actorId && project.owner_id === actorId;
+        if (!isOwner) {
+          throw new AppError(403, 'Only project owners or admins can approve or archive programs.');
+        }
+      }
+    }
+
     const updated = await projectsRepository.updateProgram(id, parsed.data);
     if (!updated) throw new AppError(404, 'Program not found');
-    if (parsed.data.status === 'published') {
+    if (parsed.data.status === 'published' || parsed.data.status === 'approved') {
       await recordEvent({
         tenantId: companyId, actorId, verb: 'program.published',
         objectType: 'program', objectId: id, projectId: updated.project_id,
@@ -119,7 +130,14 @@ class ProjectsService {
   }
 
   async archiveProgram(id: string, companyId: string, actorId: string | null): Promise<Program> {
-    await this.assertOwnedProgramAnyState(id, companyId);
+    const existing = await this.assertOwnedProgramAnyState(id, companyId);
+    if (existing.project_id) {
+      const project = await projectsRepository.findProject(existing.project_id);
+      const isOwner = project && actorId && project.owner_id === actorId;
+      if (!isOwner) {
+        throw new AppError(403, 'Only project owners or admins can approve or archive programs.');
+      }
+    }
     const updated = await projectsRepository.archiveProgram(id);
     if (!updated) throw new AppError(404, 'Program not found');
     await recordEvent({
