@@ -56,5 +56,5 @@ Prejšnji v8.0 Logistics Vertical Slice je ohranjen v `.planning/milestones/v8.0
 
 ## Operator Next Steps
 
-- Define and plan Phase 55.
-- Preserve the no-code-change boundary until an execution phase is explicitly started.
+- Run `/gsd-discuss-phase 62` or `/gsd-plan-phase 62` for Phase 62 (Project Dashboard & Customer View).
+- Preserve the v9.0 AI Project Programs & Dashboards milestone progression.
