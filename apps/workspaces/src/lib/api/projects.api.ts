@@ -76,6 +76,30 @@ export interface CalendarEvent {
   synced_at: string;
 }
 
+export interface ProgramRun {
+  id: string;
+  program_id: string;
+  project_id: string;
+  status: 'pending' | 'running' | 'awaiting_approval' | 'completed' | 'failed' | 'cancelled';
+  input_data: Record<string, unknown>;
+  output_data: Record<string, unknown>;
+  error_details: Record<string, unknown> | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface ProjectMetric {
+  id: string;
+  project_id: string;
+  name: string;
+  value: unknown;
+  source: string;
+  program_run_id: string | null;
+  recorded_at: string;
+}
+
 const BASE = '/api/v1/projects';
 
 export const projectsApi = {
@@ -131,4 +155,16 @@ export const projectsApi = {
     return apiFetch<{ events: CalendarEvent[] }>(`${BASE}/${projectId}/calendar${qs ? `?${qs}` : ''}`)
       .then((r) => r.events);
   },
+
+  createProgramRun: (projectId: string, data: { program_id: string; status?: string; input_data?: Record<string, unknown> }) =>
+    apiFetch<{ run: ProgramRun }>(`${BASE}/${projectId}/runs`, 'POST', data).then((r) => r.run),
+
+  updateProgramRun: (projectId: string, runId: string, data: Partial<{ status: string; output_data: Record<string, unknown>; error_details: Record<string, unknown> | null; completed_at: string }>) =>
+    apiFetch<{ run: ProgramRun }>(`${BASE}/${projectId}/runs/${runId}`, 'PATCH', data).then((r) => r.run),
+
+  listProgramRuns: (projectId: string) =>
+    apiFetch<{ runs: ProgramRun[] }>(`${BASE}/${projectId}/runs`).then((r) => r.runs),
+
+  createProjectMetric: (projectId: string, data: { name: string; value: unknown; source?: string; program_run_id?: string | null }) =>
+    apiFetch<{ metric: ProjectMetric }>(`${BASE}/${projectId}/metrics`, 'POST', data).then((r) => r.metric),
 };

@@ -151,3 +151,55 @@ test('unarchiveProgram clears archived_at and emits program.unarchived', async (
   assert.equal(unarchiveMock.mock.calls.length, 1);
   assert.equal(result.archived_at, null);
 });
+
+test('createProgramRun creates run for valid project', async () => {
+  mock.method(projectsRepository, 'findProjectForCompany', async () => ({ ...baseProject }));
+  const createRunMock = mock.method(projectsRepository, 'createProgramRun', async (data) => ({
+    id: 'run-1',
+    program_id: data.program_id,
+    project_id: data.project_id,
+    status: data.status ?? 'pending',
+    input_data: data.input_data ?? {},
+    output_data: data.output_data ?? {},
+    error_details: null,
+    started_at: new Date(),
+    completed_at: null,
+    created_by: data.created_by ?? null,
+    created_at: new Date(),
+  }));
+
+  const run = await projectsService.createProgramRun('company-1', 'project-1', 'user-1', {
+    program_id: '00000000-0000-0000-0000-000000000001',
+    status: 'running',
+  });
+
+  assert.equal(createRunMock.mock.calls.length, 1);
+  assert.equal(run.id, 'run-1');
+  assert.equal(run.status, 'running');
+});
+
+test('updateProgramRun updates status and output', async () => {
+  mock.method(projectsRepository, 'findProjectForCompany', async () => ({ ...baseProject }));
+  const updateRunMock = mock.method(projectsRepository, 'updateProgramRun', async (id, data) => ({
+    id,
+    program_id: '00000000-0000-0000-0000-000000000001',
+    project_id: 'project-1',
+    status: data.status ?? 'completed',
+    input_data: {},
+    output_data: data.output_data ?? {},
+    error_details: null,
+    started_at: new Date(),
+    completed_at: new Date(),
+    created_by: 'user-1',
+    created_at: new Date(),
+  }));
+
+  const run = await projectsService.updateProgramRun('company-1', 'project-1', 'run-1', {
+    status: 'completed',
+    output_data: { rowsCount: 5 },
+  });
+
+  assert.equal(updateRunMock.mock.calls.length, 1);
+  assert.equal(run.status, 'completed');
+});
+

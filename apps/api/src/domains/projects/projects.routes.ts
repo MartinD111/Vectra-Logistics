@@ -5,10 +5,17 @@ import {
   listProjects, getProject, createProject, updateProject, archiveProject, unarchiveProject, getProjectStats,
   listPrograms, getProgram, createProgram, updateProgram, archiveProgram, unarchiveProgram,
   listPages, getPage, createPage, updatePage, deletePage, listActivity, listCalendarEvents, listAllPages,
+  createProgramRun, updateProgramRun, listProgramRuns, createProjectMetric,
 } from './projects.controller';
 
 const router = Router();
 router.use(authenticateToken);
+
+// Program Runs & Metrics
+router.get('/:projectId/runs', listProgramRuns);
+router.post('/:projectId/runs', createProgramRun);
+router.patch('/:projectId/runs/:runId', updateProgramRun);
+router.post('/:projectId/metrics', createProjectMetric);
 
 // Programs (registered before /:id so "programs" isn't matched as a project id).
 router.get('/programs', listPrograms);

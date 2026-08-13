@@ -12,8 +12,8 @@ Vse ostale logistične in horizontalne funkcije ostanejo v produktu vidne, venda
 | 56 | Project-Based Program Catalogue | 1/1 | Complete   | 2026-08-13 |
 | 57 | AI Intake & Attachment Understanding | Iz vnosa stranke in prilog ustvariti strukturiran, sledljiv projektni brief | AI-01, AI-02, AI-03 | 4 |
 | 58 | GSD Discuss Skill Integration | 1/1 | Complete   | 2026-08-13 |
-| 59 | GSD Plan Skill & Program Blueprint | AI izdela preverljiv plan in mini-program blueprint z odobritvenimi točkami | AI-06, AI-07, PROG-04 | 4 |
-| 60 | GSD Execute Skill & Program Runtime | AI pripravi in zažene delujoč mini program z varnim human-in-the-loop nadzorom | AI-08, PROG-05, PROG-06 | 5 |
+| 59 | GSD Plan Skill & Program Blueprint | 1/1 | Complete   | 2026-08-13 |
+| 60 | GSD Execute Skill & Program Runtime | 3/3 | Complete   | 2026-08-13 |
 | 61 | Statistics & Metrics Data Plane | Vsak projekt in program dosledno beleži napredek, rezultate, kakovost in napake | STAT-01, STAT-02, STAT-03 | 4 |
 | 62 | Project Dashboard & Customer View | Zgraditi pregleden dashboard za status, statistiko, rezultate in naslednje akcije | DASH-01, DASH-02, DASH-03 | 5 |
 | 63 | Coming Soon Surface & Market Pilot | Jasno ločiti aktivni produkt od prihodnjih modulov in pripraviti prvi pilot | UX-01, UX-02, PILOT-01, PILOT-02 | 5 |

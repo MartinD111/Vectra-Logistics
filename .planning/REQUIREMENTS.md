@@ -11,9 +11,9 @@
 - [ ] **PROG-01**: Mini programi so organizirani po projektih in projektnih tipih.
 - [ ] **PROG-02**: Program katalog podpira opis inputov, prilog, outputov, metrik, ownerja in statusa.
 - [ ] **PROG-03**: Starter, AI-generated in marketplace template programi uporabljajo isti registry in runtime pogodbi.
-- [ ] **PROG-04**: AI lahko iz potrjenega plana izdela preverljiv mini-program blueprint.
-- [ ] **PROG-05**: Uporabnik lahko potrjen program zažene z varnim human-in-the-loop nadzorom.
-- [ ] **PROG-06**: Vsak program run ima status, inpute, outpute, napake, retry podatke in audit trail.
+- [x] **PROG-04**: AI lahko iz potrjenega plana izdela preverljiv mini-program blueprint.
+- [x] **PROG-05**: Uporabnik lahko potrjen program zažene z varnim human-in-the-loop nadzorom.
+- [x] **PROG-06**: Vsak program run ima status, inpute, outpute, napake, retry podatke in audit trail.
 
 ## AI Intake & GSD Skills (AI)
 
@@ -22,9 +22,9 @@
 - [ ] **AI-03**: AI pri vsakem pomembnem sklepu prikaže vir, prilogo ali razlog ter označi negotovost.
 - [ ] **AI-04**: Integriran GSD `discuss` zbira vprašanja, odgovore, odločitve in odprte točke.
 - [ ] **AI-05**: Rezultat `discuss` se lahko potrdi in uporabi kot vhod v `plan`.
-- [ ] **AI-06**: Integriran GSD `plan` izdela faze, korake, input/output pogodbe, metrike in verification checkpoints.
-- [ ] **AI-07**: Uporabnik lahko AI plan in program blueprint pregleda, spremeni in odobri.
-- [ ] **AI-08**: Integriran GSD `execute` izvaja samo potrjene korake, beleži rezultat in zahteva human approval pri tveganih akcijah.
+- [x] **AI-06**: Integriran GSD `plan` izdela faze, korake, input/output pogodbe, metrike in verification checkpoints.
+- [x] **AI-07**: Uporabnik lahko AI plan in program blueprint pregleda, spremeni in odobri.
+- [x] **AI-08**: Integriran GSD `execute` izvaja samo potrjene korake, beleži rezultat in zahteva human approval pri tveganih akcijah.
 
 ## Statistics & Dashboard (STAT/DASH)
 

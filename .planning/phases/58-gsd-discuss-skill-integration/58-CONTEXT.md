@@ -19,15 +19,16 @@ V Vectro vključiti GSD `discuss` kot strukturiran discovery korak. AI iz briefa
 ### User Interaction & Review Flow
 - **D-03:** Interactive decision cards with selectable option pills + recommended badges + custom text write-in box.
 - **D-04:** Final review summary screen showing all decisions, canonical refs, and AI discretion items with a 'Confirm & Proceed to Plan' button.
+- **D-05:** Flow Integration: The Discuss wizard blends sequentially with Phase 57's Intake Review. Users first review intake data, click 'Approve & Proceed to Discuss', then answer Discuss questions.
 
 ### Context Persistence & Data Model
-- **D-05:** Store output as a structured JSON object in a dedicated Project Context record in the DB (Records/Views hierarchy) + mirror as markdown/text for AI prompts.
-- **D-06:** Standard GSD Context Schema (`<domain>`, `<decisions>`, `<canonical_refs>`, `<code_context>`, `<specifics>`, `<deferred>`).
-- **D-07:** Allow updating context at any time by revisiting the review summary screen or re-triggering discuss; updates overwrite draft context.
+- **D-06:** Store output as a structured JSON object in a dedicated Project Context record in the DB (Records/Views hierarchy) + mirror as markdown/text for AI prompts.
+- **D-07:** Standard GSD Context Schema (`<domain>`, `<decisions>`, `<canonical_refs>`, `<code_context>`, `<specifics>`, `<deferred>`).
+- **D-08:** Context Editing UX: Allow updating context at any time via a structured form / raw text rather than re-running the interactive AI wizard, keeping tweaks fast without AI roundtrips.
 
 ### Workflow & Handoff Integration
-- **D-08:** Auto-transition from Intake to Discuss review/question screen, with a 'Skip directly to Plan' option if the brief is already complete.
-- **D-09:** Pass the full structured JSON context directly as the primary system prompt payload to Phase 59 (Plan & Blueprint generation).
+- **D-09:** Fast-track path: If intake extraction has high confidence, allow a 'Skip directly to Plan' option.
+- **D-10:** System Prompt Injection: Pass the context to Phase 59 (Plan & Blueprint generation) as rendered Markdown matching the standard GSD Context Schema (consistent with how agents read context files today).
 
 </decisions>
 
@@ -59,7 +60,7 @@ V Vectro vključiti GSD `discuss` kot strukturiran discovery korak. AI iz briefa
 <specifics>
 ## Specific Ideas
 
-- Fast-track path: If intake extraction has high confidence and user doesn't want to tweak options, allow 1-click 'Skip directly to Plan'.
+- None (Moved fast-track path to D-09).
 
 </specifics>
 

@@ -122,3 +122,27 @@ export const listCalendarEvents = asyncHandler(async (req: AuthRequest, res: Res
   const end = typeof req.query.end === 'string' ? req.query.end : new Date(Date.now() + 30 * 86400000).toISOString();
   res.json({ events: await projectsService.listCalendarEvents(req.params.id, requireCompanyId(req), { start, end }) });
 });
+
+// ── Program Runs & Metrics ───────────────────────────────────────────────────
+
+export const createProgramRun = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const ctx = requireRequestContext(req);
+  const run = await projectsService.createProgramRun(requireCompanyId(ctx), req.params.projectId, ctx.user?.id ?? null, req.body);
+  res.status(201).json({ run });
+});
+
+export const updateProgramRun = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const run = await projectsService.updateProgramRun(requireCompanyId(req), req.params.projectId, req.params.runId, req.body);
+  res.json({ run });
+});
+
+export const listProgramRuns = asyncHandler(async (req: AuthRequest, res: Response) => {
+  res.json({ runs: await projectsService.listProgramRuns(requireCompanyId(req), req.params.projectId) });
+});
+
+export const createProjectMetric = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const ctx = requireRequestContext(req);
+  const metric = await projectsService.createProjectMetric(requireCompanyId(ctx), req.params.projectId, ctx.user?.id ?? null, req.body);
+  res.status(201).json({ metric });
+});
+

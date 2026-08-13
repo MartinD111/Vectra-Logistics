@@ -8,6 +8,7 @@ export interface ContextReviewSummaryProps {
   decisions: Record<string, string>;
   deferred?: string[];
   onConfirm: () => void;
+  onProceedToPlan?: () => void;
   onEdit: () => void;
 }
 
@@ -16,9 +17,11 @@ export default function ContextReviewSummary({
   decisions,
   deferred = ['None — discussion stayed within phase scope.'],
   onConfirm,
+  onProceedToPlan,
   onEdit,
 }: ContextReviewSummaryProps) {
   const decisionEntries = Object.entries(decisions);
+  const handleProceed = onProceedToPlan ?? onConfirm;
 
   return (
     <div className="bg-white dark:bg-dark-card border border-gray-100 dark:border-dark-border rounded-2xl shadow-sm p-6 space-y-6">
@@ -85,7 +88,7 @@ export default function ContextReviewSummary({
           Machine-readable JSON mirror ready for storage.
         </span>
         <button
-          onClick={onConfirm}
+          onClick={handleProceed}
           className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-sm transition"
         >
           <CheckCircle2 className="w-4 h-4" /> Confirm & Proceed to Plan <ArrowRight className="w-4 h-4" />

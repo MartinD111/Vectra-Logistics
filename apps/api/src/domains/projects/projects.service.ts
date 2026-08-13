@@ -3,11 +3,13 @@ import { recordEvent } from '../../core/events/activityLog';
 import { foldersRepository } from '../folders/folders.repository';
 import { projectsRepository } from './projects.repository';
 import { calendarRepository } from '../outlook/calendar.repository';
-import { Project, Program, ProjectWithCounts, ProjectStats, ProjectPage, ActivityEventRow } from './projects.types';
+import { Project, Program, ProjectWithCounts, ProjectStats, ProjectPage, ActivityEventRow, ProgramRun, ProjectMetric } from './projects.types';
 import { CalendarEvent } from '../outlook/outlook.types';
 import { CreateProjectSchema, UpdateProjectSchema } from './dto/project.dto';
 import { CreateProgramSchema, UpdateProgramSchema } from './dto/program.dto';
 import { CreatePageSchema, UpdatePageSchema } from './dto/page.dto';
+import { CreateProgramRunSchema } from './dto/create-program-run.dto';
+import { UpdateProgramRunSchema } from './dto/update-program-run.dto';
 
 class ProjectsService {
   // ── Projects ────────────────────────────────────────────────────────────────
@@ -238,6 +240,64 @@ class ProjectsService {
     const p = await projectsRepository.findProjectForCompany(id, companyId);
     if (!p) throw new AppError(404, 'Project not found');
     return p;
+  }
+
+  // ── Program Runs & Metrics ───────────────────────────────────────────────────
+
+  async createProgramRun(companyId: string, projectId: string, actorId: string | null, body: unknown): Promise<ProgramRun> {
+    await this.assertOwnedProject(projectId, companyId);
+    const parsed = CreateProgramRunSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+    const run = await projectsRepository.createProgramRun({
+      program_id: parsed.data.program_id,
+      project_id: projectId,
+      status: parsed.data.status,
+      input_data: parsed.data.input_data,
+      output_data: parsed.data.output_data,
+      error_details: parsed.data.error_details ?? null,
+      started_at: parsed.data.started_at ? new Date(parsed.data.started_at) : new Date(),
+      created_by: actorId,
+    });
+    await recordEvent({
+      tenantId: companyId, actorId, verb: 'program_run.created',
+      objectType: 'program_run', objectId: run.id, projectId: run.project_id,
+      payload: { status: run.status, program_id: run.program_id },
+    });
+    return run;
+  }
+
+  async updateProgramRun(companyId: string, projectId: string, runId: string, body: unknown): Promise<ProgramRun> {
+    await this.assertOwnedProject(projectId, companyId);
+    const parsed = UpdateProgramRunSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+    const updates: Partial<ProgramRun> = {};
+    if (parsed.data.status) updates.status = parsed.data.status;
+    if (parsed.data.output_data) updates.output_data = parsed.data.output_data;
+    if (parsed.data.error_details !== undefined) updates.error_details = parsed.data.error_details;
+    if (parsed.data.started_at) updates.started_at = new Date(parsed.data.started_at);
+    if (parsed.data.completed_at) updates.completed_at = new Date(parsed.data.completed_at);
+
+    const run = await projectsRepository.updateProgramRun(runId, updates);
+    if (!run) throw new AppError(404, 'Program run not found');
+    return run;
+  }
+
+  async listProgramRuns(companyId: string, projectId: string): Promise<ProgramRun[]> {
+    await this.assertOwnedProject(projectId, companyId);
+    return projectsRepository.getProgramRuns(projectId);
+  }
+
+  async createProjectMetric(companyId: string, projectId: string, actorId: string | null, body: Record<string, unknown>): Promise<ProjectMetric> {
+    await this.assertOwnedProject(projectId, companyId);
+    if (!body.name || typeof body.name !== 'string') throw new AppError(400, 'Metric name required');
+    return projectsRepository.createProjectMetric({
+      project_id: projectId,
+      name: body.name,
+      value: body.value ?? {},
+      source: typeof body.source === 'string' ? body.source : 'automated',
+      program_run_id: typeof body.program_run_id === 'string' ? body.program_run_id : null,
+      recorded_by: actorId,
+    });
   }
 
   /**
