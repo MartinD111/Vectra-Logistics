@@ -8,6 +8,8 @@ export interface Project {
   description: string | null;
   color: string | null;
   folder_id: string | null;
+  status: string;
+  owner_id: string | null;
   created_by: string | null;
   created_at: Date;
   updated_at: Date;
@@ -74,4 +76,50 @@ export interface ActivityEventRow {
   project_id: string | null;
   payload: Record<string, unknown>;
   occurred_at: string;
+}
+
+export interface ProgramRun {
+  id: string;
+  program_id: string;
+  project_id: string;
+  status: string;
+  input_data: Record<string, unknown>;
+  output_data: Record<string, unknown>;
+  error_details: Record<string, unknown> | null;
+  started_at: Date | null;
+  completed_at: Date | null;
+  created_by: string | null;
+  created_at: Date;
+}
+
+export interface ProgramRunInsert {
+  program_id: string;
+  project_id: string;
+  status?: string;
+  input_data?: Record<string, unknown>;
+  output_data?: Record<string, unknown>;
+  error_details?: Record<string, unknown> | null;
+  started_at?: Date | null;
+  completed_at?: Date | null;
+  created_by?: string | null;
+}
+
+export interface ProjectMetric {
+  id: string;
+  project_id: string;
+  name: string;
+  value: unknown;
+  source: string;
+  program_run_id: string | null;
+  recorded_at: Date;
+  recorded_by: string | null;
+}
+
+export interface ProjectMetricInsert {
+  project_id: string;
+  name: string;
+  value: unknown;
+  source?: string;
+  program_run_id?: string | null;
+  recorded_by?: string | null;
 }

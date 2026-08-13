@@ -3,6 +3,7 @@ import { db } from '../../core/db';
 import { AppError } from '../../core/errors/AppError';
 import {
   Project, Program, ProjectWithCounts, ProjectStats, ProjectPage, ActivityEventRow,
+  ProgramRun, ProgramRunInsert, ProjectMetric, ProjectMetricInsert,
 } from './projects.types';
 
 class ProjectsRepository {
@@ -448,6 +449,84 @@ class ProjectsRepository {
        FROM activity_events WHERE ${where}
        ORDER BY occurred_at DESC LIMIT $${params.length}`,
       params,
+    );
+    return rows;
+  }
+
+  // ── Program Runs ─────────────────────────────────────────────────────────────
+
+  async createProgramRun(run: ProgramRunInsert): Promise<ProgramRun> {
+    const { rows } = await db.query<ProgramRun>(
+      `INSERT INTO program_runs (program_id, project_id, status, input_data, output_data, error_details, started_at, completed_at, created_by)
+       VALUES ($1, $2, COALESCE($3, 'pending'), COALESCE($4, '{}'::jsonb), COALESCE($5, '{}'::jsonb), $6, $7, $8, $9)
+       RETURNING *`,
+      [
+        run.program_id,
+        run.project_id,
+        run.status ?? null,
+        run.input_data ? JSON.stringify(run.input_data) : null,
+        run.output_data ? JSON.stringify(run.output_data) : null,
+        run.error_details ? JSON.stringify(run.error_details) : null,
+        run.started_at ?? null,
+        run.completed_at ?? null,
+        run.created_by ?? null,
+      ],
+    );
+    return rows[0];
+  }
+
+  async updateProgramRun(id: string, updates: Partial<ProgramRun>): Promise<ProgramRun | null> {
+    const { rows } = await db.query<ProgramRun>(
+      `UPDATE program_runs SET
+         status        = COALESCE($2, status),
+         output_data   = CASE WHEN $3::boolean THEN $4::jsonb ELSE output_data END,
+         error_details = CASE WHEN $5::boolean THEN $6::jsonb ELSE error_details END,
+         started_at    = COALESCE($7, started_at),
+         completed_at  = COALESCE($8, completed_at)
+       WHERE id = $1 RETURNING *`,
+      [
+        id,
+        updates.status ?? null,
+        updates.output_data !== undefined, updates.output_data ? JSON.stringify(updates.output_data) : null,
+        updates.error_details !== undefined, updates.error_details ? JSON.stringify(updates.error_details) : null,
+        updates.started_at ?? null,
+        updates.completed_at ?? null,
+      ],
+    );
+    return rows[0] ?? null;
+  }
+
+  async getProgramRuns(projectId: string): Promise<ProgramRun[]> {
+    const { rows } = await db.query<ProgramRun>(
+      `SELECT * FROM program_runs WHERE project_id = $1 ORDER BY created_at DESC`,
+      [projectId],
+    );
+    return rows;
+  }
+
+  // ── Project Metrics ──────────────────────────────────────────────────────────
+
+  async createProjectMetric(metric: ProjectMetricInsert): Promise<ProjectMetric> {
+    const { rows } = await db.query<ProjectMetric>(
+      `INSERT INTO project_metrics (project_id, name, value, source, program_run_id, recorded_by)
+       VALUES ($1, $2, $3, COALESCE($4, 'automated'), $5, $6)
+       RETURNING *`,
+      [
+        metric.project_id,
+        metric.name,
+        JSON.stringify(metric.value),
+        metric.source ?? null,
+        metric.program_run_id ?? null,
+        metric.recorded_by ?? null,
+      ],
+    );
+    return rows[0];
+  }
+
+  async getProjectMetrics(projectId: string): Promise<ProjectMetric[]> {
+    const { rows } = await db.query<ProjectMetric>(
+      `SELECT * FROM project_metrics WHERE project_id = $1 ORDER BY recorded_at DESC`,
+      [projectId],
     );
     return rows;
   }
