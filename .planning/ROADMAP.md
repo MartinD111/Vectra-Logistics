@@ -1,95 +1,147 @@
-# Milestone v8.0 Roadmap
+# Milestone v9.0 Roadmap
 
-**12 phases** | **12 requirements mapped** | All covered ✓
+**AI Project Programs & Dashboards**
+
+Prvi tržni cilj Vectre je sistem, ki iz vnosa stranke in prilog razume projekt, skozi GSD AI tok `discuss → plan → execute` pripravi uporaben mini program po projektu ter rezultate spremlja v jasnem dashboardu.
+
+Vse ostale logistične in horizontalne funkcije ostanejo v produktu vidne, vendar so v prvi fazi označene kot sivo `Coming Soon`. Ne smejo zamegliti prvega uporabnega tržnega toka.
 
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|-------|------|--------------|------------------|
-| 43 | Logistics Core Models | Shipment and load creation using collection_records and collection-views | CORE-01, CORE-02, CORE-06 | 3 |
-| 44 | Carrier & Driver Dispatching | Assign carriers, drivers, and build stop sequences | CORE-03, CORE-04 | 3 |
-| 45 | Risk Semaphore Enforcement | 1/1 | Complete   | 2026-08-12 |
-| 46 | Execution & Overrides | Manual stop status overrides and driver updates | EXEC-01, EXEC-02 | 2 |
-| 47 | Telematics & Mapping | 1/1 | Complete   | 2026-08-12 |
-| 48 | Action-Driven Notifications | Dispatch actions emit events for email and workflows | NOTIF-01, NOTIF-02 | 2 |
-| 49 | Verify Core Models | 1/1 | Complete   | 2026-08-12 |
-| 50 | Implement Carrier & Driver Dispatching | 1/1 | Complete   | 2026-08-12 |
-| 51 | Verify Risk Semaphore | Missing verification for Phase 45 | CORE-05 | 1 |
-| 52 | Implement Telematics Status | Close missing Phase 46 gaps | EXEC-01, EXEC-02 | 3 |
-| 53 | Verify Telematics Mapping | Missing verification for Phase 47 | EXEC-03, EXEC-04 | 1 |
-| 54 | Verify Action-Driven Notifications | Missing verification for Phase 48 | NOTIF-01, NOTIF-02 | 1 |
+| 55 | Product Direction & Project Operating Model | 1/1 | Complete   | 2026-08-13 |
+| 56 | Project-Based Program Catalogue | Mini programe preurediti po projektih, z jasnimi template metadata in lifecycle statusom | PROG-01, PROG-02, PROG-03 | 4 |
+| 57 | AI Intake & Attachment Understanding | Iz vnosa stranke in prilog ustvariti strukturiran, sledljiv projektni brief | AI-01, AI-02, AI-03 | 4 |
+| 58 | GSD Discuss Skill Integration | AI iz briefa izvede razumevanje, vprašanja, nejasnosti in odločitve | AI-04, AI-05 | 4 |
+| 59 | GSD Plan Skill & Program Blueprint | AI izdela preverljiv plan in mini-program blueprint z odobritvenimi točkami | AI-06, AI-07, PROG-04 | 4 |
+| 60 | GSD Execute Skill & Program Runtime | AI pripravi in zažene delujoč mini program z varnim human-in-the-loop nadzorom | AI-08, PROG-05, PROG-06 | 5 |
+| 61 | Statistics & Metrics Data Plane | Vsak projekt in program dosledno beleži napredek, rezultate, kakovost in napake | STAT-01, STAT-02, STAT-03 | 4 |
+| 62 | Project Dashboard & Customer View | Zgraditi pregleden dashboard za status, statistiko, rezultate in naslednje akcije | DASH-01, DASH-02, DASH-03 | 5 |
+| 63 | Coming Soon Surface & Market Pilot | Jasno ločiti aktivni produkt od prihodnjih modulov in pripraviti prvi pilot | UX-01, UX-02, PILOT-01, PILOT-02 | 5 |
 
 ## Phase Details
 
-### Phase 43: Logistics Core Models
-**Goal:** Shipment and load creation using collection_records and collection-views
-**Requirements:** CORE-01, CORE-02, CORE-06
+### Phase 55: Product Direction & Project Operating Model
+
+**Goal:** Določiti, kaj je projekt, kateri tipi projektov obstajajo in kaj pomeni uspešen rezultat mini programa.
+
+**Depends on:** Existing v7.0 foundations
+
 **Success criteria:**
-1. User can create a shipment record using the collection schema.
-2. User can group multiple shipments into a single load record.
-3. Users can view shipments and loads in the standard `collection-view` board/table.
 
-### Phase 44: Carrier & Driver Dispatching
-**Goal:** Assign carriers, drivers, and build stop sequences
-**Requirements:** CORE-03, CORE-04
+1. Prvi tržni uporabniški tok je zapisan od vnosa stranke do dashboard rezultata.
+2. Določeni so minimalni tipi projektov, owner, statusi, milestone-i in zaključni rezultat.
+3. Definiran je kanonični `Project → Program → Run → Result → Metric` model brez uvajanja novega vzporednega koncepta.
+4. Za vsako metriko obstajata definicija, vir podatkov in način prikaza.
+
+### Phase 56: Project-Based Program Catalogue
+
+**Goal:** Obstoječe mini programe organizirati po projektih, ne kot nepovezan seznam funkcij.
+
+**Depends on:** Phase 55
+
 **Success criteria:**
-1. User can assign a carrier and a driver to an existing load.
-2. User can create a sequence of stops for a load.
-3. User can reorder stops and see the updated sequence.
 
-### Phase 45: Risk Semaphore Enforcement
-**Goal:** Credit limit hard block on load assignment using action framework
-**Requirements:** CORE-05
+1. Uporabnik lahko izbere projektni tip in vidi samo relevantne programe.
+2. Vsak program ima namen, inpute, priloge, output, metrike, ownerja in status.
+3. Starter programi, AI-generirani programi in marketplace templatei uporabljajo isti katalog.
+4. Program lifecycle podpira `draft`, `review`, `approved`, `active`, `archived`.
+
+### Phase 57: AI Intake & Attachment Understanding
+
+**Goal:** Iz uporabniškega vnosa in priponk ustvariti strukturiran brief z dokazi in nejasnostmi.
+
+**Depends on:** Phase 55, Phase 56
+
 **Success criteria:**
-1. Selecting an over-limit client for a load shows an immediate visual warning (red frosted-glass).
-2. The `load.assign` action rejects the request with a 403 error if the client's `credit_risk` exceeds thresholds.
 
-### Phase 46: Execution & Overrides
-**Goal:** Manual stop status overrides and driver updates
-**Requirements:** EXEC-01, EXEC-02
+1. AI sprejme tekstovni brief in podprte priloge.
+2. Izloči cilje, input datoteke, pričakovani output, omejitve, metrike in manjkajoče podatke.
+3. Vsak pomemben sklep je povezan z virom oziroma prilogo.
+4. Nejasnosti so prikazane uporabniku in ne vodijo avtomatsko v izvajanje.
+
+### Phase 58: GSD Discuss Skill Integration
+
+**Goal:** V Vectro vključiti GSD `discuss` kot strukturiran discovery korak.
+
+**Depends on:** Phase 57
+
 **Success criteria:**
-1. Dispatchers can see driver statuses correctly reflected in the UI.
-2. Dispatchers can manually override a stop status (e.g. mark as arrived).
 
-### Phase 47: Telematics & Mapping
-**Goal:** Real-time map views and automated arrival via Samsara/Geotab
-**Requirements:** EXEC-03, EXEC-04
+1. AI zna iz briefa sestaviti vprašanja z največjim vplivom na rezultat.
+2. Odgovori, odločitve in odprte točke se shranijo kot del projektnega konteksta.
+3. Uporabnik lahko potrdi ali popravi AI-jevo razumevanje pred planiranjem.
+4. Rezultat `discuss` je strojno berljiv input za `plan`.
+
+### Phase 59: GSD Plan Skill & Program Blueprint
+
+**Goal:** Iz potrjenega konteksta izdelati preverljiv plan in blueprint mini programa.
+
+**Depends on:** Phase 58
+
 **Success criteria:**
-1. Webhooks from telematics connectors successfully update stop arrival/departure status automatically.
-2. Real-time map component renders active loads and current known stop positions using Leaflet.
-3. Map view correctly handles empty states and gracefully falls back on missing GPS data.
 
-### Phase 48: Action-Driven Notifications
-**Goal:** Dispatch actions emit events for email and workflows
-**Requirements:** NOTIF-01, NOTIF-02
+1. AI izdela faze, korake, input/output pogodbe, metrike in verification checkpoints.
+2. Blueprint uporablja dovoljene mini-program bloke in obstoječi registry.
+3. Neznane ali nevarne operacije so označene za human approval.
+4. Uporabnik lahko plan in blueprint pregleda, popravi ter potrdi.
+
+### Phase 60: GSD Execute Skill & Program Runtime
+
+**Goal:** Potrjen blueprint pretvoriti v delujoč mini program in zabeležiti njegov run.
+
+**Depends on:** Phase 59
+
 **Success criteria:**
-1. Dispatching a load emits a durable outbox event that triggers a basic email notification.
-2. Action-driven workflow plugins (e.g., Gmail connector) successfully receive the dispatch event and send the corresponding templated message.
 
-### Phase 49: Verify Core Models
-**Goal:** Close verification gaps from Phase 43
-**Requirements:** CORE-01, CORE-02, CORE-06
-**Gap Closure:** Closes gaps from audit (missing VERIFICATION.md)
+1. AI izvede samo potrjene korake in uporablja obstoječi trusted runtime.
+2. Vsak run ima status, inpute, outpute, napake, trajanje in audit trail.
+3. Neuspeh je razložljiv in omogoča ponovni zagon ali popravek plana.
+4. Program lahko ustvari končni rezultat v Recordsu, dokumentu, tabeli ali drugem dogovorjenem outputu.
+5. Uporabnik lahko pred dejanji z zunanjim učinkom zahteva human approval.
 
-### Phase 50: Implement Carrier & Driver Dispatching
-**Goal:** Implement features and close gaps for uncompleted Phase 44
-**Requirements:** CORE-03, CORE-04
-**Gap Closure:** Closes gaps from audit
+### Phase 61: Statistics & Metrics Data Plane
 
-### Phase 51: Verify Risk Semaphore Enforcement (Completed)
-**Goal:** Close verification gaps from Phase 45
-**Requirements:** CORE-05
-**Gap Closure:** Closes gaps from audit (missing VERIFICATION.md)
+**Goal:** Zagotoviti, da dashboard ne prikazuje ročnih ali demo številk, ampak rezultate iz dejanskih projektnih in programskih dogodkov.
 
-### Phase 52: Implement Telematics Status
-**Goal:** Implement features and close gaps for missing Phase 46
-**Requirements:** EXEC-01, EXEC-02
-**Gap Closure:** Closes gaps from audit
+**Depends on:** Phase 60
 
-### Phase 53: Verify Telematics Mapping
-**Goal:** Close verification gaps from Phase 47
-**Requirements:** EXEC-03, EXEC-04
-**Gap Closure:** Closes gaps from audit (missing VERIFICATION.md)
+**Success criteria:**
 
-### Phase 54: Verify Action-Driven Notifications
-**Goal:** Close verification gaps from Phase 48
-**Requirements:** NOTIF-01, NOTIF-02
-**Gap Closure:** Closes gaps from audit (missing VERIFICATION.md)
+1. Project, program, run, result in metric dogodki imajo skupne identifikatorje.
+2. Metrike imajo definiran vir, časovno obdobje, status kakovosti in lastnika.
+3. Dashboard lahko loči `calculated`, `reported`, `estimated` in `missing` podatke.
+4. Napake, zamude, human approvals in retryji so vključeni v statistiko.
+
+### Phase 62: Project Dashboard & Customer View
+
+**Goal:** Uporabniku dati en pregleden command center za projekte, programe in rezultate.
+
+**Depends on:** Phase 61
+
+**Success criteria:**
+
+1. Dashboard pokaže status projektov, napredek, ključne metrike, blokade in naslednje akcije.
+2. Uporabnik lahko iz dashboarda odpre brief, plan, program run, rezultat in dokazila.
+3. Pogledi so prilagojeni tipu projekta, vendar temeljijo na skupnem modelu.
+4. Dashboard podpira filter po projektu, ownerju, statusu, kakovosti in časovnem obdobju.
+5. Nobena ključna statistika ni hardcoded ali vezana samo na lokalni UI state.
+
+### Phase 63: Coming Soon Surface & Market Pilot
+
+**Goal:** Pripraviti jasen produktni boundary in prvi pilot brez pretvarjanja, da so prihodnji moduli že produkcijski.
+
+**Depends on:** Phase 60, Phase 62
+
+**Success criteria:**
+
+1. Prihodnji moduli so v UI katalogu vidni v sivem stanju z majhnim napisom `Coming Soon`.
+2. Coming Soon elementi ne omogočajo delnega ali lažnega izvajanja.
+3. Pilotni tenant lahko izvede celoten AI project-program-dashboard tok z realnimi vnosi in prilogami.
+4. Pripravljeni so onboarding, support, audit in recovery postopki za prvi pilot.
+5. Zabeleženi so pilotni feedback, failure modes in prioritete za naslednji milestone.
+
+## Delayed Product Surface
+
+Naslednje funkcije ostanejo načrtovane, vendar niso del prvega tržnega produkta: dispatching, Vectra Delivery, Vectra Routes, railway agency, live GPS, tachograph, Samsara/Geotab, Sombara in drugi zahtevni API-ji, LTL, warehouse marketplace, letalski freight, pomorski freight, ERP/EDI/SFTP ter komercialni marketplace zunanjih programov.
+
+Te funkcije se v produktu obravnavajo kot `Coming Soon`, dokler ne dobijo lastnega milestonea, jasnih zahtev, realnega vira podatkov in end-to-end verificationa.
