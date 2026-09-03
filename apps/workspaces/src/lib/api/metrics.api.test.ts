@@ -1,7 +1,7 @@
 import { describe, it, mock, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { metricsApi } from './metrics.api';
-import * as clientModule from './client';
+import { client } from './client';
 
 describe('Frontend metricsApi Client', () => {
   afterEach(() => {
@@ -9,7 +9,7 @@ describe('Frontend metricsApi Client', () => {
   });
 
   it('getProjectMetrics calls apiFetch with correct endpoint', async () => {
-    mock.method(clientModule, 'apiFetch', async (path: string) => {
+    mock.method(client, 'apiFetch', async (path: string) => {
       assert.equal(path, '/api/v1/projects/proj-123/metrics');
       return [
         {
@@ -27,7 +27,7 @@ describe('Frontend metricsApi Client', () => {
   });
 
   it('recalculateMetrics calls POST /api/v1/projects/:projectId/metrics/recalculate', async () => {
-    mock.method(clientModule, 'apiFetch', async (path: string, method?: string) => {
+    mock.method(client, 'apiFetch', async (path: string, method?: string) => {
       assert.equal(path, '/api/v1/projects/proj-123/metrics/recalculate');
       assert.equal(method, 'POST');
       return { success: true, metrics: [] };
@@ -39,7 +39,7 @@ describe('Frontend metricsApi Client', () => {
   });
 
   it('reportMetric calls POST /api/v1/projects/:projectId/metrics/reported with payload', async () => {
-    mock.method(clientModule, 'apiFetch', async (path: string, method?: string, body?: unknown) => {
+    mock.method(client, 'apiFetch', async (path: string, method?: string, body?: unknown) => {
       assert.equal(path, '/api/v1/projects/proj-123/metrics/reported');
       assert.equal(method, 'POST');
       assert.deepEqual(body, { name: 'User Metric', key: 'user_metric', value: 100, unit: 'kg' });

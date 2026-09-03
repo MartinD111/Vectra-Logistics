@@ -1,4 +1,4 @@
-import * as client from './client';
+import { client } from './client';
 
 export type MetricSourceType = 'calculated' | 'reported' | 'estimated' | 'missing';
 export type MetricQualityStatus = 'exact' | 'estimated' | 'stale' | 'missing';

@@ -27,6 +27,7 @@ import pluginsRouter from './plugins/plugins.routes';
 import connectorsRouter from './connectors/connectors.routes';
 import intakeRouter from './intake/intake.routes';
 import metricsRouter from './metrics/metrics.routes';
+import dashboardRouter from './dashboard/dashboard.routes';
 
 const router = Router();
 
@@ -58,6 +59,7 @@ router.use('/actions', actionsRouter);
 router.use('/plugins', pluginsRouter);
 router.use('/connectors', connectorsRouter);
 router.use('/intake', intakeRouter);
+router.use('/dashboard', dashboardRouter);
 
 // Future domains mount here:
 // router.use('/routes', routesDomainRouter);

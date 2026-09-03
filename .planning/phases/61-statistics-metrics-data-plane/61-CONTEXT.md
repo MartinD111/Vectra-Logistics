@@ -14,12 +14,12 @@ Zagotoviti, da vsak projekt in program dosledno beleži napredek, rezultate, kak
 ## Implementation Decisions
 
 ### Metric Schema & Persistence Model
-- **D-01:** Store metrics as unified `ProjectMetric` records within the Records/Views API, maintaining full compatibility with query hooks, collections, and custom views.
+- **D-01:** Dedicated `project_metrics` SQL table with typed domain API endpoints + read-adapter sync to Records views for custom grid displays.
 - **D-02:** Standardized Metric Metadata Contract: Every metric includes `metricId`, `projectId`, `programId`, `name`, `value`, `unit`, `source` (`'calculated'` | `'reported'` | `'estimated'` | `'missing'`), `qualityStatus` (`'exact'` | `'estimated'` | `'stale'` | `'missing'`), `owner` (`userId` or `'system'`), `period` (`'daily'` | `'weekly'` | `'monthly'` | `'total'`), and `updatedAt`.
 
 ### Aggregation & Computation Engine
-- **D-03:** Dual-mode computation engine: Event-driven updates triggered automatically on `program:run:completed` and `program:run:failed` events (via Outbox/Socket.io event bus) + an explicit manual recalculation API endpoint (`POST /api/v1/projects/:id/metrics/recalculate`).
-- **D-04:** Historical trend preservation: Capture metric snapshots on every program run completion and at defined period boundaries (`daily`/`weekly`/`monthly`) to power time-series charts.
+- **D-03:** Dual-mode computation engine: Event-driven updates triggered automatically on `program:run:completed` and `program:run:failed` events (via Socket.io/Outbox event bus) + an explicit manual recalculation API endpoint (`POST /api/v1/projects/:id/metrics/recalculate`).
+- **D-04:** Historical trend preservation: Dedicated `project_metric_snapshots` SQL table capturing point-in-time values on every program run completion and at defined period boundaries (`daily`/`weekly`/`monthly`) to power time-series charts.
 
 ### Data Quality Classification & Missing Data Handling
 - **D-05:** 4-State Quality Semaphore: Tag every metric with visual/API quality status:
@@ -29,9 +29,9 @@ Zagotoviti, da vsak projekt in program dosledno beleži napredek, rezultate, kak
   - `missing` — no run or reported data available yet.
 - **D-06:** Explicit Missing State with Fallback Remediation: Return `source: 'missing'`, `qualityStatus: 'missing'`, `value: null`, alongside actionable UI remediation hints (e.g., "Run Program X to generate this metric").
 
-### Operational Audit & Execution Metrics
+### Operational Audit & Execution Metrics Suite
 - **D-07:** Core Operational Metrics Suite automatically tracked across all projects and programs: Total Runs, Success Rate %, Failure Rate %, Average Duration (ms), Human Approvals Count, Retry Count, and Execution Delays.
-- **D-08:** Real-time WebSockets integration: Emit `project:metrics:updated` events via Socket.io whenever run completions or recalculations update project statistics.
+- **D-08:** Real-time WebSockets integration: Emit `project:metrics:updated` events via Socket.io to project rooms whenever run completions or recalculations update project statistics.
 
 ### the agent's Discretion
 - Database collection naming, Redis caching TTLs for read queries, and exact chart payload aggregation helper routines are left to planner/developer discretion.
