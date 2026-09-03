@@ -187,6 +187,7 @@ describe('Telematics Webhooks Unit Tests', () => {
     test('falls back to default coordinates when missing in payload', async () => {
       delete process.env.SAMSARA_WEBHOOK_SECRET;
       const { res, state } = mockRes();
+      recordsRepository.findRecord = async () => null;
       const req = mockReq({ provider: 'samsara' }, {
         eventType: 'geofence_entry',
         vehicleId: 'v200',
@@ -196,6 +197,163 @@ describe('Telematics Webhooks Unit Tests', () => {
       assert.strictEqual(state.statusCode, 200);
       assert.strictEqual(state.jsonBody?.status, 'arrived');
       assert.strictEqual(state.jsonBody?.manual_override, false);
+    });
+
+    test('transitions pending stop to arrived with actual_arrival on geofence entry', async () => {
+      delete process.env.SAMSARA_WEBHOOK_SECRET;
+      const { res, state } = mockRes();
+
+      const mockLoadRecord = {
+        id: 'load-123',
+        company_id: 'comp-101',
+        props: {
+          status: 'dispatched',
+          stops: [
+            { id: 'stop-1', status: 'pending', stop_type: 'pickup', location_name: 'Warehouse A' },
+            { id: 'stop-2', status: 'pending', stop_type: 'delivery', location_name: 'Distribution Center' },
+          ],
+        },
+      };
+
+      let updatedRecordPayload: any = null;
+      recordsRepository.findRecord = async () => mockLoadRecord as any;
+      recordsRepository.updateRecord = async (id: string, _cId: string, patch: any) => {
+        if (id === 'load-123') {
+          updatedRecordPayload = patch;
+        }
+        return { ...mockLoadRecord, props: { ...mockLoadRecord.props, ...patch.props } } as any;
+      };
+
+      const req = mockReq({ provider: 'samsara' }, {
+        eventType: 'geofence_entry',
+        companyId: 'comp-101',
+        loadId: 'load-123',
+        vehicleId: 'v200',
+        eventTime: '2026-09-03T10:00:00.000Z',
+      });
+
+      await handleWebhook(req, res);
+      assert.strictEqual(state.statusCode, 200);
+      assert.strictEqual(state.jsonBody?.status, 'arrived');
+      assert.strictEqual(state.jsonBody?.updatedStop?.status, 'arrived');
+      assert.strictEqual(state.jsonBody?.updatedStop?.id, 'stop-1');
+      assert.strictEqual(updatedRecordPayload?.props?.stops[0]?.status, 'arrived');
+      assert.strictEqual(updatedRecordPayload?.props?.stops[0]?.actual_arrival, '2026-09-03T10:00:00.000Z');
+      assert.strictEqual(updatedRecordPayload?.props?.status, 'in_transit');
+    });
+
+    test('transitions arrived stop to departed with actual_departure on geofence exit', async () => {
+      delete process.env.SAMSARA_WEBHOOK_SECRET;
+      const { res, state } = mockRes();
+
+      const mockLoadRecord = {
+        id: 'load-123',
+        company_id: 'comp-101',
+        props: {
+          status: 'in_transit',
+          stops: [
+            { id: 'stop-1', status: 'arrived', stop_type: 'pickup', location_name: 'Warehouse A' },
+            { id: 'stop-2', status: 'pending', stop_type: 'delivery', location_name: 'Distribution Center' },
+          ],
+        },
+      };
+
+      let updatedRecordPayload: any = null;
+      recordsRepository.findRecord = async () => mockLoadRecord as any;
+      recordsRepository.updateRecord = async (id: string, _cId: string, patch: any) => {
+        if (id === 'load-123') {
+          updatedRecordPayload = patch;
+        }
+        return { ...mockLoadRecord, props: { ...mockLoadRecord.props, ...patch.props } } as any;
+      };
+
+      const req = mockReq({ provider: 'samsara' }, {
+        eventType: 'geofence_exit',
+        companyId: 'comp-101',
+        loadId: 'load-123',
+        vehicleId: 'v200',
+        eventTime: '2026-09-03T10:30:00.000Z',
+      });
+
+      await handleWebhook(req, res);
+      assert.strictEqual(state.statusCode, 200);
+      assert.strictEqual(state.jsonBody?.status, 'departed');
+      assert.strictEqual(state.jsonBody?.updatedStop?.status, 'departed');
+      assert.strictEqual(updatedRecordPayload?.props?.stops[0]?.status, 'departed');
+      assert.strictEqual(updatedRecordPayload?.props?.stops[0]?.actual_departure, '2026-09-03T10:30:00.000Z');
+    });
+
+    test('transitions final stop to delivered on exit', async () => {
+      delete process.env.GEOTAB_WEBHOOK_SECRET;
+      const { res, state } = mockRes();
+
+      const mockLoadRecord = {
+        id: 'load-123',
+        company_id: 'comp-101',
+        props: {
+          status: 'in_transit',
+          stops: [
+            { id: 'stop-1', status: 'departed', stop_type: 'pickup' },
+            { id: 'stop-2', status: 'arrived', stop_type: 'delivery' },
+          ],
+        },
+      };
+
+      let updatedRecordPayload: any = null;
+      recordsRepository.findRecord = async () => mockLoadRecord as any;
+      recordsRepository.updateRecord = async (_id: string, _cId: string, patch: any) => {
+        updatedRecordPayload = patch;
+        return { ...mockLoadRecord, props: { ...mockLoadRecord.props, ...patch.props } } as any;
+      };
+
+      const req = mockReq({ provider: 'geotab' }, {
+        status: 'Exit',
+        companyId: 'comp-101',
+        loadId: 'load-123',
+        deviceId: 'dev-1',
+        dateTime: '2026-09-03T11:00:00.000Z',
+      });
+
+      await handleWebhook(req, res);
+      assert.strictEqual(state.statusCode, 200);
+      assert.strictEqual(state.jsonBody?.updatedStop?.status, 'delivered');
+      assert.strictEqual(updatedRecordPayload?.props?.status, 'delivered');
+    });
+
+    test('respects stop-level manual_override: true and suppresses status update', async () => {
+      delete process.env.SAMSARA_WEBHOOK_SECRET;
+      const { res, state } = mockRes();
+
+      const mockLoadRecord = {
+        id: 'load-123',
+        company_id: 'comp-101',
+        props: {
+          status: 'dispatched',
+          stops: [
+            { id: 'stop-1', status: 'pending', stop_type: 'pickup', manual_override: true },
+          ],
+        },
+      };
+
+      let updateCalled = false;
+      recordsRepository.findRecord = async () => mockLoadRecord as any;
+      recordsRepository.updateRecord = async () => {
+        updateCalled = true;
+        return null;
+      };
+
+      const req = mockReq({ provider: 'samsara' }, {
+        eventType: 'geofence_entry',
+        companyId: 'comp-101',
+        loadId: 'load-123',
+        vehicleId: 'v200',
+      });
+
+      await handleWebhook(req, res);
+      assert.strictEqual(state.statusCode, 200);
+      assert.strictEqual(state.jsonBody?.status, 'manual_override');
+      assert.strictEqual(state.jsonBody?.manual_override, true);
+      assert.strictEqual(updateCalled, false);
     });
   });
 });

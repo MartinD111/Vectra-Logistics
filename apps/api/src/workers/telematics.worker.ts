@@ -3,6 +3,8 @@ import { Worker, Job } from 'bullmq';
 import { db } from '../core/db';
 import { queueConnection } from '../core/queue';
 import { decryptSecret } from '../core/crypto/secretBox';
+import { emitToRoom } from '../core/realtime/bus';
+import { recordsRepository } from '../domains/records/records.repository';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -213,9 +215,117 @@ async function sweepCompany(
 
   await persistLocations(fixes);
 
+  for (const fix of fixes) {
+    try {
+      await checkProximityGeofences(integration.company_id, fix);
+    } catch (err) {
+      console.warn(`[Telematics] Proximity check error for vehicle ${fix.vehicle_id}:`, err);
+    }
+  }
+
   console.log(
     `[Telematics] Synced ${fixes.length} vehicle(s) for company ${integration.company_id} via ${integration.provider}`,
   );
+}
+
+export function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371; // Earth's radius in km
+  const dLat = (lat2 - lat1) * (Math.PI / 180);
+  const dLon = (lon2 - lon1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+export async function checkProximityGeofences(companyId: string, fix: LocationFix): Promise<void> {
+  const { rows } = await db.query(
+    `SELECT r.* FROM collection_records r
+     JOIN data_collections c ON r.collection_id = c.id
+     WHERE r.company_id = $1
+       AND c.name = 'Loads'
+       AND (
+         r.props->>'vehicle_id' = $2
+         OR r.props->>'vehicle_plate' = (SELECT license_plate FROM vehicles WHERE id = $2)
+       )
+       AND (r.props->>'status' IN ('assigned', 'dispatched', 'in_transit'))
+     ORDER BY r.updated_at DESC
+     LIMIT 1`,
+    [companyId, fix.vehicle_id],
+  );
+
+  const loadRecord = rows[0];
+  if (!loadRecord) return;
+
+  if (loadRecord.props?.manual_override === true) return;
+
+  const stops = Array.isArray(loadRecord.props?.stops) ? [...loadRecord.props.stops] : [];
+  if (stops.length === 0) return;
+
+  let updatedStop: any = null;
+  const now = new Date().toISOString();
+
+  for (let i = 0; i < stops.length; i++) {
+    const stop = { ...stops[i] };
+    if (stop.manual_override === true) continue;
+
+    const stopLat = Number(stop.lat ?? stop.latitude ?? stop.coordinates?.lat);
+    const stopLng = Number(stop.lng ?? stop.longitude ?? stop.coordinates?.lng);
+
+    if (isNaN(stopLat) || isNaN(stopLng)) continue;
+
+    const distKm = calculateDistanceKm(fix.lat, fix.lng, stopLat, stopLng);
+
+    if (distKm <= 0.2 && (!stop.status || stop.status === 'pending')) {
+      stop.status = 'arrived';
+      stop.actual_arrival = now;
+      stops[i] = stop;
+      updatedStop = stop;
+      break;
+    } else if (distKm > 0.3 && stop.status === 'arrived') {
+      const isFinal = i === stops.length - 1;
+      stop.status = isFinal ? 'delivered' : 'departed';
+      stop.actual_departure = now;
+      stops[i] = stop;
+      updatedStop = stop;
+      break;
+    }
+  }
+
+  if (updatedStop) {
+    let nextLoadStatus = loadRecord.props.status;
+    if (updatedStop.status === 'arrived' && loadRecord.props.status === 'dispatched') {
+      nextLoadStatus = 'in_transit';
+    } else if (updatedStop.status === 'delivered') {
+      nextLoadStatus = 'delivered';
+    }
+
+    await recordsRepository.updateRecord(loadRecord.id, companyId, {
+      props: {
+        ...loadRecord.props,
+        stops,
+        status: nextLoadStatus,
+      },
+    });
+
+    const room = `company:${companyId}`;
+    emitToRoom(room, 'load.location.updated', {
+      loadId: loadRecord.id,
+      vehicleId: fix.vehicle_id,
+      status: updatedStop.status,
+      coordinates: { lat: fix.lat, lng: fix.lng },
+      timestamp: now,
+      manual_override: false,
+    });
+    emitToRoom(room, 'stop.status.updated', {
+      loadId: loadRecord.id,
+      stopId: updatedStop.id,
+      status: updatedStop.status,
+      timestamp: now,
+    });
+  }
 }
 
 // ── Worker ────────────────────────────────────────────────────────────────────
