@@ -34,7 +34,7 @@ const ITEMS: SidebarItem[] = [
   { name: 'Automations', href: '/automations', icon: Zap, module: 'automations' },
   { name: 'My Fleet', href: '/fleet', icon: Truck, module: 'fleet', comingSoon: true },
   { name: 'Marketplace Intelligence', href: '/marketplace', icon: BarChart3, module: 'marketplace', comingSoon: true },
-  { name: 'Dispatching', href: '/dispatch', icon: Truck, module: 'dispatch', comingSoon: true },
+  { name: 'Dispatching', href: '/dispatch', icon: Truck, module: 'dispatch' },
   { name: 'Routes', href: '/routes', icon: Navigation, module: 'routes', comingSoon: true },
   { name: 'Metrics', href: '/dashboard', icon: BarChart3, module: 'metrics' },
   { name: 'Documents', href: '/archive', icon: FolderArchive, module: 'documents' },

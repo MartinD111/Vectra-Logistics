@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import {
   Truck,
   Package,
@@ -13,6 +14,9 @@ import {
   AlertCircle,
   Loader2,
   SlidersHorizontal,
+  Layers,
+  Navigation,
+  MapPin,
 } from 'lucide-react';
 import {
   useCollections,
@@ -26,8 +30,22 @@ import {
   StopType,
 } from '@/lib/api/dispatch.api';
 import { useClients } from '@/lib/hooks/useCrm';
+import { useTelematics } from '@/lib/hooks/useFleet';
 import { LoadAssignmentModal } from '@/components/projectPage/LoadAssignmentModal';
 import { LoadBuilderDrawer } from '@/components/dispatch/LoadBuilderDrawer';
+import { filterUnlocatedLoads } from '@/components/maps/tracking.utils';
+
+const LiveTrackingMap = dynamic(
+  () => import('@/components/maps/LiveTrackingMap'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full min-h-[450px] w-full rounded-xl bg-muted/40 animate-pulse flex items-center justify-center text-xs text-muted-foreground">
+        Loading fleet tracking map...
+      </div>
+    ),
+  }
+);
 
 export default function DispatchPage() {
   const { data: collections, isLoading: collectionsLoading } = useCollections();
@@ -46,14 +64,17 @@ export default function DispatchPage() {
   const createStopMutation = useCreateRecord(stopsCollection?.id || '');
 
   // UI state
-  const [activeTab, setActiveTab] = useState<'loads' | 'shipments'>('loads');
+  const [activeTab, setActiveTab] = useState<'loads' | 'shipments' | 'map'>('loads');
+  const [isSplitView, setIsSplitView] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedLoadId, setSelectedLoadId] = useState<string | null>(null);
+  const [drawerLoadId, setDrawerLoadId] = useState<string | null>(null);
   const [isCreatingLoad, setIsCreatingLoad] = useState(false);
   const [isCreatingShipment, setIsCreatingShipment] = useState(false);
   const [assigningLoad, setAssigningLoad] = useState<CollectionRecord | null>(null);
   const { data: clients } = useClients();
+  const { data: telematicsData } = useTelematics();
 
   // New Shipment Form State
   const [newShipmentRef, setNewShipmentRef] = useState('');
@@ -77,26 +98,28 @@ export default function DispatchPage() {
   const unassignedShipmentsCount = shipments.filter(
     (s) => !s.props?.load
   ).length;
+  const activeVehiclesCount = telematicsData?.vehicles?.length || 0;
 
   // Selected load for builder drawer
-  const selectedLoad = loads.find((l) => l.id === selectedLoadId) || null;
+  const targetLoadId = drawerLoadId || selectedLoadId;
+  const selectedLoad = loads.find((l) => l.id === targetLoadId) || null;
   const selectedLoadStops = useMemo(() => {
-    if (!selectedLoadId) return [];
+    if (!targetLoadId) return [];
     return stops.filter(
       (st) =>
-        st.props?.load === selectedLoadId ||
+        st.props?.load === targetLoadId ||
         ((selectedLoad?.props?.stops as string[]) || []).includes(st.id)
     );
-  }, [stops, selectedLoadId, selectedLoad]);
+  }, [stops, targetLoadId, selectedLoad]);
 
   const selectedLoadShipments = useMemo(() => {
-    if (!selectedLoadId) return [];
+    if (!targetLoadId) return [];
     return shipments.filter(
       (s) =>
-        s.props?.load === selectedLoadId ||
+        s.props?.load === targetLoadId ||
         ((selectedLoad?.props?.shipments as string[]) || []).includes(s.id)
     );
-  }, [shipments, selectedLoadId, selectedLoad]);
+  }, [shipments, targetLoadId, selectedLoad]);
 
   const availableShipments = useMemo(() => {
     return shipments.filter((s) => !s.props?.load || s.props?.load === '');
@@ -367,6 +390,17 @@ export default function DispatchPage() {
           >
             Shipments ({shipments.length})
           </button>
+          <button
+            onClick={() => setActiveTab('map')}
+            className={`pb-3 text-xs font-semibold border-b-2 transition flex items-center gap-1.5 ${
+              activeTab === 'map'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Navigation className="w-3.5 h-3.5" />
+            Live Fleet Map ({activeVehiclesCount || activeLoadsCount})
+          </button>
         </div>
       </div>
 
@@ -386,6 +420,22 @@ export default function DispatchPage() {
           </div>
 
           <div className="flex items-center gap-3">
+            {activeTab === 'loads' && (
+              <button
+                type="button"
+                onClick={() => setIsSplitView((prev) => !prev)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer ${
+                  isSplitView
+                    ? 'bg-primary/10 border-primary text-primary font-semibold'
+                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                }`}
+                title={isSplitView ? 'Switch to Table Only' : 'Switch to Split View'}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                {isSplitView ? 'Table Only' : 'Split View'}
+              </button>
+            )}
+
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Filter className="w-3.5 h-3.5" />
               <span>Status:</span>
@@ -409,128 +459,159 @@ export default function DispatchPage() {
 
         {/* Tab 1: Loads Table */}
         {activeTab === 'loads' && (
-          <div className="border border-border rounded-xl bg-card overflow-hidden">
-            {isLoading ? (
-              <div className="p-12 text-center text-muted-foreground text-xs flex items-center justify-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Loading loads...
-              </div>
-            ) : filteredLoads.length === 0 ? (
-              <div className="p-12 text-center">
-                <Truck className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
-                <p className="text-xs text-muted-foreground">
-                  No loads found matching criteria.
-                </p>
-              </div>
-            ) : (
-              <table className="w-full text-left text-xs">
-                <thead className="bg-muted/30 border-b border-border text-muted-foreground font-medium">
-                  <tr>
-                    <th className="px-5 py-3">Load Number</th>
-                    <th className="px-5 py-3">Status</th>
-                    <th className="px-5 py-3">Client & Credit Risk</th>
-                    <th className="px-5 py-3">Carrier / Driver</th>
-                    <th className="px-5 py-3">Vehicle Plate</th>
-                    <th className="px-5 py-3">Stops</th>
-                    <th className="px-5 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {filteredLoads.map((load) => {
-                    const p = load.props || {};
-                    const status = (p.status as string) || 'draft';
-                    const stopsArr = Array.isArray(p.stops) ? p.stops : [];
-                    const client = clients?.find((c) => c.id === p.client);
-                    const clientRate = p.agreed_rate ? Number(p.agreed_rate) : null;
-                    const isClientOverLimit = client
-                      ? (client.credit_limit > 0 ? client.outstanding_balance >= client.credit_limit : client.outstanding_balance > 0)
-                      : false;
-                    const isClientCaution = client && !isClientOverLimit
-                      ? (client.credit_limit > 0 && (client.outstanding_balance / client.credit_limit) >= 0.8)
-                      : false;
+          <div className={isSplitView ? 'grid grid-cols-1 xl:grid-cols-12 gap-6 items-start' : ''}>
+            <div className={isSplitView ? 'xl:col-span-7' : ''}>
+              <div className="border border-border rounded-xl bg-card overflow-hidden">
+                {isLoading ? (
+                  <div className="p-12 text-center text-muted-foreground text-xs flex items-center justify-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Loading loads...
+                  </div>
+                ) : filteredLoads.length === 0 ? (
+                  <div className="p-12 text-center">
+                    <Truck className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+                    <p className="text-xs text-muted-foreground">
+                      No loads found matching criteria.
+                    </p>
+                  </div>
+                ) : (
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-muted/30 border-b border-border text-muted-foreground font-medium">
+                      <tr>
+                        <th className="px-5 py-3">Load Number</th>
+                        <th className="px-5 py-3">Status</th>
+                        <th className="px-5 py-3">Client & Credit Risk</th>
+                        <th className="px-5 py-3">Carrier / Driver</th>
+                        <th className="px-5 py-3">Vehicle Plate</th>
+                        <th className="px-5 py-3">Stops</th>
+                        <th className="px-5 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {filteredLoads.map((load) => {
+                        const p = load.props || {};
+                        const status = (p.status as string) || 'draft';
+                        const stopsArr = Array.isArray(p.stops) ? p.stops : [];
+                        const client = clients?.find((c) => c.id === p.client);
+                        const clientRate = p.agreed_rate ? Number(p.agreed_rate) : null;
+                        const isClientOverLimit = client
+                          ? (client.credit_limit > 0 ? client.outstanding_balance >= client.credit_limit : client.outstanding_balance > 0)
+                          : false;
+                        const isClientCaution = client && !isClientOverLimit
+                          ? (client.credit_limit > 0 && (client.outstanding_balance / client.credit_limit) >= 0.8)
+                          : false;
 
-                    return (
-                      <tr
-                        key={load.id}
-                        className="hover:bg-muted/20 transition group"
-                      >
-                        <td className="px-5 py-3.5 font-bold text-foreground">
-                          {(p.load_number as string) || load.id}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <span
-                            className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border uppercase tracking-wider ${getStatusBadge(
-                              status
-                            )}`}
+                        return (
+                          <tr
+                            key={load.id}
+                            onClick={() => setSelectedLoadId(load.id)}
+                            className={`cursor-pointer transition group ${
+                              selectedLoadId === load.id
+                                ? 'bg-primary/10 dark:bg-primary-950/40 ring-1 ring-inset ring-primary/30'
+                                : 'hover:bg-muted/20'
+                            }`}
                           >
-                            {status}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3.5">
-                          {client ? (
-                            <div>
-                              <div className="flex items-center gap-1.5 font-medium text-foreground">
-                                <span>{client.name}</span>
-                                {isClientOverLimit ? (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-destructive/15 text-destructive border border-destructive/20">
-                                    OVER LIMIT
-                                  </span>
-                                ) : isClientCaution ? (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                                    HIGH RISK
-                                  </span>
-                                ) : (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                    APPROVED
-                                  </span>
-                                )}
-                              </div>
-                              {clientRate !== null && (
-                                <span className="text-[11px] text-muted-foreground font-mono">
-                                  Rate: €{clientRate.toLocaleString()}
+                            <td className="px-5 py-3.5 font-bold text-foreground">
+                              {(p.load_number as string) || load.id}
+                            </td>
+                            <td className="px-5 py-3.5">
+                              <span
+                                className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border uppercase tracking-wider ${getStatusBadge(
+                                  status
+                                )}`}
+                              >
+                                {status}
+                              </span>
+                            </td>
+                            <td className="px-5 py-3.5">
+                              {client ? (
+                                <div>
+                                  <div className="flex items-center gap-1.5 font-medium text-foreground">
+                                    <span>{client.name}</span>
+                                    {isClientOverLimit ? (
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-destructive/15 text-destructive border border-destructive/20">
+                                        OVER LIMIT
+                                      </span>
+                                    ) : isClientCaution ? (
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                                        HIGH RISK
+                                      </span>
+                                    ) : (
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                        APPROVED
+                                      </span>
+                                    )}
+                                  </div>
+                                  {clientRate !== null && (
+                                    <span className="text-[11px] text-muted-foreground font-mono">
+                                      Rate: €{clientRate.toLocaleString()}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-muted-foreground italic">—</span>
+                              )}
+                            </td>
+                            <td className="px-5 py-3.5 text-muted-foreground">
+                              {(p.carrier as string) || 'Unassigned'}
+                              {(p.driver as string) && (
+                                <span className="block text-[11px] text-foreground font-medium">
+                                  {p.driver as string}
                                 </span>
                               )}
-                            </div>
-                          ) : (
-                            <span className="text-muted-foreground italic">—</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5 text-muted-foreground">
-                          {(p.carrier as string) || 'Unassigned'}
-                          {(p.driver as string) && (
-                            <span className="block text-[11px] text-foreground font-medium">
-                              {p.driver as string}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5 text-muted-foreground font-mono">
-                          {(p.vehicle_plate as string) || '—'}
-                        </td>
-                        <td className="px-5 py-3.5 text-muted-foreground">
-                          {stopsArr.length} stops
-                        </td>
-                        <td className="px-5 py-3.5 text-right space-x-2">
-                          <button
-                            type="button"
-                            onClick={() => setAssigningLoad(load)}
-                            className="px-2.5 py-1 bg-primary/10 text-primary hover:bg-primary/20 rounded-md text-xs font-medium transition"
-                            title="Quick assign carrier & check credit risk guard"
-                          >
-                            Assign
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedLoadId(load.id)}
-                            className="px-3 py-1 bg-secondary text-secondary-foreground rounded-md text-xs font-medium hover:bg-secondary/80 transition"
-                          >
-                            Open Builder
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                            </td>
+                            <td className="px-5 py-3.5 text-muted-foreground font-mono">
+                              {(p.vehicle_plate as string) || '—'}
+                            </td>
+                            <td className="px-5 py-3.5 text-muted-foreground">
+                              {stopsArr.length} stops
+                            </td>
+                            <td className="px-5 py-3.5 text-right space-x-2">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setAssigningLoad(load);
+                                }}
+                                className="px-2.5 py-1 bg-primary/10 text-primary hover:bg-primary/20 rounded-md text-xs font-medium transition"
+                                title="Quick assign carrier & check credit risk guard"
+                              >
+                                Assign
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedLoadId(load.id);
+                                  setDrawerLoadId(load.id);
+                                }}
+                                className="px-3 py-1 bg-secondary text-secondary-foreground rounded-md text-xs font-medium hover:bg-secondary/80 transition"
+                              >
+                                Open Builder
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+
+            {isSplitView && (
+              <div className="xl:col-span-5 sticky top-6">
+                <LiveTrackingMap
+                  loads={loads}
+                  stops={stops}
+                  selectedLoadId={selectedLoadId}
+                  onSelectLoad={(id) => {
+                    setSelectedLoadId(id);
+                    setDrawerLoadId(id);
+                  }}
+                  className="h-[650px] shadow-sm rounded-xl border-border"
+                />
+              </div>
             )}
           </div>
         )}
@@ -671,12 +752,75 @@ export default function DispatchPage() {
             </div>
           </div>
         )}
+
+        {/* Tab 3: Interactive Live Fleet Map */}
+        {activeTab === 'map' && (
+          <div className="space-y-4">
+            {/* Quick stats toolbar */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="p-3.5 rounded-xl bg-card border border-border flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] text-muted-foreground font-medium">Active Trucks</p>
+                  <p className="text-xl font-bold text-foreground mt-0.5">{telematicsData?.vehicles?.length || 0}</p>
+                </div>
+                <div className="p-2 rounded-lg bg-primary/10 text-primary">
+                  <Truck className="w-4 h-4" />
+                </div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-card border border-border flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] text-muted-foreground font-medium">In Transit Loads</p>
+                  <p className="text-xl font-bold text-primary mt-0.5">{activeLoadsCount}</p>
+                </div>
+                <div className="p-2 rounded-lg bg-primary/10 text-primary">
+                  <Navigation className="w-4 h-4" />
+                </div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-card border border-border flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] text-muted-foreground font-medium">Moving Vehicles</p>
+                  <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                    {telematicsData?.vehicles?.filter((v) => v.speed_kmh > 0).length || 0}
+                  </p>
+                </div>
+                <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <Clock className="w-4 h-4" />
+                </div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-card border border-border flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] text-muted-foreground font-medium">Unlocated Signals</p>
+                  <p className="text-xl font-bold text-amber-600 dark:text-amber-400 mt-0.5">
+                    {filterUnlocatedLoads(loads, stops).length}
+                  </p>
+                </div>
+                <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                  <AlertCircle className="w-4 h-4" />
+                </div>
+              </div>
+            </div>
+
+            {/* Full-width interactive tracking map */}
+            <div className="border border-border rounded-xl bg-card overflow-hidden shadow-sm">
+              <LiveTrackingMap
+                loads={loads}
+                stops={stops}
+                selectedLoadId={selectedLoadId}
+                onSelectLoad={(id) => {
+                  setSelectedLoadId(id);
+                  setDrawerLoadId(id);
+                }}
+                className="h-[750px] w-full"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Slide-Over Load Builder Drawer */}
       <LoadBuilderDrawer
-        isOpen={Boolean(selectedLoadId)}
-        onClose={() => setSelectedLoadId(null)}
+        isOpen={Boolean(drawerLoadId)}
+        onClose={() => setDrawerLoadId(null)}
         load={selectedLoad}
         stops={selectedLoadStops}
         shipments={selectedLoadShipments}

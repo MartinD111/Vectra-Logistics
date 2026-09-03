@@ -8,15 +8,17 @@ import { useTelematics } from '@/lib/hooks/useFleet';
 import type { TelematicsVehicle } from '@/lib/api/fleet.api';
 import MapSkeleton from './MapSkeleton';
 import { VehicleMarker, StopPinMarker } from './LoadMarker';
+import { UnlocatedLoadsDrawer } from './UnlocatedLoadsDrawer';
 import {
   filterValidLoads,
+  filterUnlocatedLoads,
   resolveStopCoordinates,
   classifyCorridorLegs,
   SequencedStop,
   CorridorLeg,
 } from './tracking.utils';
 
-export { filterValidLoads } from './tracking.utils';
+export { filterValidLoads, filterUnlocatedLoads } from './tracking.utils';
 
 export interface ActiveLoadLocation {
   loadId: string;
@@ -95,9 +97,12 @@ export function LiveTrackingMap({
   className = '',
 }: LiveTrackingMapProps) {
   const [isMounted, setIsMounted] = useState(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [socketLocations, setSocketLocations] = useState<Record<string, ActiveLoadLocation>>({});
 
   const { data: telematicsData } = useTelematics();
+
+  const unlocatedLoads = useMemo(() => filterUnlocatedLoads(loads, stops), [loads, stops]);
 
   useEffect(() => {
     setIsMounted(true);
@@ -332,6 +337,14 @@ export function LiveTrackingMap({
           );
         })}
       </MapContainer>
+
+      {/* Unlocated Loads Drawer & Missing Signals Pill */}
+      <UnlocatedLoadsDrawer
+        unlocatedLoads={unlocatedLoads}
+        onInspectLoad={onSelectLoad}
+        isOpen={isDrawerOpen}
+        onToggle={() => setIsDrawerOpen((prev) => !prev)}
+      />
 
       {/* Empty state overlay when no vehicle signals or active points exist */}
       {allPoints.length === 0 && (
