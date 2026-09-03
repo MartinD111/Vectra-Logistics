@@ -10,13 +10,13 @@ Vse ostale logistične in horizontalne funkcije ostanejo v produktu vidne, venda
 |---|-------|------|--------------|------------------|
 | 55 | Product Direction & Project Operating Model | 1/1 | Complete   | 2026-08-13 |
 | 56 | Project-Based Program Catalogue | 1/1 | Complete   | 2026-08-13 |
-| 57 | AI Intake & Attachment Understanding | Iz vnosa stranke in prilog ustvariti strukturiran, sledljiv projektni brief | AI-01, AI-02, AI-03 | 4 |
+| 57 | AI Intake & Attachment Understanding | 1/1 | Complete   | 2026-08-13 |
 | 58 | GSD Discuss Skill Integration | 1/1 | Complete   | 2026-08-13 |
 | 59 | GSD Plan Skill & Program Blueprint | 1/1 | Complete   | 2026-08-13 |
 | 60 | GSD Execute Skill & Program Runtime | 3/3 | Complete   | 2026-08-13 |
 | 61 | Statistics & Metrics Data Plane | 2/2 | Complete   | 2026-08-13 |
 | 62 | Project Dashboard & Customer View | 3/3 | Complete   | 2026-09-03 |
-| 63 | Coming Soon Surface & Market Pilot | Jasno ločiti aktivni produkt od prihodnjih modulov in pripraviti prvi pilot | UX-01, UX-02, PILOT-01, PILOT-02 | 5 |
+| 63 | Coming Soon Surface & Market Pilot | 3/3 | Complete   | 2026-09-03 |
 
 ## Phase Details
 

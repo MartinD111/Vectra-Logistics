@@ -2,26 +2,26 @@
 
 ## Product Direction (PROD)
 
-- [ ] **PROD-01**: Vectra ima en jasno definiran prvi tržni tok: customer input → AI discovery → plan → mini program → result → dashboard.
-- [ ] **PROD-02**: Project, Program, Run, Result in Metric imajo enotno terminologijo in povezljiv lifecycle.
-- [ ] **PROD-03**: Vsak pilotni projekt ima ownerja, status, cilj, acceptance criteria in merila uspeha.
+- [x] **PROD-01**: Vectra ima en jasno definiran prvi tržni tok: customer input → AI discovery → plan → mini program → result → dashboard.
+- [x] **PROD-02**: Project, Program, Run, Result in Metric imajo enotno terminologijo in povezljiv lifecycle.
+- [x] **PROD-03**: Vsak pilotni projekt ima ownerja, status, cilj, acceptance criteria in merila uspeha.
 
 ## Project-Based Mini Programs (PROG)
 
-- [ ] **PROG-01**: Mini programi so organizirani po projektih in projektnih tipih.
-- [ ] **PROG-02**: Program katalog podpira opis inputov, prilog, outputov, metrik, ownerja in statusa.
-- [ ] **PROG-03**: Starter, AI-generated in marketplace template programi uporabljajo isti registry in runtime pogodbi.
+- [x] **PROG-01**: Mini programi so organizirani po projektih in projektnih tipih.
+- [x] **PROG-02**: Program katalog podpira opis inputov, prilog, outputov, metrik, ownerja in statusa.
+- [x] **PROG-03**: Starter, AI-generated in marketplace template programi uporabljajo isti registry in runtime pogodbi.
 - [x] **PROG-04**: AI lahko iz potrjenega plana izdela preverljiv mini-program blueprint.
 - [x] **PROG-05**: Uporabnik lahko potrjen program zažene z varnim human-in-the-loop nadzorom.
 - [x] **PROG-06**: Vsak program run ima status, inpute, outpute, napake, retry podatke in audit trail.
 
 ## AI Intake & GSD Skills (AI)
 
-- [ ] **AI-01**: AI sprejme strukturiran ali prost tekstovni vnos stranke.
-- [ ] **AI-02**: AI obdela podprte priloge in iz njih izlušči relevantne podatke.
-- [ ] **AI-03**: AI pri vsakem pomembnem sklepu prikaže vir, prilogo ali razlog ter označi negotovost.
-- [ ] **AI-04**: Integriran GSD `discuss` zbira vprašanja, odgovore, odločitve in odprte točke.
-- [ ] **AI-05**: Rezultat `discuss` se lahko potrdi in uporabi kot vhod v `plan`.
+- [x] **AI-01**: AI sprejme strukturiran ali prost tekstovni vnos stranke.
+- [x] **AI-02**: AI obdela podprte priloge in iz njih izlušči relevantne podatke.
+- [x] **AI-03**: AI pri vsakem pomembnem sklepu prikaže vir, prilogo ali razlog ter označi negotovost.
+- [x] **AI-04**: Integriran GSD `discuss` zbira vprašanja, odgovore, odločitve in odprte točke.
+- [x] **AI-05**: Rezultat `discuss` se lahko potrdi in uporabi kot vhod v `plan`.
 - [x] **AI-06**: Integriran GSD `plan` izdela faze, korake, input/output pogodbe, metrike in verification checkpoints.
 - [x] **AI-07**: Uporabnik lahko AI plan in program blueprint pregleda, spremeni in odobri.
 - [x] **AI-08**: Integriran GSD `execute` izvaja samo potrjene korake, beleži rezultat in zahteva human approval pri tveganih akcijah.
@@ -37,10 +37,10 @@
 
 ## Product Boundary (UX/PILOT)
 
-- [ ] **UX-01**: Prihodnje funkcije so vidne v sivem UI stanju z oznako `Coming Soon`.
-- [ ] **UX-02**: Coming Soon funkcije nimajo navideznega ali delno delujočega execution toka.
-- [ ] **PILOT-01**: Prvi pilot tenant lahko izvede celoten AI project-program-dashboard tok z realnimi vnosi in prilogami.
-- [ ] **PILOT-02**: Pilot ima onboarding, audit, support, recovery in feedback proces.
+- [x] **UX-01**: Prihodnje funkcije so vidne v sivem UI stanju z oznako `Coming Soon`.
+- [x] **UX-02**: Coming Soon funkcije nimajo navideznega ali delno delujočega execution toka.
+- [x] **PILOT-01**: Prvi pilot tenant lahko izvede celoten AI project-program-dashboard tok z realnimi vnosi in prilogami.
+- [x] **PILOT-02**: Pilot ima onboarding, audit, support, recovery in feedback proces.
 
 ## Validated Foundations
 
