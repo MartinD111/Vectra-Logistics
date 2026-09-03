@@ -44,6 +44,8 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - Versioned plugin registry, AI-authored plugin drafts in marketplace review lifecycle.
 - Generic connector lifecycle z encrypted credentials in health checks.
 - AI Project Programs & Dashboards data plane, Command Center in zero-mock Coming Soon guard (v9.0).
+- Logistics Core Records & Load Builder: shipment and load lifecycle states, stop sequencing, manual overrides (Phase 64).
+- Credit-Risk Semaphore & Dispatch Guard: 3-tier frosted glass risk semaphore, server-side 403 enforcement on action.load.assign, and load assignment synchronization (Phase 65).
 
 ## Historical Milestones
 
