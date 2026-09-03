@@ -25,6 +25,8 @@ import {
   LoadLifecycleStatus,
   StopType,
 } from '@/lib/api/dispatch.api';
+import { useClients } from '@/lib/hooks/useCrm';
+import { LoadAssignmentModal } from '@/components/projectPage/LoadAssignmentModal';
 import { LoadBuilderDrawer } from '@/components/dispatch/LoadBuilderDrawer';
 
 export default function DispatchPage() {
@@ -50,6 +52,8 @@ export default function DispatchPage() {
   const [selectedLoadId, setSelectedLoadId] = useState<string | null>(null);
   const [isCreatingLoad, setIsCreatingLoad] = useState(false);
   const [isCreatingShipment, setIsCreatingShipment] = useState(false);
+  const [assigningLoad, setAssigningLoad] = useState<CollectionRecord | null>(null);
+  const { data: clients } = useClients();
 
   // New Shipment Form State
   const [newShipmentRef, setNewShipmentRef] = useState('');
@@ -424,6 +428,7 @@ export default function DispatchPage() {
                   <tr>
                     <th className="px-5 py-3">Load Number</th>
                     <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3">Client & Credit Risk</th>
                     <th className="px-5 py-3">Carrier / Driver</th>
                     <th className="px-5 py-3">Vehicle Plate</th>
                     <th className="px-5 py-3">Stops</th>
@@ -435,6 +440,15 @@ export default function DispatchPage() {
                     const p = load.props || {};
                     const status = (p.status as string) || 'draft';
                     const stopsArr = Array.isArray(p.stops) ? p.stops : [];
+                    const client = clients?.find((c) => c.id === p.client);
+                    const clientRate = p.agreed_rate ? Number(p.agreed_rate) : null;
+                    const isClientOverLimit = client
+                      ? (client.credit_limit > 0 ? client.outstanding_balance >= client.credit_limit : client.outstanding_balance > 0)
+                      : false;
+                    const isClientCaution = client && !isClientOverLimit
+                      ? (client.credit_limit > 0 && (client.outstanding_balance / client.credit_limit) >= 0.8)
+                      : false;
+
                     return (
                       <tr
                         key={load.id}
@@ -452,6 +466,35 @@ export default function DispatchPage() {
                             {status}
                           </span>
                         </td>
+                        <td className="px-5 py-3.5">
+                          {client ? (
+                            <div>
+                              <div className="flex items-center gap-1.5 font-medium text-foreground">
+                                <span>{client.name}</span>
+                                {isClientOverLimit ? (
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-destructive/15 text-destructive border border-destructive/20">
+                                    OVER LIMIT
+                                  </span>
+                                ) : isClientCaution ? (
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                                    HIGH RISK
+                                  </span>
+                                ) : (
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                    APPROVED
+                                  </span>
+                                )}
+                              </div>
+                              {clientRate !== null && (
+                                <span className="text-[11px] text-muted-foreground font-mono">
+                                  Rate: €{clientRate.toLocaleString()}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground italic">—</span>
+                          )}
+                        </td>
                         <td className="px-5 py-3.5 text-muted-foreground">
                           {(p.carrier as string) || 'Unassigned'}
                           {(p.driver as string) && (
@@ -466,7 +509,15 @@ export default function DispatchPage() {
                         <td className="px-5 py-3.5 text-muted-foreground">
                           {stopsArr.length} stops
                         </td>
-                        <td className="px-5 py-3.5 text-right">
+                        <td className="px-5 py-3.5 text-right space-x-2">
+                          <button
+                            type="button"
+                            onClick={() => setAssigningLoad(load)}
+                            className="px-2.5 py-1 bg-primary/10 text-primary hover:bg-primary/20 rounded-md text-xs font-medium transition"
+                            title="Quick assign carrier & check credit risk guard"
+                          >
+                            Assign
+                          </button>
                           <button
                             type="button"
                             onClick={() => setSelectedLoadId(load.id)}
@@ -641,6 +692,21 @@ export default function DispatchPage() {
           shipmentsQuery.refetch();
         }}
       />
+
+      {/* Quick Load Assignment Modal with Credit-Risk Guard */}
+      {assigningLoad && (
+        <LoadAssignmentModal
+          isOpen={Boolean(assigningLoad)}
+          onClose={() => setAssigningLoad(null)}
+          onAssigned={() => {
+            loadsQuery.refetch();
+            setAssigningLoad(null);
+          }}
+          initialLoadNumber={(assigningLoad.props?.load_number as string) || ''}
+          initialClientId={(assigningLoad.props?.client as string) || ''}
+          initialAmount={assigningLoad.props?.agreed_rate ? Number(assigningLoad.props.agreed_rate) : undefined}
+        />
+      )}
     </div>
   );
 }

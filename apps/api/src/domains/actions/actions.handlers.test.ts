@@ -2,6 +2,7 @@ import { describe, it, mock, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTION_HANDLERS } from './actions.handlers';
 import { billingRepository, type ClientRecord } from '../billing/billing.repository';
+import { recordsRepository } from '../records/records.repository';
 import { AppError } from '../../core/errors/AppError';
 import type { RequestContext } from '../../core/auth/request-context';
 
@@ -153,4 +154,90 @@ describe('action.load.assign handler & credit risk enforcement', () => {
       }
     );
   });
+
+  it('updates load record in recordsRepository when load_id is passed and credit is approved', async () => {
+    mock.method(billingRepository, 'findClient', async () =>
+      mockClient({ credit_limit: 10000, outstanding_balance: 1000, name: 'Solvent Shipper' })
+    );
+
+    let updatedLoadId: string | null = null;
+    let updatedPayload: Record<string, unknown> | null = null;
+
+    mock.method(recordsRepository, 'findRecord', async (id: string) => {
+      return {
+        id,
+        collection_id: 'col-loads',
+        company_id: 'company-1',
+        props: {
+          load_number: 'LD-999',
+          status: 'draft',
+          carrier: null,
+          driver: null,
+        },
+        created_at: new Date(),
+        updated_at: new Date(),
+      };
+    });
+
+    mock.method(recordsRepository, 'updateRecord', async (id: string, companyId: string, patch: any) => {
+      updatedLoadId = id;
+      updatedPayload = patch.props;
+      return {
+        id,
+        collection_id: 'col-loads',
+        company_id: companyId,
+        props: patch.props,
+        created_at: new Date(),
+        updated_at: new Date(),
+      };
+    });
+
+    const ctx = createMockCtx();
+    const result = await ACTION_HANDLERS['action.load.assign'](ctx, {
+      load_id: 'load-rec-123',
+      load_number: 'LD-999',
+      client_id: 'client-1',
+      load_amount: 2500,
+      carrier_name: 'Express Line',
+      driver_name: 'John Doe',
+    });
+
+    assert.equal(result.status, 'success');
+    assert.equal(updatedLoadId, 'load-rec-123');
+    assert.equal((updatedPayload as any)?.status, 'assigned');
+    assert.equal((updatedPayload as any)?.client, 'client-1');
+    assert.equal((updatedPayload as any)?.carrier, 'Express Line');
+    assert.equal((updatedPayload as any)?.driver, 'John Doe');
+    assert.equal((updatedPayload as any)?.agreed_rate, 2500);
+  });
+
+  it('does not update load record when credit check fails with 403', async () => {
+    mock.method(billingRepository, 'findClient', async () =>
+      mockClient({ credit_limit: 5000, outstanding_balance: 4900, name: 'Risk Shipper' })
+    );
+
+    let updateCalled = false;
+    mock.method(recordsRepository, 'updateRecord', async () => {
+      updateCalled = true;
+    });
+
+    const ctx = createMockCtx();
+    await assert.rejects(
+      async () => {
+        await ACTION_HANDLERS['action.load.assign'](ctx, {
+          load_id: 'load-rec-456',
+          client_id: 'client-1',
+          load_amount: 500,
+        });
+      },
+      (err: unknown) => {
+        assert(err instanceof AppError);
+        assert.equal(err.status, 403);
+        return true;
+      }
+    );
+
+    assert.equal(updateCalled, false, 'Load record must not be updated if credit check fails');
+  });
 });
+

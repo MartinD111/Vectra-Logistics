@@ -9,6 +9,8 @@ export interface CreditRiskSemaphoreProps {
   loadAmount: number;
   creditLimit: number;
   isOverLimit?: boolean;
+  hasOverdueInvoices?: boolean;
+  utilizationPct?: number;
   isPulsing?: boolean;
   disabled?: boolean;
   errorMessage?: string | null;
@@ -24,6 +26,8 @@ export function CreditRiskSemaphore({
   loadAmount,
   creditLimit,
   isOverLimit: forcedIsOverLimit,
+  hasOverdueInvoices = false,
+  utilizationPct,
   isPulsing = false,
   disabled = false,
   errorMessage,
@@ -33,30 +37,60 @@ export function CreditRiskSemaphore({
   const isOverLimit =
     forcedIsOverLimit !== undefined
       ? forcedIsOverLimit
-      : projectedTotal > creditLimit;
+      : (creditLimit > 0 ? projectedTotal > creditLimit : loadAmount > 0 || outstandingBalance > 0);
+
+  // Compute calculated utilization if not provided
+  const effectiveUtilization =
+    utilizationPct !== undefined
+      ? utilizationPct
+      : (creditLimit > 0 ? (projectedTotal / creditLimit) * 100 : 100);
+
+  const isCaution = !isOverLimit && (effectiveUtilization >= 80 || hasOverdueInvoices);
+
+  const containerStyle = isOverLimit
+    ? 'bg-red-500/15 backdrop-blur-md border-red-500/30 text-red-900 dark:text-red-200'
+    : isCaution
+    ? 'bg-amber-500/15 backdrop-blur-md border-amber-500/30 text-amber-900 dark:text-amber-200'
+    : 'bg-emerald-500/10 backdrop-blur-md border-emerald-500/20 text-emerald-900 dark:text-emerald-200';
+
+  const iconBoxStyle = isOverLimit
+    ? 'bg-red-500/20 text-red-600 dark:text-red-400'
+    : isCaution
+    ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+    : 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400';
+
+  const badgeStyle = isOverLimit
+    ? 'bg-red-600 text-white'
+    : isCaution
+    ? 'bg-amber-600 text-white'
+    : 'bg-emerald-600 text-white';
+
+  const titleText = isOverLimit
+    ? 'Credit Risk Block Active'
+    : isCaution
+    ? 'Credit Warning / High Risk'
+    : 'Credit Limit Approved';
+
+  const badgeLabel = isOverLimit
+    ? 'HARD BLOCKED (403)'
+    : isCaution
+    ? 'CAUTION / HIGH RISK'
+    : 'APPROVED';
 
   return (
     <div
       data-testid="credit-risk-semaphore"
-      className={`relative overflow-hidden rounded-xl border p-4 transition-all duration-300 ${
-        isOverLimit
-          ? 'bg-red-500/15 backdrop-blur-md border-red-500/30 text-red-900 dark:text-red-200'
-          : 'bg-emerald-500/10 backdrop-blur-md border-emerald-500/20 text-emerald-900 dark:text-emerald-200'
-      } ${
+      className={`relative overflow-hidden rounded-xl border p-4 transition-all duration-300 ${containerStyle} ${
         isPulsing ? 'animate-pulse ring-2 ring-red-500/60 shadow-lg shadow-red-500/20' : ''
       } ${disabled ? 'opacity-75 pointer-events-none' : ''} ${className}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div
-            className={`p-2 rounded-lg flex items-center justify-center ${
-              isOverLimit
-                ? 'bg-red-500/20 text-red-600 dark:text-red-400'
-                : 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
-            }`}
-          >
+          <div className={`p-2 rounded-lg flex items-center justify-center ${iconBoxStyle}`}>
             {isOverLimit ? (
               <ShieldAlert className="w-5 h-5" />
+            ) : isCaution ? (
+              <AlertTriangle className="w-5 h-5" />
             ) : (
               <CheckCircle2 className="w-5 h-5" />
             )}
@@ -64,7 +98,7 @@ export function CreditRiskSemaphore({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider">
-                {isOverLimit ? 'Credit Risk Block Active' : 'Credit Limit Approved'}
+                {titleText}
               </span>
               {disabled && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gray-200 dark:bg-slate-800 text-[10px] text-gray-600 dark:text-gray-400 font-medium">
@@ -81,14 +115,8 @@ export function CreditRiskSemaphore({
         </div>
 
         <div className="text-right">
-          <span
-            className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold ${
-              isOverLimit
-                ? 'bg-red-600 text-white'
-                : 'bg-emerald-600 text-white'
-            }`}
-          >
-            {isOverLimit ? 'HARD BLOCKED (403)' : 'APPROVED'}
+          <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold ${badgeStyle}`}>
+            {badgeLabel}
           </span>
         </div>
       </div>
@@ -110,7 +138,7 @@ export function CreditRiskSemaphore({
         </div>
       </div>
 
-      {/* Warning message */}
+      {/* Warning message / Block copy */}
       {isOverLimit && (
         <div className="mt-2.5 flex items-start gap-1.5 text-xs text-red-700 dark:text-red-300 font-medium">
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
@@ -123,6 +151,17 @@ export function CreditRiskSemaphore({
               )} exceeds credit limit ${formatEur(
                 creditLimit
               )}. Clear pending balance or raise credit limit to proceed.`}
+          </p>
+        </div>
+      )}
+
+      {isCaution && (
+        <div className="mt-2.5 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300 font-medium">
+          <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+          <p>
+            {hasOverdueInvoices
+              ? 'Client has overdue invoices. Exercise caution before confirming dispatch assignment.'
+              : `High credit utilization (${effectiveUtilization.toFixed(0)}% ≥ 80%). Exercise caution before confirming dispatch assignment.`}
           </p>
         </div>
       )}

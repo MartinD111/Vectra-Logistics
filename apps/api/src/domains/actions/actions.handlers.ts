@@ -4,6 +4,7 @@ import { notificationsService } from '../notifications/notifications.service';
 import { workflowsService } from '../workflows/workflows.service';
 import { connectorsService } from '../connectors/connectors.service';
 import { invoicingService } from '../billing/invoicing.service';
+import { recordsRepository } from '../records/records.repository';
 import type { ActionHandlerFn, ActionKind } from './actions.types';
 
 /**
@@ -89,6 +90,25 @@ export const ACTION_HANDLERS: Record<ActionKind, ActionHandlerFn> = {
       driver_email: (input.driver_email as string) ?? null,
       assigned_at: new Date().toISOString(),
     };
+
+    if (input.load_id) {
+      const load = await recordsRepository.findRecord(input.load_id as string, companyId);
+      if (load) {
+        const existingProps = (load.props as Record<string, unknown>) || {};
+        await recordsRepository.updateRecord(input.load_id as string, companyId, {
+          props: {
+            ...existingProps,
+            status: 'assigned',
+            client: clientId ?? existingProps.client,
+            carrier: input.carrier_name ?? existingProps.carrier,
+            driver: input.driver_name ?? existingProps.driver,
+            agreed_rate: loadAmount > 0 ? loadAmount : (existingProps.agreed_rate ?? null),
+            assigned_at: loadPayload.assigned_at,
+          },
+        });
+      }
+    }
+
     return {
       status: 'success',
       client_id: clientId ?? null,

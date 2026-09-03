@@ -18,6 +18,9 @@ import {
   VALID_LOAD_TRANSITIONS,
 } from '@/lib/api/dispatch.api';
 import type { CollectionRecord } from '@/lib/api/records.api';
+import { useClients } from '@/lib/hooks/useCrm';
+import { CreditRiskSemaphore } from '@/components/projectPage/CreditRiskSemaphore';
+import { actionsApi } from '@/lib/api/actions.api';
 import { StopSequenceEditor } from './StopSequenceEditor';
 
 interface LoadBuilderDrawerProps {
@@ -65,9 +68,27 @@ export function LoadBuilderDrawer({
   const [vehiclePlate, setVehiclePlate] = useState<string>(
     (loadProps.vehicle_plate as string) || ''
   );
+
+  const { data: clients, isLoading: clientsLoading } = useClients();
+  const [clientId, setClientId] = useState<string>((loadProps.client as string) || '');
+  const [loadAmount, setLoadAmount] = useState<string>(
+    loadProps.agreed_rate ? String(loadProps.agreed_rate) : ''
+  );
   const [isSaving, setIsSaving] = useState(false);
+  const [isAssigning, setIsAssigning] = useState(false);
+  const [isPulsing, setIsPulsing] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const selectedClient = clients?.find((c) => c.id === clientId);
+  const numAmount = parseFloat(loadAmount) || 0;
+  const effectiveAmount = numAmount > 0 ? numAmount : (selectedClient?.default_rate_eur || 0);
+  const outstanding = selectedClient?.outstanding_balance || 0;
+  const limit = selectedClient?.credit_limit || 0;
+  const isOverLimit = selectedClient
+    ? (limit > 0 ? outstanding + effectiveAmount > limit : effectiveAmount > 0 || outstanding > 0)
+    : false;
+  const utilizationPct = selectedClient && limit > 0 ? ((outstanding + effectiveAmount) / limit) * 100 : 100;
 
   const allowedTransitions = VALID_LOAD_TRANSITIONS[currentStatus] || [];
 
@@ -90,6 +111,8 @@ export function LoadBuilderDrawer({
       setIsSaving(true);
       setErrorMessage(null);
       await onSaveLoad(load.id, {
+        client: clientId.trim() || null,
+        agreed_rate: numAmount > 0 ? numAmount : null,
         carrier: carrier.trim() || null,
         driver: driver.trim() || null,
         vehicle_plate: vehiclePlate.trim() || null,
@@ -99,6 +122,50 @@ export function LoadBuilderDrawer({
       setErrorMessage(err?.message || 'Failed to save load');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleAssignLoad = async () => {
+    if (!clientId) {
+      setErrorMessage('Please select a client before assigning this load.');
+      return;
+    }
+    if (isOverLimit) {
+      setErrorMessage(`Cannot assign load: Client ${selectedClient?.name || ''} exceeds credit limit.`);
+      setIsPulsing(true);
+      return;
+    }
+    try {
+      setIsAssigning(true);
+      setErrorMessage(null);
+      setIsPulsing(false);
+      const idempotencyKey = `assign-${load.id}-${Date.now()}`;
+      const response = await actionsApi.invoke({
+        action_kind: 'action.load.assign',
+        input: {
+          load_id: load.id,
+          load_number: (loadProps.load_number as string) || null,
+          client_id: clientId,
+          load_amount: numAmount,
+          carrier_name: carrier.trim() || null,
+          driver_name: driver.trim() || null,
+        },
+        idempotency_key: idempotencyKey,
+      });
+
+      if (response.invocation.status === 'failed') {
+        const errorText = response.invocation.error_text || 'Assignment rejected by credit risk guard.';
+        setErrorMessage(errorText);
+        setIsPulsing(true);
+      } else {
+        onReloadData();
+      }
+    } catch (err: any) {
+      const errorText = err?.message || 'Assignment failed due to credit limit error (403).';
+      setErrorMessage(errorText);
+      setIsPulsing(true);
+    } finally {
+      setIsAssigning(false);
     }
   };
 
@@ -205,7 +272,54 @@ export function LoadBuilderDrawer({
             <h4 className="text-sm font-semibold text-foreground border-b border-border pb-2">
               Assignment & Assets
             </h4>
-            <div className="grid grid-cols-3 gap-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block text-muted-foreground mb-1 font-medium">Shipper / Client</label>
+                <select
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  disabled={clientsLoading || isAssigning}
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs"
+                >
+                  <option value="">-- Select Client --</option>
+                  {clients?.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.credit_limit > 0 ? `(Limit: €${c.credit_limit.toLocaleString()})` : '(No Limit)'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-muted-foreground mb-1 font-medium">Agreed Rate (€)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={loadAmount}
+                  onChange={(e) => setLoadAmount(e.target.value)}
+                  placeholder={selectedClient?.default_rate_eur ? `Default: €${selectedClient.default_rate_eur}` : 'e.g. 1500'}
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Credit Risk Semaphore Display */}
+            {selectedClient && (
+              <CreditRiskSemaphore
+                clientName={selectedClient.name}
+                outstandingBalance={outstanding}
+                loadAmount={effectiveAmount}
+                creditLimit={limit}
+                isOverLimit={isOverLimit}
+                utilizationPct={utilizationPct}
+                isPulsing={isPulsing}
+                disabled={isSaving || isAssigning}
+                errorMessage={errorMessage}
+                className="my-2"
+              />
+            )}
+
+            <div className="grid grid-cols-3 gap-3 text-xs pt-1">
               <div>
                 <label className="block text-muted-foreground mb-1">Carrier</label>
                 <input
@@ -237,19 +351,46 @@ export function LoadBuilderDrawer({
                 />
               </div>
             </div>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={isSaving}
-                className="flex items-center gap-1.5 text-xs px-3 py-1.5 bg-primary text-primary-foreground rounded-md font-medium hover:bg-primary/90 disabled:opacity-50 transition"
-              >
-                {isSaving ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Save className="w-3.5 h-3.5" />
+            <div className="flex items-center justify-between pt-2">
+              <span className="text-[11px] text-muted-foreground">
+                {isOverLimit && (
+                  <span className="text-destructive font-semibold flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5" /> Over-limit client: Assignment blocked (403)
+                  </span>
                 )}
-                Save Metadata
-              </button>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-border bg-background hover:bg-muted text-foreground rounded-md font-medium disabled:opacity-50 transition"
+                >
+                  {isSaving ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" />
+                  )}
+                  Save Metadata
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAssignLoad}
+                  disabled={isAssigning || isOverLimit || !clientId}
+                  title={isOverLimit ? 'Cannot assign: Client exceeds credit limit' : 'Execute action.load.assign'}
+                  className={`flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-md font-semibold transition ${
+                    isOverLimit
+                      ? 'bg-destructive/15 text-destructive border border-destructive/30 cursor-not-allowed opacity-60'
+                      : 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
+                  } disabled:opacity-50`}
+                >
+                  {isAssigning ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Truck className="w-3.5 h-3.5" />
+                  )}
+                  Assign Load
+                </button>
+              </div>
             </div>
           </form>
 
