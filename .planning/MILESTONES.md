@@ -1,12 +1,26 @@
 # Milestones
 
-## v9.0 AI Project Programs & Dashboards (Active: 2026-08-12)
+## v9.0 AI Project Programs & Dashboards (Shipped: 2026-09-03)
 
-**Goal:** Prvi tržni produkt naj iz customer inputa in prilog skozi GSD `discuss → plan → execute` pripravi project-specific mini program in pregleden dashboard z dejanskimi statistikami.
+**Goal:** Prvi tržni produkt iz customer inputa in prilog skozi GSD `discuss → plan → execute` pripravi project-specific mini program in pregleden dashboard z dejanskimi statistikami.
 
-**Planned phases:** 9 phases, 55–63
+**Phases completed:** 9 phases (55–63), 16 plans
 
-**Product boundary:** Dispatching, Delivery, Routes, railway, GPS, tachograph, LTL, warehouse, air, maritime in kompleksne zunanje integracije ostanejo vidne kot sivo `Coming Soon` in niso del v9.0 tržne obljube.
+**Key accomplishments:**
+- Project-based program catalogue & unified canonical entity lifecycle (`Project → Program → Run → Result → Metric`).
+- Multi-format AI intake & attachment understanding (Excel, CSV, PDF) with source citations.
+- Integrated GSD discuss & plan workflow producing validated mini program blueprints.
+- Trusted runtime execution with human-in-the-loop approval gates, detailed error stacks, and audit trails.
+- Statistics & Metrics data plane with 4-state data quality classification (`exact`, `estimated`, `stale`, `missing`) and WebSocket broadcasting.
+- Global Command Center dashboard with high-priority Roadblocks Banner, drill-down Inspector Drawer, multi-criteria FilterBar, and Customer View mode.
+- Strict product boundary badging future modules as `Coming Soon` with zero mock execution paths.
+- Automated end-to-end market pilot verification test and operational runbook suite (`PILOT-ONBOARDING.md`, `PILOT-AUDIT-RECOVERY.md`, `PILOT-FEEDBACK.md`).
+
+**Archived artifacts:**
+- `.planning/milestones/v9.0-ROADMAP.md`
+- `.planning/milestones/v9.0-REQUIREMENTS.md`
+- `.planning/milestones/v9.0-MILESTONE-AUDIT.md`
+- `.planning/milestones/v9.0-phases/`
 
 ---
 

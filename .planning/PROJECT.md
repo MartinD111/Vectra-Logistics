@@ -4,7 +4,7 @@
 
 Vectra je workspace platforma, v kateri se projekti, podatki, mini programi, avtomatizacije in AI združijo v en operativni tok.
 
-Prvi tržni produkt ni še celotna logistična platforma. Prvi produkt je AI Project Program Builder & Dashboard:
+Prvi tržni produkt je AI Project Program Builder & Dashboard:
 
 1. stranka vnese zahtevo in priloži datoteke,
 2. AI razume problem in vodi GSD `discuss`,
@@ -17,19 +17,21 @@ Prvi tržni produkt ni še celotna logistična platforma. Prvi produkt je AI Pro
 
 Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjenega, uporabnega programa, ki je vezan na njen projekt in katerega rezultat je merljiv.
 
-## Current Milestone: v9.0 AI Project Programs & Dashboards
+## Current State (Shipped: 2026-09-03)
 
-**Goal:** Prvi tržni release naj bo zanesljiv AI tok `discuss → plan → execute`, ki mini programe organizira po projektih in napolni pregleden dashboard z dejanskimi statistikami.
+**Milestone v9.0 AI Project Programs & Dashboards** je zaključen in verificiran.
+- Celoten kanonični tok `intake → discuss → plan → run → metrics → dashboard` deluje na dejanskih podatkih.
+- Data plane spremlja 4-stopenjsko kakovost podatkov (`exact`, `estimated`, `stale`, `missing`).
+- Command Center dashboard združuje opozorilni banner za blokade, podroben Inspector Drawer in filtriranje.
+- Odloženi moduli imajo diskretno oznako `Coming Soon` z ničelno stopnjo mock interakcij.
+- Pripravljen je operativni paket za pilot (`PILOT-ONBOARDING.md`, `PILOT-AUDIT-RECOVERY.md`, `PILOT-FEEDBACK.md`).
 
-**Target features:**
+## Next Milestone Goals (v10.0 Candidate)
 
-- Project-based program catalogue.
-- AI intake iz teksta in prilog z evidence/uncertainty podatki.
-- Integrirani GSD skills: discuss, plan in execute.
-- Human-in-the-loop odobritve za plan, blueprint in zunanje učinke.
-- Program runs, results, metrics in audit trail.
-- Project command-center dashboard.
-- Siva `Coming Soon` predstavitev vseh prihodnjih Vectra modulov.
+**Milestone v10.0: Carrier EDI, Direct Telematics & Dispatching Vertical Slice**
+- EDI 204 (Load Tender), EDI 214 (Shipment Status) in EDI 210 (Freight Invoice).
+- Neposredna telematika za vozila (Samsara, Geotab) ter spremljanje tahografov.
+- Operativni modul za dispečiranje z dodeljevanjem tovora in preverjanjem kreditnih limitov.
 
 ## Validated Foundations
 
@@ -41,22 +43,7 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - Tenant-safe workspace hierarchy in organizacijski tree.
 - Versioned plugin registry, AI-authored plugin drafts in marketplace review lifecycle.
 - Generic connector lifecycle z encrypted credentials in health checks.
-
-## Active Requirements
-
-Aktivne zahteve so v `.planning/REQUIREMENTS.md` in so razdeljene na:
-
-- Product Direction,
-- Project-Based Mini Programs,
-- AI Intake & GSD Skills,
-- Statistics & Dashboard,
-- Product Boundary & Pilot.
-
-## Out of Scope for v9.0
-
-Dispatching, Vectra Delivery, Vectra Routes, railway agency, live GPS, tachograph, Samsara/Geotab, Sombara in druge zahtevne API integracije, LTL, warehouse marketplace, air freight, maritime freight, ERP/EDI/SFTP in komercialni marketplace zunanjih programov.
-
-Ti moduli niso odstranjeni iz produkta. V produktu so prihodnja površina in se prikazujejo kot sivo `Coming Soon`, dokler ne dobijo lastnega milestonea.
+- AI Project Programs & Dashboards data plane, Command Center in zero-mock Coming Soon guard (v9.0).
 
 ## Historical Milestones
 
@@ -68,6 +55,7 @@ Ti moduli niso odstranjeni iz produkta. V produktu so prihodnja površina in se 
 - v6.0 Unified Workspace Hierarchy — archived in `.planning/milestones/`.
 - v7.0 Mini Program v3 & Connector Lifecycle — archived in `.planning/milestones/`.
 - v8.0 Logistics Vertical Slice — superseded and archived in `.planning/milestones/v8.0-*`.
+- v9.0 AI Project Programs & Dashboards — archived in `.planning/milestones/v9.0-*`.
 
 ## Key Decisions
 
@@ -82,16 +70,7 @@ Ti moduli niso odstranjeni iz produkta. V produktu so prihodnja površina in se 
 
 Ta dokument se posodablja ob prehodih faz in milestoneov.
 
-**Po vsaki fazi:**
-
-1. preveri, ali zahteve še ustrezajo prvemu tržnemu toku,
-2. potrjene zahteve premakni v Validated,
-3. nove zahteve dodaj v Active ali Future Scope,
-4. preveri, ali dashboard temelji na dejanskih podatkih,
-5. zabeleži odločitve in odstopanja.
-
 **Po vsakem milestoneu:**
-
 1. izvedi audit prvega tržnega toka,
 2. preveri AI kakovost in human approval meje,
 3. preveri, ali statistika temelji na realnih runih,
@@ -99,4 +78,4 @@ Ta dokument se posodablja ob prehodih faz in milestoneov.
 5. določi naslednji produktni razširitveni milestone.
 
 ---
-*Last updated: 2026-08-12 — Milestone v9.0 started.*
+*Last updated: 2026-09-03 — Milestone v9.0 Shipped. Ready for v10.0.*
