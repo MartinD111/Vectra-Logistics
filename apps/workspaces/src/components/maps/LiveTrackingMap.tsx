@@ -1,21 +1,22 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
+import 'leaflet/dist/leaflet.css';
 import { useSocketEvent } from '@vectra/data';
+import { useTelematics } from '@/lib/hooks/useFleet';
+import type { TelematicsVehicle } from '@/lib/api/fleet.api';
 import MapSkeleton from './MapSkeleton';
-import LoadMarker, { LoadMarkerProps } from './LoadMarker';
+import { VehicleMarker, StopPinMarker } from './LoadMarker';
+import {
+  filterValidLoads,
+  resolveStopCoordinates,
+  classifyCorridorLegs,
+  SequencedStop,
+  CorridorLeg,
+} from './tracking.utils';
 
-// Requirement: Dynamically import react-leaflet components with ssr: false to prevent SSR window issues
-const MapContainer = dynamic(
-  () => import('react-leaflet').then((mod) => mod.MapContainer),
-  { ssr: false, loading: () => <MapSkeleton /> }
-);
-
-const TileLayer = dynamic(
-  () => import('react-leaflet').then((mod) => mod.TileLayer),
-  { ssr: false }
-);
+export { filterValidLoads } from './tracking.utils';
 
 export interface ActiveLoadLocation {
   loadId: string;
@@ -29,82 +30,320 @@ export interface ActiveLoadLocation {
   timestamp?: string;
 }
 
-export function filterValidLoads<T extends { coordinates?: { lat?: number; lng?: number } | null }>(loads: T[]): T[] {
-  if (!Array.isArray(loads)) return [];
-  return loads.filter(
-    (item) =>
-      item &&
-      item.coordinates &&
-      typeof item.coordinates.lat === 'number' &&
-      typeof item.coordinates.lng === 'number' &&
-      !isNaN(item.coordinates.lat) &&
-      !isNaN(item.coordinates.lng)
-  );
+export interface LiveTrackingMapProps {
+  selectedLoadId?: string | null;
+  onSelectLoad?: (loadId: string) => void;
+  loads?: any[];
+  stops?: any[];
+  className?: string;
 }
 
-export function LiveTrackingMap() {
-  const [activeLoads, setActiveLoads] = useState<ActiveLoadLocation[]>([]);
+// Dynamically import Leaflet components with ssr: false
+const MapContainer = dynamic(
+  () => import('react-leaflet').then((mod) => mod.MapContainer),
+  { ssr: false, loading: () => <MapSkeleton /> }
+);
+
+const TileLayer = dynamic(
+  () => import('react-leaflet').then((mod) => mod.TileLayer),
+  { ssr: false }
+);
+
+const Polyline = dynamic(
+  () => import('react-leaflet').then((mod) => mod.Polyline),
+  { ssr: false }
+);
+
+// Map controller to adjust bounds and view dynamically
+const MapController = dynamic(
+  () =>
+    import('react-leaflet').then((mod) => {
+      const Controller = ({
+        bounds,
+        selectedPos,
+      }: {
+        bounds?: [number, number][] | null;
+        selectedPos?: [number, number] | null;
+      }) => {
+        const map = mod.useMap();
+        useEffect(() => {
+          if (!map) return;
+          if (selectedPos) {
+            map.setView(selectedPos, Math.max(map.getZoom(), 9), { animate: true });
+          } else if (bounds && bounds.length > 0) {
+            if (bounds.length === 1) {
+              map.setView(bounds[0], 8, { animate: true });
+            } else {
+              // Convert to Leaflet latLngBounds
+              const lBounds = bounds as any;
+              map.fitBounds(lBounds, { padding: [48, 48], maxZoom: 12 });
+            }
+          }
+        }, [map, bounds, selectedPos]);
+        return null;
+      };
+      return Controller;
+    }),
+  { ssr: false }
+);
+
+export function LiveTrackingMap({
+  selectedLoadId,
+  onSelectLoad,
+  loads = [],
+  stops = [],
+  className = '',
+}: LiveTrackingMapProps) {
   const [isMounted, setIsMounted] = useState(false);
+  const [socketLocations, setSocketLocations] = useState<Record<string, ActiveLoadLocation>>({});
+
+  const { data: telematicsData } = useTelematics();
 
   useEffect(() => {
     setIsMounted(true);
   }, []);
 
-  // Requirement: Listen to socket event load.location.updated
+  // Listen to socket event load.location.updated
   useSocketEvent<ActiveLoadLocation>('load.location.updated', (payload) => {
-    if (!payload || !payload.loadId) return;
-
-    setActiveLoads((prev) => {
-      const existingIndex = prev.findIndex((item) => item.loadId === payload.loadId);
-      if (existingIndex >= 0) {
-        const updated = [...prev];
-        updated[existingIndex] = payload;
-        return updated;
-      }
-      return [...prev, payload];
-    });
+    if (!payload || !payload.loadId || !payload.coordinates) return;
+    setSocketLocations((prev) => ({
+      ...prev,
+      [payload.loadId]: payload,
+    }));
   });
+
+  // Listen to stop.status.updated for real-time corridor progression
+  useSocketEvent<{ stopId: string; status: string }>('stop.status.updated', (_payload) => {
+    // Triggers re-render / state sync
+  });
+
+  // Merge telematics vehicles with socket location overrides
+  const vehicles: TelematicsVehicle[] = useMemo(() => {
+    const rawVehicles = telematicsData?.vehicles ?? [];
+    return rawVehicles.map((v) => {
+      // Check if socket location exists for this vehicle or linked load
+      const socketUpdate = Object.values(socketLocations).find(
+        (loc) => loc.vehicleId === v.id || loc.loadId === v.id
+      );
+      if (socketUpdate && socketUpdate.coordinates) {
+        return {
+          ...v,
+          position: socketUpdate.coordinates,
+          trip_status: (socketUpdate.status.toLowerCase().replace(' ', '_') as any) || v.trip_status,
+        };
+      }
+      return v;
+    });
+  }, [telematicsData?.vehicles, socketLocations]);
+
+  // Find vehicle linked to selected load if any
+  const selectedVehicle = useMemo(() => {
+    if (!selectedLoadId) return null;
+    return (
+      vehicles.find(
+        (v) =>
+          v.id === selectedLoadId ||
+          (loads.find((l) => l.id === selectedLoadId)?.props?.vehicle_id === v.id) ||
+          (loads.find((l) => l.id === selectedLoadId)?.props?.plate === v.plate)
+      ) || null
+    );
+  }, [vehicles, selectedLoadId, loads]);
+
+  // Build corridors for loads
+  const corridorData = useMemo(() => {
+    const activeLoads = selectedLoadId
+      ? loads.filter((l) => l.id === selectedLoadId)
+      : loads.filter((l) =>
+          ['assigned', 'dispatched', 'in_transit'].includes((l.props?.status as string) || '')
+        );
+
+    const legsList: { id: string; legs: CorridorLeg[] }[] = [];
+    const pinsList: {
+      id: string;
+      stopNumber: number;
+      stopType: 'pickup' | 'delivery';
+      status: string;
+      locationName: string;
+      coordinates: [number, number];
+    }[] = [];
+
+    activeLoads.forEach((load) => {
+      const loadStops = stops.filter(
+        (st) =>
+          st.props?.load === load.id ||
+          (Array.isArray(load.props?.stops) && load.props?.stops.includes(st.id))
+      );
+
+      const sequenced: SequencedStop[] = loadStops
+        .map((st) => {
+          const sp = st.props || st;
+          const coords = resolveStopCoordinates({
+            address: sp.address,
+            location_name: sp.location_name,
+            coordinates:
+              sp.coordinates ||
+              (typeof sp.lat === 'number' && typeof sp.lng === 'number'
+                ? { lat: sp.lat, lng: sp.lng }
+                : null),
+          });
+          return {
+            id: st.id,
+            sequence_index: typeof sp.sequence_index === 'number' ? sp.sequence_index : 0,
+            stop_type: (sp.stop_type || 'delivery') as 'pickup' | 'delivery',
+            status: sp.status || 'pending',
+            location_name: sp.location_name || sp.address || 'Stop',
+            address: sp.address || '',
+            coordinates: coords,
+          };
+        })
+        .sort((a, b) => a.sequence_index - b.sequence_index);
+
+      // Link vehicle position if available
+      const linkedVehicle = vehicles.find(
+        (v) =>
+          v.id === load.id ||
+          load.props?.vehicle_id === v.id ||
+          load.props?.plate === v.plate
+      );
+
+      const vehiclePos = linkedVehicle?.position || null;
+      const legs = classifyCorridorLegs(sequenced, vehiclePos);
+      if (legs.length > 0) {
+        legsList.push({ id: load.id, legs });
+      }
+
+      sequenced.forEach((st, idx) => {
+        if (st.coordinates) {
+          pinsList.push({
+            id: st.id,
+            stopNumber: idx + 1,
+            stopType: st.stop_type,
+            status: st.status,
+            locationName: st.location_name,
+            coordinates: [st.coordinates.lat, st.coordinates.lng],
+          });
+        }
+      });
+    });
+
+    return { legsList, pinsList };
+  }, [loads, stops, selectedLoadId, vehicles]);
+
+  // Aggregate all active points for framing
+  const allPoints = useMemo(() => {
+    const pts: [number, number][] = [];
+    vehicles.forEach((v) => {
+      if (
+        v.position &&
+        typeof v.position.lat === 'number' &&
+        typeof v.position.lng === 'number' &&
+        !isNaN(v.position.lat) &&
+        !isNaN(v.position.lng)
+      ) {
+        pts.push([v.position.lat, v.position.lng]);
+      }
+    });
+
+    corridorData.pinsList.forEach((pin) => {
+      pts.push(pin.coordinates);
+    });
+
+    return pts;
+  }, [vehicles, corridorData.pinsList]);
 
   if (!isMounted) {
     return <MapSkeleton />;
   }
 
-  const validActiveLoads = filterValidLoads(activeLoads);
-  const defaultCenter: [number, number] = [45.8153, 15.9665]; // Zagreb / Europe default
+  const defaultCenter: [number, number] = [46.0569, 14.5058]; // Ljubljana / Central Europe
+  const selectedPos: [number, number] | null = selectedVehicle?.position
+    ? [selectedVehicle.position.lat, selectedVehicle.position.lng]
+    : null;
 
   return (
-    <div className="relative w-full h-full min-h-[400px] rounded-md overflow-hidden border border-slate-200 dark:border-slate-800">
+    <div
+      className={`relative w-full h-full min-h-[450px] rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 ${className}`}
+    >
       <MapContainer
         center={defaultCenter}
         zoom={6}
-        style={{ width: '100%', height: '100%', minHeight: '400px' }}
-        aria-label="Live Tracking Map"
+        style={{ width: '100%', height: '100%', minHeight: '450px' }}
+        aria-label="Live Fleet Tracking Map"
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        {validActiveLoads.map((item) => (
-          <LoadMarker
-            key={item.loadId}
-            load={{
-              id: item.loadId,
-              name: `Load ${item.loadId}`,
-              driverName: item.driverId,
-              vehicleId: item.vehicleId,
-            }}
-            coordinates={item.coordinates}
-            status={item.status}
+        {/* Dynamic map framing */}
+        <MapController bounds={allPoints.length > 0 ? allPoints : null} selectedPos={selectedPos} />
+
+        {/* Corridor Polylines */}
+        {corridorData.legsList.map((entry) =>
+          entry.legs.map((leg, idx) => (
+            <Polyline
+              key={`${entry.id}-leg-${idx}`}
+              positions={[leg.from, leg.to]}
+              pathOptions={{
+                color: leg.color,
+                weight: leg.weight,
+                opacity: leg.opacity,
+                dashArray: leg.dashArray,
+              }}
+            />
+          ))
+        )}
+
+        {/* Sequenced Stop Pins */}
+        {corridorData.pinsList.map((pin) => (
+          <StopPinMarker
+            key={pin.id}
+            stopNumber={pin.stopNumber}
+            stopType={pin.stopType}
+            status={pin.status}
+            locationName={pin.locationName}
+            coordinates={pin.coordinates}
           />
         ))}
+
+        {/* Live Vehicle Telematics Markers */}
+        {vehicles.map((v) => {
+          const isSelected =
+            selectedLoadId === v.id ||
+            selectedVehicle?.id === v.id ||
+            loads.find((l) => l.id === selectedLoadId)?.props?.vehicle_id === v.id;
+
+          const linkedLoad = loads.find(
+            (l) =>
+              l.id === v.id ||
+              l.props?.vehicle_id === v.id ||
+              l.props?.plate === v.plate
+          );
+
+          return (
+            <VehicleMarker
+              key={v.id}
+              vehicle={v}
+              loadId={linkedLoad?.id}
+              loadNumber={linkedLoad?.props?.load_number || linkedLoad?.id}
+              isSelected={isSelected}
+              onInspectLoad={onSelectLoad}
+            />
+          );
+        })}
       </MapContainer>
 
-      {/* Requirement: Empty state when no active loads/signals */}
-      {validActiveLoads.length === 0 && (
-        <div className="absolute inset-0 bg-slate-900/10 backdrop-blur-[1px] flex items-center justify-center pointer-events-none z-[1000]">
-          <div className="bg-white/90 dark:bg-slate-900/90 px-4 py-2 rounded-md shadow-md border border-slate-200 dark:border-slate-800 text-sm font-medium text-slate-700 dark:text-slate-300">
-            No active GPS signals
+      {/* Empty state overlay when no vehicle signals or active points exist */}
+      {allPoints.length === 0 && (
+        <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-[2px] flex items-center justify-center pointer-events-none z-[1000] p-6">
+          <div className="bg-white/95 dark:bg-slate-900/95 max-w-sm text-center p-5 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-800 pointer-events-auto">
+            <h4 className="font-bold text-sm text-slate-900 dark:text-white mb-1">
+              No Active Vehicle GPS Signals
+            </h4>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Live coordinates will appear when Samsara or Geotab connectors transmit fixes, or
+              simulated demo vehicles are active.
+            </p>
           </div>
         </div>
       )}

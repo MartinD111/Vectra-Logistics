@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { filterValidLoads } from './LiveTrackingMap';
+import { filterValidLoads } from './tracking.utils';
 
 console.log('Running LiveTrackingMap unit tests...');
 
