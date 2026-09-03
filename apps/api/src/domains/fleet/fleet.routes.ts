@@ -8,10 +8,18 @@ import {
   getTelematics, calculateSpotQuote, listQuoteCities,
   listExceptions, createException, simulateException, resolveException,
 } from './dispatcher.controller';
+import {
+  reorderStopsHandler, updateStopStatusHandler, transitionLoadStatusHandler,
+} from './dispatch.controller';
 
 const router = Router();
 
-router.use(authenticateToken, requireRole(['carrier', 'admin']));
+router.use(authenticateToken, requireRole(['carrier', 'admin', 'dispatcher', 'shipper']));
+
+// Dispatch operations (Phase 64)
+router.post('/loads/:loadId/stops/reorder', reorderStopsHandler);
+router.patch('/stops/:stopId/status', updateStopStatusHandler);
+router.patch('/loads/:loadId/status', transitionLoadStatusHandler);
 
 // Dispatcher widgets (Phase 2)
 router.get('/telematics', getTelematics);

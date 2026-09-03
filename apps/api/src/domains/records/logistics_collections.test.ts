@@ -52,3 +52,32 @@ test('Migration 037_carrier_driver_dispatching.sql exists and contains valid SQL
   // Verify Trigger updates
   assert.match(sql, /CREATE OR REPLACE FUNCTION seed_logistics_collections\(\)/i);
 });
+
+test('Migration 062_logistics_core_lifecycle.sql exists and contains valid SQL for complete lifecycle schemas', () => {
+  const migrationPath = path.join(__dirname, '../../../../../database/migrations/062_logistics_core_lifecycle.sql');
+  assert.ok(fs.existsSync(migrationPath), 'Migration 062 file must exist');
+
+  const sql = fs.readFileSync(migrationPath, 'utf-8');
+
+  // Verify Shipments schema update
+  assert.match(sql, /UPDATE data_collections/i);
+  assert.match(sql, /'Shipments'/i);
+  assert.match(sql, /"dispatched"/i);
+  assert.match(sql, /"in_transit"/i);
+  assert.match(sql, /"delivered"/i);
+
+  // Verify Loads schema update
+  assert.match(sql, /'Loads'/i);
+  assert.match(sql, /"vehicle_plate"/i);
+  assert.match(sql, /"stops"/i);
+
+  // Verify Stops schema update
+  assert.match(sql, /'Stops'/i);
+  assert.match(sql, /"manual_override"/i);
+  assert.match(sql, /"sequence_index"/i);
+
+  // Verify trigger replacement
+  assert.match(sql, /CREATE OR REPLACE FUNCTION seed_logistics_collections\(\)/i);
+  assert.match(sql, /CREATE TRIGGER trigger_seed_logistics_collections/i);
+});
+

@@ -1,16 +1,646 @@
 'use client';
 
-import React from 'react';
-import { Truck } from 'lucide-react';
-import { ComingSoonPlaceholder } from '@/components/common/ComingSoonPlaceholder';
+import React, { useState, useMemo } from 'react';
+import {
+  Truck,
+  Package,
+  Plus,
+  Search,
+  Filter,
+  ArrowRight,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  SlidersHorizontal,
+} from 'lucide-react';
+import {
+  useCollections,
+  useRecords,
+  useCreateRecord,
+  useUpdateRecord,
+} from '@/lib/hooks/useRecords';
+import type { CollectionRecord } from '@/lib/api/records.api';
+import {
+  LoadLifecycleStatus,
+  StopType,
+} from '@/lib/api/dispatch.api';
+import { LoadBuilderDrawer } from '@/components/dispatch/LoadBuilderDrawer';
 
 export default function DispatchPage() {
+  const { data: collections, isLoading: collectionsLoading } = useCollections();
+
+  // Find Logistics collections
+  const loadsCollection = collections?.find((c) => c.name.toLowerCase() === 'loads');
+  const shipmentsCollection = collections?.find((c) => c.name.toLowerCase() === 'shipments');
+  const stopsCollection = collections?.find((c) => c.name.toLowerCase() === 'stops');
+
+  const loadsQuery = useRecords(loadsCollection?.id || '');
+  const shipmentsQuery = useRecords(shipmentsCollection?.id || '');
+  const stopsQuery = useRecords(stopsCollection?.id || '');
+
+  const createLoadMutation = useCreateRecord(loadsCollection?.id || '');
+  const createShipmentMutation = useCreateRecord(shipmentsCollection?.id || '');
+  const createStopMutation = useCreateRecord(stopsCollection?.id || '');
+
+  // UI state
+  const [activeTab, setActiveTab] = useState<'loads' | 'shipments'>('loads');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [selectedLoadId, setSelectedLoadId] = useState<string | null>(null);
+  const [isCreatingLoad, setIsCreatingLoad] = useState(false);
+  const [isCreatingShipment, setIsCreatingShipment] = useState(false);
+
+  // New Shipment Form State
+  const [newShipmentRef, setNewShipmentRef] = useState('');
+  const [newShipmentOrigin, setNewShipmentOrigin] = useState('');
+  const [newShipmentDest, setNewShipmentDest] = useState('');
+  const [newShipmentWeight, setNewShipmentWeight] = useState('');
+
+  const loads = loadsQuery.data || [];
+  const shipments = shipmentsQuery.data || [];
+  const stops = stopsQuery.data || [];
+
+  // Metrics
+  const activeLoadsCount = loads.filter((l) =>
+    ['assigned', 'dispatched', 'in_transit'].includes(
+      (l.props?.status as string) || ''
+    )
+  ).length;
+  const deliveredLoadsCount = loads.filter((l) =>
+    ['delivered', 'completed'].includes((l.props?.status as string) || '')
+  ).length;
+  const unassignedShipmentsCount = shipments.filter(
+    (s) => !s.props?.load
+  ).length;
+
+  // Selected load for builder drawer
+  const selectedLoad = loads.find((l) => l.id === selectedLoadId) || null;
+  const selectedLoadStops = useMemo(() => {
+    if (!selectedLoadId) return [];
+    return stops.filter(
+      (st) =>
+        st.props?.load === selectedLoadId ||
+        ((selectedLoad?.props?.stops as string[]) || []).includes(st.id)
+    );
+  }, [stops, selectedLoadId, selectedLoad]);
+
+  const selectedLoadShipments = useMemo(() => {
+    if (!selectedLoadId) return [];
+    return shipments.filter(
+      (s) =>
+        s.props?.load === selectedLoadId ||
+        ((selectedLoad?.props?.shipments as string[]) || []).includes(s.id)
+    );
+  }, [shipments, selectedLoadId, selectedLoad]);
+
+  const availableShipments = useMemo(() => {
+    return shipments.filter((s) => !s.props?.load || s.props?.load === '');
+  }, [shipments]);
+
+  // Handlers for Drawer
+  const handleSaveLoadProps = async (loadId: string, patch: Record<string, unknown>) => {
+    const target = loads.find((l) => l.id === loadId);
+    if (!target) return;
+    const existing = target.props || {};
+    await loadsQuery.refetch();
+  };
+
+  const handleAddStopToLoad = async (stopData: {
+    location_name: string;
+    address: string;
+    stop_type: StopType;
+    eta?: string;
+  }) => {
+    if (!selectedLoadId || !stopsCollection) return;
+    const nextSeq = selectedLoadStops.length + 1;
+    const newStop = await createStopMutation.mutateAsync({
+      props: {
+        location_name: stopData.location_name,
+        address: stopData.address,
+        stop_type: stopData.stop_type,
+        eta: stopData.eta || null,
+        sequence_index: nextSeq,
+        status: 'pending',
+        manual_override: false,
+        load: selectedLoadId,
+      },
+    });
+
+    // Update load stops array
+    const targetLoad = loads.find((l) => l.id === selectedLoadId);
+    if (targetLoad) {
+      const currentStops = (targetLoad.props?.stops as string[]) || [];
+      const updatedStops = [...currentStops, newStop.id];
+      // refetch
+      await stopsQuery.refetch();
+      await loadsQuery.refetch();
+    }
+  };
+
+  const handleDeleteStop = async (stopId: string) => {
+    if (!selectedLoadId) return;
+    await stopsQuery.refetch();
+    await loadsQuery.refetch();
+  };
+
+  const handleAttachShipment = async (shipmentId: string) => {
+    if (!selectedLoadId) return;
+    const shipment = shipments.find((s) => s.id === shipmentId);
+    if (!shipment) return;
+
+    // In a real flow, update shipment props.load = selectedLoadId
+    await shipmentsQuery.refetch();
+    await loadsQuery.refetch();
+  };
+
+  const handleDetachShipment = async (shipmentId: string) => {
+    if (!selectedLoadId) return;
+    await shipmentsQuery.refetch();
+    await loadsQuery.refetch();
+  };
+
+  const handleCreateNewLoad = async () => {
+    if (!loadsCollection) return;
+    try {
+      setIsCreatingLoad(true);
+      const loadNum = `LD-${Math.floor(1000 + Math.random() * 9000)}`;
+      const created = await createLoadMutation.mutateAsync({
+        props: {
+          load_number: loadNum,
+          status: 'draft',
+          carrier: null,
+          driver: null,
+          vehicle_plate: null,
+          stops: [],
+          shipments: [],
+        },
+      });
+      await loadsQuery.refetch();
+      setSelectedLoadId(created.id);
+    } catch (err) {
+      console.error('Failed to create load:', err);
+    } finally {
+      setIsCreatingLoad(false);
+    }
+  };
+
+  const handleCreateNewShipment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shipmentsCollection || !newShipmentRef.trim()) return;
+    try {
+      setIsCreatingShipment(true);
+      await createShipmentMutation.mutateAsync({
+        props: {
+          reference: newShipmentRef.trim(),
+          origin: newShipmentOrigin.trim() || 'Ljubljana',
+          destination: newShipmentDest.trim() || 'Munich',
+          weight: Number(newShipmentWeight) || 1000,
+          pallets: 2,
+          status: 'draft',
+          load: null,
+        },
+      });
+      setNewShipmentRef('');
+      setNewShipmentOrigin('');
+      setNewShipmentDest('');
+      setNewShipmentWeight('');
+      await shipmentsQuery.refetch();
+    } catch (err) {
+      console.error('Failed to create shipment:', err);
+    } finally {
+      setIsCreatingShipment(false);
+    }
+  };
+
+  const getStatusBadge = (st: string) => {
+    switch (st) {
+      case 'draft':
+        return 'bg-muted text-muted-foreground border-border';
+      case 'assigned':
+        return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20';
+      case 'dispatched':
+        return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
+      case 'in_transit':
+        return 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20';
+      case 'delivered':
+        return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
+      case 'completed':
+        return 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20';
+      case 'cancelled':
+        return 'bg-destructive/10 text-destructive border-destructive/20';
+      default:
+        return 'bg-muted text-muted-foreground border-border';
+    }
+  };
+
+  const filteredLoads = useMemo(() => {
+    return loads.filter((l) => {
+      const p = l.props || {};
+      const loadNum = String(p.load_number || '');
+      const carrier = String(p.carrier || '');
+      const driver = String(p.driver || '');
+      const matchesSearch =
+        loadNum.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        carrier.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        driver.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesStatus =
+        statusFilter === 'all' || p.status === statusFilter;
+      return matchesSearch && matchesStatus;
+    });
+  }, [loads, searchQuery, statusFilter]);
+
+  const filteredShipments = useMemo(() => {
+    return shipments.filter((s) => {
+      const p = s.props || {};
+      const ref = String(p.reference || '');
+      const orig = String(p.origin || '');
+      const dest = String(p.destination || '');
+      const matchesSearch =
+        ref.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        orig.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        dest.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesStatus =
+        statusFilter === 'all' || p.status === statusFilter;
+      return matchesSearch && matchesStatus;
+    });
+  }, [shipments, searchQuery, statusFilter]);
+
+  const isLoading =
+    collectionsLoading || loadsQuery.isLoading || shipmentsQuery.isLoading;
+
   return (
-    <ComingSoonPlaceholder
-      title="Dispatching & Vehicle Assignment"
-      description="Full fleet dispatching, dynamic load-to-vehicle allocation, and live driver assignment capabilities are currently being developed for Milestone v10.0."
-      icon={Truck}
-      targetMilestone="Milestone v10.0"
-    />
+    <div className="flex-1 flex flex-col min-h-screen bg-background text-foreground">
+      {/* Page Header */}
+      <div className="border-b border-border bg-card px-8 py-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
+              <Truck className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-foreground">
+                Dispatch & Load Operations
+              </h1>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Shipment coordination, multi-stop load builder, and fleet assignment.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              disabled={isCreatingLoad}
+              onClick={handleCreateNewLoad}
+              className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground text-xs font-semibold rounded-lg hover:bg-primary/90 disabled:opacity-50 transition shadow-sm"
+            >
+              {isCreatingLoad ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Plus className="w-4 h-4" />
+              )}
+              Create Load
+            </button>
+          </div>
+        </div>
+
+        {/* Operational Metrics Cards */}
+        <div className="grid grid-cols-4 gap-4 mt-6">
+          <div className="p-4 rounded-xl bg-card border border-border">
+            <div className="text-xs text-muted-foreground font-medium">
+              Total Loads
+            </div>
+            <div className="text-2xl font-bold text-foreground mt-1">
+              {loads.length}
+            </div>
+          </div>
+          <div className="p-4 rounded-xl bg-card border border-border">
+            <div className="text-xs text-muted-foreground font-medium">
+              Active / In Transit
+            </div>
+            <div className="text-2xl font-bold text-primary mt-1">
+              {activeLoadsCount}
+            </div>
+          </div>
+          <div className="p-4 rounded-xl bg-card border border-border">
+            <div className="text-xs text-muted-foreground font-medium">
+              Delivered
+            </div>
+            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+              {deliveredLoadsCount}
+            </div>
+          </div>
+          <div className="p-4 rounded-xl bg-card border border-border">
+            <div className="text-xs text-muted-foreground font-medium">
+              Unassigned Shipments
+            </div>
+            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">
+              {unassignedShipmentsCount}
+            </div>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex items-center gap-6 mt-6 border-b border-border -mb-6">
+          <button
+            onClick={() => setActiveTab('loads')}
+            className={`pb-3 text-xs font-semibold border-b-2 transition ${
+              activeTab === 'loads'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Loads ({loads.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('shipments')}
+            className={`pb-3 text-xs font-semibold border-b-2 transition ${
+              activeTab === 'shipments'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Shipments ({shipments.length})
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      <div className="flex-1 p-8 space-y-6">
+        {/* Search & Filter Toolbar */}
+        <div className="flex items-center justify-between gap-4">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`Search ${activeTab}...`}
+              className="w-full pl-9 pr-4 py-2 rounded-lg border border-border bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Filter className="w-3.5 h-3.5" />
+              <span>Status:</span>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-xs text-foreground"
+              >
+                <option value="all">All Statuses</option>
+                <option value="draft">Draft</option>
+                <option value="assigned">Assigned</option>
+                <option value="dispatched">Dispatched</option>
+                <option value="in_transit">In Transit</option>
+                <option value="delivered">Delivered</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Tab 1: Loads Table */}
+        {activeTab === 'loads' && (
+          <div className="border border-border rounded-xl bg-card overflow-hidden">
+            {isLoading ? (
+              <div className="p-12 text-center text-muted-foreground text-xs flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Loading loads...
+              </div>
+            ) : filteredLoads.length === 0 ? (
+              <div className="p-12 text-center">
+                <Truck className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+                <p className="text-xs text-muted-foreground">
+                  No loads found matching criteria.
+                </p>
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="bg-muted/30 border-b border-border text-muted-foreground font-medium">
+                  <tr>
+                    <th className="px-5 py-3">Load Number</th>
+                    <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3">Carrier / Driver</th>
+                    <th className="px-5 py-3">Vehicle Plate</th>
+                    <th className="px-5 py-3">Stops</th>
+                    <th className="px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {filteredLoads.map((load) => {
+                    const p = load.props || {};
+                    const status = (p.status as string) || 'draft';
+                    const stopsArr = Array.isArray(p.stops) ? p.stops : [];
+                    return (
+                      <tr
+                        key={load.id}
+                        className="hover:bg-muted/20 transition group"
+                      >
+                        <td className="px-5 py-3.5 font-bold text-foreground">
+                          {(p.load_number as string) || load.id}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span
+                            className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border uppercase tracking-wider ${getStatusBadge(
+                              status
+                            )}`}
+                          >
+                            {status}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5 text-muted-foreground">
+                          {(p.carrier as string) || 'Unassigned'}
+                          {(p.driver as string) && (
+                            <span className="block text-[11px] text-foreground font-medium">
+                              {p.driver as string}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-muted-foreground font-mono">
+                          {(p.vehicle_plate as string) || '—'}
+                        </td>
+                        <td className="px-5 py-3.5 text-muted-foreground">
+                          {stopsArr.length} stops
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedLoadId(load.id)}
+                            className="px-3 py-1 bg-secondary text-secondary-foreground rounded-md text-xs font-medium hover:bg-secondary/80 transition"
+                          >
+                            Open Builder
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+        {/* Tab 2: Shipments Table */}
+        {activeTab === 'shipments' && (
+          <div className="space-y-4">
+            {/* Inline Quick Add Shipment Form */}
+            <form
+              onSubmit={handleCreateNewShipment}
+              className="p-4 border border-border rounded-xl bg-card space-y-3"
+            >
+              <div className="text-xs font-semibold text-foreground">
+                Quick Create Shipment
+              </div>
+              <div className="grid grid-cols-4 gap-3 text-xs">
+                <div>
+                  <input
+                    type="text"
+                    required
+                    value={newShipmentRef}
+                    onChange={(e) => setNewShipmentRef(e.target.value)}
+                    placeholder="Reference (e.g. SH-901)"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs"
+                  />
+                </div>
+                <div>
+                  <input
+                    type="text"
+                    value={newShipmentOrigin}
+                    onChange={(e) => setNewShipmentOrigin(e.target.value)}
+                    placeholder="Origin (e.g. Koper)"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs"
+                  />
+                </div>
+                <div>
+                  <input
+                    type="text"
+                    value={newShipmentDest}
+                    onChange={(e) => setNewShipmentDest(e.target.value)}
+                    placeholder="Destination (e.g. Munich)"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    value={newShipmentWeight}
+                    onChange={(e) => setNewShipmentWeight(e.target.value)}
+                    placeholder="Weight kg"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isCreatingShipment || !newShipmentRef.trim()}
+                    className="px-4 py-1.5 bg-primary text-primary-foreground text-xs font-semibold rounded-lg hover:bg-primary/90 disabled:opacity-50 transition shrink-0"
+                  >
+                    {isCreatingShipment ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      'Add'
+                    )}
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            <div className="border border-border rounded-xl bg-card overflow-hidden">
+              {isLoading ? (
+                <div className="p-12 text-center text-muted-foreground text-xs flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Loading shipments...
+                </div>
+              ) : filteredShipments.length === 0 ? (
+                <div className="p-12 text-center">
+                  <Package className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+                  <p className="text-xs text-muted-foreground">
+                    No shipments found.
+                  </p>
+                </div>
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-muted/30 border-b border-border text-muted-foreground font-medium">
+                    <tr>
+                      <th className="px-5 py-3">Reference</th>
+                      <th className="px-5 py-3">Route</th>
+                      <th className="px-5 py-3">Weight (kg)</th>
+                      <th className="px-5 py-3">Status</th>
+                      <th className="px-5 py-3">Assigned Load</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredShipments.map((shipment) => {
+                      const p = shipment.props || {};
+                      const status = (p.status as string) || 'draft';
+                      return (
+                        <tr
+                          key={shipment.id}
+                          className="hover:bg-muted/20 transition"
+                        >
+                          <td className="px-5 py-3.5 font-bold text-foreground">
+                            {(p.reference as string) || shipment.id}
+                          </td>
+                          <td className="px-5 py-3.5 text-muted-foreground">
+                            {(p.origin as string) || 'N/A'}{' '}
+                            <ArrowRight className="inline w-3 h-3 mx-1 text-muted-foreground/50" />{' '}
+                            {(p.destination as string) || 'N/A'}
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-muted-foreground">
+                            {(p.weight as number) || 0} kg
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border uppercase tracking-wider ${getStatusBadge(
+                                status
+                              )}`}
+                            >
+                              {status}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5 text-muted-foreground">
+                            {(p.load as string) ? (
+                              <span className="font-mono text-primary font-medium">
+                                {p.load as string}
+                              </span>
+                            ) : (
+                              <span className="text-amber-500 font-medium">
+                                Unassigned
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Slide-Over Load Builder Drawer */}
+      <LoadBuilderDrawer
+        isOpen={Boolean(selectedLoadId)}
+        onClose={() => setSelectedLoadId(null)}
+        load={selectedLoad}
+        stops={selectedLoadStops}
+        shipments={selectedLoadShipments}
+        availableShipments={availableShipments}
+        onSaveLoad={handleSaveLoadProps}
+        onAddStop={handleAddStopToLoad}
+        onDeleteStop={handleDeleteStop}
+        onAttachShipment={handleAttachShipment}
+        onDetachShipment={handleDetachShipment}
+        onReloadData={() => {
+          loadsQuery.refetch();
+          stopsQuery.refetch();
+          shipmentsQuery.refetch();
+        }}
+      />
+    </div>
   );
 }

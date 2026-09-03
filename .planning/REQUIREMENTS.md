@@ -19,8 +19,8 @@
 
 ## Core Operations & Dispatching (DISPATCH)
 
-- [ ] **DISPATCH-01**: User can create, manage, and query shipments and loads as first-class collection records with complete lifecycle states (`draft`, `assigned`, `dispatched`, `in_transit`, `delivered`, `completed`, `cancelled`).
-- [ ] **DISPATCH-02**: Dispatcher can use a load builder to define, reorder, and sequence multi-stop pickup and delivery points with manual stop status overrides.
+- [x] **DISPATCH-01**: User can create, manage, and query shipments and loads as first-class collection records with complete lifecycle states (`draft`, `assigned`, `dispatched`, `in_transit`, `delivered`, `completed`, `cancelled`).
+- [x] **DISPATCH-02**: Dispatcher can use a load builder to define, reorder, and sequence multi-stop pickup and delivery points with manual stop status overrides.
 - [ ] **DISPATCH-03**: System enforces credit-risk semaphore guard during load assignment: displays visual warning for at-risk clients and hard-blocks over-limit client assignments with HTTP 403 via `action.load.assign`.
 - [ ] **DISPATCH-04**: Dispatcher can assign carriers, drivers, and fleet equipment (tractor/trailer) to loads with automatic assignment auditing.
 

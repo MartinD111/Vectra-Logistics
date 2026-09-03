@@ -1,0 +1,358 @@
+'use client';
+
+import React, { useState } from 'react';
+import {
+  X,
+  Truck,
+  Package,
+  Save,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  ExternalLink,
+} from 'lucide-react';
+import {
+  dispatchApi,
+  LoadLifecycleStatus,
+  StopType,
+  VALID_LOAD_TRANSITIONS,
+} from '@/lib/api/dispatch.api';
+import type { CollectionRecord } from '@/lib/api/records.api';
+import { StopSequenceEditor } from './StopSequenceEditor';
+
+interface LoadBuilderDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  load: CollectionRecord | null;
+  stops: CollectionRecord[];
+  shipments: CollectionRecord[];
+  availableShipments: CollectionRecord[];
+  onSaveLoad: (loadId: string, patch: Record<string, unknown>) => Promise<void>;
+  onAddStop: (stopData: {
+    location_name: string;
+    address: string;
+    stop_type: StopType;
+    eta?: string;
+  }) => Promise<void>;
+  onDeleteStop: (stopId: string) => Promise<void>;
+  onAttachShipment: (shipmentId: string) => Promise<void>;
+  onDetachShipment: (shipmentId: string) => Promise<void>;
+  onReloadData: () => void;
+}
+
+export function LoadBuilderDrawer({
+  isOpen,
+  onClose,
+  load,
+  stops,
+  shipments,
+  availableShipments,
+  onSaveLoad,
+  onAddStop,
+  onDeleteStop,
+  onAttachShipment,
+  onDetachShipment,
+  onReloadData,
+}: LoadBuilderDrawerProps) {
+  if (!isOpen || !load) return null;
+
+  const loadProps = load.props || {};
+  const currentStatus: LoadLifecycleStatus =
+    (loadProps.status as LoadLifecycleStatus) || 'draft';
+
+  const [carrier, setCarrier] = useState<string>((loadProps.carrier as string) || '');
+  const [driver, setDriver] = useState<string>((loadProps.driver as string) || '');
+  const [vehiclePlate, setVehiclePlate] = useState<string>(
+    (loadProps.vehicle_plate as string) || ''
+  );
+  const [isSaving, setIsSaving] = useState(false);
+  const [transitioning, setTransitioning] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const allowedTransitions = VALID_LOAD_TRANSITIONS[currentStatus] || [];
+
+  const handleStatusTransition = async (nextStatus: LoadLifecycleStatus) => {
+    try {
+      setTransitioning(true);
+      setErrorMessage(null);
+      await dispatchApi.transitionLoadStatus(load.id, nextStatus);
+      onReloadData();
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to update load status');
+    } finally {
+      setTransitioning(false);
+    }
+  };
+
+  const handleSaveDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setIsSaving(true);
+      setErrorMessage(null);
+      await onSaveLoad(load.id, {
+        carrier: carrier.trim() || null,
+        driver: driver.trim() || null,
+        vehicle_plate: vehiclePlate.trim() || null,
+      });
+      onReloadData();
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to save load');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const getStatusBadge = (st: LoadLifecycleStatus) => {
+    switch (st) {
+      case 'draft':
+        return 'bg-muted text-muted-foreground border-border';
+      case 'assigned':
+        return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20';
+      case 'dispatched':
+        return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
+      case 'in_transit':
+        return 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20';
+      case 'delivered':
+        return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
+      case 'completed':
+        return 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20';
+      case 'cancelled':
+        return 'bg-destructive/10 text-destructive border-destructive/20';
+      default:
+        return 'bg-muted text-muted-foreground border-border';
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-hidden bg-background/80 backdrop-blur-sm flex justify-end">
+      <div className="relative w-full max-w-2xl bg-card border-l border-border shadow-2xl h-full flex flex-col">
+        {/* Drawer Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/20">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-primary/10 text-primary">
+              <Truck className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-foreground">
+                  {(loadProps.load_number as string) || 'Load Details'}
+                </h3>
+                <span
+                  className={`px-2 py-0.5 text-xs font-semibold rounded-full border uppercase tracking-wider ${getStatusBadge(
+                    currentStatus
+                  )}`}
+                >
+                  {currentStatus}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Load Builder & Stop Sequencer
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Error Alert */}
+        {errorMessage && (
+          <div className="mx-6 mt-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {/* Drawer Scrollable Content */}
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          {/* Status Lifecycle Transition Action Bar */}
+          <div className="p-4 rounded-lg bg-muted/30 border border-border space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-foreground">
+                Lifecycle Action
+              </span>
+              <span className="text-xs text-muted-foreground">
+                Current: <strong className="text-foreground">{currentStatus}</strong>
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {allowedTransitions.length === 0 ? (
+                <span className="text-xs text-muted-foreground italic">
+                  Terminal state — no transitions available.
+                </span>
+              ) : (
+                allowedTransitions.map((nextSt) => (
+                  <button
+                    key={nextSt}
+                    type="button"
+                    disabled={transitioning}
+                    onClick={() => handleStatusTransition(nextSt)}
+                    className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-md bg-secondary hover:bg-secondary/80 text-secondary-foreground font-medium transition border border-border disabled:opacity-50"
+                  >
+                    {transitioning && <Loader2 className="w-3 h-3 animate-spin" />}
+                    Move to {nextSt}
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Load Metadata Form */}
+          <form onSubmit={handleSaveDetails} className="space-y-4">
+            <h4 className="text-sm font-semibold text-foreground border-b border-border pb-2">
+              Assignment & Assets
+            </h4>
+            <div className="grid grid-cols-3 gap-3 text-xs">
+              <div>
+                <label className="block text-muted-foreground mb-1">Carrier</label>
+                <input
+                  type="text"
+                  value={carrier}
+                  onChange={(e) => setCarrier(e.target.value)}
+                  placeholder="Carrier Name / ID"
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-muted-foreground mb-1">Driver</label>
+                <input
+                  type="text"
+                  value={driver}
+                  onChange={(e) => setDriver(e.target.value)}
+                  placeholder="Driver Name / Phone"
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-muted-foreground mb-1">Vehicle Plate</label>
+                <input
+                  type="text"
+                  value={vehiclePlate}
+                  onChange={(e) => setVehiclePlate(e.target.value)}
+                  placeholder="e.g. LJ-VEC-01"
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="flex items-center gap-1.5 text-xs px-3 py-1.5 bg-primary text-primary-foreground rounded-md font-medium hover:bg-primary/90 disabled:opacity-50 transition"
+              >
+                {isSaving ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )}
+                Save Metadata
+              </button>
+            </div>
+          </form>
+
+          {/* Linked Shipments */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between border-b border-border pb-2">
+              <div className="flex items-center gap-2">
+                <Package className="w-4 h-4 text-primary" />
+                <h4 className="text-sm font-semibold text-foreground">
+                  Linked Shipments ({shipments.length})
+                </h4>
+              </div>
+            </div>
+
+            {shipments.length === 0 ? (
+              <p className="text-xs text-muted-foreground italic py-2">
+                No shipments linked to this load yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {shipments.map((s) => {
+                  const sProps = s.props || {};
+                  return (
+                    <div
+                      key={s.id}
+                      className="flex items-center justify-between p-2.5 rounded-lg border border-border bg-card text-xs"
+                    >
+                      <div>
+                        <div className="font-semibold text-foreground">
+                          {(sProps.reference as string) || s.id}
+                        </div>
+                        <div className="text-muted-foreground text-[11px]">
+                          {(sProps.origin as string) || 'Origin'} →{' '}
+                          {(sProps.destination as string) || 'Destination'} •{' '}
+                          {(sProps.weight as number) || 0} kg
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onDetachShipment(s.id)}
+                        className="text-xs text-muted-foreground hover:text-destructive transition"
+                      >
+                        Detach
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Attach Shipment Selector */}
+            {availableShipments.length > 0 && (
+              <div className="flex items-center gap-2 pt-1">
+                <select
+                  id="attach-shipment-select"
+                  className="flex-1 text-xs px-2.5 py-1.5 rounded border border-border bg-background text-foreground"
+                  defaultValue=""
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      onAttachShipment(e.target.value);
+                      e.target.value = '';
+                    }
+                  }}
+                >
+                  <option value="" disabled>
+                    + Attach unassigned shipment...
+                  </option>
+                  {availableShipments.map((s) => {
+                    const sProps = s.props || {};
+                    return (
+                      <option key={s.id} value={s.id}>
+                        {(sProps.reference as string) || s.id} (
+                        {(sProps.origin as string) || 'N/A'} →{' '}
+                        {(sProps.destination as string) || 'N/A'})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {/* Stop Sequencing Section */}
+          <StopSequenceEditor
+            loadId={load.id}
+            stops={stops}
+            onStopsChanged={onReloadData}
+            onAddStop={onAddStop}
+            onDeleteStop={onDeleteStop}
+          />
+        </div>
+
+        {/* Footer */}
+        <div className="p-4 border-t border-border bg-muted/20 flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 text-xs font-medium rounded-md border border-border hover:bg-muted transition"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
