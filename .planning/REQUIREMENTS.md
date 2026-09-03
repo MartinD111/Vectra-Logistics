@@ -28,12 +28,12 @@
 
 ## Statistics & Dashboard (STAT/DASH)
 
-- [ ] **STAT-01**: Projektni in programski dogodki imajo enotne identifikatorje za računanje statistik.
-- [ ] **STAT-02**: Metrika ima definicijo, vir, obdobje, kakovost podatkov in lastnika.
-- [ ] **STAT-03**: Sistem beleži uspehe, napake, zamude, retryje, approvale in manjkajoče podatke.
-- [ ] **DASH-01**: Dashboard prikazuje projektni status, napredek, ključne metrike, blokade in naslednje akcije.
-- [ ] **DASH-02**: Dashboard omogoča drill-down v brief, plan, program run, rezultat in dokazila.
-- [ ] **DASH-03**: Dashboard podpira filtre po projektu, ownerju, statusu, kakovosti in časovnem obdobju.
+- [x] **STAT-01**: Projektni in programski dogodki imajo enotne identifikatorje za računanje statistik.
+- [x] **STAT-02**: Metrika ima definicijo, vir, obdobje, kakovost podatkov in lastnika.
+- [x] **STAT-03**: Sistem beleži uspehe, napake, zamude, retryje, approvale in manjkajoče podatke.
+- [x] **DASH-01**: Dashboard prikazuje projektni status, napredek, ključne metrike, blokade in naslednje akcije.
+- [x] **DASH-02**: Dashboard omogoča drill-down v brief, plan, program run, rezultat in dokazila.
+- [x] **DASH-03**: Dashboard podpira filtre po projektu, ownerju, statusu, kakovosti in časovnem obdobju.
 
 ## Product Boundary (UX/PILOT)
 

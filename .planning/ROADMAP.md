@@ -15,7 +15,7 @@ Vse ostale logistične in horizontalne funkcije ostanejo v produktu vidne, venda
 | 59 | GSD Plan Skill & Program Blueprint | 1/1 | Complete   | 2026-08-13 |
 | 60 | GSD Execute Skill & Program Runtime | 3/3 | Complete   | 2026-08-13 |
 | 61 | Statistics & Metrics Data Plane | 2/2 | Complete   | 2026-08-13 |
-| 62 | Project Dashboard & Customer View | Zgraditi pregleden dashboard za status, statistiko, rezultate in naslednje akcije | DASH-01, DASH-02, DASH-03 | 5 |
+| 62 | Project Dashboard & Customer View | 3/3 | Complete   | 2026-09-03 |
 | 63 | Coming Soon Surface & Market Pilot | Jasno ločiti aktivni produkt od prihodnjih modulov in pripraviti prvi pilot | UX-01, UX-02, PILOT-01, PILOT-02 | 5 |
 
 ## Phase Details
