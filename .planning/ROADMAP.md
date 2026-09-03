@@ -3,7 +3,7 @@
 ## Current Milestone
 
 **Milestone v10.0: Carrier EDI, Direct Telematics & Dispatching Vertical Slice**  
-**Status:** In Progress (2/9 phases complete)  
+**Status:** In Progress (4/9 phases complete)  
 
 Deliver a complete operational vertical slice connecting carrier EDI exchange, live vehicle telematics, and real-time dispatching with credit-risk enforcement into the Vectra platform.
 
@@ -12,7 +12,7 @@ Deliver a complete operational vertical slice connecting carrier EDI exchange, l
 | 64 | Logistics Core Records & Load Builder | Shipment and load lifecycle in collection records with stop sequencing | DISPATCH-01, DISPATCH-02 | Complete (2026-09-03) |
 | 65 | Credit-Risk Semaphore & Dispatch Guard | Action-level credit risk check & visual semaphore warning | DISPATCH-03 | Complete (2026-09-03) |
 | 66 | Direct Telematics & Tachograph Engine | Samsara/Geotab connectors, geofence stop events, and AETR driving-hours | TELEM-01, TELEM-02, TELEM-03 | Complete (2026-09-03) |
-| 67 | Interactive Fleet & Dispatch Map | Leaflet real-time map with vehicle telemetry and corridor progression | TELEM-04 | 2 |
+| 67 | Interactive Fleet & Dispatch Map | Leaflet real-time map with vehicle telemetry and corridor progression | TELEM-04 | Complete (2026-09-03) |
 | 68 | Carrier EDI 204 & 990 Engine | Inbound/outbound load tenders & response handling (ANSI X12) | EDI-01, EDI-02 | 3 |
 | 69 | Carrier EDI 214 Shipment Status Exchange | Tracking milestones, timestamps, and transit exception reports | EDI-03 | 2 |
 | 70 | Carrier EDI 210 Freight Invoicing | Delivered load-to-invoice generation and EDI 210 serialization | EDI-04 | 2 |
