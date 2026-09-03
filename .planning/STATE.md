@@ -3,6 +3,7 @@ gsd_state_version: 1.0
 milestone: v10.0
 milestone_name: milestone
 current_phase: 66
+status: in_progress
 last_updated: "2026-09-03T21:15:00.000Z"
 last_activity: 2026-09-03 -- Phase 65 (Credit-Risk Semaphore & Dispatch Guard) completed and verified.
 progress:
