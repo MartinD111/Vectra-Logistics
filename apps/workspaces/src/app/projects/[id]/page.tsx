@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -19,6 +19,14 @@ import { isPageConfig, emptyPageConfig } from '@/lib/projectPage/blocks';
 import { PageView } from '@/components/projectPage/PageView';
 import { PageTree } from '@/components/projectPage/PageTree';
 import Breadcrumbs from '@/components/shared/Breadcrumbs';
+
+import { useCustomerView } from '@/lib/hooks/useCustomerView';
+import { CustomerViewToggle } from '@/components/dashboard/CustomerViewToggle';
+import { RoadblocksBanner, RoadblockItem } from '@/components/dashboard/RoadblocksBanner';
+import { MetricCardGrid, DashboardMetric } from '@/components/dashboard/MetricCardGrid';
+import { OperatingModelWidgets } from '@/components/dashboard/OperatingModelWidgets';
+import { InspectorDrawer } from '@/components/dashboard/InspectorDrawer';
+import { useDashboardSummary } from '@/lib/hooks/useDashboard';
 
 type Tab = 'overview' | 'pages' | 'dashboard';
 
@@ -53,6 +61,57 @@ export default function ProjectDetailPage() {
   const [templateId, setTemplateId] = useState('extractor');
   const [pageStarterOpen, setPageStarterOpen] = useState(false);
   const [addingUnder, setAddingUnder] = useState<string | null>(null);
+
+  const { isCustomerView } = useCustomerView();
+  const filters = useMemo(() => ({ projects: [id] }), [id]);
+  const { data: summaryData } = useDashboardSummary(filters);
+
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorData, setInspectorData] = useState<any>({ entityName: '' });
+
+  const roadblocks = useMemo(() => {
+    if (!summaryData) return [];
+    const items: RoadblockItem[] = [];
+    summaryData.forEach(p => {
+      p.blockages?.forEach(b => {
+        let status: 'awaiting_approval' | 'failed' | undefined;
+        let qualityStatus: 'missing' | undefined;
+        if (b.type === 'metric') {
+          qualityStatus = 'missing';
+        } else {
+          status = b.reason.toLowerCase().includes('approval') ? 'awaiting_approval' : 'failed';
+        }
+        items.push({
+          id: b.id,
+          title: b.entityName,
+          description: b.reason,
+          status,
+          qualityStatus,
+        });
+      });
+    });
+    return items;
+  }, [summaryData]);
+
+  const dashboardMetrics = useMemo<DashboardMetric[]>(() => {
+    if (!summaryData || summaryData.length === 0) return [];
+    const p = summaryData[0];
+    return p.latestMetrics?.map(m => ({
+      id: m.metricId || (m as any).id,
+      name: m.name,
+      value: String(m.value),
+      qualityStatus: m.qualityStatus || (m as any).quality_status,
+      trend: 'flat' as const,
+    })) || [];
+  }, [summaryData]);
+
+  const handleAction = (actionId: string, actionType: string) => {
+    setInspectorData({
+      entityName: `Action Required`,
+      excerpt: `Handling ${actionType} for blockage ${actionId}...`,
+    });
+    setInspectorOpen(true);
+  };
 
   const defaultPage = (pages ?? []).find((p) => p.is_default) ?? null;
 
@@ -125,12 +184,15 @@ export default function ProjectDetailPage() {
               {project.description && <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{project.description}</p>}
             </div>
           </div>
-          {tab === 'overview' && (
-            <button onClick={() => setOpen((v) => !v)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-500 text-white text-sm font-semibold">
-              <Plus className="w-4 h-4" /> New Program
-            </button>
-          )}
+          <div className="flex items-center gap-4">
+            <CustomerViewToggle />
+            {tab === 'overview' && !isCustomerView && (
+              <button onClick={() => setOpen((v) => !v)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-500 text-white text-sm font-semibold">
+                <Plus className="w-4 h-4" /> New Program
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Tabs */}
@@ -152,34 +214,68 @@ export default function ProjectDetailPage() {
         </div>
 
         {tab === 'overview' && (
-          <>
-            {/* Automatic statistics (from the event spine) */}
-            <div className="grid grid-cols-3 gap-4 mb-6">
-              {kpis.map((k) => (
-                <div key={k.label} className="saas-card !p-5">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{k.label}</span>
-                    <span className={`inline-flex items-center justify-center h-9 w-9 rounded-xl ${k.accent}`}>{k.icon}</span>
-                  </div>
-                  <p className="text-3xl font-black text-gray-900 dark:text-white">{k.value}</p>
-                </div>
-              ))}
+          <div className="space-y-8">
+            {/* Project Command Center View */}
+            
+            {!isCustomerView && (
+              <RoadblocksBanner 
+                items={roadblocks} 
+                onApprove={(actionId) => handleAction(actionId, 'Approve')}
+                onRetry={(actionId) => handleAction(actionId, 'Retry')}
+                onResolve={(actionId) => handleAction(actionId, 'Resolve')}
+              />
+            )}
+
+            {dashboardMetrics.length > 0 && (
+              <div>
+                <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Key Metrics</h2>
+                <MetricCardGrid 
+                  metrics={dashboardMetrics}
+                  onMetricClick={(mId) => {
+                    setInspectorData({ entityName: `Metric ${mId}`, excerpt: `Viewing details...` });
+                    setInspectorOpen(true);
+                  }}
+                  onRecalculate={(mId) => {
+                    setInspectorData({ entityName: `Recalculating Metric`, excerpt: `Recalculating ${mId}...` });
+                    setInspectorOpen(true);
+                  }}
+                />
+              </div>
+            )}
+
+            <div>
+              <OperatingModelWidgets project={project} />
             </div>
 
-            <p className="text-xs text-gray-400 mb-8 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5" /> Last activity: {timeAgo(stats?.last_activity_at ?? null)}
-              {stats && stats.by_verb.length > 0 && (
-                <span className="ml-3">
-                  {stats.by_verb.slice(0, 4).map((v) => (
-                    <span key={v.verb} className="inline-block ml-2 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">
-                      {v.verb} · {v.count}
-                    </span>
-                  ))}
-                </span>
-              )}
-            </p>
+            <div>
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Activity & Statistics</h2>
+              <div className="grid grid-cols-3 gap-4 mb-6">
+                {kpis.map((k) => (
+                  <div key={k.label} className="saas-card !p-5">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{k.label}</span>
+                      <span className={`inline-flex items-center justify-center h-9 w-9 rounded-xl ${k.accent}`}>{k.icon}</span>
+                    </div>
+                    <p className="text-3xl font-black text-gray-900 dark:text-white">{k.value}</p>
+                  </div>
+                ))}
+              </div>
 
-            {open && (
+              <p className="text-xs text-gray-400 mb-8 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" /> Last activity: {timeAgo(stats?.last_activity_at ?? null)}
+                {stats && stats.by_verb.length > 0 && (
+                  <span className="ml-3">
+                    {stats.by_verb.slice(0, 4).map((v) => (
+                      <span key={v.verb} className="inline-block ml-2 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">
+                        {v.verb} · {v.count}
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </p>
+            </div>
+
+            {open && !isCustomerView && (
               <form onSubmit={submit} className="saas-card mb-6 space-y-4">
                 <div>
                   <span className="label-xs">Program name</span>
@@ -211,36 +307,39 @@ export default function ProjectDetailPage() {
               </form>
             )}
 
-            {/* Programs in this project */}
-            <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Programs</h2>
-            {progLoading ? (
-              <div className="flex items-center gap-2 text-gray-400 py-10 justify-center">
-                <Loader2 className="w-5 h-5 animate-spin" /> Loading…
-              </div>
-            ) : (programs ?? []).length === 0 ? (
-              <div className="saas-card flex flex-col items-center gap-2 py-12 text-gray-400">
-                <Inbox className="w-8 h-8" />
-                <p className="text-sm">No programs in this project yet.</p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {(programs ?? []).map((pr) => (
-                  <Link key={pr.id} href={`/programs/${pr.id}`}
-                    className="saas-card !py-4 flex items-center justify-between hover:border-primary-300 dark:hover:border-primary-700 transition-colors">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-gray-900 dark:text-white truncate">{pr.name}</p>
-                      <p className="text-xs text-gray-400 capitalize">{pr.type} · {pr.status}</p>
-                    </div>
-                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                      pr.status === 'published'
-                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                        : 'bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300'
-                    }`}>{pr.status}</span>
-                  </Link>
-                ))}
+            {!isCustomerView && (
+              <div>
+                <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Programs</h2>
+                {progLoading ? (
+                  <div className="flex items-center gap-2 text-gray-400 py-10 justify-center">
+                    <Loader2 className="w-5 h-5 animate-spin" /> Loading…
+                  </div>
+                ) : (programs ?? []).length === 0 ? (
+                  <div className="saas-card flex flex-col items-center gap-2 py-12 text-gray-400">
+                    <Inbox className="w-8 h-8" />
+                    <p className="text-sm">No programs in this project yet.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {(programs ?? []).map((pr) => (
+                      <Link key={pr.id} href={`/programs/${pr.id}`}
+                        className="saas-card !py-4 flex items-center justify-between hover:border-primary-300 dark:hover:border-primary-700 transition-colors">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-gray-900 dark:text-white truncate">{pr.name}</p>
+                          <p className="text-xs text-gray-400 capitalize">{pr.type} · {pr.status}</p>
+                        </div>
+                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                          pr.status === 'published'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                            : 'bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300'
+                        }`}>{pr.status}</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {tab === 'dashboard' && (
@@ -319,6 +418,12 @@ export default function ProjectDetailPage() {
           </div>
         )}
       </div>
+
+      <InspectorDrawer 
+        isOpen={inspectorOpen}
+        onClose={() => setInspectorOpen(false)}
+        {...inspectorData}
+      />
     </div>
   );
 }
