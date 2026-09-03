@@ -12,6 +12,7 @@ export interface StarterTemplate {
   icon: string;
   accent: string;
   build: () => MiniProgramConfig;
+  comingSoon?: boolean;
 }
 
 export const STARTERS: StarterTemplate[] = [
@@ -82,6 +83,24 @@ export const STARTERS: StarterTemplate[] = [
         { id: uid(), kind: 'records', title: 'Entries', fields: [] },
       ],
     }),
+  },
+  {
+    id: 'carrier-edi',
+    name: 'Carrier EDI & Telematics Sync',
+    description: 'Automated integration with carrier GPS, Samsara/Geotab telematics, and EDI 204/214 status exchange.',
+    icon: 'Truck',
+    accent: '#0284c7',
+    comingSoon: true,
+    build: () => emptyMiniProgram('Carrier EDI & Telematics Sync'),
+  },
+  {
+    id: 'route-optimizer',
+    name: 'Dynamic Route & Load Optimizer',
+    description: 'LTL multi-stop routing engine with automated vehicle capacity matching and dispatch assignment.',
+    icon: 'Navigation',
+    accent: '#ea580c',
+    comingSoon: true,
+    build: () => emptyMiniProgram('Dynamic Route & Load Optimizer'),
   },
 ];
 

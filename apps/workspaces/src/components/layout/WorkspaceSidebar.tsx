@@ -5,12 +5,13 @@ import { usePathname } from 'next/navigation';
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard, Settings, Truck, Zap, BarChart3, FileText,
-  Boxes, FolderArchive, Users,
+  Boxes, FolderArchive, Users, Navigation,
 } from 'lucide-react';
 import { crossAppUrl } from '@vectra/ui';
 import { useCurrentWorkspace } from '@/lib/hooks/useTenantWorkspace';
 import { usePlatform } from '@/context/PlatformContext';
 import TreeSection from '@/components/tree/TreeSection';
+import { ComingSoonBadge } from '@/components/common/ComingSoonBadge';
 
 interface SidebarItem {
   name: string;
@@ -20,6 +21,8 @@ interface SidebarItem {
   module?: string;
   /** External (cross-app) link — opens in a new tab. */
   external?: boolean;
+  /** Flags item as planned for future milestone; displays Coming Soon badge. */
+  comingSoon?: boolean;
 }
 
 // Module-keyed nav. Which items show is driven by the union of enabled_modules
@@ -29,8 +32,10 @@ const ITEMS: SidebarItem[] = [
   { name: 'CRM', href: '/records', icon: Boxes, module: 'records' },
   { name: 'Programs', href: '/automations', icon: Zap, module: 'programs' },
   { name: 'Automations', href: '/automations', icon: Zap, module: 'automations' },
-  { name: 'My Fleet', href: '/fleet', icon: Truck, module: 'fleet' },
-  { name: 'Marketplace Intelligence', href: '/marketplace', icon: BarChart3, module: 'marketplace' },
+  { name: 'My Fleet', href: '/fleet', icon: Truck, module: 'fleet', comingSoon: true },
+  { name: 'Marketplace Intelligence', href: '/marketplace', icon: BarChart3, module: 'marketplace', comingSoon: true },
+  { name: 'Dispatching', href: '/dispatch', icon: Truck, module: 'dispatch', comingSoon: true },
+  { name: 'Routes', href: '/routes', icon: Navigation, module: 'routes', comingSoon: true },
   { name: 'Metrics', href: '/dashboard', icon: BarChart3, module: 'metrics' },
   { name: 'Documents', href: '/archive', icon: FolderArchive, module: 'documents' },
   // CMR history lives in the CMR app (cross-app); always offered as a convenience.
@@ -52,7 +57,7 @@ export default function WorkspaceSidebar() {
   // De-dupe by href so overlapping module keys don't double-list a route.
   const seen = new Set<string>();
   const visible = ITEMS.filter((it) => {
-    if (it.module && !enabled.has(it.module)) return false;
+    if (it.module && !enabled.has(it.module) && !it.comingSoon) return false;
     if (seen.has(it.href + it.name)) return false;
     seen.add(it.href + it.name);
     return true;
@@ -65,20 +70,29 @@ export default function WorkspaceSidebar() {
     const Icon = it.icon;
     const active = !it.external && isActive(it.href);
     const cls = `flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-      active
+      it.comingSoon
+        ? 'opacity-60 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
+        : active
         ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-400'
         : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800'
     }`;
+    const content = (
+      <>
+        <Icon className="w-4 h-4 flex-shrink-0" />
+        <span className="truncate">{it.name}</span>
+        {it.comingSoon && <ComingSoonBadge className="ml-auto" />}
+      </>
+    );
     if (it.external) {
       return (
         <a key={it.name} href={it.href} target="_blank" rel="noopener noreferrer" className={cls}>
-          <Icon className="w-4 h-4 flex-shrink-0" /> {it.name}
+          {content}
         </a>
       );
     }
     return (
       <Link key={it.name} href={it.href} className={cls}>
-        <Icon className="w-4 h-4 flex-shrink-0" /> {it.name}
+        {content}
       </Link>
     );
   };

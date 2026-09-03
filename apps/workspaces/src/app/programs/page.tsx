@@ -14,6 +14,7 @@ import { isMiniProgramConfig } from '@/lib/miniProgram/blocks';
 import { STARTERS } from '@/lib/miniProgram/templates';
 import { BlockIcon } from '@/components/miniProgram/icon';
 import { FolderIcon } from '@/components/icons/IconPicker';
+import { ComingSoonBadge } from '@/components/common/ComingSoonBadge';
 import type { FolderTree } from '@/lib/api/folders.api';
 
 function flattenFolders(tree: FolderTree[], depth = 0): { id: string; name: string; icon: string | null; depth: number }[] {
@@ -113,13 +114,27 @@ export default function MiniProgramsPage() {
               <span className="label-xs">Start from</span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1">
                 {STARTERS.map((s) => (
-                  <button key={s.id} type="button" onClick={() => setTemplateId(s.id)}
-                    className={`text-left rounded-xl border p-3 transition flex items-start gap-3 ${templateId === s.id ? 'border-primary-500 bg-primary-50/60 dark:bg-primary-900/20' : 'border-gray-200 dark:border-slate-700 hover:border-primary-300'}`}>
+                  <button
+                    key={s.id}
+                    type="button"
+                    disabled={s.comingSoon}
+                    onClick={() => !s.comingSoon && setTemplateId(s.id)}
+                    className={`text-left rounded-xl border p-3 transition flex items-start gap-3 ${
+                      s.comingSoon
+                        ? 'opacity-50 cursor-not-allowed border-gray-200 dark:border-slate-800'
+                        : templateId === s.id
+                        ? 'border-primary-500 bg-primary-50/60 dark:bg-primary-900/20'
+                        : 'border-gray-200 dark:border-slate-700 hover:border-primary-300'
+                    }`}
+                  >
                     <span className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0" style={{ backgroundColor: s.accent }}>
                       <BlockIcon name={s.icon} className="w-4 h-4" />
                     </span>
-                    <span>
-                      <p className="text-sm font-semibold text-gray-900 dark:text-white">{s.name}</p>
+                    <span className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{s.name}</p>
+                        {s.comingSoon && <ComingSoonBadge />}
+                      </div>
                       <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-2">{s.description}</p>
                     </span>
                   </button>
