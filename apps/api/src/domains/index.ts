@@ -28,6 +28,7 @@ import connectorsRouter from './connectors/connectors.routes';
 import intakeRouter from './intake/intake.routes';
 import metricsRouter from './metrics/metrics.routes';
 import dashboardRouter from './dashboard/dashboard.routes';
+import ediRouter from './edi/edi.routes';
 
 const router = Router();
 
@@ -60,6 +61,7 @@ router.use('/plugins', pluginsRouter);
 router.use('/connectors', connectorsRouter);
 router.use('/intake', intakeRouter);
 router.use('/dashboard', dashboardRouter);
+router.use('/edi', ediRouter);
 
 // Future domains mount here:
 // router.use('/routes', routesDomainRouter);

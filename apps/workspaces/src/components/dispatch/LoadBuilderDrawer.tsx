@@ -11,6 +11,9 @@ import {
   AlertTriangle,
   Loader2,
   ExternalLink,
+  Send,
+  FileCode,
+  XCircle,
 } from 'lucide-react';
 import {
   dispatchApi,
@@ -24,6 +27,8 @@ import { useDriversCompliance } from '@/lib/hooks/useFleet';
 import { CreditRiskSemaphore } from '@/components/projectPage/CreditRiskSemaphore';
 import { actionsApi } from '@/lib/api/actions.api';
 import { StopSequenceEditor } from './StopSequenceEditor';
+import { EdiTenderModal } from '@/components/edi/EdiTenderModal';
+import { EdiResponseModal } from '@/components/edi/EdiResponseModal';
 
 interface LoadBuilderDrawerProps {
   isOpen: boolean;
@@ -82,6 +87,10 @@ export function LoadBuilderDrawer({
   const [isPulsing, setIsPulsing] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isTenderModalOpen, setIsTenderModalOpen] = useState(false);
+  const [isResponseModalOpen, setIsResponseModalOpen] = useState(false);
+
+  const tenderStatus = (loadProps.tender_status as string) || 'none';
 
   const matchedDriverCompliance = driver
     ? driversCompliance?.find(
@@ -201,6 +210,19 @@ export function LoadBuilderDrawer({
     }
   };
 
+  const getTenderBadge = (status: string) => {
+    switch (status) {
+      case 'tendered':
+        return 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30';
+      case 'accepted':
+        return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
+      case 'declined':
+        return 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30';
+      default:
+        return 'bg-muted text-muted-foreground border-border';
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-background/80 backdrop-blur-sm flex justify-end">
       <div className="relative w-full max-w-2xl bg-card border-l border-border shadow-2xl h-full flex flex-col">
@@ -222,6 +244,15 @@ export function LoadBuilderDrawer({
                 >
                   {currentStatus}
                 </span>
+                {tenderStatus !== 'none' && (
+                  <span
+                    className={`px-2 py-0.5 text-xs font-semibold rounded-full border uppercase tracking-wider ${getTenderBadge(
+                      tenderStatus
+                    )}`}
+                  >
+                    EDI: {tenderStatus}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Load Builder & Stop Sequencer
@@ -434,6 +465,65 @@ export function LoadBuilderDrawer({
             </div>
           </form>
 
+          {/* Carrier EDI & Tender Section */}
+          <div className="p-4 rounded-lg bg-muted/20 border border-border space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FileCode className="w-4 h-4 text-primary" />
+                <h4 className="text-sm font-semibold text-foreground">
+                  Carrier EDI Exchange
+                </h4>
+                {tenderStatus !== 'none' && (
+                  <span
+                    className={`px-2 py-0.5 text-[10px] font-bold rounded-full border uppercase ${getTenderBadge(
+                      tenderStatus
+                    )}`}
+                  >
+                    {tenderStatus}
+                  </span>
+                )}
+              </div>
+              {Boolean(loadProps.tender_carrier_scac) && (
+                <span className="text-[11px] font-mono text-muted-foreground">
+                  SCAC: <strong className="text-foreground">{String(loadProps.tender_carrier_scac)}</strong>
+                </span>
+              )}
+            </div>
+
+            {/* Declined warning banner */}
+            {tenderStatus === 'declined' && (
+              <div className="p-2.5 rounded-md bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-start gap-2">
+                <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold">Carrier Declined Tender: </span>
+                  <span>{(loadProps.tender_rejection_reason as string) || 'No reason provided'}</span>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsTenderModalOpen(true)}
+                className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md bg-secondary hover:bg-secondary/80 text-secondary-foreground font-medium transition border border-border"
+              >
+                <Send className="w-3.5 h-3.5" />
+                Tender Load (EDI 204)
+              </button>
+
+              {(tenderStatus === 'tendered' || tenderStatus === 'accepted' || tenderStatus === 'declined') && (
+                <button
+                  type="button"
+                  onClick={() => setIsResponseModalOpen(true)}
+                  className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md bg-background hover:bg-muted text-foreground font-medium transition border border-border"
+                >
+                  <Truck className="w-3.5 h-3.5" />
+                  Carrier Response (EDI 990)
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Linked Shipments */}
           <div className="space-y-3">
             <div className="flex items-center justify-between border-b border-border pb-2">
@@ -534,6 +624,24 @@ export function LoadBuilderDrawer({
           </button>
         </div>
       </div>
+
+      <EdiTenderModal
+        isOpen={isTenderModalOpen}
+        onClose={() => setIsTenderModalOpen(false)}
+        load={load}
+        onTendered={() => {
+          onReloadData();
+        }}
+      />
+
+      <EdiResponseModal
+        isOpen={isResponseModalOpen}
+        onClose={() => setIsResponseModalOpen(false)}
+        load={load}
+        onProcessed={() => {
+          onReloadData();
+        }}
+      />
     </div>
   );
 }

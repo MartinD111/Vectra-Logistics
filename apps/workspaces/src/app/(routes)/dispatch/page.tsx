@@ -17,6 +17,9 @@ import {
   Layers,
   Navigation,
   MapPin,
+  FileUp,
+  FileCode,
+  Send,
 } from 'lucide-react';
 import {
   useCollections,
@@ -34,6 +37,10 @@ import { useTelematics } from '@/lib/hooks/useFleet';
 import { LoadAssignmentModal } from '@/components/projectPage/LoadAssignmentModal';
 import { LoadBuilderDrawer } from '@/components/dispatch/LoadBuilderDrawer';
 import { filterUnlocatedLoads } from '@/components/maps/tracking.utils';
+import { EdiImportModal } from '@/components/edi/EdiImportModal';
+import { EdiTransactionsDrawer } from '@/components/edi/EdiTransactionsDrawer';
+import { EdiTenderModal } from '@/components/edi/EdiTenderModal';
+import { EdiResponseModal } from '@/components/edi/EdiResponseModal';
 
 const LiveTrackingMap = dynamic(
   () => import('@/components/maps/LiveTrackingMap'),
@@ -73,6 +80,10 @@ export default function DispatchPage() {
   const [isCreatingLoad, setIsCreatingLoad] = useState(false);
   const [isCreatingShipment, setIsCreatingShipment] = useState(false);
   const [assigningLoad, setAssigningLoad] = useState<CollectionRecord | null>(null);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isTransactionsDrawerOpen, setIsTransactionsDrawerOpen] = useState(false);
+  const [tenderModalLoad, setTenderModalLoad] = useState<CollectionRecord | null>(null);
+  const [responseModalLoad, setResponseModalLoad] = useState<CollectionRecord | null>(null);
   const { data: clients } = useClients();
   const { data: telematicsData } = useTelematics();
 
@@ -261,6 +272,19 @@ export default function DispatchPage() {
     }
   };
 
+  const getTenderBadge = (status: string) => {
+    switch (status) {
+      case 'tendered':
+        return 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30';
+      case 'accepted':
+        return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
+      case 'declined':
+        return 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30';
+      default:
+        return 'bg-muted/60 text-muted-foreground border-border';
+    }
+  };
+
   const filteredLoads = useMemo(() => {
     return loads.filter((l) => {
       const p = l.props || {};
@@ -316,6 +340,26 @@ export default function DispatchPage() {
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsTransactionsDrawerOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-xs font-medium transition shadow-sm"
+              title="View EDI Transactions Audit History"
+            >
+              <FileCode className="w-3.5 h-3.5 text-primary" />
+              <span>EDI History</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsImportModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-xs font-medium transition shadow-sm"
+              title="Import Inbound EDI 204 Tender"
+            >
+              <FileUp className="w-3.5 h-3.5 text-primary" />
+              <span>Import EDI 204</span>
+            </button>
+
             <button
               type="button"
               disabled={isCreatingLoad}
@@ -480,6 +524,7 @@ export default function DispatchPage() {
                       <tr>
                         <th className="px-5 py-3">Load Number</th>
                         <th className="px-5 py-3">Status</th>
+                        <th className="px-5 py-3">Tender</th>
                         <th className="px-5 py-3">Client & Credit Risk</th>
                         <th className="px-5 py-3">Carrier / Driver</th>
                         <th className="px-5 py-3">Vehicle Plate</th>
@@ -491,6 +536,7 @@ export default function DispatchPage() {
                       {filteredLoads.map((load) => {
                         const p = load.props || {};
                         const status = (p.status as string) || 'draft';
+                        const tenderStatus = (p.tender_status as string) || 'none';
                         const stopsArr = Array.isArray(p.stops) ? p.stops : [];
                         const client = clients?.find((c) => c.id === p.client);
                         const clientRate = p.agreed_rate ? Number(p.agreed_rate) : null;
@@ -521,6 +567,15 @@ export default function DispatchPage() {
                                 )}`}
                               >
                                 {status}
+                              </span>
+                            </td>
+                            <td className="px-5 py-3.5">
+                              <span
+                                className={`px-2 py-0.5 text-[10px] font-semibold rounded-full border uppercase tracking-wider ${getTenderBadge(
+                                  tenderStatus
+                                )}`}
+                              >
+                                {tenderStatus === 'none' ? '—' : tenderStatus}
                               </span>
                             </td>
                             <td className="px-5 py-3.5">
@@ -566,14 +621,38 @@ export default function DispatchPage() {
                             <td className="px-5 py-3.5 text-muted-foreground">
                               {stopsArr.length} stops
                             </td>
-                            <td className="px-5 py-3.5 text-right space-x-2">
+                            <td className="px-5 py-3.5 text-right space-x-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setTenderModalLoad(load);
+                                }}
+                                className="px-2 py-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded-md text-[11px] font-medium transition border border-border"
+                                title="Tender load via EDI 204"
+                              >
+                                Tender
+                              </button>
+                              {tenderStatus !== 'none' && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setResponseModalLoad(load);
+                                  }}
+                                  className="px-2 py-1 bg-muted hover:bg-muted/80 text-foreground rounded-md text-[11px] font-medium transition border border-border"
+                                  title="Process carrier EDI 990 response"
+                                >
+                                  990
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setAssigningLoad(load);
                                 }}
-                                className="px-2.5 py-1 bg-primary/10 text-primary hover:bg-primary/20 rounded-md text-xs font-medium transition"
+                                className="px-2 py-1 bg-primary/10 text-primary hover:bg-primary/20 rounded-md text-[11px] font-medium transition"
                                 title="Quick assign carrier & check credit risk guard"
                               >
                                 Assign
@@ -585,9 +664,9 @@ export default function DispatchPage() {
                                   setSelectedLoadId(load.id);
                                   setDrawerLoadId(load.id);
                                 }}
-                                className="px-3 py-1 bg-secondary text-secondary-foreground rounded-md text-xs font-medium hover:bg-secondary/80 transition"
+                                className="px-2.5 py-1 bg-secondary text-secondary-foreground rounded-md text-[11px] font-medium hover:bg-secondary/80 transition"
                               >
-                                Open Builder
+                                Builder
                               </button>
                             </td>
                           </tr>
@@ -851,6 +930,47 @@ export default function DispatchPage() {
           initialAmount={assigningLoad.props?.agreed_rate ? Number(assigningLoad.props.agreed_rate) : undefined}
         />
       )}
+
+      {/* Inbound EDI 204 Import Modal */}
+      <EdiImportModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        onImported={(newLoadId) => {
+          loadsQuery.refetch();
+          stopsQuery.refetch();
+          shipmentsQuery.refetch();
+          setSelectedLoadId(newLoadId);
+          setDrawerLoadId(newLoadId);
+        }}
+      />
+
+      {/* EDI Transactions Audit History Drawer */}
+      <EdiTransactionsDrawer
+        isOpen={isTransactionsDrawerOpen}
+        onClose={() => setIsTransactionsDrawerOpen(false)}
+      />
+
+      {/* Table-level EDI 204 Tender Modal */}
+      <EdiTenderModal
+        isOpen={Boolean(tenderModalLoad)}
+        onClose={() => setTenderModalLoad(null)}
+        load={tenderModalLoad}
+        onTendered={() => {
+          loadsQuery.refetch();
+          setTenderModalLoad(null);
+        }}
+      />
+
+      {/* Table-level EDI 990 Response Modal */}
+      <EdiResponseModal
+        isOpen={Boolean(responseModalLoad)}
+        onClose={() => setResponseModalLoad(null)}
+        load={responseModalLoad}
+        onProcessed={() => {
+          loadsQuery.refetch();
+          setResponseModalLoad(null);
+        }}
+      />
     </div>
   );
 }

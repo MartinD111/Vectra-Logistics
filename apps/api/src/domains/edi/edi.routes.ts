@@ -1,0 +1,33 @@
+import { Router } from 'express';
+import { authenticateToken } from '../../core/auth/middleware';
+import {
+  generate204Handler,
+  validate204Handler,
+  import204Handler,
+  process990Handler,
+  generate990Handler,
+  listTransactionsHandler,
+  getTransactionHandler,
+  downloadTransactionHandler,
+} from './edi.controller';
+
+const router = Router();
+
+// All EDI endpoints require authenticated JWT
+router.use(authenticateToken);
+
+// EDI 204 Load Tender Endpoints
+router.post('/loads/:loadId/tender/204', generate204Handler);
+router.post('/tender/204/validate', validate204Handler);
+router.post('/tender/204/import', import204Handler);
+
+// EDI 990 Tender Response Endpoints
+router.post('/tender/990/response', process990Handler);
+router.post('/loads/:loadId/tender/990', generate990Handler);
+
+// EDI Audit & Transaction Log Endpoints
+router.get('/transactions', listTransactionsHandler);
+router.get('/transactions/:id', getTransactionHandler);
+router.get('/transactions/:id/download', downloadTransactionHandler);
+
+export default router;
