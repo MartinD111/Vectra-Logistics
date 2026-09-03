@@ -1,5 +1,22 @@
 # Milestones
 
+## v10.0 Carrier EDI, Direct Telematics & Dispatching Vertical Slice (In Progress)
+
+**Goal:** Carrier EDI izmenjava (204, 990, 214, 210), neposredna telematika (Samsara, Geotab) z AETR tahografi ter operativno dispečiranje s striktnim kreditnim varovalom.
+
+**Phases in scope:** 9 phases (64–72), 13 requirements
+- Phase 64: Logistics Core Records & Load Builder
+- Phase 65: Credit-Risk Semaphore & Dispatch Guard
+- Phase 66: Direct Telematics & Tachograph Engine
+- Phase 67: Interactive Fleet & Dispatch Map
+- Phase 68: Carrier EDI 204 & 990 Engine
+- Phase 69: Carrier EDI 214 Shipment Status Exchange
+- Phase 70: Carrier EDI 210 Freight Invoicing
+- Phase 71: Dispatch Outbox Events & Automations
+- Phase 72: Vertical Slice E2E Verification & Playbook
+
+---
+
 ## v9.0 AI Project Programs & Dashboards (Shipped: 2026-09-03)
 
 **Goal:** Prvi tržni produkt iz customer inputa in prilog skozi GSD `discuss → plan → execute` pripravi project-specific mini program in pregleden dashboard z dejanskimi statistikami.

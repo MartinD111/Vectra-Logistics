@@ -17,21 +17,21 @@ Prvi tržni produkt je AI Project Program Builder & Dashboard:
 
 Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjenega, uporabnega programa, ki je vezan na njen projekt in katerega rezultat je merljiv.
 
-## Current State (Shipped: 2026-09-03)
+## Current State (Active: 2026-09-03)
 
-**Milestone v9.0 AI Project Programs & Dashboards** je zaključen in verificiran.
-- Celoten kanonični tok `intake → discuss → plan → run → metrics → dashboard` deluje na dejanskih podatkih.
-- Data plane spremlja 4-stopenjsko kakovost podatkov (`exact`, `estimated`, `stale`, `missing`).
-- Command Center dashboard združuje opozorilni banner za blokade, podroben Inspector Drawer in filtriranje.
-- Odloženi moduli imajo diskretno oznako `Coming Soon` z ničelno stopnjo mock interakcij.
-- Pripravljen je operativni paket za pilot (`PILOT-ONBOARDING.md`, `PILOT-AUDIT-RECOVERY.md`, `PILOT-FEEDBACK.md`).
+**Milestone v10.0: Carrier EDI, Direct Telematics & Dispatching Vertical Slice** je v izvajanju.
+- Celoten logistični vertikalni rez: Carrier EDI (204, 990, 214, 210), neposredna telematika (Samsara, Geotab), AETR tahograf ter dispečiranje s kreditnim varovalom.
+- Nadgradnja zbirke `collection_records` za pošiljke in tovore ter load builder z zaporedjem postankov.
+- 9 načrtovanih faz (64–72) in 13 zahtev, popisanih v `.planning/REQUIREMENTS.md` in `.planning/ROADMAP.md`.
 
-## Next Milestone Goals (v10.0 Candidate)
+*Zgodovina: Milestone v9.0 AI Project Programs & Dashboards zaključen in arhiviran 2026-09-03.*
+
+## Active Milestone Goals (v10.0)
 
 **Milestone v10.0: Carrier EDI, Direct Telematics & Dispatching Vertical Slice**
-- EDI 204 (Load Tender), EDI 214 (Shipment Status) in EDI 210 (Freight Invoice).
-- Neposredna telematika za vozila (Samsara, Geotab) ter spremljanje tahografov.
-- Operativni modul za dispečiranje z dodeljevanjem tovora in preverjanjem kreditnih limitov.
+- EDI 204 (Load Tender), EDI 990 (Tender Response), EDI 214 (Shipment Status) in EDI 210 (Freight Invoice).
+- Neposredna telematika za vozila (Samsara, Geotab), samodejni geofence dogodki ter spremljanje tahografov (AETR / EC 561-2006).
+- Operativni modul za dispečiranje z dodeljevanjem tovora, interaktivnim zemljevidom in striktnim preverjanjem kreditnih limitov (403 + UI frosted red glass).
 
 ## Validated Foundations
 
@@ -78,4 +78,4 @@ Ta dokument se posodablja ob prehodih faz in milestoneov.
 5. določi naslednji produktni razširitveni milestone.
 
 ---
-*Last updated: 2026-09-03 — Milestone v9.0 Shipped. Ready for v10.0.*
+*Last updated: 2026-09-03 — Milestone v10.0 Active.*
