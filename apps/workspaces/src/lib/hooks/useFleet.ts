@@ -27,6 +27,17 @@ export function useTelematics(enabled = true) {
   });
 }
 
+export function useDriversCompliance(enabled = true) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['fleet-drivers-compliance'] as const,
+    queryFn: fleetApi.getDriversCompliance,
+    enabled: enabled && !!user?.company_id,
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+  });
+}
+
 export function useQuoteCities() {
   const { user } = useAuth();
   return useQuery({
@@ -77,8 +88,8 @@ export function useSimulateException() {
 export function useResolveException() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: fleetApi.resolveException,
-    onSuccess: (resolved) => {
+    mutationFn: (id: string) => fleetApi.resolveException(id),
+    onSuccess: (resolved: FleetException) => {
       qc.setQueryData<FleetException[]>(qk.exceptions, (prev) =>
         prev ? prev.filter((e) => e.id !== resolved.id) : prev);
     },

@@ -5,7 +5,8 @@ import {
   getVehicles, getVehicle, createVehicle, updateVehicle, deleteVehicle,
 } from './fleet.controller';
 import {
-  getTelematics, calculateSpotQuote, listQuoteCities,
+  getTelematics, getDriversCompliance, getDriverCompliance,
+  calculateSpotQuote, listQuoteCities,
   listExceptions, createException, simulateException, resolveException,
 } from './dispatcher.controller';
 import {
@@ -21,8 +22,10 @@ router.post('/loads/:loadId/stops/reorder', reorderStopsHandler);
 router.patch('/stops/:stopId/status', updateStopStatusHandler);
 router.patch('/loads/:loadId/status', transitionLoadStatusHandler);
 
-// Dispatcher widgets (Phase 2)
+// Dispatcher widgets (Phase 2 & Phase 66)
 router.get('/telematics', getTelematics);
+router.get('/telematics/compliance', getDriversCompliance);
+router.get('/telematics/compliance/:driverId', getDriverCompliance);
 router.get('/spot-quote/cities', listQuoteCities);
 router.post('/spot-quote', calculateSpotQuote);
 router.get('/exceptions', listExceptions);

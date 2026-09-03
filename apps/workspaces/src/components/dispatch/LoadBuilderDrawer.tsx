@@ -8,6 +8,7 @@ import {
   Save,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Loader2,
   ExternalLink,
 } from 'lucide-react';
@@ -19,6 +20,7 @@ import {
 } from '@/lib/api/dispatch.api';
 import type { CollectionRecord } from '@/lib/api/records.api';
 import { useClients } from '@/lib/hooks/useCrm';
+import { useDriversCompliance } from '@/lib/hooks/useFleet';
 import { CreditRiskSemaphore } from '@/components/projectPage/CreditRiskSemaphore';
 import { actionsApi } from '@/lib/api/actions.api';
 import { StopSequenceEditor } from './StopSequenceEditor';
@@ -70,6 +72,7 @@ export function LoadBuilderDrawer({
   );
 
   const { data: clients, isLoading: clientsLoading } = useClients();
+  const { data: driversCompliance } = useDriversCompliance();
   const [clientId, setClientId] = useState<string>((loadProps.client as string) || '');
   const [loadAmount, setLoadAmount] = useState<string>(
     loadProps.agreed_rate ? String(loadProps.agreed_rate) : ''
@@ -79,6 +82,14 @@ export function LoadBuilderDrawer({
   const [isPulsing, setIsPulsing] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const matchedDriverCompliance = driver
+    ? driversCompliance?.find(
+        (d) =>
+          d.driver_name.toLowerCase().includes(driver.trim().toLowerCase()) ||
+          d.driver_id === driver.trim()
+      )
+    : null;
 
   const selectedClient = clients?.find((c) => c.id === clientId);
   const numAmount = parseFloat(loadAmount) || 0;
@@ -331,7 +342,27 @@ export function LoadBuilderDrawer({
                 />
               </div>
               <div>
-                <label className="block text-muted-foreground mb-1">Driver</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-muted-foreground font-medium">Driver</label>
+                  {matchedDriverCompliance && (
+                    <span
+                      className={`inline-flex items-center gap-1 text-[9px] font-semibold px-1.5 py-0.2 rounded-full ${
+                        matchedDriverCompliance.status === 'violation'
+                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                          : matchedDriverCompliance.status === 'warning'
+                          ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/30'
+                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20'
+                      }`}
+                      title={`Continuous: ${matchedDriverCompliance.continuous_drive_min}/270m · Daily: ${matchedDriverCompliance.daily_drive_min}/540m`}
+                    >
+                      {matchedDriverCompliance.status === 'violation'
+                        ? 'AETR VIOLATION'
+                        : matchedDriverCompliance.status === 'warning'
+                        ? `Rest in ${matchedDriverCompliance.remaining_continuous_min}m`
+                        : 'AETR OK'}
+                    </span>
+                  )}
+                </div>
                 <input
                   type="text"
                   value={driver}
@@ -339,6 +370,15 @@ export function LoadBuilderDrawer({
                   placeholder="Driver Name / Phone"
                   className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs"
                 />
+                {matchedDriverCompliance && matchedDriverCompliance.status !== 'ok' && (
+                  <div className="mt-1 flex items-start gap-1 text-[10px] text-amber-600 dark:text-amber-400">
+                    <AlertTriangle className="w-3 h-3 flex-shrink-0 mt-0.5" />
+                    <span>
+                      {matchedDriverCompliance.warnings?.[0] ||
+                        `Driver has ${matchedDriverCompliance.remaining_continuous_min} min remaining before mandatory break.`}
+                    </span>
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block text-muted-foreground mb-1">Vehicle Plate</label>

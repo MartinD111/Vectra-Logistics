@@ -76,16 +76,20 @@ function VehicleRow({ vehicle }: { vehicle: TelematicsVehicle }) {
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-sm font-bold text-gray-900 dark:text-white">{vehicle.plate}</span>
           <span className="text-xs text-gray-400 truncate">{vehicle.driver_name}</span>
-          {vehicle.trip_status === 'in_transit'
-            ? <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">{vehicle.speed_kmh} km/h</span>
-            : <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-300">stopped</span>}
-          {aetr.status !== 'ok' && (
+          {vehicle.trip_status === 'in_transit' || vehicle.trip_status === 'dispatched' || vehicle.trip_status === 'arrived' || vehicle.trip_status === 'loaded'
+            ? <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 capitalize">{vehicle.trip_status.replace('_', ' ')} · {vehicle.speed_kmh} km/h</span>
+            : <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-300 capitalize">{vehicle.trip_status}</span>}
+          {aetr.status === 'ok' ? (
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100/70 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
+              AETR OK
+            </span>
+          ) : (
             <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
               aetr.status === 'violation'
-                ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-                : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'}`}>
+                ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400 border border-rose-500/30'
+                : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border border-amber-500/30'}`}>
               <AlertTriangle className="w-3 h-3" />
-              {aetr.status === 'violation' ? 'AETR violation' : `break in ${fmtMin(aetr.remaining_continuous_min)}`}
+              {aetr.status === 'violation' ? 'AETR VIOLATION' : `Rest in ${fmtMin(aetr.remaining_continuous_min)}`}
             </span>
           )}
         </div>

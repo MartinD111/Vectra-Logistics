@@ -9,7 +9,7 @@ export interface TelematicsVehicle {
   plate: string;
   driver_name: string;
   provider: string;
-  trip_status: 'in_transit' | 'stopped' | 'idle';
+  trip_status: 'dispatched' | 'arrived' | 'loaded' | 'in_transit' | 'delivered' | 'stopped' | 'idle';
   position: { lat: number; lng: number };
   speed_kmh: number;
   route: {
@@ -27,6 +27,19 @@ export interface TelematicsVehicle {
     next_rest: 'break_45min' | 'daily_rest';
     status: AetrStatus;
   };
+}
+
+export interface DriverCompliance {
+  driver_id: string;
+  driver_name: string;
+  continuous_drive_min: number;
+  daily_drive_min: number;
+  weekly_drive_min: number;
+  remaining_continuous_min: number;
+  remaining_daily_min: number;
+  next_rest: 'break_45min' | 'daily_rest';
+  status: AetrStatus;
+  warnings: string[];
 }
 
 export interface TelematicsSnapshot {
@@ -80,6 +93,8 @@ const BASE = '/api/v1/fleet';
 
 export const fleetApi = {
   telematics: () => apiFetch<TelematicsSnapshot>(`${BASE}/telematics`),
+  getDriversCompliance: () => apiFetch<DriverCompliance[]>(`${BASE}/telematics/compliance`),
+  getDriverCompliance: (driverId: string) => apiFetch<DriverCompliance>(`${BASE}/telematics/compliance/${driverId}`),
 
   spotQuote: (data: { origin: string; destination: string; equipment: SpotQuoteEquipment; margin_pct?: number }) =>
     apiFetch<{ quote: SpotQuote }>(`${BASE}/spot-quote`, 'POST', data).then((r) => r.quote),

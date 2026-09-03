@@ -48,3 +48,16 @@ export const resolveException = asyncHandler(async (req: AuthRequest, res: Respo
   const companyId = requireCompany(req);
   res.status(200).json({ exception: await exceptionsService.resolve(req.params.id, companyId) });
 });
+
+export const getDriversCompliance = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  res.status(200).json(await telematicsService.getAllDriversCompliance(companyId));
+});
+
+export const getDriverCompliance = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const compliance = await telematicsService.getDriverCompliance(companyId, req.params.driverId);
+  if (!compliance) throw new AppError(404, 'Driver not found');
+  res.status(200).json(compliance);
+});
+

@@ -7,12 +7,25 @@
 import { db } from '../../core/db';
 
 // ── AETR / EC 561-2006 driving-hour limits (minutes) ─────────────────────────
-const CONTINUOUS_LIMIT = 270; // 4.5 h driving → mandatory 45 min break
-const DAILY_LIMIT = 540;      // 9 h daily driving time
-const WEEKLY_LIMIT = 3360;    // 56 h weekly driving time
-const WARNING_WINDOW = 30;    // warn when within 30 min of a limit
+export const CONTINUOUS_LIMIT = 270; // 4.5 h driving → mandatory 45 min break
+export const DAILY_LIMIT = 540;      // 9 h daily driving time
+export const WEEKLY_LIMIT = 3360;    // 56 h weekly driving time
+export const WARNING_WINDOW = 30;    // warn when within 30 min of a limit
 
 export type AetrStatus = 'ok' | 'warning' | 'violation';
+
+export interface DriverAetrCompliance {
+  driver_id: string;
+  driver_name: string;
+  continuous_drive_min: number;
+  daily_drive_min: number;
+  weekly_drive_min: number;
+  remaining_continuous_min: number;
+  remaining_daily_min: number;
+  next_rest: 'break_45min' | 'daily_rest';
+  status: AetrStatus;
+  warnings: string[];
+}
 
 export interface TelematicsVehicle {
   id: string;
@@ -76,7 +89,7 @@ const DEMO_CORRIDORS: { origin: string; destination: string; km: number; from: [
 
 const DEMO_DRIVERS = ['Marko Novak', 'Ivan Kovač', 'Peter Zupan', 'Ana Horvat', 'Luka Vidmar', 'Jan Krajnc'];
 
-function aetrFor(continuous: number, daily: number, weekly: number): TelematicsVehicle['aetr'] {
+export function aetrFor(continuous: number, daily: number, weekly: number): TelematicsVehicle['aetr'] {
   const remainingContinuous = Math.max(0, CONTINUOUS_LIMIT - continuous);
   const remainingDaily = Math.max(0, DAILY_LIMIT - daily);
   let status: AetrStatus = 'ok';
@@ -185,6 +198,77 @@ class TelematicsService {
         demoVehicle(companyId, i, { id: v.id, plate: v.license_plate ?? `Truck ${i + 1}`, driverName: v.driver_name }));
     }
     return Array.from({ length: 5 }, (_, i) => demoVehicle(companyId, i));
+  }
+
+  async getDriverCompliance(companyId: string, driverId: string): Promise<DriverAetrCompliance | null> {
+    const { rows } = await db.query<{ id: string; name: string }>(
+      `SELECT id, name FROM drivers WHERE id = $1 AND company_id = $2`,
+      [driverId, companyId],
+    );
+    if (!rows[0]) return null;
+    const driver = rows[0];
+
+    const rand = mulberry32(hashString(companyId + driver.id));
+    const continuous = Math.round(rand() * 280);
+    const daily = Math.round(rand() * 550);
+    const weekly = 1500 + Math.round(rand() * 1900);
+
+    const aetr = aetrFor(continuous, daily, weekly);
+    const warnings: string[] = [];
+    if (aetr.status === 'violation') {
+      if (continuous > CONTINUOUS_LIMIT) warnings.push(`Exceeded 4.5h continuous driving limit by ${continuous - CONTINUOUS_LIMIT} min`);
+      if (daily > DAILY_LIMIT) warnings.push(`Exceeded 9h daily driving limit by ${daily - DAILY_LIMIT} min`);
+      if (weekly > WEEKLY_LIMIT) warnings.push(`Exceeded 56h weekly driving limit by ${weekly - WEEKLY_LIMIT} min`);
+    } else if (aetr.status === 'warning') {
+      if (aetr.remaining_continuous_min <= WARNING_WINDOW) {
+        warnings.push(`Mandatory 45 min break required in ${aetr.remaining_continuous_min} min`);
+      }
+      if (aetr.remaining_daily_min <= WARNING_WINDOW) {
+        warnings.push(`Daily rest required in ${aetr.remaining_daily_min} min`);
+      }
+    }
+
+    return {
+      driver_id: driver.id,
+      driver_name: driver.name,
+      ...aetr,
+      warnings,
+    };
+  }
+
+  async getAllDriversCompliance(companyId: string): Promise<DriverAetrCompliance[]> {
+    const { rows: drivers } = await db.query<{ id: string; name: string }>(
+      `SELECT id, name FROM drivers WHERE company_id = $1 ORDER BY name ASC`,
+      [companyId],
+    );
+
+    if (drivers.length > 0) {
+      const results: DriverAetrCompliance[] = [];
+      for (const d of drivers) {
+        const comp = await this.getDriverCompliance(companyId, d.id);
+        if (comp) results.push(comp);
+      }
+      return results;
+    }
+
+    return DEMO_DRIVERS.map((name, i) => {
+      const rand = mulberry32(hashString(companyId) + i * 5431);
+      let continuous = 180 + Math.round(rand() * 80);
+      let daily = 350 + Math.round(rand() * 150);
+      if (i === 1) continuous = 250;
+      if (i === 2) daily = 550;
+      const weekly = 2000 + Math.round(rand() * 1000);
+      const aetr = aetrFor(continuous, daily, weekly);
+      const warnings: string[] = [];
+      if (aetr.status === 'violation') warnings.push('Exceeded driving-hour limit');
+      else if (aetr.status === 'warning') warnings.push('Approaching mandatory rest period');
+      return {
+        driver_id: `demo-driver-${i}`,
+        driver_name: name,
+        ...aetr,
+        warnings,
+      };
+    });
   }
 }
 
