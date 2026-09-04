@@ -34,7 +34,41 @@ function testCtx(): RequestContext {
   };
 }
 
+import { recordsRepository } from '../records/records.repository';
+import { outlookService } from '../outlook/outlook.service';
+
 test('action.load.assign returns dispatch.load.assigned event and payload', async () => {
+  mock.method(recordsRepository, 'findRecord', async () => ({
+    id: 'load-101',
+    company_id: 'tenant-1',
+    collection_id: 'col-loads',
+    props: { load_number: 'LD-9901', status: 'draft' },
+    body: {},
+    parent_record_id: null,
+    sort_order: 0,
+    created_by: null,
+    created_at: new Date(),
+    updated_at: new Date(),
+  }));
+
+  const mockClient = {
+    query: async () => ({ rows: [{ id: 'outbox-1' }] }),
+    release: () => {},
+  } as unknown as PoolClient;
+  mock.method(db, 'connect', async () => mockClient);
+  mock.method(recordsRepository, 'updateRecord', async (_id: string, _companyId: string, patch: any) => ({
+    id: 'load-101',
+    company_id: 'tenant-1',
+    collection_id: 'col-loads',
+    props: patch.props,
+    body: {},
+    parent_record_id: null,
+    sort_order: 0,
+    created_by: null,
+    created_at: new Date(),
+    updated_at: new Date(),
+  }));
+
   const result = await ACTION_HANDLERS['action.load.assign'](testCtx(), {
     load_id: 'load-101',
     load_number: 'LD-9901',
@@ -65,6 +99,8 @@ test('publishDurableEvent projects dispatch.load.assigned outbox event into acti
   } as unknown as PoolClient;
 
   mock.method(db, 'connect', async () => mockClient);
+  mock.method(db, 'query', async () => ({ rows: [], rowCount: 0 }));
+  mock.method(outlookService, 'getFreshAccessToken', async () => null);
 
   const eventRow: EventOutboxRow = {
     id: 'outbox-1',

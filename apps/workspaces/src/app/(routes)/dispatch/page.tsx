@@ -23,6 +23,7 @@ import {
   Radio,
   AlertTriangle,
   Receipt,
+  Zap,
 } from 'lucide-react';
 import {
   useCollections,
@@ -39,6 +40,7 @@ import { useClients } from '@/lib/hooks/useCrm';
 import { useTelematics } from '@/lib/hooks/useFleet';
 import { LoadAssignmentModal } from '@/components/projectPage/LoadAssignmentModal';
 import { LoadBuilderDrawer } from '@/components/dispatch/LoadBuilderDrawer';
+import { DispatchAutomationsDrawer } from '@/components/dispatch/DispatchAutomationsDrawer';
 import { filterUnlocatedLoads } from '@/components/maps/tracking.utils';
 import { EdiImportModal } from '@/components/edi/EdiImportModal';
 import { EdiTransactionsDrawer } from '@/components/edi/EdiTransactionsDrawer';
@@ -95,6 +97,7 @@ export default function DispatchPage() {
   const [statusModalLoad, setStatusModalLoad] = useState<CollectionRecord | null>(null);
   const [invoiceModalLoad, setInvoiceModalLoad] = useState<CollectionRecord | null>(null);
   const [isInvoiceImportModalOpen, setIsInvoiceImportModalOpen] = useState(false);
+  const [isAutomationsDrawerOpen, setIsAutomationsDrawerOpen] = useState(false);
   const { data: clients } = useClients();
   const { data: telematicsData } = useTelematics();
 
@@ -351,6 +354,16 @@ export default function DispatchPage() {
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsAutomationsDrawerOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition shadow-sm"
+              title="Configure Dispatch Workflows, Webhooks & Outbox Stream"
+            >
+              <Zap className="w-3.5 h-3.5 text-indigo-500" />
+              <span>Automations & Webhooks</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setIsTransactionsDrawerOpen(true)}
@@ -1096,6 +1109,12 @@ export default function DispatchPage() {
             setDrawerLoadId(loadId);
           }
         }}
+      />
+
+      {/* Dispatch Automations & Webhooks Drawer */}
+      <DispatchAutomationsDrawer
+        isOpen={isAutomationsDrawerOpen}
+        onClose={() => setIsAutomationsDrawerOpen(false)}
       />
     </div>
   );

@@ -25,7 +25,8 @@ import {
 } from '@/lib/api/dispatch.api';
 import type { CollectionRecord } from '@/lib/api/records.api';
 import { useClients } from '@/lib/hooks/useCrm';
-import { useDriversCompliance } from '@/lib/hooks/useFleet';
+import { useDriversCompliance, useTelematics } from '@/lib/hooks/useFleet';
+import { useAssignEquipment } from '@/lib/hooks/useDispatchAutomations';
 import { CreditRiskSemaphore } from '@/components/projectPage/CreditRiskSemaphore';
 import { actionsApi } from '@/lib/api/actions.api';
 import { StopSequenceEditor } from './StopSequenceEditor';
@@ -34,6 +35,7 @@ import { EdiResponseModal } from '@/components/edi/EdiResponseModal';
 import { Edi214StatusModal } from '@/components/edi/Edi214StatusModal';
 import { Edi210InvoiceModal } from '@/components/edi/Edi210InvoiceModal';
 import { LoadMilestonesTimeline } from '@/components/edi/LoadMilestonesTimeline';
+import { DispatchExceptionModal } from './DispatchExceptionModal';
 
 interface LoadBuilderDrawerProps {
   isOpen: boolean;
@@ -76,13 +78,19 @@ export function LoadBuilderDrawer({
     (loadProps.status as LoadLifecycleStatus) || 'draft';
 
   const [carrier, setCarrier] = useState<string>((loadProps.carrier as string) || '');
+  const [carrierEmail, setCarrierEmail] = useState<string>((loadProps.carrier_email as string) || '');
   const [driver, setDriver] = useState<string>((loadProps.driver as string) || '');
-  const [vehiclePlate, setVehiclePlate] = useState<string>(
-    (loadProps.vehicle_plate as string) || ''
+  const [driverEmail, setDriverEmail] = useState<string>((loadProps.driver_email as string) || '');
+  const [tractorPlate, setTractorPlate] = useState<string>(
+    (loadProps.tractor_plate as string) || (loadProps.vehicle_plate as string) || ''
   );
+  const [trailerPlate, setTrailerPlate] = useState<string>((loadProps.trailer_plate as string) || '');
 
   const { data: clients, isLoading: clientsLoading } = useClients();
   const { data: driversCompliance } = useDriversCompliance();
+  const { data: telematics } = useTelematics();
+  const assignEquipmentMutation = useAssignEquipment();
+
   const [clientId, setClientId] = useState<string>((loadProps.client as string) || '');
   const [loadAmount, setLoadAmount] = useState<string>(
     loadProps.agreed_rate ? String(loadProps.agreed_rate) : ''
@@ -96,6 +104,7 @@ export function LoadBuilderDrawer({
   const [isResponseModalOpen, setIsResponseModalOpen] = useState(false);
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+  const [isExceptionModalOpen, setIsExceptionModalOpen] = useState(false);
 
   const tenderStatus = (loadProps.tender_status as string) || 'none';
 
@@ -141,8 +150,12 @@ export function LoadBuilderDrawer({
         client: clientId.trim() || null,
         agreed_rate: numAmount > 0 ? numAmount : null,
         carrier: carrier.trim() || null,
+        carrier_email: carrierEmail.trim() || null,
         driver: driver.trim() || null,
-        vehicle_plate: vehiclePlate.trim() || null,
+        driver_email: driverEmail.trim() || null,
+        tractor_plate: tractorPlate.trim() || null,
+        trailer_plate: trailerPlate.trim() || null,
+        vehicle_plate: tractorPlate.trim() || null,
       });
       onReloadData();
     } catch (err: any) {
@@ -166,27 +179,22 @@ export function LoadBuilderDrawer({
       setIsAssigning(true);
       setErrorMessage(null);
       setIsPulsing(false);
-      const idempotencyKey = `assign-${load.id}-${Date.now()}`;
-      const response = await actionsApi.invoke({
-        action_kind: 'action.load.assign',
-        input: {
-          load_id: load.id,
-          load_number: (loadProps.load_number as string) || null,
-          client_id: clientId,
-          load_amount: numAmount,
-          carrier_name: carrier.trim() || null,
-          driver_name: driver.trim() || null,
+
+      await assignEquipmentMutation.mutateAsync({
+        loadId: load.id,
+        payload: {
+          carrier_name: carrier.trim() || undefined,
+          carrier_email: carrierEmail.trim() || undefined,
+          driver_name: driver.trim() || undefined,
+          driver_email: driverEmail.trim() || undefined,
+          tractor_plate: tractorPlate.trim() || undefined,
+          trailer_plate: trailerPlate.trim() || undefined,
+          client_id: clientId.trim() || undefined,
+          agreed_rate: numAmount > 0 ? numAmount : undefined,
         },
-        idempotency_key: idempotencyKey,
       });
 
-      if (response.invocation.status === 'failed') {
-        const errorText = response.invocation.error_text || 'Assignment rejected by credit risk guard.';
-        setErrorMessage(errorText);
-        setIsPulsing(true);
-      } else {
-        onReloadData();
-      }
+      onReloadData();
     } catch (err: any) {
       const errorText = err?.message || 'Assignment failed due to credit limit error (403).';
       setErrorMessage(errorText);
@@ -374,20 +382,66 @@ export function LoadBuilderDrawer({
               />
             )}
 
-            <div className="grid grid-cols-3 gap-3 text-xs pt-1">
+            {/* Assignment Audit Callout Card */}
+            {Boolean(loadProps.assigned_at) && (
+              <div className="p-3.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-700 dark:text-blue-300 text-xs flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-blue-500 shrink-0" />
+                  <div>
+                    <div className="font-semibold text-foreground">
+                      Equipment & Driver Assigned
+                    </div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">
+                      Audited {new Date(loadProps.assigned_at as string).toLocaleString()}
+                      {loadProps.assigned_by ? ` · By ${loadProps.assigned_by}` : ''}
+                    </div>
+                    <div className="text-[11px] text-foreground font-mono mt-1 flex items-center gap-2">
+                      <span>Tractor: <strong>{String(loadProps.tractor_plate || loadProps.vehicle_plate || '—')}</strong></span>
+                      <span>·</span>
+                      <span>Trailer: <strong>{String(loadProps.trailer_plate || '—')}</strong></span>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsExceptionModalOpen(true)}
+                  className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-semibold border border-rose-500/20 transition"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Report Exception
+                </button>
+              </div>
+            )}
+
+            {/* Carrier Details */}
+            <div className="grid grid-cols-2 gap-3 text-xs pt-1">
               <div>
-                <label className="block text-muted-foreground mb-1">Carrier</label>
+                <label className="block text-muted-foreground mb-1 font-medium">Carrier Name / ID</label>
                 <input
                   type="text"
                   value={carrier}
                   onChange={(e) => setCarrier(e.target.value)}
-                  placeholder="Carrier Name / ID"
+                  placeholder="Carrier Name / SCAC"
                   className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs"
                 />
               </div>
               <div>
+                <label className="block text-muted-foreground mb-1 font-medium">Carrier Notification Email</label>
+                <input
+                  type="email"
+                  value={carrierEmail}
+                  onChange={(e) => setCarrierEmail(e.target.value)}
+                  placeholder="dispatch@carrier.example"
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Driver Details */}
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-muted-foreground font-medium">Driver</label>
+                  <label className="block text-muted-foreground font-medium">Driver Name</label>
                   {matchedDriverCompliance && (
                     <span
                       className={`inline-flex items-center gap-1 text-[9px] font-semibold px-1.5 py-0.2 rounded-full ${
@@ -425,16 +479,49 @@ export function LoadBuilderDrawer({
                 )}
               </div>
               <div>
-                <label className="block text-muted-foreground mb-1">Vehicle Plate</label>
+                <label className="block text-muted-foreground mb-1 font-medium">Driver Notification Email</label>
                 <input
-                  type="text"
-                  value={vehiclePlate}
-                  onChange={(e) => setVehiclePlate(e.target.value)}
-                  placeholder="e.g. LJ-VEC-01"
+                  type="email"
+                  value={driverEmail}
+                  onChange={(e) => setDriverEmail(e.target.value)}
+                  placeholder="driver@transport.example"
                   className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs"
                 />
               </div>
             </div>
+
+            {/* Equipment: Tractor & Trailer Plates */}
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block text-muted-foreground mb-1 font-medium">Tractor Plate</label>
+                <input
+                  type="text"
+                  list="tractor-plates"
+                  value={tractorPlate}
+                  onChange={(e) => setTractorPlate(e.target.value)}
+                  placeholder="e.g. LJ-VEC-01"
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs"
+                />
+                <datalist id="tractor-plates">
+                  {telematics?.vehicles?.map((v) => (
+                    <option key={v.id} value={v.plate}>
+                      {v.plate} ({v.driver_name})
+                    </option>
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className="block text-muted-foreground mb-1 font-medium">Trailer Plate</label>
+                <input
+                  type="text"
+                  value={trailerPlate}
+                  onChange={(e) => setTrailerPlate(e.target.value)}
+                  placeholder="e.g. TR-9941-LJ"
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs"
+                />
+              </div>
+            </div>
+
             <div className="flex items-center justify-between pt-2">
               <span className="text-[11px] text-muted-foreground">
                 {isOverLimit && (
@@ -444,6 +531,14 @@ export function LoadBuilderDrawer({
                 )}
               </span>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsExceptionModalOpen(true)}
+                  className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-md font-medium transition"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Report Exception
+                </button>
                 <button
                   type="submit"
                   disabled={isSaving}
@@ -460,7 +555,7 @@ export function LoadBuilderDrawer({
                   type="button"
                   onClick={handleAssignLoad}
                   disabled={isAssigning || isOverLimit || !clientId}
-                  title={isOverLimit ? 'Cannot assign: Client exceeds credit limit' : 'Execute action.load.assign'}
+                  title={isOverLimit ? 'Cannot assign: Client exceeds credit limit' : 'Assign equipment & driver with durable outbox event'}
                   className={`flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-md font-semibold transition ${
                     isOverLimit
                       ? 'bg-destructive/15 text-destructive border border-destructive/30 cursor-not-allowed opacity-60'
@@ -472,7 +567,7 @@ export function LoadBuilderDrawer({
                   ) : (
                     <Truck className="w-3.5 h-3.5" />
                   )}
-                  Assign Load
+                  Assign Equipment & Driver
                 </button>
               </div>
             </div>
@@ -780,6 +875,16 @@ export function LoadBuilderDrawer({
         onClose={() => setIsInvoiceModalOpen(false)}
         load={load}
         onInvoiceGenerated={() => {
+          onReloadData();
+        }}
+      />
+
+      <DispatchExceptionModal
+        isOpen={isExceptionModalOpen}
+        onClose={() => setIsExceptionModalOpen(false)}
+        loadId={load.id}
+        loadNumber={(loadProps.load_number as string) || load.id}
+        onExceptionReported={() => {
           onReloadData();
         }}
       />

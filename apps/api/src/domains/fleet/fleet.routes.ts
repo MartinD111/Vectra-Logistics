@@ -10,17 +10,37 @@ import {
   listExceptions, createException, simulateException, resolveException,
 } from './dispatcher.controller';
 import {
-  reorderStopsHandler, updateStopStatusHandler, transitionLoadStatusHandler,
+  reorderStopsHandler,
+  updateStopStatusHandler,
+  transitionLoadStatusHandler,
+  assignEquipmentHandler,
+  reportExceptionHandler,
+  listWebhooksHandler,
+  createWebhookHandler,
+  updateWebhookHandler,
+  deleteWebhookHandler,
+  listWebhookLogsHandler,
+  listOutboxEventsHandler,
 } from './dispatch.controller';
 
 const router = Router();
 
 router.use(authenticateToken, requireRole(['carrier', 'admin', 'dispatcher', 'shipper']));
 
-// Dispatch operations (Phase 64)
+// Dispatch operations (Phase 64 & Phase 71)
 router.post('/loads/:loadId/stops/reorder', reorderStopsHandler);
 router.patch('/stops/:stopId/status', updateStopStatusHandler);
 router.patch('/loads/:loadId/status', transitionLoadStatusHandler);
+router.post('/loads/:loadId/assign-equipment', assignEquipmentHandler);
+router.post('/loads/:loadId/exception', reportExceptionHandler);
+
+// Dispatch Outbox & Webhooks (Phase 71)
+router.get('/dispatch/webhooks', listWebhooksHandler);
+router.post('/dispatch/webhooks', createWebhookHandler);
+router.put('/dispatch/webhooks/:id', updateWebhookHandler);
+router.delete('/dispatch/webhooks/:id', deleteWebhookHandler);
+router.get('/dispatch/webhooks/logs', listWebhookLogsHandler);
+router.get('/dispatch/outbox', listOutboxEventsHandler);
 
 // Dispatcher widgets (Phase 2 & Phase 66)
 router.get('/telematics', getTelematics);

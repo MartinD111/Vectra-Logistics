@@ -52,7 +52,63 @@ export interface LoadRecordProps {
   carrier?: string;
   driver?: string;
   vehicle_plate?: string;
+  tractor_plate?: string;
+  trailer_plate?: string;
+  carrier_email?: string;
+  driver_email?: string;
+  assigned_at?: string;
+  assigned_by?: string;
+  dispatched_at?: string;
+  completed_at?: string;
+  client?: string;
+  agreed_rate?: number;
   shipments?: string[];
   stops?: string[];
   [key: string]: unknown;
+}
+
+export type DispatchExceptionSeverity = 'warning' | 'critical';
+
+export type DispatchExceptionType =
+  | 'delay'
+  | 'breakdown'
+  | 'accident'
+  | 'aetr_violation'
+  | 'route_deviation'
+  | 'weather'
+  | 'custom';
+
+export interface DispatchExceptionPayload {
+  load_id: string;
+  load_number: string;
+  exception_type: DispatchExceptionType;
+  severity: DispatchExceptionSeverity;
+  description: string;
+  location?: string;
+  timestamp: string;
+  reported_by?: string;
+}
+
+export interface WebhookSubscription {
+  id: string;
+  company_id: string;
+  name: string;
+  url: string;
+  secret: string;
+  events: string[];
+  enabled: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface WebhookDeliveryLog {
+  id: string;
+  company_id: string;
+  subscription_id: string;
+  event_name: string;
+  event_id?: string;
+  status: 'delivered' | 'failed';
+  status_code?: number;
+  error_text?: string;
+  created_at: Date;
 }

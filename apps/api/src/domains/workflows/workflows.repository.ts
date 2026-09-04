@@ -11,8 +11,9 @@ import type {
 } from './workflows.types';
 
 class WorkflowsRepository {
-  async list(tenantId: string): Promise<WorkflowRow[]> {
-    const { rows } = await db.query<WorkflowRow>(
+  async list(tenantId: string, client?: PoolClient): Promise<WorkflowRow[]> {
+    const executor = client ?? db;
+    const { rows } = await executor.query<WorkflowRow>(
       `SELECT w.*,
               lr.status AS last_run_status,
               lr.created_at AS last_run_at
@@ -96,12 +97,14 @@ class WorkflowsRepository {
     correlationId: string;
     eventId: string;
     userId: string | null;
+    triggerType?: string;
   }): Promise<{ run: WorkflowRunRow; created: boolean }> {
+    const triggerType = input.triggerType ?? 'manual';
     const { rows } = await client.query<WorkflowRunRow>(
       `INSERT INTO workflow_runs
          (tenant_id, workflow_id, workflow_version, trigger_type, status, idempotency_key,
           correlation_id, event_id, created_by)
-       VALUES ($1, $2, $3, 'manual', 'queued', $4, $5, $6, $7)
+       VALUES ($1, $2, $3, $8, 'queued', $4, $5, $6, $7)
        ON CONFLICT (tenant_id, workflow_id, idempotency_key) DO NOTHING
        RETURNING *`,
       [
@@ -112,6 +115,7 @@ class WorkflowsRepository {
         input.correlationId,
         input.eventId,
         input.userId,
+        triggerType,
       ],
     );
     if (rows[0]) return { run: rows[0], created: true };

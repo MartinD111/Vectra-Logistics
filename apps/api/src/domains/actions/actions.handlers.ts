@@ -4,7 +4,7 @@ import { notificationsService } from '../notifications/notifications.service';
 import { workflowsService } from '../workflows/workflows.service';
 import { connectorsService } from '../connectors/connectors.service';
 import { invoicingService } from '../billing/invoicing.service';
-import { recordsRepository } from '../records/records.repository';
+import { dispatchService } from '../fleet/dispatch.service';
 import type { ActionHandlerFn, ActionKind } from './actions.types';
 
 /**
@@ -78,36 +78,46 @@ export const ACTION_HANDLERS: Record<ActionKind, ActionHandlerFn> = {
     const clientId = input.client_id as string | undefined;
     const loadAmount = typeof input.load_amount === 'number' ? input.load_amount : 0;
     const companyId = requireCompanyId(ctx);
+    const userId = ctx.user?.id;
+
+    if (input.load_id) {
+      const result = await dispatchService.assignEquipmentAndDriver(
+        companyId,
+        input.load_id as string,
+        {
+          carrier_name: (input.carrier_name as string) ?? undefined,
+          carrier_email: (input.carrier_email as string) ?? undefined,
+          driver_name: (input.driver_name as string) ?? undefined,
+          driver_email: (input.driver_email as string) ?? undefined,
+          tractor_plate: (input.tractor_plate as string) ?? undefined,
+          trailer_plate: (input.trailer_plate as string) ?? undefined,
+          client_id: clientId,
+          agreed_rate: loadAmount,
+        },
+        userId,
+      );
+      return {
+        status: 'success',
+        client_id: clientId ?? null,
+        event_name: 'dispatch.load.assigned',
+        payload: result.event.payload as Record<string, unknown>,
+      };
+    }
+
     if (clientId) {
       await invoicingService.assertCreditOk(clientId, companyId, loadAmount);
     }
     const loadPayload = {
-      load_id: (input.load_id as string) ?? null,
+      load_id: null,
       load_number: (input.load_number as string) ?? null,
       carrier_name: (input.carrier_name as string) ?? null,
       carrier_email: (input.carrier_email as string) ?? null,
       driver_name: (input.driver_name as string) ?? null,
       driver_email: (input.driver_email as string) ?? null,
+      tractor_plate: (input.tractor_plate as string) ?? null,
+      trailer_plate: (input.trailer_plate as string) ?? null,
       assigned_at: new Date().toISOString(),
     };
-
-    if (input.load_id) {
-      const load = await recordsRepository.findRecord(input.load_id as string, companyId);
-      if (load) {
-        const existingProps = (load.props as Record<string, unknown>) || {};
-        await recordsRepository.updateRecord(input.load_id as string, companyId, {
-          props: {
-            ...existingProps,
-            status: 'assigned',
-            client: clientId ?? existingProps.client,
-            carrier: input.carrier_name ?? existingProps.carrier,
-            driver: input.driver_name ?? existingProps.driver,
-            agreed_rate: loadAmount > 0 ? loadAmount : (existingProps.agreed_rate ?? null),
-            assigned_at: loadPayload.assigned_at,
-          },
-        });
-      }
-    }
 
     return {
       status: 'success',

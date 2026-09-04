@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, Plus, Search, X, Zap } from 'lucide-react';
+import { Bell, Plus, Search, Truck, X, Zap } from 'lucide-react';
 import { WorkflowNode } from './WorkflowBuilder';
 import { useState } from 'react';
 
@@ -14,6 +14,16 @@ const AVAILABLE_NODES: Omit<WorkflowNode, 'id'>[] = [
     iconColor: 'text-yellow-500',
     iconBg: 'bg-yellow-100 dark:bg-yellow-900/30',
     config: {},
+  },
+  {
+    type: 'trigger',
+    kind: 'trigger.dispatch',
+    title: 'Dispatch Event',
+    description: 'Runs automatically when a load is assigned, dispatched, completed, or triggers an exception.',
+    icon: Truck,
+    iconColor: 'text-indigo-500',
+    iconBg: 'bg-indigo-100 dark:bg-indigo-900/30',
+    config: { event_name: 'dispatch.load.assigned' },
   },
   {
     type: 'action',

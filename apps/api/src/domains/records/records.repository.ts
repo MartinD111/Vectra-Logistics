@@ -205,7 +205,8 @@ class RecordsRepository {
   async updateRecord(id: string, companyId: string, patch: Partial<{
     props: Record<string, unknown>; body: Record<string, unknown>;
     parent_record_id: string | null; sort_order: number;
-  }>): Promise<CollectionRecordRow | null> {
+  }>, client?: PoolClient): Promise<CollectionRecordRow | null> {
+    const queryExecutor = client ?? db;
     const sets: string[] = [];
     const params: unknown[] = [id, companyId];
     for (const [col, val] of Object.entries(patch)) {
@@ -215,7 +216,7 @@ class RecordsRepository {
     }
     if (sets.length === 0) return this.findRecord(id, companyId);
     sets.push('updated_at = NOW()');
-    const { rows } = await db.query<CollectionRecordRow>(
+    const { rows } = await queryExecutor.query<CollectionRecordRow>(
       `UPDATE collection_records SET ${sets.join(', ')} WHERE id = $1 AND company_id = $2 RETURNING *`, params);
     return rows[0] ?? null;
   }

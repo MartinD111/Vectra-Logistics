@@ -6,6 +6,20 @@ const ManualTriggerNodeSchema = z.object({
   config: z.record(z.string(), z.never()).default({}),
 });
 
+const DispatchTriggerNodeSchema = z.object({
+  id: z.string().min(1),
+  kind: z.literal('trigger.dispatch'),
+  config: z.object({
+    event_name: z.enum([
+      'dispatch.load.assigned',
+      'dispatch.load.dispatched',
+      'dispatch.load.completed',
+      'dispatch.exception.alert',
+      'dispatch.*',
+    ]).default('dispatch.load.assigned'),
+  }),
+});
+
 const NotificationActionNodeSchema = z.object({
   id: z.string().min(1),
   kind: z.literal('action.notification.create'),
@@ -18,7 +32,7 @@ const NotificationActionNodeSchema = z.object({
 
 export const WorkflowGraphSchema = z.object({
   version: z.literal(1),
-  nodes: z.array(z.union([ManualTriggerNodeSchema, NotificationActionNodeSchema])).min(2),
+  nodes: z.array(z.union([ManualTriggerNodeSchema, DispatchTriggerNodeSchema, NotificationActionNodeSchema])).min(2),
   edges: z.array(z.object({ from: z.string().min(1), to: z.string().min(1) })),
 });
 

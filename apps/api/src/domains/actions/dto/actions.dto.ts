@@ -58,6 +58,8 @@ const ActionLoadAssignInputSchema = z.object({
   carrier_email: z.string().optional(),
   driver_name: z.string().optional(),
   driver_email: z.string().optional(),
+  tractor_plate: z.string().optional(),
+  trailer_plate: z.string().optional(),
 });
 
 const ActionLoadAssignOutputSchema = z.object({

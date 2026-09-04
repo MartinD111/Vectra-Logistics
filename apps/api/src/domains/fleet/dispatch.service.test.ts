@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { dispatchService } from './dispatch.service';
 import { recordsRepository } from '../records/records.repository';
 import { AppError } from '../../core/errors/AppError';
+import { db } from '../../core/db';
 import type { CollectionRecordRow } from '../records/records.types';
 
 function createMockRecord(id: string, props: Record<string, unknown> = {}): CollectionRecordRow {
@@ -117,6 +118,12 @@ describe('DispatchService', () => {
     it('allows valid lifecycle progression', async () => {
       const draftLoad = createMockRecord('load-1', { load_number: 'LD-1', status: 'draft' });
       mock.method(recordsRepository, 'findRecord', async () => draftLoad);
+
+      const mockClient = {
+        query: async () => ({ rows: [] }),
+        release: () => {},
+      };
+      mock.method(db, 'connect', async () => mockClient as any);
 
       let savedPatch: any = null;
       mock.method(recordsRepository, 'updateRecord', async (id: string, companyId: string, patch: any) => {

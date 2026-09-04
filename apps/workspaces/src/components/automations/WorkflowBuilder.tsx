@@ -10,12 +10,13 @@ import {
   MoreHorizontal,
   Plus,
   Settings,
+  Truck,
   X,
   Zap,
 } from 'lucide-react';
 
 export type NodeType = 'trigger' | 'action';
-export type WorkflowNodeKind = 'trigger.manual' | 'action.notification.create';
+export type WorkflowNodeKind = 'trigger.manual' | 'trigger.dispatch' | 'action.notification.create';
 
 export interface WorkflowNode {
   id: string;
@@ -30,6 +31,12 @@ export interface WorkflowNode {
     title?: string;
     body?: string;
     target?: 'self';
+    event_name?:
+      | 'dispatch.load.assigned'
+      | 'dispatch.load.dispatched'
+      | 'dispatch.load.completed'
+      | 'dispatch.exception.alert'
+      | 'dispatch.*';
   };
 }
 
@@ -60,22 +67,80 @@ const defaultNodes: WorkflowNode[] = [
 
 export function nodesFromWorkflow(workflow: Workflow | null): WorkflowNode[] {
   if (!workflow) return defaultNodes;
-  const action = workflow.graph.nodes.find((node) => node.kind === 'action.notification.create');
-  return defaultNodes.map((node) => {
-    if (node.kind !== 'action.notification.create' || !action || action.kind !== 'action.notification.create') {
-      return node;
-    }
-    return {
-      ...node,
-      id: action.id,
-      config: action.config,
-    };
-  });
+  const dispatchTrigger = workflow.graph.nodes.find((n) => n.kind === 'trigger.dispatch');
+  const manualTrigger = workflow.graph.nodes.find((n) => n.kind === 'trigger.manual');
+  const action = workflow.graph.nodes.find((n) => n.kind === 'action.notification.create');
+
+  const triggerNode: WorkflowNode = dispatchTrigger
+    ? {
+        id: dispatchTrigger.id,
+        type: 'trigger',
+        kind: 'trigger.dispatch',
+        title: 'Dispatch Event',
+        description: 'Runs on dispatch event emission.',
+        icon: Truck,
+        iconColor: 'text-indigo-500',
+        iconBg: 'bg-indigo-100 dark:bg-indigo-900/30',
+        config: { event_name: dispatchTrigger.config.event_name },
+      }
+    : {
+        id: manualTrigger?.id || 'trigger-1',
+        type: 'trigger',
+        kind: 'trigger.manual',
+        title: 'Manual Trigger',
+        description: 'Runs when a dispatcher clicks Run Now.',
+        icon: Zap,
+        iconColor: 'text-yellow-500',
+        iconBg: 'bg-yellow-100 dark:bg-yellow-900/30',
+        config: {},
+      };
+
+  const actionNode: WorkflowNode = {
+    id: action?.id || 'notify-1',
+    type: 'action',
+    kind: 'action.notification.create',
+    title: 'Create Notification',
+    description: 'Sends an in-app notification to the current user.',
+    icon: Bell,
+    iconColor: 'text-blue-500',
+    iconBg: 'bg-blue-100 dark:bg-blue-900/30',
+    config: action ? action.config : { title: 'Workflow ran', body: 'Manual workflow completed.', target: 'self' },
+  };
+
+  return [triggerNode, actionNode];
 }
 
 export function builderGraphFromState(nodes: WorkflowNode[]): WorkflowGraphV1 {
-  const trigger = nodes.find((node) => node.kind === 'trigger.manual') ?? defaultNodes[0];
+  const dispatchTrigger = nodes.find((node) => node.kind === 'trigger.dispatch');
+  const manualTrigger = nodes.find((node) => node.kind === 'trigger.manual');
   const action = nodes.find((node) => node.kind === 'action.notification.create') ?? defaultNodes[1];
+
+  if (dispatchTrigger) {
+    return {
+      version: 1,
+      nodes: [
+        {
+          id: dispatchTrigger.id,
+          kind: 'trigger.dispatch',
+          config: {
+            event_name: dispatchTrigger.config.event_name || 'dispatch.load.assigned',
+          },
+        },
+        {
+          id: action.id,
+          kind: 'action.notification.create',
+          config: {
+            title: action.config.title || 'Dispatch Alert',
+            body: action.config.body || undefined,
+            target: 'self',
+          },
+        },
+      ],
+      edges: [{ from: dispatchTrigger.id, to: action.id }],
+    };
+  }
+
+  const trigger = manualTrigger ?? defaultNodes[0];
   return {
     version: 1,
     nodes: [
@@ -131,6 +196,16 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
     )));
   }
 
+  function updateTriggerConfig(key: 'event_name', value: string) {
+    onNodesChange(
+      nodes.map((node) =>
+        node.kind === 'trigger.dispatch'
+          ? { ...node, config: { ...node.config, [key]: value as any } }
+          : node
+      )
+    );
+  }
+
   const selected = nodes.find((node) => node.id === selectedNode);
 
   return (
@@ -138,8 +213,27 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
       <NodeSidebar
         isOpen={isSidebarOpen}
         onSelectNode={(node) => {
-          if (!nodes.some((existing) => existing.kind === node.kind)) {
-            onNodesChange([...nodes, { ...node, id: `${node.kind}-${Date.now()}` }]);
+          if (node.type === 'trigger') {
+            const nonTriggers = nodes.filter((n) => n.type !== 'trigger');
+            const newNode: WorkflowNode = {
+              ...node,
+              id: `${node.kind}-${Date.now()}`,
+              type: 'trigger',
+              kind: node.kind as WorkflowNodeKind,
+            };
+            onNodesChange([newNode, ...nonTriggers]);
+            setSelectedNode(newNode.id);
+          } else {
+            if (!nodes.some((existing) => existing.kind === node.kind)) {
+              const newNode: WorkflowNode = {
+                ...node,
+                id: `${node.kind}-${Date.now()}`,
+                type: 'action',
+                kind: node.kind as WorkflowNodeKind,
+              };
+              onNodesChange([...nodes, newNode]);
+              setSelectedNode(newNode.id);
+            }
           }
         }}
         onClose={() => setIsSidebarOpen(false)}
@@ -239,6 +333,66 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
               className="mt-1 w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg py-2 px-3 text-sm focus:ring-2 focus:ring-primary-500 dark:text-white"
             />
           </label>
+        </div>
+      )}
+
+      {selected?.kind === 'trigger.dispatch' && (
+        <div className="w-80 bg-white dark:bg-dark-card border-l border-gray-200 dark:border-dark-border p-5 space-y-4">
+          <div>
+            <h2 className="font-black text-gray-900 dark:text-white">Dispatch Event Trigger</h2>
+            <p className="text-xs text-gray-500 mt-1">
+              Fires automatically when a dispatch event is published via the outbox engine.
+            </p>
+          </div>
+          <label className="block">
+            <span className="text-xs font-bold uppercase text-gray-500">Event Subscription</span>
+            <select
+              value={selected.config.event_name ?? 'dispatch.load.assigned'}
+              onChange={(event) => updateTriggerConfig('event_name', event.target.value)}
+              className="mt-1 w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg py-2 px-3 text-sm focus:ring-2 focus:ring-primary-500 dark:text-white"
+            >
+              <option value="dispatch.load.assigned">Load Assigned (Equipment Attached)</option>
+              <option value="dispatch.load.dispatched">Load Dispatched (In Transit)</option>
+              <option value="dispatch.load.completed">Load Completed (Delivered)</option>
+              <option value="dispatch.exception.alert">Dispatch Exception Alert</option>
+              <option value="dispatch.*">Any Dispatch Event (dispatch.*)</option>
+            </select>
+          </label>
+
+          <div className="pt-2 border-t border-gray-100 dark:border-dark-border">
+            <span className="text-xs font-bold uppercase text-gray-500 block mb-2">Available Template Variables</span>
+            <p className="text-xs text-gray-500 mb-2.5">
+              Click a variable to insert into the notification action body:
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                '{{load_number}}',
+                '{{carrier_name}}',
+                '{{driver_name}}',
+                '{{tractor_plate}}',
+                '{{trailer_plate}}',
+                '{{exception_type}}',
+                '{{severity}}',
+                '{{location}}',
+              ].map((pill) => (
+                <button
+                  key={pill}
+                  type="button"
+                  onClick={() => {
+                    const actionNode = nodes.find((n) => n.kind === 'action.notification.create');
+                    if (actionNode) {
+                      const curBody = actionNode.config.body || '';
+                      updateActionConfig('body', curBody ? `${curBody} ${pill}` : pill);
+                    }
+                  }}
+                  className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 font-mono text-[11px] rounded border border-indigo-200 dark:border-indigo-800 transition"
+                  title="Click to append to notification body"
+                >
+                  {pill}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>

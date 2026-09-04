@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v10.0
 milestone_name: milestone
 status: Ready to plan
-last_updated: "2026-09-04T08:08:00.000Z"
+last_updated: "2026-09-04T13:00:00.000Z"
 progress:
   total_phases: 9
-  completed_phases: 7
-  total_plans: 14
-  completed_plans: 12
-  percent: 86
+  completed_phases: 8
+  total_plans: 16
+  completed_plans: 14
+  percent: 88
 ---
 
 # Project State
@@ -22,19 +22,19 @@ See: `.planning/PROJECT.md` and `.planning/ROADMAP.md`.
 
 ## Current Position
 
-Phase: 70 (Carrier EDI 210 Freight Invoicing) — COMPLETE
+Phase: 72 (Vertical Slice E2E Verification & Playbook) — READY TO PLAN
 Milestone v10.0 (Carrier EDI, Direct Telematics & Dispatching Vertical Slice) is **ACTIVE**.
-Phases 64, 65, 66, 67, 68, 69, and 70 are completed.
+Phases 64, 65, 66, 67, 68, 69, 70, and 71 are completed.
 
 ## Current Phase Reference
 
-- Phase: 70
-- Name: Carrier EDI 210 Freight Invoicing
-- Requirements: EDI-04
-- Status: Complete (2/2 plans executed and verified)
+- Phase: 71
+- Name: Dispatch Outbox Events & Automations
+- Requirements: DISPATCH-04, EXEC-01, EXEC-02
+- Status: Complete (2/2 plans executed)
 - Plans:
-  - `70-01-PLAN.md`: Carrier EDI 210 Engine, Parser, Serializer, Migration, Service & Routes (Complete)
-  - `70-02-PLAN.md`: Dispatcher Freight Invoicing UI, EDI 210 Invoice Modal, Import Modal & Dispatch Integration (Complete)
+  - `71-01-PLAN.md`: Complete — Dispatch Outbox Events Spine, Equipment Assignment, Automations Projector & Webhooks
+  - `71-02-PLAN.md`: Complete — Dispatcher Equipment Assignment UI, Exception Reporting, Workflow Trigger & Automations Drawer
 
 ## Completed Phases in Milestone v10.0
 
@@ -45,6 +45,7 @@ Phases 64, 65, 66, 67, 68, 69, and 70 are completed.
 - **Phase 68**: Carrier EDI 204 & 990 Engine — Complete (2026-09-03)
 - **Phase 69**: Carrier EDI 214 Shipment Status Exchange — Complete (2026-09-04)
 - **Phase 70**: Carrier EDI 210 Freight Invoicing — Complete (2026-09-04)
+- **Phase 71**: Dispatch Outbox Events & Automations — Complete (2026-09-04)
 
 ## Archived Milestone Reference
 
@@ -55,4 +56,5 @@ Phases 64, 65, 66, 67, 68, 69, and 70 are completed.
 
 ## Operator Next Steps
 
-- Plan Phase 71: Dispatch Outbox Events & Automations (`/gsd-plan-phase 71`)
+- Plan Phase 72: Vertical Slice E2E Verification & Playbook (`/gsd-plan-phase 72`)
+

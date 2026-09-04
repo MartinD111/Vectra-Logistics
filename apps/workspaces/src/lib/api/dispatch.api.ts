@@ -23,6 +23,61 @@ export const VALID_LOAD_TRANSITIONS: Record<LoadLifecycleStatus, LoadLifecycleSt
   cancelled: ['draft'],
 };
 
+export interface AssignEquipmentPayload {
+  carrier_name?: string;
+  carrier_email?: string;
+  driver_name?: string;
+  driver_email?: string;
+  tractor_plate?: string;
+  trailer_plate?: string;
+  client_id?: string;
+  agreed_rate?: number;
+}
+
+export interface ReportExceptionPayload {
+  exception_type: 'delay' | 'breakdown' | 'accident' | 'aetr_violation' | 'route_deviation' | 'weather' | 'custom';
+  severity: 'warning' | 'critical';
+  description: string;
+  location?: string;
+}
+
+export interface WebhookSubscription {
+  id: string;
+  company_id: string;
+  name: string;
+  url: string;
+  secret?: string;
+  events: string[];
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WebhookDeliveryLog {
+  id: string;
+  company_id: string;
+  subscription_id: string;
+  event_name: string;
+  event_id?: string | null;
+  status: 'delivered' | 'failed';
+  status_code?: number | null;
+  error_text?: string | null;
+  created_at: string;
+}
+
+export interface DispatchOutboxEvent {
+  id: string;
+  tenant_id: string;
+  event_id: string;
+  event_name: string;
+  object_type: string;
+  object_id: string;
+  payload: Record<string, unknown>;
+  status: string;
+  created_at: string;
+  published_at?: string | null;
+}
+
 export const dispatchApi = {
   async reorderStops(loadId: string, stopIds: string[]): Promise<{
     success: boolean;
@@ -55,5 +110,44 @@ export const dispatchApi = {
       status,
       note,
     });
+  },
+
+  async assignEquipment(
+    loadId: string,
+    payload: AssignEquipmentPayload
+  ): Promise<{ success: boolean; load: CollectionRecord; event_id: string }> {
+    return apiFetch(`/api/v1/fleet/loads/${loadId}/assign-equipment`, 'POST', payload);
+  },
+
+  async reportException(
+    loadId: string,
+    payload: ReportExceptionPayload
+  ): Promise<{ success: boolean; load: CollectionRecord; event_id: string }> {
+    return apiFetch(`/api/v1/fleet/loads/${loadId}/exception`, 'POST', payload);
+  },
+
+  async listWebhooks(): Promise<{ subscriptions: WebhookSubscription[] }> {
+    return apiFetch('/api/v1/fleet/dispatch/webhooks', 'GET');
+  },
+
+  async createWebhook(payload: {
+    name: string;
+    url: string;
+    events?: string[];
+    secret?: string;
+  }): Promise<{ subscription: WebhookSubscription }> {
+    return apiFetch('/api/v1/fleet/dispatch/webhooks', 'POST', payload);
+  },
+
+  async deleteWebhook(id: string): Promise<{ success: boolean }> {
+    return apiFetch(`/api/v1/fleet/dispatch/webhooks/${id}`, 'DELETE');
+  },
+
+  async listWebhookLogs(limit: number = 25): Promise<{ logs: WebhookDeliveryLog[] }> {
+    return apiFetch(`/api/v1/fleet/dispatch/webhooks/logs?limit=${limit}`, 'GET');
+  },
+
+  async listDispatchOutbox(limit: number = 25): Promise<{ events: DispatchOutboxEvent[] }> {
+    return apiFetch(`/api/v1/fleet/dispatch/outbox?limit=${limit}`, 'GET');
   },
 };

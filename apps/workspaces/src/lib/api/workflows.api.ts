@@ -8,6 +8,18 @@ export interface WorkflowGraphV1 {
   version: 1;
   nodes: Array<
     | { id: string; kind: 'trigger.manual'; config: Record<string, never> }
+    | {
+        id: string;
+        kind: 'trigger.dispatch';
+        config: {
+          event_name:
+            | 'dispatch.load.assigned'
+            | 'dispatch.load.dispatched'
+            | 'dispatch.load.completed'
+            | 'dispatch.exception.alert'
+            | 'dispatch.*';
+        };
+      }
     | { id: string; kind: 'action.notification.create'; config: { title: string; body?: string; target: 'self' } }
   >;
   edges: Array<{ from: string; to: string }>;

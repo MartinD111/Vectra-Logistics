@@ -22,26 +22,26 @@
 - [x] **DISPATCH-01**: User can create, manage, and query shipments and loads as first-class collection records with complete lifecycle states (`draft`, `assigned`, `dispatched`, `in_transit`, `delivered`, `completed`, `cancelled`).
 - [x] **DISPATCH-02**: Dispatcher can use a load builder to define, reorder, and sequence multi-stop pickup and delivery points with manual stop status overrides.
 - [x] **DISPATCH-03**: System enforces credit-risk semaphore guard during load assignment: displays visual warning for at-risk clients and hard-blocks over-limit client assignments with HTTP 403 via `action.load.assign`.
-- [ ] **DISPATCH-04**: Dispatcher can assign carriers, drivers, and fleet equipment (tractor/trailer) to loads with automatic assignment auditing.
+- [x] **DISPATCH-04**: Dispatcher can assign carriers, drivers, and fleet equipment (tractor/trailer) to loads with automatic assignment auditing.
 
 ## Direct Telematics & Tachograph (TELEM)
 
-- [ ] **TELEM-01**: System provides direct connector integration and webhook handling for Samsara and Geotab telematics feeds, with live polling fallback.
-- [ ] **TELEM-02**: System automatically triggers stop arrival and departure events based on telematics geofence entries and exits.
-- [ ] **TELEM-03**: System calculates real-time driver tachograph / AETR (EC 561-2006) driving-hour compliance (continuous driving, daily/weekly limits, remaining time, warning and violation flags).
-- [ ] **TELEM-04**: Dispatcher can monitor fleet on an interactive Leaflet tracking map displaying active loads, GPS coordinates, corridor routes, ETA progression, and vehicle status markers.
+- [x] **TELEM-01**: System provides direct connector integration and webhook handling for Samsara and Geotab telematics feeds, with live polling fallback.
+- [x] **TELEM-02**: System automatically triggers stop arrival and departure events based on telematics geofence entries and exits.
+- [x] **TELEM-03**: System calculates real-time driver tachograph / AETR (EC 561-2006) driving-hour compliance (continuous driving, daily/weekly limits, remaining time, warning and violation flags).
+- [x] **TELEM-04**: Dispatcher can monitor fleet on an interactive Leaflet tracking map displaying active loads, GPS coordinates, corridor routes, ETA progression, and vehicle status markers.
 
 ## Carrier EDI Exchange (EDI)
 
-- [ ] **EDI-01**: System provides an ANSI ASC X12 EDI 204 (Motor Carrier Load Tender) engine supporting generation of outbound tenders and parsing/validation of inbound tenders.
-- [ ] **EDI-02**: System supports EDI 990 (Response to a Load Tender) to process tender acceptances and rejections, updating load status accordingly.
-- [ ] **EDI-03**: System generates and ingests EDI 214 (Transportation Carrier Shipment Status Message) for automated milestone check-ins, location timestamps, and exception reporting.
-- [ ] **EDI-04**: System generates EDI 210 (Motor Carrier Freight Details and Invoice) from delivered loads with line items, accessorial charges, and fuel surcharges.
+- [x] **EDI-01**: System provides an ANSI ASC X12 EDI 204 (Motor Carrier Load Tender) engine supporting generation of outbound tenders and parsing/validation of inbound tenders.
+- [x] **EDI-02**: System supports EDI 990 (Response to a Load Tender) to process tender acceptances and rejections, updating load status accordingly.
+- [x] **EDI-03**: System generates and ingests EDI 214 (Transportation Carrier Shipment Status Message) for automated milestone check-ins, location timestamps, and exception reporting.
+- [x] **EDI-04**: System generates EDI 210 (Motor Carrier Freight Details and Invoice) from delivered loads with line items, accessorial charges, and fuel surcharges.
 
 ## Execution & Notifications (EXEC)
 
-- [ ] **EXEC-01**: Dispatch actions emit durable outbox events (`dispatch.load.assigned`, `dispatch.load.dispatched`, `dispatch.load.completed`, `dispatch.exception.alert`).
-- [ ] **EXEC-02**: Dispatch events trigger automated notifications and workflow automations (including carrier/shipper email notifications and webhook dispatches).
+- [x] **EXEC-01**: Dispatch actions emit durable outbox events (`dispatch.load.assigned`, `dispatch.load.dispatched`, `dispatch.load.completed`, `dispatch.exception.alert`).
+- [x] **EXEC-02**: Dispatch events trigger automated notifications and workflow automations (including carrier/shipper email notifications and webhook dispatches).
 
 ## Verification & Documentation (VERIF)
 

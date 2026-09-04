@@ -195,9 +195,7 @@ async function projectActivityEvent(client: PoolClient, event: EventOutboxRow): 
   );
 }
 
-async function projectDispatchLoadAssigned(client: PoolClient, event: EventOutboxRow): Promise<void> {
-  await projectActivityEvent(client, event);
-}
+import { projectDispatchEvent } from '../../domains/fleet/dispatch-events.projector';
 
 // Name-to-handler dispatch table for projecting durable outbox events into read-model
 // side effects (e.g. activity_events). Static, project-authored object literal — never
@@ -205,7 +203,10 @@ async function projectDispatchLoadAssigned(client: PoolClient, event: EventOutbo
 // Phase 35's registry refactor requirement, precedent for Plan 35-04's ACTION_HANDLERS).
 const EVENT_PROJECTORS: Record<string, (client: PoolClient, event: EventOutboxRow) => Promise<void>> = {
   'records.collection.created': projectActivityEvent,
-  'dispatch.load.assigned': projectDispatchLoadAssigned,
+  'dispatch.load.assigned': projectDispatchEvent,
+  'dispatch.load.dispatched': projectDispatchEvent,
+  'dispatch.load.completed': projectDispatchEvent,
+  'dispatch.exception.alert': projectDispatchEvent,
 };
 
 export async function publishDurableEvent(event: EventOutboxRow): Promise<void> {
