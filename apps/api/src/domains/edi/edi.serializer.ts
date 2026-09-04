@@ -11,6 +11,11 @@ import {
   OidSegment,
   L3Segment,
   B1Segment,
+  B10Segment,
+  At7Segment,
+  Ms1Segment,
+  Ms2Segment,
+  Edi214MilestoneLoop,
 } from './edi.types';
 
 export interface EnvelopeOptions {
@@ -290,6 +295,81 @@ export class EdiSerializer {
   formatB1(b1: B1Segment): string {
     return this.formatSegment('B1', [b1.scac, b1.shipmentId, b1.date, b1.actionCode]);
   }
+
+  /**
+   * Format B10 Beginning Segment for 214 Shipment Status Message
+   */
+  formatB10(b10: B10Segment): string {
+    return this.formatSegment('B10', [
+      b10.referenceId,
+      b10.shipmentId,
+      b10.scac,
+      b10.inquiringPartyRef || '',
+    ]);
+  }
+
+  /**
+   * Format AT7 Shipment Status Details Segment
+   */
+  formatAt7(at7: At7Segment): string {
+    return this.formatSegment('AT7', [
+      at7.statusCode,
+      at7.statusReasonCode || '',
+      at7.appointmentStatusCode || '',
+      at7.appointmentReasonCode || '',
+      at7.date,
+      at7.time,
+      at7.timeCode || 'LT',
+    ]);
+  }
+
+  /**
+   * Format MS1 Location Details Segment
+   */
+  formatMs1(ms1: Ms1Segment): string {
+    return this.formatSegment('MS1', [ms1.city, ms1.state || '', ms1.country || '']);
+  }
+
+  /**
+   * Format MS2 Equipment Details Segment
+   */
+  formatMs2(ms2: Ms2Segment): string {
+    return this.formatSegment('MS2', [ms2.scac, ms2.equipmentNumber]);
+  }
+
+  /**
+   * Format EDI 214 Milestone Loop (LX, AT7, MS1, MS2, K1, L11)
+   */
+  format214Milestone(milestone: Edi214MilestoneLoop): string[] {
+    const lines: string[] = [];
+    lines.push(this.formatSegment('LX', [milestone.lx]));
+    lines.push(this.formatAt7(milestone.at7));
+
+    if (milestone.ms1) {
+      lines.push(this.formatMs1(milestone.ms1));
+    }
+
+    if (milestone.ms2) {
+      lines.push(this.formatMs2(milestone.ms2));
+    }
+
+    if (milestone.remarks) {
+      for (const remark of milestone.remarks) {
+        if (remark) {
+          lines.push(this.formatSegment('K1', [remark]));
+        }
+      }
+    }
+
+    if (milestone.references) {
+      for (const ref of milestone.references) {
+        lines.push(this.formatL11(ref));
+      }
+    }
+
+    return lines;
+  }
+
 
   /**
    * Build complete ANSI ASC X12 document wrapped in ISA/GS and GE/IEA envelopes.

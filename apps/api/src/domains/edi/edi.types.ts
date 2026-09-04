@@ -242,3 +242,87 @@ export interface Generate990Dto {
   receiverId?: string;
   testFlag?: boolean;
 }
+
+export interface B10Segment {
+  referenceId: string; // B1001 Reference Identification (e.g. Load Number or BOL)
+  shipmentId: string; // B1002 Shipment Identification Number
+  scac: string; // B1003 Standard Carrier Alpha Code
+  inquiringPartyRef?: string; // B1004
+}
+
+export interface At7Segment {
+  statusCode: string; // AT701: 'AF' | 'X3' | 'X1' | 'D1' | 'X6' | 'AG' | 'SD' | 'CD' | string
+  statusReasonCode?: string; // AT702: 'NS' | 'NA' | 'TC' | 'MD' | 'WO' | 'HB' | 'A1' | string
+  appointmentStatusCode?: string; // AT703
+  appointmentReasonCode?: string; // AT704
+  date: string; // AT705: CCYYMMDD
+  time: string; // AT706: HHMM
+  timeCode?: string; // AT707: 'LT' | 'UT'
+}
+
+export interface Ms1Segment {
+  city: string; // MS101
+  state?: string; // MS102
+  country?: string; // MS103
+}
+
+export interface Ms2Segment {
+  scac: string; // MS201
+  equipmentNumber: string; // MS202
+}
+
+export interface Edi214MilestoneLoop {
+  lx: number;
+  at7: At7Segment;
+  ms1?: Ms1Segment;
+  ms2?: Ms2Segment;
+  remarks?: string[];
+  references?: L11Segment[];
+}
+
+export interface Edi214ParsedDocument {
+  isa: IsaEnvelope;
+  gs: GsEnvelope;
+  st: StEnvelope;
+  b10: B10Segment;
+  references: L11Segment[];
+  entities: PartyEntity[];
+  milestones: Edi214MilestoneLoop[];
+  segmentCount: number;
+  controlNumber: string;
+}
+
+export interface Generate214Dto {
+  loadId?: string;
+  stopId?: string;
+  statusCode: string; // 'AF' | 'X3' | 'X1' | 'D1' | 'X6' | 'SD' | string
+  reasonCode?: string; // 'NS' | 'TC' | 'MD' | 'WO' | 'HB' | string
+  city?: string;
+  country?: string;
+  remarks?: string;
+  timestamp?: string; // ISO string
+  senderId?: string;
+  receiverId?: string;
+  carrierScac?: string;
+  testFlag?: boolean;
+}
+
+export interface Import214Dto {
+  rawEdi: string;
+}
+
+export interface Validate214Dto {
+  rawEdi: string;
+}
+
+export interface TrackingMilestone {
+  id: string;
+  code: string;
+  description: string;
+  timestamp: string;
+  location?: string;
+  exception: boolean;
+  reason?: string;
+  source: string;
+}
+

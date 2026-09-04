@@ -17,6 +17,12 @@ import {
   OidSegment,
   L3Segment,
   B1Segment,
+  B10Segment,
+  At7Segment,
+  Ms1Segment,
+  Ms2Segment,
+  Edi214MilestoneLoop,
+  Edi214ParsedDocument,
   EdiParsedStop,
 } from './edi.types';
 
@@ -533,6 +539,302 @@ export class EdiParser {
       warnings,
       segmentCount: document.segmentCount,
       transactionType: '990',
+    };
+
+    return { document, validation };
+  }
+
+  /**
+   * Parse a B10 beginning segment for 214 Shipment Status
+   */
+  parseB10(elements: string[]): B10Segment {
+    return {
+      referenceId: elements[1] || '',
+      shipmentId: elements[2] || '',
+      scac: elements[3] || '',
+      inquiringPartyRef: elements[4] || undefined,
+    };
+  }
+
+  /**
+   * Parse an AT7 shipment status details segment
+   */
+  parseAt7(elements: string[]): At7Segment {
+    return {
+      statusCode: elements[1] || '',
+      statusReasonCode: elements[2] || undefined,
+      appointmentStatusCode: elements[3] || undefined,
+      appointmentReasonCode: elements[4] || undefined,
+      date: elements[5] || '',
+      time: elements[6] || '',
+      timeCode: elements[7] || 'LT',
+    };
+  }
+
+  /**
+   * Parse an MS1 location details segment
+   */
+  parseMs1(elements: string[]): Ms1Segment {
+    return {
+      city: elements[1] || '',
+      state: elements[2] || undefined,
+      country: elements[3] || undefined,
+    };
+  }
+
+  /**
+   * Parse an MS2 equipment details segment
+   */
+  parseMs2(elements: string[]): Ms2Segment {
+    return {
+      scac: elements[1] || '',
+      equipmentNumber: elements[2] || '',
+    };
+  }
+
+  /**
+   * Parse an ANSI ASC X12 214 Transportation Carrier Shipment Status Message document
+   */
+  parse214(rawEdi: string): { document: Edi214ParsedDocument; validation: EdiValidationResult } {
+    const { segments } = this.tokenize(rawEdi);
+    const errors: string[] = [];
+    const warnings: string[] = [];
+
+    let isa: IsaEnvelope = {
+      authQualifier: '00',
+      authInfo: '',
+      securityQualifier: '00',
+      securityInfo: '',
+      senderQualifier: 'ZZ',
+      senderId: 'UNKNOWN',
+      receiverQualifier: 'ZZ',
+      receiverId: 'UNKNOWN',
+      date: '',
+      time: '',
+      repetitionSeparator: 'U',
+      controlVersion: '00401',
+      controlNumber: '000000001',
+      ackRequested: '0',
+      usageIndicator: 'P',
+      componentSeparator: ':',
+    };
+
+    let gs: GsEnvelope = {
+      functionalCode: 'QM',
+      senderCode: 'UNKNOWN',
+      receiverCode: 'UNKNOWN',
+      date: '',
+      time: '',
+      groupControlNumber: '1',
+      responsibleAgency: 'X',
+      version: '004010',
+    };
+
+    let st: StEnvelope = {
+      transactionSetId: '214',
+      controlNumber: '0001',
+    };
+
+    let b10: B10Segment = {
+      referenceId: '',
+      shipmentId: '',
+      scac: '',
+    };
+
+    const references: L11Segment[] = [];
+    const entities: PartyEntity[] = [];
+    const milestones: Edi214MilestoneLoop[] = [];
+
+    let currentEntity: PartyEntity | null = null;
+    let currentMilestone: Edi214MilestoneLoop | null = null;
+    let stIndex = -1;
+    let seIndex = -1;
+
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      const tag = seg[0].toUpperCase();
+
+      switch (tag) {
+        case 'ISA':
+          isa = this.parseIsa(seg);
+          break;
+
+        case 'GS':
+          gs = this.parseGs(seg);
+          if (gs.functionalCode !== 'QM') {
+            warnings.push(`Expected GS functional identifier 'QM' for EDI 214, received '${gs.functionalCode}'`);
+          }
+          break;
+
+        case 'ST':
+          stIndex = i;
+          st = this.parseSt(seg);
+          if (st.transactionSetId !== '214') {
+            errors.push(`Invalid transaction set ID: '${st.transactionSetId}'. Expected 214`);
+          }
+          break;
+
+        case 'B10':
+          b10 = this.parseB10(seg);
+          break;
+
+        case 'L11':
+        case 'N9': {
+          const ref: L11Segment = {
+            refId: seg[2] || seg[1] || '',
+            refQualifier: seg[1] || 'PO',
+            description: seg[3] || undefined,
+          };
+          if (currentMilestone) {
+            currentMilestone.references = currentMilestone.references || [];
+            currentMilestone.references.push(ref);
+          } else {
+            references.push(ref);
+          }
+          break;
+        }
+
+        case 'N1':
+          if (currentEntity) {
+            entities.push(currentEntity);
+          }
+          currentEntity = {
+            n1: {
+              entityIdentifier: (seg[1] as any) || 'SH',
+              name: seg[2] || '',
+              idQualifier: seg[3] || undefined,
+              id: seg[4] || undefined,
+            },
+          };
+          break;
+
+        case 'N3':
+          if (currentEntity) {
+            currentEntity.n3 = {
+              address1: seg[1] || '',
+              address2: seg[2] || undefined,
+            };
+          }
+          break;
+
+        case 'N4':
+          if (currentEntity) {
+            currentEntity.n4 = {
+              city: seg[1] || '',
+              state: seg[2] || undefined,
+              postalCode: seg[3] || undefined,
+              country: seg[4] || undefined,
+            };
+            entities.push(currentEntity);
+            currentEntity = null;
+          }
+          break;
+
+        case 'LX':
+          if (currentMilestone) {
+            milestones.push(currentMilestone);
+          }
+          currentMilestone = {
+            lx: parseInt(seg[1], 10) || (milestones.length + 1),
+            at7: {
+              statusCode: '',
+              date: '',
+              time: '',
+            },
+            remarks: [],
+            references: [],
+          };
+          break;
+
+        case 'AT7':
+          if (!currentMilestone) {
+            currentMilestone = {
+              lx: milestones.length + 1,
+              at7: this.parseAt7(seg),
+              remarks: [],
+              references: [],
+            };
+          } else {
+            currentMilestone.at7 = this.parseAt7(seg);
+          }
+          break;
+
+        case 'MS1':
+          if (currentMilestone) {
+            currentMilestone.ms1 = this.parseMs1(seg);
+          }
+          break;
+
+        case 'MS2':
+          if (currentMilestone) {
+            currentMilestone.ms2 = this.parseMs2(seg);
+          }
+          break;
+
+        case 'K1':
+        case 'CD':
+          if (currentMilestone) {
+            currentMilestone.remarks = currentMilestone.remarks || [];
+            if (seg[1]) currentMilestone.remarks.push(seg[1]);
+            if (seg[2]) currentMilestone.remarks.push(seg[2]);
+          }
+          break;
+
+        case 'SE': {
+          seIndex = i;
+          if (currentEntity) {
+            entities.push(currentEntity);
+            currentEntity = null;
+          }
+          if (currentMilestone) {
+            milestones.push(currentMilestone);
+            currentMilestone = null;
+          }
+          const expectedCount = parseInt(seg[1], 10);
+          const actualCount = stIndex >= 0 ? seIndex - stIndex + 1 : segments.length;
+          if (expectedCount !== actualCount) {
+            warnings.push(`SE segment count mismatch: declared ${expectedCount}, actual ${actualCount}`);
+          }
+          if (seg[2] !== st.controlNumber) {
+            errors.push(`SE control number '${seg[2]}' does not match ST control number '${st.controlNumber}'`);
+          }
+          break;
+        }
+      }
+    }
+
+    if (currentMilestone) {
+      milestones.push(currentMilestone);
+    }
+
+    if (!b10.referenceId && !b10.shipmentId) {
+      errors.push('Missing mandatory B10 segment elements (Reference ID or Shipment ID)');
+    }
+    if (!b10.scac) {
+      errors.push('Missing mandatory B1003 carrier SCAC');
+    }
+    if (milestones.length === 0 || !milestones.some((m) => m.at7 && m.at7.statusCode)) {
+      errors.push('Missing mandatory AT7 shipment status segment');
+    }
+
+    const document: Edi214ParsedDocument = {
+      isa,
+      gs,
+      st,
+      b10,
+      references,
+      entities,
+      milestones,
+      segmentCount: stIndex >= 0 && seIndex >= 0 ? seIndex - stIndex + 1 : segments.length,
+      controlNumber: st.controlNumber,
+    };
+
+    const validation: EdiValidationResult = {
+      valid: errors.length === 0,
+      errors,
+      warnings,
+      segmentCount: document.segmentCount,
+      transactionType: '214',
     };
 
     return { document, validation };

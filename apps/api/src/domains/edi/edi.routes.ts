@@ -6,6 +6,10 @@ import {
   import204Handler,
   process990Handler,
   generate990Handler,
+  generate214Handler,
+  validate214Handler,
+  import214Handler,
+  getLoadMilestonesHandler,
   listTransactionsHandler,
   getTransactionHandler,
   downloadTransactionHandler,
@@ -24,6 +28,12 @@ router.post('/tender/204/import', import204Handler);
 // EDI 990 Tender Response Endpoints
 router.post('/tender/990/response', process990Handler);
 router.post('/loads/:loadId/tender/990', generate990Handler);
+
+// EDI 214 Shipment Status Endpoints
+router.post('/loads/:loadId/status/214', generate214Handler);
+router.post('/status/214/validate', validate214Handler);
+router.post('/status/214/import', import214Handler);
+router.get('/loads/:loadId/milestones', getLoadMilestonesHandler);
 
 // EDI Audit & Transaction Log Endpoints
 router.get('/transactions', listTransactionsHandler);
