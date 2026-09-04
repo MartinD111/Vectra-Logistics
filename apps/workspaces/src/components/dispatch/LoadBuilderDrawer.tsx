@@ -15,6 +15,7 @@ import {
   FileCode,
   XCircle,
   Radio,
+  Receipt,
 } from 'lucide-react';
 import {
   dispatchApi,
@@ -31,6 +32,7 @@ import { StopSequenceEditor } from './StopSequenceEditor';
 import { EdiTenderModal } from '@/components/edi/EdiTenderModal';
 import { EdiResponseModal } from '@/components/edi/EdiResponseModal';
 import { Edi214StatusModal } from '@/components/edi/Edi214StatusModal';
+import { Edi210InvoiceModal } from '@/components/edi/Edi210InvoiceModal';
 import { LoadMilestonesTimeline } from '@/components/edi/LoadMilestonesTimeline';
 
 interface LoadBuilderDrawerProps {
@@ -93,6 +95,7 @@ export function LoadBuilderDrawer({
   const [isTenderModalOpen, setIsTenderModalOpen] = useState(false);
   const [isResponseModalOpen, setIsResponseModalOpen] = useState(false);
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
 
   const tenderStatus = (loadProps.tender_status as string) || 'none';
 
@@ -654,6 +657,83 @@ export function LoadBuilderDrawer({
               onSendStatusClick={() => setIsStatusModalOpen(true)}
             />
           </div>
+
+          {/* Freight Invoicing & EDI 210 */}
+          <div className="space-y-3 pt-4 border-t border-border">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-emerald-500" />
+                <h4 className="text-sm font-semibold text-foreground">
+                  Freight Invoicing (EDI 210)
+                </h4>
+              </div>
+              {loadProps.invoice_status === 'invoiced' ? (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  Invoiced
+                </span>
+              ) : (
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {currentStatus === 'delivered' || currentStatus === 'completed'
+                    ? 'Ready to Bill'
+                    : 'Pending Delivery'}
+                </span>
+              )}
+            </div>
+
+            {loadProps.invoice_status === 'invoiced' ? (
+              <div className="p-3.5 rounded-xl bg-card border border-border space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Invoice Number:</span>
+                  <span className="font-mono font-bold text-foreground">
+                    {(loadProps.invoice_number as string) || 'INV-DRAFT'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Invoice Date:</span>
+                  <span className="font-mono text-foreground">
+                    {(loadProps.invoice_date as string) || '—'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Total Freight Amount:</span>
+                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm">
+                    €{Number(loadProps.total_freight_amount || loadProps.agreed_rate || 0).toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between pt-1 border-t border-border">
+                  <span className="text-muted-foreground">EDI 210 Status:</span>
+                  <span className="font-mono text-zinc-400 uppercase">
+                    {(loadProps.edi_210_status as string) || 'GENERATED'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsInvoiceModalOpen(true)}
+                  className="w-full mt-2 py-1.5 px-3 rounded-lg border border-border bg-muted/40 hover:bg-muted text-xs font-medium text-foreground flex items-center justify-center gap-1.5 transition"
+                >
+                  <Receipt className="w-3.5 h-3.5 text-emerald-500" />
+                  View / Edit Freight Invoice
+                </button>
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-muted/20 border border-border space-y-2.5">
+                <p className="text-xs text-muted-foreground">
+                  {currentStatus === 'delivered' || currentStatus === 'completed'
+                    ? 'Load has been successfully delivered. Ready to generate ANSI ASC X12 210 freight invoice with fuel surcharge, accessorials, and Smart-VAT.'
+                    : 'Freight invoice can be generated once the load reaches Delivered or Completed status.'}
+                </p>
+                <button
+                  type="button"
+                  disabled={currentStatus !== 'delivered' && currentStatus !== 'completed'}
+                  onClick={() => setIsInvoiceModalOpen(true)}
+                  className="w-full py-2 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center justify-center gap-2 transition shadow-sm"
+                >
+                  <Receipt className="w-3.5 h-3.5" />
+                  Generate Freight Invoice (EDI 210)
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Footer */}
@@ -691,6 +771,15 @@ export function LoadBuilderDrawer({
         onClose={() => setIsStatusModalOpen(false)}
         load={load}
         onStatusSent={() => {
+          onReloadData();
+        }}
+      />
+
+      <Edi210InvoiceModal
+        isOpen={isInvoiceModalOpen}
+        onClose={() => setIsInvoiceModalOpen(false)}
+        load={load}
+        onInvoiceGenerated={() => {
           onReloadData();
         }}
       />

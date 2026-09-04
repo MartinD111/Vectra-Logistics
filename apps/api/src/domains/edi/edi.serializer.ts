@@ -16,6 +16,13 @@ import {
   Ms1Segment,
   Ms2Segment,
   Edi214MilestoneLoop,
+  B3Segment,
+  C3Segment,
+  N7Segment,
+  L5Segment,
+  L0Segment,
+  L1Segment,
+  Edi210LineItemLoop,
 } from './edi.types';
 
 export interface EnvelopeOptions {
@@ -370,6 +377,119 @@ export class EdiSerializer {
     return lines;
   }
 
+  /**
+   * Format B3 Beginning Segment for Carrier's Invoice
+   */
+  formatB3(b3: B3Segment): string {
+    const netDue = b3.netAmountDue !== undefined ? Number(b3.netAmountDue).toFixed(2) : '';
+    return this.formatSegment('B3', [
+      b3.shipmentQualifier || '',
+      b3.invoiceNumber,
+      b3.shipmentId,
+      b3.paymentMethod || 'PP',
+      b3.weightUnit || 'K',
+      b3.invoiceDate,
+      netDue,
+      b3.correctionIndicator || '',
+      b3.deliveryDate || '',
+      b3.dateTimeQualifier || (b3.deliveryDate ? '035' : ''),
+      b3.scac,
+      b3.pickupDate || '',
+    ]);
+  }
+
+  /**
+   * Format C3 Currency Segment
+   */
+  formatC3(c3: C3Segment): string {
+    return this.formatSegment('C3', [c3.currencyCode]);
+  }
+
+  /**
+   * Format N7 Equipment Details Segment
+   */
+  formatN7(n7: N7Segment): string {
+    return this.formatSegment('N7', [
+      n7.equipmentInitial || '',
+      n7.equipmentNumber,
+      n7.weight !== undefined ? n7.weight : '',
+      n7.weightQualifier || '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      n7.equipmentDescCode || 'TL',
+    ]);
+  }
+
+  /**
+   * Format L5 Description, Marks and Numbers Segment
+   */
+  formatL5(l5: L5Segment): string {
+    return this.formatSegment('L5', [
+      l5.sequenceNumber,
+      l5.description,
+      l5.commodityCode || 'FAK',
+      l5.commodityCodeQualifier || 'N',
+    ]);
+  }
+
+  /**
+   * Format L0 Line Item - Quantity and Weight Segment
+   */
+  formatL0(l0: L0Segment): string {
+    return this.formatSegment('L0', [
+      l0.sequenceNumber,
+      l0.billedWeight !== undefined ? l0.billedWeight : '',
+      l0.weightQualifier || 'G',
+      l0.grossWeight !== undefined ? l0.grossWeight : '',
+      l0.grossWeightQualifier || 'G',
+      l0.volume !== undefined ? l0.volume : '',
+      l0.volumeUnit || '',
+      l0.ladingQuantity !== undefined ? l0.ladingQuantity : '',
+      l0.packagingCode || 'PL',
+      '',
+      l0.weightUnit || 'K',
+    ]);
+  }
+
+  /**
+   * Format L1 Rates and Charges Segment
+   */
+  formatL1(l1: L1Segment): string {
+    const rate = l1.freightRate !== undefined ? Number(l1.freightRate).toFixed(2) : '';
+    const charge = l1.chargeAmount !== undefined ? Number(l1.chargeAmount).toFixed(2) : '';
+    return this.formatSegment('L1', [
+      l1.sequenceNumber,
+      rate,
+      l1.rateQualifier || 'FR',
+      charge,
+      '',
+      '',
+      '',
+      l1.specialChargeCode || '',
+      '',
+      '',
+      '',
+      l1.specialChargeDesc || '',
+    ]);
+  }
+
+  /**
+   * Format EDI 210 Line Item Loop (LX, L5, L0, L1)
+   */
+  format210LineItem(item: Edi210LineItemLoop): string[] {
+    const lines: string[] = [];
+    lines.push(this.formatSegment('LX', [item.lx]));
+    lines.push(this.formatL5(item.l5));
+    if (item.l0) {
+      lines.push(this.formatL0(item.l0));
+    }
+    lines.push(this.formatL1(item.l1));
+    return lines;
+  }
 
   /**
    * Build complete ANSI ASC X12 document wrapped in ISA/GS and GE/IEA envelopes.

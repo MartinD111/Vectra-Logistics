@@ -326,3 +326,114 @@ export interface TrackingMilestone {
   source: string;
 }
 
+export interface B3Segment {
+  shipmentQualifier?: string; // B301
+  invoiceNumber: string; // B302
+  shipmentId: string; // B303 (Load Number or BOL)
+  paymentMethod: 'PP' | 'CC' | 'TP'; // B304
+  weightUnit?: 'K' | 'L'; // B305
+  invoiceDate: string; // B306: CCYYMMDD
+  netAmountDue: number; // B307: Total net charges
+  correctionIndicator?: string; // B308
+  deliveryDate?: string; // B309: CCYYMMDD
+  dateTimeQualifier?: string; // B310: '035' = Delivered
+  scac: string; // B311
+  pickupDate?: string; // B312
+}
+
+export interface C3Segment {
+  currencyCode: string; // C301: 'EUR' | 'USD'
+}
+
+export interface N7Segment {
+  equipmentInitial?: string; // N701
+  equipmentNumber: string; // N702 (Vehicle Plate or Trailer Number)
+  weight?: number; // N703
+  weightQualifier?: string; // N704
+  equipmentDescCode?: string; // N711: 'TL' | 'TT'
+}
+
+export interface L5Segment {
+  sequenceNumber: number; // L501
+  description: string; // L502
+  commodityCode?: string; // L503 (e.g. 'FAK')
+  commodityCodeQualifier?: string; // L504 (e.g. 'N')
+}
+
+export interface L0Segment {
+  sequenceNumber: number; // L001
+  billedWeight?: number; // L002
+  weightQualifier?: string; // L003 ('G')
+  grossWeight?: number; // L004
+  grossWeightQualifier?: string; // L005 ('G')
+  volume?: number; // L006
+  volumeUnit?: string; // L007
+  ladingQuantity?: number; // L008
+  packagingCode?: string; // L009 ('PL')
+  weightUnit?: string; // L011 ('K' | 'L')
+}
+
+export interface L1Segment {
+  sequenceNumber: number; // L101
+  freightRate: number; // L102
+  rateQualifier: string; // L103 ('FR' | 'PM' | 'HR')
+  chargeAmount: number; // L104
+  specialChargeCode?: string; // L108 ('400' | 'FSC' | 'DET' | 'TOL' | 'LGO' | 'STO' | string)
+  specialChargeDesc?: string; // L112
+}
+
+export interface Edi210LineItemLoop {
+  lx: number;
+  l5: L5Segment;
+  l0?: L0Segment;
+  l1: L1Segment;
+}
+
+export interface Edi210ParsedDocument {
+  isa: IsaEnvelope;
+  gs: GsEnvelope;
+  st: StEnvelope;
+  b3: B3Segment;
+  c3?: C3Segment;
+  references: L11Segment[];
+  dates: G62Segment[];
+  entities: PartyEntity[];
+  equipment?: N7Segment;
+  lineItems: Edi210LineItemLoop[];
+  l3: L3Segment;
+  segmentCount: number;
+  controlNumber: string;
+}
+
+export interface AccessorialChargeInput {
+  code: string;
+  name: string;
+  amount: number;
+  note?: string;
+}
+
+export interface Generate210Dto {
+  loadId?: string;
+  invoiceNumber?: string;
+  freightRate?: number;
+  fuelSurchargePercent?: number;
+  accessorials?: AccessorialChargeInput[];
+  currency?: string;
+  vatTreatment?: string;
+  vatRate?: number;
+  carrierScac?: string;
+  billToId?: string;
+  senderId?: string;
+  receiverId?: string;
+  testFlag?: boolean;
+}
+
+export interface Import210Dto {
+  rawEdi: string;
+}
+
+export interface Validate210Dto {
+  rawEdi: string;
+}
+
+

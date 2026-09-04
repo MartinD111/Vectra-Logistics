@@ -17,6 +17,11 @@ import {
   Validate214Response,
   Import214Response,
   LoadMilestonesResponse,
+  Generate210Payload,
+  Generate210Response,
+  Validate210Response,
+  Import210Response,
+  LoadInvoiceResponse,
 } from '@/lib/api/edi.api';
 
 export const qk = {
@@ -25,6 +30,7 @@ export const qk = {
     transactions: (filters?: Record<string, unknown>) => ['edi', 'transactions', filters] as const,
     transaction: (id: string) => ['edi', 'transaction', id] as const,
     milestones: (loadId: string) => ['edi', 'milestones', loadId] as const,
+    invoice: (loadId: string) => ['edi', 'invoice', loadId] as const,
   },
 };
 
@@ -167,11 +173,60 @@ export function useImport214() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (rawEdi: string) => ediApi.import214(rawEdi),
-    onSuccess: (data) => {
+    onSuccess: (data: Import214Response) => {
       queryClient.invalidateQueries({ queryKey: qk.edi.all });
       queryClient.invalidateQueries({ queryKey: ['records'] });
       if (data?.loadId) {
         queryClient.invalidateQueries({ queryKey: qk.edi.milestones(data.loadId) });
+      }
+    },
+  });
+}
+
+export function useLoadInvoice(loadId: string | null | undefined) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: qk.edi.invoice(loadId || ''),
+    queryFn: () => ediApi.getLoadInvoice(loadId!),
+    enabled: !!user?.company_id && !!loadId,
+  });
+}
+
+export function useGenerate210() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      loadId,
+      payload,
+    }: {
+      loadId: string;
+      payload: Generate210Payload;
+    }) => ediApi.generate210(loadId, payload),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: qk.edi.all });
+      queryClient.invalidateQueries({ queryKey: ['records'] });
+      queryClient.invalidateQueries({ queryKey: qk.edi.invoice(variables.loadId) });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    },
+  });
+}
+
+export function useValidate210() {
+  return useMutation({
+    mutationFn: (rawEdi: string) => ediApi.validate210(rawEdi),
+  });
+}
+
+export function useImport210() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (rawEdi: string) => ediApi.import210(rawEdi),
+    onSuccess: (data: Import210Response) => {
+      queryClient.invalidateQueries({ queryKey: qk.edi.all });
+      queryClient.invalidateQueries({ queryKey: ['records'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      if (data?.loadId) {
+        queryClient.invalidateQueries({ queryKey: qk.edi.invoice(data.loadId) });
       }
     },
   });

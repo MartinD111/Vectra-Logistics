@@ -5,6 +5,7 @@ import { asyncHandler } from '../../core/errors/asyncHandler';
 import { edi204Service } from './edi204.service';
 import { edi990Service } from './edi990.service';
 import { edi214Service } from './edi214.service';
+import { edi210Service } from './edi210.service';
 import { ediRepository } from './edi.repository';
 import { EdiTransactionFilters } from './edi.types';
 
@@ -101,6 +102,40 @@ export const getLoadMilestonesHandler = asyncHandler(async (req: AuthRequest, re
   const companyId = requireCompany(req);
   const { loadId } = req.params;
   const result = await edi214Service.getLoadMilestones(companyId, loadId);
+  res.status(200).json(result);
+});
+
+export const generate210Handler = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const { loadId } = req.params;
+  const result = await edi210Service.generateOutbound210(companyId, loadId, req.body);
+  res.status(200).json(result);
+});
+
+export const validate210Handler = asyncHandler(async (req: AuthRequest, res: Response) => {
+  requireCompany(req);
+  const { rawEdi } = req.body;
+  if (!rawEdi || typeof rawEdi !== 'string') {
+    throw new AppError(400, 'rawEdi string is required');
+  }
+  const result = edi210Service.validate210(rawEdi);
+  res.status(200).json(result);
+});
+
+export const import210Handler = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const { rawEdi } = req.body;
+  if (!rawEdi || typeof rawEdi !== 'string') {
+    throw new AppError(400, 'rawEdi string is required');
+  }
+  const result = await edi210Service.importInbound210(companyId, rawEdi);
+  res.status(201).json(result);
+});
+
+export const getLoadInvoiceHandler = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const { loadId } = req.params;
+  const result = await edi210Service.getLoadInvoice(companyId, loadId);
   res.status(200).json(result);
 });
 

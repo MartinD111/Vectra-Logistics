@@ -22,6 +22,7 @@ import {
   Send,
   Radio,
   AlertTriangle,
+  Receipt,
 } from 'lucide-react';
 import {
   useCollections,
@@ -45,6 +46,8 @@ import { EdiTenderModal } from '@/components/edi/EdiTenderModal';
 import { EdiResponseModal } from '@/components/edi/EdiResponseModal';
 import { Edi214ImportModal } from '@/components/edi/Edi214ImportModal';
 import { Edi214StatusModal } from '@/components/edi/Edi214StatusModal';
+import { Edi210InvoiceModal } from '@/components/edi/Edi210InvoiceModal';
+import { Edi210ImportModal } from '@/components/edi/Edi210ImportModal';
 
 const LiveTrackingMap = dynamic(
   () => import('@/components/maps/LiveTrackingMap'),
@@ -90,6 +93,8 @@ export default function DispatchPage() {
   const [responseModalLoad, setResponseModalLoad] = useState<CollectionRecord | null>(null);
   const [isStatusImportModalOpen, setIsStatusImportModalOpen] = useState(false);
   const [statusModalLoad, setStatusModalLoad] = useState<CollectionRecord | null>(null);
+  const [invoiceModalLoad, setInvoiceModalLoad] = useState<CollectionRecord | null>(null);
+  const [isInvoiceImportModalOpen, setIsInvoiceImportModalOpen] = useState(false);
   const { data: clients } = useClients();
   const { data: telematicsData } = useTelematics();
 
@@ -378,6 +383,16 @@ export default function DispatchPage() {
 
             <button
               type="button"
+              onClick={() => setIsInvoiceImportModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-xs font-medium transition shadow-sm"
+              title="Import Inbound EDI 210 Carrier Freight Bill"
+            >
+              <Receipt className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Import EDI 210</span>
+            </button>
+
+            <button
+              type="button"
               disabled={isCreatingLoad}
               onClick={handleCreateNewLoad}
               className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground text-xs font-semibold rounded-lg hover:bg-primary/90 disabled:opacity-50 transition shadow-sm"
@@ -585,6 +600,12 @@ export default function DispatchPage() {
                                 >
                                   {status}
                                 </span>
+                                {Boolean(p.invoice_status === 'invoiced') && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                                    <Receipt className="w-2.5 h-2.5" />
+                                    {p.invoice_number ? `INV: ${p.invoice_number}` : 'INVOICED'}
+                                  </span>
+                                )}
                                 {Boolean(p.exception_flag) && (
                                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">
                                     <AlertTriangle className="w-2.5 h-2.5" />
@@ -686,6 +707,23 @@ export default function DispatchPage() {
                               >
                                 214
                               </button>
+                              {(status === 'delivered' || status === 'completed') && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setInvoiceModalLoad(load);
+                                  }}
+                                  className={`px-2 py-1 rounded-md text-[11px] font-medium transition border ${
+                                    p.invoice_status === 'invoiced'
+                                      ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                                      : 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 font-semibold'
+                                  }`}
+                                  title="Generate or view Freight Invoice (EDI 210)"
+                                >
+                                  {p.invoice_status === 'invoiced' ? '210' : 'Invoice (210)'}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1033,6 +1071,30 @@ export default function DispatchPage() {
         onStatusSent={() => {
           loadsQuery.refetch();
           setStatusModalLoad(null);
+        }}
+      />
+
+      {/* Table-level EDI 210 Invoice Modal */}
+      <Edi210InvoiceModal
+        isOpen={Boolean(invoiceModalLoad)}
+        onClose={() => setInvoiceModalLoad(null)}
+        load={invoiceModalLoad}
+        onInvoiceGenerated={() => {
+          loadsQuery.refetch();
+          setInvoiceModalLoad(null);
+        }}
+      />
+
+      {/* Inbound EDI 210 Import Modal */}
+      <Edi210ImportModal
+        isOpen={isInvoiceImportModalOpen}
+        onClose={() => setIsInvoiceImportModalOpen(false)}
+        onImported={(loadId) => {
+          loadsQuery.refetch();
+          if (loadId) {
+            setSelectedLoadId(loadId);
+            setDrawerLoadId(loadId);
+          }
         }}
       />
     </div>

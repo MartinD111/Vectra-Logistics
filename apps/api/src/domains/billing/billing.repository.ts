@@ -35,6 +35,16 @@ export interface InvoiceRecord {
   due_at: string | null;
   approved_at: Date | null;
   paid_at: Date | null;
+  load_id?: string | null;
+  edi_transaction_id?: string | null;
+  freight_charge?: number;
+  fuel_surcharge?: number;
+  accessorial_charges?: unknown;
+  line_items?: unknown;
+  carrier_scac?: string | null;
+  bill_to_name?: string | null;
+  bill_to_address?: string | null;
+  payment_terms?: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -132,18 +142,35 @@ class BillingRepository {
     return `INV-${year}-${String(Number(rows[0].n) + 1).padStart(4, '0')}`;
   }
 
+  async findInvoiceByLoad(loadId: string, companyId: string): Promise<InvoiceRecord | null> {
+    const { rows } = await db.query<InvoiceRecord>(
+      `SELECT * FROM invoices WHERE load_id = $1 AND company_id = $2 ORDER BY created_at DESC LIMIT 1`,
+      [loadId, companyId]
+    );
+    return rows[0] ? numInvoice(rows[0]) : null;
+  }
+
   async createInvoice(d: {
     companyId: string; clientId: string | null; podRequestId: string | null;
     number: string; description: string; amountNet: number;
     vatTreatment: string; vatRate: number; vatAmount: number; amountTotal: number;
     vatNote: string | null; podUrl: string | null; dueAt: string | null;
+    loadId?: string | null; ediTransactionId?: string | null;
+    freightCharge?: number; fuelSurcharge?: number; accessorialCharges?: unknown;
+    lineItems?: unknown; carrierScac?: string | null; billToName?: string | null;
+    billToAddress?: string | null; paymentTerms?: string | null;
   }): Promise<InvoiceRecord> {
     const { rows } = await db.query<InvoiceRecord>(
       `INSERT INTO invoices (company_id, client_id, pod_request_id, number, description,
-         amount_net, vat_treatment, vat_rate, vat_amount, amount_total, vat_note, pod_url, due_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+         amount_net, vat_treatment, vat_rate, vat_amount, amount_total, vat_note, pod_url, due_at,
+         load_id, edi_transaction_id, freight_charge, fuel_surcharge, accessorial_charges,
+         line_items, carrier_scac, bill_to_name, bill_to_address, payment_terms)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
       [d.companyId, d.clientId, d.podRequestId, d.number, d.description,
-       d.amountNet, d.vatTreatment, d.vatRate, d.vatAmount, d.amountTotal, d.vatNote, d.podUrl, d.dueAt]);
+       d.amountNet, d.vatTreatment, d.vatRate, d.vatAmount, d.amountTotal, d.vatNote, d.podUrl, d.dueAt,
+       d.loadId ?? null, d.ediTransactionId ?? null, d.freightCharge ?? 0, d.fuelSurcharge ?? 0,
+       JSON.stringify(d.accessorialCharges || []), JSON.stringify(d.lineItems || []),
+       d.carrierScac ?? null, d.billToName ?? null, d.billToAddress ?? null, d.paymentTerms ?? 'PP']);
     return numInvoice(rows[0]);
   }
 

@@ -159,6 +159,61 @@ export interface LoadMilestonesResponse {
   milestones: TrackingMilestone[];
 }
 
+export interface AccessorialCharge {
+  code: string;
+  name: string;
+  amount: number;
+  note?: string;
+}
+
+export interface Generate210Payload {
+  invoiceNumber?: string;
+  freightRate?: number;
+  fuelSurchargePercent?: number;
+  accessorials?: AccessorialCharge[];
+  currency?: string;
+  vatTreatment?: string;
+  vatRate?: number;
+  carrierScac?: string;
+  billToId?: string;
+  senderId?: string;
+  receiverId?: string;
+  testFlag?: boolean;
+}
+
+export interface Generate210Response {
+  success: boolean;
+  invoice: Record<string, unknown>;
+  transaction: EdiTransaction;
+  rawEdi: string;
+  document: Record<string, unknown>;
+  validation: {
+    valid: boolean;
+    errors: string[];
+    warnings: string[];
+    segmentCount: number;
+  };
+}
+
+export interface Validate210Response {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  document: Record<string, unknown> | null;
+}
+
+export interface Import210Response {
+  success: boolean;
+  invoiceId: string;
+  loadId: string | null;
+  transactionId: string;
+  warnings: string[];
+}
+
+export interface LoadInvoiceResponse {
+  invoice: Record<string, unknown> | null;
+}
+
 export const ediApi = {
   async generate204(
     loadId: string,
@@ -213,6 +268,22 @@ export const ediApi = {
 
   async getLoadMilestones(loadId: string): Promise<LoadMilestonesResponse> {
     return apiFetch(`/api/v1/edi/loads/${loadId}/milestones`, 'GET');
+  },
+
+  async generate210(loadId: string, payload: Generate210Payload): Promise<Generate210Response> {
+    return apiFetch(`/api/v1/edi/loads/${loadId}/invoice/210`, 'POST', payload);
+  },
+
+  async getLoadInvoice(loadId: string): Promise<LoadInvoiceResponse> {
+    return apiFetch(`/api/v1/edi/loads/${loadId}/invoice`, 'GET');
+  },
+
+  async validate210(rawEdi: string): Promise<Validate210Response> {
+    return apiFetch('/api/v1/edi/invoice/210/validate', 'POST', { rawEdi });
+  },
+
+  async import210(rawEdi: string): Promise<Import210Response> {
+    return apiFetch('/api/v1/edi/invoice/210/import', 'POST', { rawEdi });
   },
 
   async listTransactions(filters?: {

@@ -24,6 +24,14 @@ import {
   Edi214MilestoneLoop,
   Edi214ParsedDocument,
   EdiParsedStop,
+  B3Segment,
+  C3Segment,
+  N7Segment,
+  L5Segment,
+  L0Segment,
+  L1Segment,
+  Edi210LineItemLoop,
+  Edi210ParsedDocument,
 } from './edi.types';
 
 export interface Delimiters {
@@ -839,6 +847,387 @@ export class EdiParser {
 
     return { document, validation };
   }
+
+  /**
+   * Parse B3 Beginning Segment for Carrier's Invoice
+   */
+  parseB3(elements: string[]): B3Segment {
+    return {
+      shipmentQualifier: elements[1] || '',
+      invoiceNumber: elements[2] || '',
+      shipmentId: elements[3] || '',
+      paymentMethod: (elements[4] as 'PP' | 'CC' | 'TP') || 'PP',
+      weightUnit: (elements[5] as 'K' | 'L') || 'K',
+      invoiceDate: elements[6] || '',
+      netAmountDue: elements[7] ? Number(elements[7]) : 0,
+      correctionIndicator: elements[8] || '',
+      deliveryDate: elements[9] || '',
+      dateTimeQualifier: elements[10] || '',
+      scac: elements[11] || '',
+      pickupDate: elements[12] || '',
+    };
+  }
+
+  /**
+   * Parse C3 Currency Segment
+   */
+  parseC3(elements: string[]): C3Segment {
+    return {
+      currencyCode: elements[1] || 'EUR',
+    };
+  }
+
+  /**
+   * Parse N7 Equipment Details Segment
+   */
+  parseN7(elements: string[]): N7Segment {
+    return {
+      equipmentInitial: elements[1] || '',
+      equipmentNumber: elements[2] || '',
+      weight: elements[3] ? Number(elements[3]) : undefined,
+      weightQualifier: elements[4] || '',
+      equipmentDescCode: (elements[11] as 'TL' | 'TT') || 'TL',
+    };
+  }
+
+  /**
+   * Parse L5 Description, Marks and Numbers Segment
+   */
+  parseL5(elements: string[]): L5Segment {
+    return {
+      sequenceNumber: elements[1] ? Number(elements[1]) : 1,
+      description: elements[2] || '',
+      commodityCode: elements[3] || '',
+      commodityCodeQualifier: elements[4] || '',
+    };
+  }
+
+  /**
+   * Parse L0 Line Item - Quantity and Weight Segment
+   */
+  parseL0(elements: string[]): L0Segment {
+    return {
+      sequenceNumber: elements[1] ? Number(elements[1]) : 1,
+      billedWeight: elements[2] ? Number(elements[2]) : undefined,
+      weightQualifier: elements[3] || '',
+      grossWeight: elements[4] ? Number(elements[4]) : undefined,
+      grossWeightQualifier: elements[5] || '',
+      volume: elements[6] ? Number(elements[6]) : undefined,
+      volumeUnit: elements[7] || '',
+      ladingQuantity: elements[8] ? Number(elements[8]) : undefined,
+      packagingCode: elements[9] || '',
+      weightUnit: elements[11] || '',
+    };
+  }
+
+  /**
+   * Parse L1 Rates and Charges Segment
+   */
+  parseL1(elements: string[]): L1Segment {
+    return {
+      sequenceNumber: elements[1] ? Number(elements[1]) : 1,
+      freightRate: elements[2] ? Number(elements[2]) : 0,
+      rateQualifier: elements[3] || 'FR',
+      chargeAmount: elements[4] ? Number(elements[4]) : 0,
+      specialChargeCode: elements[8] || '',
+      specialChargeDesc: elements[12] || '',
+    };
+  }
+
+  /**
+   * Parse L11 / N9 Reference Identification Segment
+   */
+  parseL11(elements: string[]): L11Segment {
+    return {
+      refId: elements[1] || '',
+      refQualifier: elements[2] || 'PO',
+      description: elements[3] || undefined,
+    };
+  }
+
+  /**
+   * Parse G62 Date/Time Segment
+   */
+  parseG62(elements: string[]): G62Segment {
+    return {
+      dateQualifier: elements[1] || '11',
+      date: elements[2] || '',
+      timeQualifier: elements[3] || undefined,
+      time: elements[4] || undefined,
+    };
+  }
+
+  /**
+   * Parse N1 Name Segment
+   */
+  parseN1(elements: string[]): N1Segment {
+    return {
+      entityIdentifier: (elements[1] as any) || 'SH',
+      name: elements[2] || '',
+      idQualifier: elements[3] || undefined,
+      id: elements[4] || undefined,
+    };
+  }
+
+  /**
+   * Parse N3 Address Information Segment
+   */
+  parseN3(elements: string[]): N3Segment {
+    return {
+      address1: elements[1] || '',
+      address2: elements[2] || undefined,
+    };
+  }
+
+  /**
+   * Parse N4 Geographic Location Segment
+   */
+  parseN4(elements: string[]): N4Segment {
+    return {
+      city: elements[1] || '',
+      state: elements[2] || undefined,
+      postalCode: elements[3] || undefined,
+      country: elements[4] || undefined,
+    };
+  }
+
+  /**
+   * Parse L3 Total Weight and Charges Summary Segment
+   */
+  parseL3(elements: string[]): L3Segment {
+    return {
+      grossWeight: elements[1] ? parseFloat(elements[1]) : undefined,
+      weightQualifier: elements[2] || 'G',
+      freightRate: elements[3] ? parseFloat(elements[3]) : undefined,
+      rateQualifier: elements[4] || undefined,
+      chargeAmount: elements[5] ? parseFloat(elements[5]) : (elements[7] ? parseFloat(elements[7]) : undefined),
+    };
+  }
+
+  /**
+   * Parse a complete EDI 210 Motor Carrier Freight Details and Invoice document
+   */
+  parse210(rawEdi: string): { document: Edi210ParsedDocument; validation: EdiValidationResult } {
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    const { segments } = this.tokenize(rawEdi);
+
+    if (segments.length === 0) {
+      return {
+        document: {} as Edi210ParsedDocument,
+        validation: {
+          valid: false,
+          errors: ['Empty EDI content'],
+          warnings: [],
+          segmentCount: 0,
+          transactionType: '210',
+        },
+      };
+    }
+
+    let isa = {} as IsaEnvelope;
+    let gs = {} as GsEnvelope;
+    let st = {} as StEnvelope;
+    let seControlNumber = '';
+    let seSegmentCount = 0;
+    let geControlNumber = '';
+    let ieaControlNumber = '';
+
+    let b3: B3Segment = {
+      invoiceNumber: '',
+      shipmentId: '',
+      paymentMethod: 'PP',
+      invoiceDate: '',
+      netAmountDue: 0,
+      scac: '',
+    };
+    let c3: C3Segment | undefined;
+    let equipment: N7Segment | undefined;
+    let l3: L3Segment = { chargeAmount: 0 };
+    const references: L11Segment[] = [];
+    const dates: G62Segment[] = [];
+    const entities: PartyEntity[] = [];
+    const lineItems: Edi210LineItemLoop[] = [];
+
+    let currentParty: PartyEntity | null = null;
+    let currentLineItem: Edi210LineItemLoop | null = null;
+
+    let stIndex = -1;
+    let seIndex = -1;
+
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      const tag = seg[0];
+
+      switch (tag) {
+        case 'ISA':
+          isa = this.parseIsa(seg);
+          break;
+        case 'GS':
+          gs = this.parseGs(seg);
+          if (gs.functionalCode !== 'IM') {
+            warnings.push(`Expected GS functional code 'IM' for EDI 210, got '${gs.functionalCode}'`);
+          }
+          break;
+        case 'ST':
+          st = this.parseSt(seg);
+          stIndex = i;
+          if (st.transactionSetId !== '210') {
+            errors.push(`Expected ST01='210' for Freight Invoice, got '${st.transactionSetId}'`);
+          }
+          break;
+        case 'B3':
+          b3 = this.parseB3(seg);
+          break;
+        case 'C3':
+          c3 = this.parseC3(seg);
+          break;
+        case 'L11':
+          references.push(this.parseL11(seg));
+          break;
+        case 'G62':
+          dates.push(this.parseG62(seg));
+          break;
+        case 'N1':
+          if (currentParty) entities.push(currentParty);
+          currentParty = { n1: this.parseN1(seg) };
+          break;
+        case 'N3':
+          if (currentParty) currentParty.n3 = this.parseN3(seg);
+          break;
+        case 'N4':
+          if (currentParty) currentParty.n4 = this.parseN4(seg);
+          break;
+        case 'N7':
+          equipment = this.parseN7(seg);
+          break;
+        case 'LX': {
+          if (currentLineItem) {
+            lineItems.push(currentLineItem);
+          }
+          currentLineItem = {
+            lx: Number(seg[1]) || lineItems.length + 1,
+            l5: { sequenceNumber: Number(seg[1]) || 1, description: 'Freight Line Item' },
+            l1: { sequenceNumber: Number(seg[1]) || 1, freightRate: 0, rateQualifier: 'FR', chargeAmount: 0 },
+          };
+          break;
+        }
+        case 'L5':
+          if (currentLineItem) {
+            currentLineItem.l5 = this.parseL5(seg);
+          }
+          break;
+        case 'L0':
+          if (currentLineItem) {
+            currentLineItem.l0 = this.parseL0(seg);
+          }
+          break;
+        case 'L1':
+          if (currentLineItem) {
+            currentLineItem.l1 = this.parseL1(seg);
+          }
+          break;
+        case 'L3':
+          l3 = this.parseL3(seg);
+          break;
+        case 'SE':
+          seSegmentCount = Number(seg[1]) || 0;
+          seControlNumber = seg[2] || '';
+          seIndex = i;
+          break;
+        case 'GE':
+          geControlNumber = seg[2] || '';
+          break;
+        case 'IEA':
+          ieaControlNumber = seg[2] || '';
+          break;
+      }
+    }
+
+    if (currentParty) entities.push(currentParty);
+    if (currentLineItem) lineItems.push(currentLineItem);
+
+    // Enveloping validations
+    if (st.controlNumber && seControlNumber && st.controlNumber !== seControlNumber) {
+      errors.push(`ST/SE control number mismatch: '${st.controlNumber}' vs '${seControlNumber}'`);
+    }
+    if (gs.groupControlNumber && geControlNumber && gs.groupControlNumber !== geControlNumber) {
+      errors.push(`GS/GE control number mismatch: '${gs.groupControlNumber}' vs '${geControlNumber}'`);
+    }
+    if (isa.controlNumber && ieaControlNumber && isa.controlNumber !== ieaControlNumber) {
+      errors.push(`ISA/IEA control number mismatch: '${isa.controlNumber}' vs '${ieaControlNumber}'`);
+    }
+
+    // Segment count validation
+    if (stIndex >= 0 && seIndex >= 0 && seSegmentCount > 0) {
+      const actualCount = seIndex - stIndex + 1;
+      if (actualCount !== seSegmentCount) {
+        warnings.push(`SE01 segment count mismatch: declared ${seSegmentCount}, counted ${actualCount}`);
+      }
+    }
+
+    // Mandatory business segments
+    if (!b3.invoiceNumber) {
+      errors.push('Missing mandatory B302 Invoice Number');
+    }
+    if (!b3.shipmentId) {
+      errors.push('Missing mandatory B303 Shipment Identification Number / Load Number');
+    }
+    if (!b3.scac) {
+      errors.push('Missing mandatory B311 Carrier SCAC');
+    }
+    if (lineItems.length === 0) {
+      errors.push('Missing mandatory LX/L1 line item details');
+    }
+
+    // Arithmetic validation
+    const lineItemTotal = lineItems.reduce((sum, item) => sum + (Number(item.l1?.chargeAmount) || 0), 0);
+    const roundedLineItemTotal = Math.round(lineItemTotal * 100) / 100;
+
+    if (l3.chargeAmount !== undefined && l3.chargeAmount > 0) {
+      const diff = Math.abs(roundedLineItemTotal - l3.chargeAmount);
+      if (diff > 0.01) {
+        warnings.push(`Arithmetic discrepancy: Line items sum (${roundedLineItemTotal.toFixed(2)}) does not equal L3 total charge (${l3.chargeAmount.toFixed(2)})`);
+      }
+    }
+
+    if (b3.netAmountDue !== undefined && b3.netAmountDue > 0) {
+      const diff = Math.abs(roundedLineItemTotal - b3.netAmountDue);
+      if (diff > 0.01) {
+        warnings.push(`Arithmetic discrepancy: Line items sum (${roundedLineItemTotal.toFixed(2)}) does not equal B307 net due (${b3.netAmountDue.toFixed(2)})`);
+      }
+    }
+
+    const document: Edi210ParsedDocument = {
+      isa,
+      gs,
+      st,
+      b3,
+      c3,
+      references,
+      dates,
+      entities,
+      equipment,
+      lineItems,
+      l3: {
+        ...l3,
+        chargeAmount: l3.chargeAmount || roundedLineItemTotal,
+      },
+      segmentCount: stIndex >= 0 && seIndex >= 0 ? seIndex - stIndex + 1 : segments.length,
+      controlNumber: st.controlNumber || '0001',
+    };
+
+    const validation: EdiValidationResult = {
+      valid: errors.length === 0,
+      errors,
+      warnings,
+      segmentCount: document.segmentCount,
+      transactionType: '210',
+    };
+
+    return { document, validation };
+  }
 }
 
 export const ediParser = new EdiParser();
+
