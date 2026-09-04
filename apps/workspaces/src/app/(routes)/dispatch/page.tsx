@@ -20,6 +20,8 @@ import {
   FileUp,
   FileCode,
   Send,
+  Radio,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   useCollections,
@@ -41,6 +43,8 @@ import { EdiImportModal } from '@/components/edi/EdiImportModal';
 import { EdiTransactionsDrawer } from '@/components/edi/EdiTransactionsDrawer';
 import { EdiTenderModal } from '@/components/edi/EdiTenderModal';
 import { EdiResponseModal } from '@/components/edi/EdiResponseModal';
+import { Edi214ImportModal } from '@/components/edi/Edi214ImportModal';
+import { Edi214StatusModal } from '@/components/edi/Edi214StatusModal';
 
 const LiveTrackingMap = dynamic(
   () => import('@/components/maps/LiveTrackingMap'),
@@ -84,6 +88,8 @@ export default function DispatchPage() {
   const [isTransactionsDrawerOpen, setIsTransactionsDrawerOpen] = useState(false);
   const [tenderModalLoad, setTenderModalLoad] = useState<CollectionRecord | null>(null);
   const [responseModalLoad, setResponseModalLoad] = useState<CollectionRecord | null>(null);
+  const [isStatusImportModalOpen, setIsStatusImportModalOpen] = useState(false);
+  const [statusModalLoad, setStatusModalLoad] = useState<CollectionRecord | null>(null);
   const { data: clients } = useClients();
   const { data: telematicsData } = useTelematics();
 
@@ -362,6 +368,16 @@ export default function DispatchPage() {
 
             <button
               type="button"
+              onClick={() => setIsStatusImportModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-xs font-medium transition shadow-sm"
+              title="Import Inbound EDI 214 Shipment Status"
+            >
+              <Radio className="w-3.5 h-3.5 text-blue-500" />
+              <span>Import EDI 214</span>
+            </button>
+
+            <button
+              type="button"
               disabled={isCreatingLoad}
               onClick={handleCreateNewLoad}
               className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground text-xs font-semibold rounded-lg hover:bg-primary/90 disabled:opacity-50 transition shadow-sm"
@@ -561,13 +577,26 @@ export default function DispatchPage() {
                               {(p.load_number as string) || load.id}
                             </td>
                             <td className="px-5 py-3.5">
-                              <span
-                                className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border uppercase tracking-wider ${getStatusBadge(
-                                  status
-                                )}`}
-                              >
-                                {status}
-                              </span>
+                              <div className="flex flex-col gap-1 items-start">
+                                <span
+                                  className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border uppercase tracking-wider ${getStatusBadge(
+                                    status
+                                  )}`}
+                                >
+                                  {status}
+                                </span>
+                                {Boolean(p.exception_flag) && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">
+                                    <AlertTriangle className="w-2.5 h-2.5" />
+                                    EXCEPTION
+                                  </span>
+                                )}
+                                {!p.exception_flag && Boolean(p.last_status_code) && (
+                                  <span className="text-[10px] text-muted-foreground font-mono">
+                                    Milestone: {String(p.last_status_code)}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="px-5 py-3.5">
                               <span
@@ -646,6 +675,17 @@ export default function DispatchPage() {
                                   990
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setStatusModalLoad(load);
+                                }}
+                                className="px-2 py-1 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 rounded-md text-[11px] font-medium transition border border-blue-500/20"
+                                title="Send Status (EDI 214)"
+                              >
+                                214
+                              </button>
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -969,6 +1009,30 @@ export default function DispatchPage() {
         onProcessed={() => {
           loadsQuery.refetch();
           setResponseModalLoad(null);
+        }}
+      />
+
+      {/* Inbound EDI 214 Import Modal */}
+      <Edi214ImportModal
+        isOpen={isStatusImportModalOpen}
+        onClose={() => setIsStatusImportModalOpen(false)}
+        onImported={(loadId) => {
+          loadsQuery.refetch();
+          stopsQuery.refetch();
+          shipmentsQuery.refetch();
+          setSelectedLoadId(loadId);
+          setDrawerLoadId(loadId);
+        }}
+      />
+
+      {/* Table-level EDI 214 Status Modal */}
+      <Edi214StatusModal
+        isOpen={Boolean(statusModalLoad)}
+        onClose={() => setStatusModalLoad(null)}
+        load={statusModalLoad}
+        onStatusSent={() => {
+          loadsQuery.refetch();
+          setStatusModalLoad(null);
         }}
       />
     </div>

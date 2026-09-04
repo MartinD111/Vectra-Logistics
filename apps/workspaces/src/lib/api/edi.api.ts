@@ -91,6 +91,74 @@ export interface Generate990Response {
   action: 'A' | 'D';
 }
 
+export interface TrackingMilestone {
+  id: string;
+  code: string;
+  description: string;
+  timestamp: string;
+  location?: string;
+  exception: boolean;
+  reason?: string;
+  source: string;
+}
+
+export interface Generate214Payload {
+  statusCode: string;
+  reasonCode?: string;
+  city?: string;
+  country?: string;
+  remarks?: string;
+  timestamp?: string;
+  senderId?: string;
+  receiverId?: string;
+  carrierScac?: string;
+  testFlag?: boolean;
+}
+
+export interface Generate214Response {
+  rawEdi: string;
+  transaction: EdiTransaction;
+  milestone: TrackingMilestone;
+}
+
+export interface Validate214Response {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  segmentCount: number;
+  document?: {
+    b10: { referenceId: string; shipmentId: string; scac: string };
+    milestones: {
+      lx: number;
+      at7: { statusCode: string; statusReasonCode?: string; date: string; time: string };
+      ms1?: { city: string; country?: string };
+      remarks?: string[];
+    }[];
+  };
+}
+
+export interface Import214Response {
+  loadId: string;
+  loadNumber: string;
+  updatedStatus: string;
+  milestonesCount: number;
+  exceptionFlag: boolean;
+  exceptionReason?: string | null;
+  transaction: EdiTransaction;
+}
+
+export interface LoadMilestonesResponse {
+  loadId: string;
+  loadNumber: string;
+  status: string;
+  exceptionFlag: boolean;
+  exceptionReason: string | null;
+  lastStatusCode: string | null;
+  lastStatusAt: string | null;
+  lastLocation: string | null;
+  milestones: TrackingMilestone[];
+}
+
 export const ediApi = {
   async generate204(
     loadId: string,
@@ -129,6 +197,22 @@ export const ediApi = {
     }
   ): Promise<Generate990Response> {
     return apiFetch(`/api/v1/edi/loads/${loadId}/tender/990`, 'POST', options);
+  },
+
+  async generate214(loadId: string, payload: Generate214Payload): Promise<Generate214Response> {
+    return apiFetch(`/api/v1/edi/loads/${loadId}/status/214`, 'POST', payload);
+  },
+
+  async validate214(rawEdi: string): Promise<Validate214Response> {
+    return apiFetch('/api/v1/edi/status/214/validate', 'POST', { rawEdi });
+  },
+
+  async import214(rawEdi: string): Promise<Import214Response> {
+    return apiFetch('/api/v1/edi/status/214/import', 'POST', { rawEdi });
+  },
+
+  async getLoadMilestones(loadId: string): Promise<LoadMilestonesResponse> {
+    return apiFetch(`/api/v1/edi/loads/${loadId}/milestones`, 'GET');
   },
 
   async listTransactions(filters?: {

@@ -14,6 +14,7 @@ import {
   Send,
   FileCode,
   XCircle,
+  Radio,
 } from 'lucide-react';
 import {
   dispatchApi,
@@ -29,6 +30,8 @@ import { actionsApi } from '@/lib/api/actions.api';
 import { StopSequenceEditor } from './StopSequenceEditor';
 import { EdiTenderModal } from '@/components/edi/EdiTenderModal';
 import { EdiResponseModal } from '@/components/edi/EdiResponseModal';
+import { Edi214StatusModal } from '@/components/edi/Edi214StatusModal';
+import { LoadMilestonesTimeline } from '@/components/edi/LoadMilestonesTimeline';
 
 interface LoadBuilderDrawerProps {
   isOpen: boolean;
@@ -89,6 +92,7 @@ export function LoadBuilderDrawer({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isTenderModalOpen, setIsTenderModalOpen] = useState(false);
   const [isResponseModalOpen, setIsResponseModalOpen] = useState(false);
+  const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
 
   const tenderStatus = (loadProps.tender_status as string) || 'none';
 
@@ -251,6 +255,12 @@ export function LoadBuilderDrawer({
                     )}`}
                   >
                     EDI: {tenderStatus}
+                  </span>
+                )}
+                {Boolean(loadProps.exception_flag) && (
+                  <span className="px-2 py-0.5 text-xs font-semibold rounded-full border border-rose-500/30 bg-rose-500/15 text-rose-500 dark:text-rose-400 flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3" />
+                    Exception
                   </span>
                 )}
               </div>
@@ -501,7 +511,7 @@ export function LoadBuilderDrawer({
               </div>
             )}
 
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex items-center gap-2 pt-1 flex-wrap">
               <button
                 type="button"
                 onClick={() => setIsTenderModalOpen(true)}
@@ -521,6 +531,15 @@ export function LoadBuilderDrawer({
                   Carrier Response (EDI 990)
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => setIsStatusModalOpen(true)}
+                className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md bg-blue-500/10 hover:bg-blue-500/20 text-blue-500 dark:text-blue-400 font-medium transition border border-blue-500/20"
+              >
+                <Radio className="w-3.5 h-3.5" />
+                Send Status (EDI 214)
+              </button>
             </div>
           </div>
 
@@ -611,6 +630,30 @@ export function LoadBuilderDrawer({
             onAddStop={onAddStop}
             onDeleteStop={onDeleteStop}
           />
+
+          {/* Tracking Milestones & Checkpoints */}
+          <div className="space-y-3 pt-2 border-t border-border">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Radio className="w-4 h-4 text-blue-500" />
+                <h4 className="text-sm font-semibold text-foreground">
+                  Tracking Milestones & Checkpoints
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsStatusModalOpen(true)}
+                className="text-xs text-blue-500 hover:text-blue-400 font-medium flex items-center gap-1"
+              >
+                Send 214 Update
+              </button>
+            </div>
+            <LoadMilestonesTimeline
+              loadId={load.id}
+              milestones={Array.isArray(loadProps.tracking_milestones) ? (loadProps.tracking_milestones as any) : undefined}
+              onSendStatusClick={() => setIsStatusModalOpen(true)}
+            />
+          </div>
         </div>
 
         {/* Footer */}
@@ -639,6 +682,15 @@ export function LoadBuilderDrawer({
         onClose={() => setIsResponseModalOpen(false)}
         load={load}
         onProcessed={() => {
+          onReloadData();
+        }}
+      />
+
+      <Edi214StatusModal
+        isOpen={isStatusModalOpen}
+        onClose={() => setIsStatusModalOpen(false)}
+        load={load}
+        onStatusSent={() => {
           onReloadData();
         }}
       />

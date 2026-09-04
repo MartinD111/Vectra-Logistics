@@ -12,6 +12,11 @@ import {
   Process990Response,
   Generate990Response,
   Validate204Response,
+  Generate214Payload,
+  Generate214Response,
+  Validate214Response,
+  Import214Response,
+  LoadMilestonesResponse,
 } from '@/lib/api/edi.api';
 
 export const qk = {
@@ -19,6 +24,7 @@ export const qk = {
     all: ['edi'] as const,
     transactions: (filters?: Record<string, unknown>) => ['edi', 'transactions', filters] as const,
     transaction: (id: string) => ['edi', 'transaction', id] as const,
+    milestones: (loadId: string) => ['edi', 'milestones', loadId] as const,
   },
 };
 
@@ -122,3 +128,52 @@ export function useGenerate990() {
     },
   });
 }
+
+export function useLoadMilestones(loadId: string | null | undefined) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: qk.edi.milestones(loadId || ''),
+    queryFn: () => ediApi.getLoadMilestones(loadId!),
+    enabled: !!user?.company_id && !!loadId,
+    refetchInterval: 10_000,
+  });
+}
+
+export function useGenerate214() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      loadId,
+      payload,
+    }: {
+      loadId: string;
+      payload: Generate214Payload;
+    }) => ediApi.generate214(loadId, payload),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: qk.edi.all });
+      queryClient.invalidateQueries({ queryKey: ['records'] });
+      queryClient.invalidateQueries({ queryKey: qk.edi.milestones(variables.loadId) });
+    },
+  });
+}
+
+export function useValidate214() {
+  return useMutation({
+    mutationFn: (rawEdi: string) => ediApi.validate214(rawEdi),
+  });
+}
+
+export function useImport214() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (rawEdi: string) => ediApi.import214(rawEdi),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: qk.edi.all });
+      queryClient.invalidateQueries({ queryKey: ['records'] });
+      if (data?.loadId) {
+        queryClient.invalidateQueries({ queryKey: qk.edi.milestones(data.loadId) });
+      }
+    },
+  });
+}
+
