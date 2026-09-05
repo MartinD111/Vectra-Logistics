@@ -427,7 +427,7 @@ class LtlService {
         spare_after_kg: s.spare_after_kg,
         spare_after_pallets: s.spare_after_pallets,
         spare_after_volume_m3: s.spare_after_volume_m3,
-      } as any);
+      });
       emitToRoom(`company:${companyId}`, 'ltl:suggestion', suggestion);
       saved.push(suggestion);
     }

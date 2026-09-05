@@ -30,6 +30,12 @@ export interface LtlSuggestion {
   added_revenue_eur: number;
   margin_eur: number;
   score: number;
+  pickup_stop_idx?: number | null;
+  dropoff_stop_idx?: number | null;
+  detour_cost_eur?: number | null;
+  spare_after_kg?: number | null;
+  spare_after_pallets?: number | null;
+  spare_after_volume_m3?: number | null;
   status: string; // suggested | accepted | dismissed | stale
   created_at: Date;
 }
@@ -45,8 +51,17 @@ function numPartial(r: PartialLoad): PartialLoad {
 function numSuggestion(r: LtlSuggestion): LtlSuggestion {
   return {
     ...r,
-    detour_km: Number(r.detour_km), detour_min: Number(r.detour_min),
-    added_revenue_eur: Number(r.added_revenue_eur), margin_eur: Number(r.margin_eur), score: Number(r.score),
+    detour_km: Number(r.detour_km),
+    detour_min: Number(r.detour_min),
+    added_revenue_eur: Number(r.added_revenue_eur),
+    margin_eur: Number(r.margin_eur),
+    score: Number(r.score),
+    pickup_stop_idx: r.pickup_stop_idx !== undefined && r.pickup_stop_idx !== null ? Number(r.pickup_stop_idx) : null,
+    dropoff_stop_idx: r.dropoff_stop_idx !== undefined && r.dropoff_stop_idx !== null ? Number(r.dropoff_stop_idx) : null,
+    detour_cost_eur: r.detour_cost_eur !== undefined && r.detour_cost_eur !== null ? Number(r.detour_cost_eur) : null,
+    spare_after_kg: r.spare_after_kg !== undefined && r.spare_after_kg !== null ? Number(r.spare_after_kg) : null,
+    spare_after_pallets: r.spare_after_pallets !== undefined && r.spare_after_pallets !== null ? Number(r.spare_after_pallets) : null,
+    spare_after_volume_m3: r.spare_after_volume_m3 !== undefined && r.spare_after_volume_m3 !== null ? Number(r.spare_after_volume_m3) : null,
   };
 }
 
@@ -104,6 +119,12 @@ class LtlRepository {
     added_revenue_eur: number;
     margin_eur: number;
     score: number;
+    pickup_stop_idx?: number | null;
+    dropoff_stop_idx?: number | null;
+    detour_cost_eur?: number | null;
+    spare_after_kg?: number | null;
+    spare_after_pallets?: number | null;
+    spare_after_volume_m3?: number | null;
   }): Promise<LtlSuggestion> {
     if (s.shipment_id) {
       await db.query(
@@ -117,9 +138,33 @@ class LtlRepository {
       );
     }
     const { rows } = await db.query<LtlSuggestion>(
-      `INSERT INTO ltl_suggestions (company_id, partial_load_id, shipment_id, load_id, route_id, route_label, partial_label, detour_km, detour_min, added_revenue_eur, margin_eur, score)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
-      [companyId, s.partial_load_id ?? null, s.shipment_id ?? null, s.load_id ?? null, s.route_id, s.route_label, s.partial_label, s.detour_km, s.detour_min, s.added_revenue_eur, s.margin_eur, s.score]
+      `INSERT INTO ltl_suggestions (
+         company_id, partial_load_id, shipment_id, load_id, route_id, route_label, partial_label,
+         detour_km, detour_min, added_revenue_eur, margin_eur, score,
+         pickup_stop_idx, dropoff_stop_idx, detour_cost_eur, spare_after_kg, spare_after_pallets, spare_after_volume_m3
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+       RETURNING *`,
+      [
+        companyId,
+        s.partial_load_id ?? null,
+        s.shipment_id ?? null,
+        s.load_id ?? null,
+        s.route_id,
+        s.route_label,
+        s.partial_label,
+        s.detour_km,
+        s.detour_min,
+        s.added_revenue_eur,
+        s.margin_eur,
+        s.score,
+        s.pickup_stop_idx ?? null,
+        s.dropoff_stop_idx ?? null,
+        s.detour_cost_eur ?? null,
+        s.spare_after_kg ?? null,
+        s.spare_after_pallets ?? null,
+        s.spare_after_volume_m3 ?? null,
+      ]
     );
     return numSuggestion(rows[0]);
   }
