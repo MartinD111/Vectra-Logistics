@@ -1,4 +1,4 @@
-// Silent LTL matching (Phase 7). Continuously (on demand / on a scan) cross-
+// Silent LTL matching (Phase 7 & Phase 73). Continuously (on demand / on a scan) cross-
 // references the fleet's active FTL routes against unassigned partial loads,
 // delegating the detour maths to the FastAPI engine (/ltl-match). Profitable
 // insertions are persisted and pushed live to the dispatcher's dashboard as
@@ -10,85 +10,337 @@ import { AppError } from '../../core/errors/AppError';
 import { emitToRoom } from '../../core/realtime/bus';
 import { recordEvent } from '../../core/events/activityLog';
 import { ltlRepository, PartialLoad, LtlSuggestion } from './ltl.repository';
+import { recordsRepository } from '../records/records.repository';
+import { CollectionRecordRow } from '../records/records.types';
+import { resolveLocationCoordinates } from './gazetteer';
+import { resolveVehicleCapacity, simulateRouteLegCapacity, deriveVolumeM3 } from './capacity';
+import {
+  EnginePoint,
+  EngineRoute,
+  EnginePartial,
+  EngineSuggestion,
+  CandidatePoolCacheEntry,
+} from './ltl.types';
 
 const ENGINE_URL = process.env.MATCHING_ENGINE_URL || 'http://matching-engine:8000';
-
-// Active FTL routes with spare capacity. Mirrors the demo fleet corridors from
-// telematics.service so the two features feel connected; in production these
-// come from live telematics + assigned shipments.
-const DEMO_ROUTES = [
-  { id: 'r-koper-munich', label: 'Koper → Munich (LJ 111-KR)', origin: { lat: 45.548, lng: 13.730 }, destination: { lat: 48.135, lng: 11.582 }, spare_kg: 8000 },
-  { id: 'r-ljubljana-vienna', label: 'Ljubljana → Vienna (LJ 222-KR)', origin: { lat: 46.056, lng: 14.505 }, destination: { lat: 48.208, lng: 16.373 }, spare_kg: 5000 },
-  { id: 'r-zagreb-milan', label: 'Zagreb → Milan (LJ 333-KR)', origin: { lat: 45.815, lng: 15.981 }, destination: { lat: 45.464, lng: 9.190 }, spare_kg: 3000 },
-  { id: 'r-graz-rotterdam', label: 'Graz → Rotterdam (LJ 555-KR)', origin: { lat: 47.070, lng: 15.439 }, destination: { lat: 51.924, lng: 4.477 }, spare_kg: 10000 },
-];
-
-// Demo partial loads. Two sit right on a corridor (small detour → profitable),
-// one is a big detour, one is too heavy for its best corridor — so the engine's
-// filtering is visible.
-const DEMO_PARTIALS = [
-  { label: 'Ljubljana → Salzburg pallets', origin: 'Ljubljana', destination: 'Salzburg', origin_lat: 46.056, origin_lng: 14.505, dest_lat: 47.809, dest_lng: 13.055, weight_kg: 3000, offered_rate_eur: 480 },
-  { label: 'Celje → Graz machine parts', origin: 'Celje', destination: 'Graz', origin_lat: 46.231, origin_lng: 15.260, dest_lat: 47.070, dest_lng: 15.439, weight_kg: 2000, offered_rate_eur: 360 },
-  { label: 'Verona → Innsbruck tiles', origin: 'Verona', destination: 'Innsbruck', origin_lat: 45.438, origin_lng: 10.992, dest_lat: 47.269, dest_lng: 11.404, weight_kg: 4000, offered_rate_eur: 520 },
-  { label: 'Sofia → Athens textiles (far)', origin: 'Sofia', destination: 'Athens', origin_lat: 42.697, origin_lng: 23.321, dest_lat: 37.983, dest_lng: 23.727, weight_kg: 2500, offered_rate_eur: 300 },
-];
 
 export const CreatePartialSchema = z.object({
   label: z.string().min(1).max(120),
   origin: z.string().min(1).max(80),
   destination: z.string().min(1).max(80),
-  origin_lat: z.number(), origin_lng: z.number(),
-  dest_lat: z.number(), dest_lng: z.number(),
+  origin_lat: z.number(),
+  origin_lng: z.number(),
+  dest_lat: z.number(),
+  dest_lng: z.number(),
   weight_kg: z.number().int().min(1).max(24000),
   offered_rate_eur: z.number().min(0).max(100000),
 });
 
-interface EngineSuggestion {
-  route_id: string; route_label: string;
-  partial_id: string; partial_label: string;
-  detour_km: number; detour_min: number;
-  added_revenue_eur: number; margin_eur: number; score: number;
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lon2 - lon1) * Math.PI) / 180;
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+// ── Candidate Pool Caching ──
+export const candidatePoolCache = new Map<string, CandidatePoolCacheEntry>();
+export const CACHE_TTL_MS = 60000; // 60s TTL
+
+const invalidationTimers = new Map<string, NodeJS.Timeout>();
+
+export function invalidateCandidatePool(companyId: string, reason: string): void {
+  const entry = candidatePoolCache.get(companyId);
+  if (entry) entry.dirty = true;
+
+  if (invalidationTimers.has(companyId)) {
+    clearTimeout(invalidationTimers.get(companyId)!);
+  }
+  const timer = setTimeout(() => {
+    emitToRoom(`company:${companyId}`, 'ltl:pool_invalidated', {
+      companyId,
+      reason,
+      timestamp: Date.now(),
+    });
+    invalidationTimers.delete(companyId);
+  }, 500);
+  invalidationTimers.set(companyId, timer);
+}
+
+export async function onRecordMutation(
+  companyId: string,
+  collectionName: string,
+  record: CollectionRecordRow
+): Promise<void> {
+  const norm = (collectionName || '').toLowerCase();
+  const p = record.props || {};
+
+  if (norm === 'shipments') {
+    if (p.load || p.status !== 'draft') {
+      const invalidated = await ltlRepository.setSuggestionsStatusByShipment(companyId, record.id, 'stale');
+      for (const s of invalidated) {
+        emitToRoom(`company:${companyId}`, 'ltl:updated', s);
+      }
+    }
+  } else if (norm === 'loads') {
+    if (['in_transit', 'delivered', 'completed', 'cancelled'].includes(String(p.status))) {
+      const invalidated = await ltlRepository.setSuggestionsStatusByLoad(companyId, record.id, 'stale');
+      for (const s of invalidated) {
+        emitToRoom(`company:${companyId}`, 'ltl:updated', s);
+      }
+    }
+  }
+
+  if (['shipments', 'loads', 'stops'].includes(norm)) {
+    invalidateCandidatePool(companyId, `${collectionName} mutated`);
+  }
+}
+
+// ── Candidate Extraction ──
+export async function extractCandidatePartials(companyId: string): Promise<EnginePartial[]> {
+  const collections = await recordsRepository.listCollections(companyId);
+  const shipmentsColl = collections.find((c) => c.name.toLowerCase() === 'shipments');
+  if (!shipmentsColl) return [];
+
+  const records = await recordsRepository.listRecords(shipmentsColl.id, companyId);
+  const candidates: EnginePartial[] = [];
+
+  for (const record of records) {
+    const p = record.props || {};
+
+    if (p.status !== 'draft') continue;
+    if (p.load && String(p.load).trim() !== '') continue;
+    if (p.force_ftl === true || p.force_ftl === 'true') continue;
+
+    const weight = Number(p.weight) || 0;
+    if (weight <= 0 || weight >= 20000) continue;
+
+    const pallets = Number(p.pallets) || 0;
+    if (pallets > 24) continue;
+
+    let originLat = Number(p.origin_lat);
+    let originLng = Number(p.origin_lng);
+    let destLat = Number(p.dest_lat);
+    let destLng = Number(p.dest_lng);
+
+    let needsUpdate = false;
+    const newProps = { ...p };
+
+    if (isNaN(originLat) || isNaN(originLng) || originLat === 0 || originLng === 0) {
+      const res = await resolveLocationCoordinates(String(p.origin || ''));
+      if (res.status === 'resolved' && res.lat !== 0 && res.lng !== 0) {
+        originLat = res.lat;
+        originLng = res.lng;
+        newProps.origin_lat = originLat;
+        newProps.origin_lng = originLng;
+        needsUpdate = true;
+      }
+    }
+
+    if (isNaN(destLat) || isNaN(destLng) || destLat === 0 || destLng === 0) {
+      const res = await resolveLocationCoordinates(String(p.destination || ''));
+      if (res.status === 'resolved' && res.lat !== 0 && res.lng !== 0) {
+        destLat = res.lat;
+        destLng = res.lng;
+        newProps.dest_lat = destLat;
+        newProps.dest_lng = destLng;
+        needsUpdate = true;
+      }
+    }
+
+    if (
+      isNaN(originLat) ||
+      isNaN(originLng) ||
+      originLat === 0 ||
+      originLng === 0 ||
+      isNaN(destLat) ||
+      isNaN(destLng) ||
+      destLat === 0 ||
+      destLng === 0
+    ) {
+      newProps.coordinates_status = 'unresolved';
+      await recordsRepository.updateRecord(record.id, companyId, { props: newProps });
+      continue;
+    }
+
+    if (needsUpdate) {
+      newProps.coordinates_status = 'resolved';
+      await recordsRepository.updateRecord(record.id, companyId, { props: newProps });
+    }
+
+    const volumeM3 = deriveVolumeM3(p);
+    let rate = Number(p.offered_rate_eur);
+    if (isNaN(rate) || rate <= 0) {
+      const dist = haversineKm(originLat, originLng, destLat, destLng) * 1.27;
+      rate = Math.round(dist * 1.6);
+    }
+
+    candidates.push({
+      id: record.id,
+      label: (p.reference as string) || (p.label as string) || `Shipment ${record.id.slice(0, 8)}`,
+      weight_kg: weight,
+      pallets,
+      volume_m3: volumeM3,
+      rate_eur: rate,
+      pickup: { lat: originLat, lng: originLng },
+      dropoff: { lat: destLat, lng: destLng },
+    });
+  }
+
+  return candidates;
+}
+
+export async function extractCandidateRoutes(companyId: string): Promise<EngineRoute[]> {
+  const collections = await recordsRepository.listCollections(companyId);
+  const loadsColl = collections.find((c) => c.name.toLowerCase() === 'loads');
+  const stopsColl = collections.find((c) => c.name.toLowerCase() === 'stops');
+  const shipmentsColl = collections.find((c) => c.name.toLowerCase() === 'shipments');
+
+  if (!loadsColl || !stopsColl) return [];
+
+  const [loadRecords, stopRecords, shipmentRecords] = await Promise.all([
+    recordsRepository.listRecords(loadsColl.id, companyId),
+    recordsRepository.listRecords(stopsColl.id, companyId),
+    shipmentsColl ? recordsRepository.listRecords(shipmentsColl.id, companyId) : Promise.resolve([]),
+  ]);
+
+  const candidateRoutes: EngineRoute[] = [];
+
+  for (const load of loadRecords) {
+    const lp = load.props || {};
+    const status = String(lp.status || 'draft');
+    if (!['draft', 'assigned', 'dispatched'].includes(status)) continue;
+
+    const loadStopIds = Array.isArray(lp.stops) ? new Set(lp.stops.map(String)) : new Set<string>();
+    const loadStops = stopRecords.filter((st) => {
+      const sp = st.props || {};
+      return String(sp.load) === load.id || loadStopIds.has(st.id);
+    });
+
+    if (loadStops.length < 2) continue;
+    loadStops.sort(
+      (a, b) => (Number(a.props?.sequence_index) || 0) - (Number(b.props?.sequence_index) || 0)
+    );
+
+    let stopsValid = true;
+    for (const st of loadStops) {
+      const sp = st.props || {};
+      let lat = Number(sp.lat);
+      let lng = Number(sp.lng);
+      if (isNaN(lat) || isNaN(lng) || lat === 0 || lng === 0) {
+        const locQuery = String(sp.address || sp.location_name || '');
+        const res = await resolveLocationCoordinates(locQuery);
+        if (res.status === 'resolved' && res.lat !== 0 && res.lng !== 0) {
+          sp.lat = res.lat;
+          sp.lng = res.lng;
+          sp.coordinates_status = 'resolved';
+          await recordsRepository.updateRecord(st.id, companyId, { props: sp });
+        } else {
+          sp.coordinates_status = 'unresolved';
+          await recordsRepository.updateRecord(st.id, companyId, { props: sp });
+          stopsValid = false;
+          break;
+        }
+      }
+    }
+    if (!stopsValid) continue;
+
+    const loadShipmentIds = Array.isArray(lp.shipments) ? new Set(lp.shipments.map(String)) : new Set<string>();
+    const loadShipments = shipmentRecords.filter((sh) => {
+      const shp = sh.props || {};
+      return String(shp.load) === load.id || loadShipmentIds.has(sh.id);
+    });
+
+    const limits = resolveVehicleCapacity(lp);
+    const sim = simulateRouteLegCapacity(limits, loadStops, loadShipments);
+
+    if (
+      sim.hasOverload ||
+      sim.bottleneckSpareWeightKg < 500 ||
+      sim.bottleneckSparePallets < 1 ||
+      sim.bottleneckSpareVolumeM3 < 2.0
+    ) {
+      continue;
+    }
+
+    const firstStop = loadStops[0];
+    const lastStop = loadStops[loadStops.length - 1];
+
+    candidateRoutes.push({
+      id: load.id,
+      label: (lp.load_number as string) || (lp.label as string) || `Load ${load.id.slice(0, 8)}`,
+      origin: { lat: Number(firstStop.props?.lat), lng: Number(firstStop.props?.lng) },
+      destination: { lat: Number(lastStop.props?.lat), lng: Number(lastStop.props?.lng) },
+      spare_kg: sim.bottleneckSpareWeightKg,
+      spare_pallets: sim.bottleneckSparePallets,
+      spare_volume_m3: sim.bottleneckSpareVolumeM3,
+    });
+  }
+
+  return candidateRoutes;
 }
 
 class LtlService {
   listSuggestions(companyId: string): Promise<LtlSuggestion[]> {
     return ltlRepository.listSuggestions(companyId);
   }
+
   listPartials(companyId: string): Promise<PartialLoad[]> {
     return ltlRepository.listPartials(companyId);
   }
 
-  private async ensureDemoPartials(companyId: string): Promise<void> {
-    if ((await ltlRepository.countPartials(companyId)) > 0) return;
-    for (const d of DEMO_PARTIALS) await ltlRepository.createPartial(companyId, d);
-  }
-
-  async createPartial(companyId: string, body: unknown): Promise<PartialLoad> {
+  createPartial(companyId: string, body: unknown): Promise<PartialLoad> {
     const parsed = CreatePartialSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
     return ltlRepository.createPartial(companyId, parsed.data);
   }
 
+  extractCandidatePartials = extractCandidatePartials;
+  extractCandidateRoutes = extractCandidateRoutes;
+  invalidateCandidatePool = invalidateCandidatePool;
+  onRecordMutation = onRecordMutation;
+
   /**
-   * Run a scan: gather open partials + active routes, ask the FastAPI engine for
-   * profitable insertions, persist the best per partial, and push each new one
-   * live. Returns the fresh suggestion set.
+   * Run a scan: gather candidate partials + active routes from collection records,
+   * consult the FastAPI matching engine (/ltl-match), persist suggestions,
+   * and push each new one live.
    */
   async scan(companyId: string): Promise<LtlSuggestion[]> {
-    await this.ensureDemoPartials(companyId);
-    const partials = await ltlRepository.listOpenPartials(companyId);
-    if (partials.length === 0) return [];
+    const now = Date.now();
+    const cached = candidatePoolCache.get(companyId);
+    let routes: EngineRoute[];
+    let partials: EnginePartial[];
 
-    const enginePartials = partials.map((p) => ({
-      id: p.id, label: p.label, weight_kg: p.weight_kg, rate_eur: p.offered_rate_eur,
-      pickup: { lat: p.origin_lat, lng: p.origin_lng }, dropoff: { lat: p.dest_lat, lng: p.dest_lng },
-    }));
+    if (cached && !cached.dirty && now - cached.timestamp < CACHE_TTL_MS) {
+      routes = cached.routes;
+      partials = cached.partials;
+    } else {
+      [partials, routes] = await Promise.all([
+        extractCandidatePartials(companyId),
+        extractCandidateRoutes(companyId),
+      ]);
+      candidatePoolCache.set(companyId, {
+        routes,
+        partials,
+        timestamp: now,
+        dirty: false,
+      });
+    }
+
+    if (partials.length === 0 || routes.length === 0) {
+      return this.listSuggestions(companyId);
+    }
 
     let engineSuggestions: EngineSuggestion[] = [];
     try {
-      const { data } = await axios.post(`${ENGINE_URL}/ltl-match`, {
-        routes: DEMO_ROUTES, partials: enginePartials,
-      }, { timeout: 15000 });
+      const { data } = await axios.post(
+        `${ENGINE_URL}/ltl-match`,
+        { routes, partials },
+        { timeout: 15000 }
+      );
       engineSuggestions = data?.suggestions ?? [];
     } catch (err) {
       throw new AppError(502, `Matching engine unavailable: ${(err as Error).message}`);
@@ -97,19 +349,31 @@ class LtlService {
     const saved: LtlSuggestion[] = [];
     for (const s of engineSuggestions) {
       const suggestion = await ltlRepository.upsertSuggestion(companyId, {
-        partial_load_id: s.partial_id, route_id: s.route_id, route_label: s.route_label,
-        partial_label: s.partial_label, detour_km: s.detour_km, detour_min: s.detour_min,
-        added_revenue_eur: s.added_revenue_eur, margin_eur: s.margin_eur, score: s.score,
+        shipment_id: s.partial_id,
+        load_id: s.route_id,
+        route_id: s.route_id,
+        route_label: s.route_label,
+        partial_label: s.partial_label,
+        detour_km: s.detour_km,
+        detour_min: s.detour_min,
+        added_revenue_eur: s.added_revenue_eur,
+        margin_eur: s.margin_eur,
+        score: s.score,
       });
       emitToRoom(`company:${companyId}`, 'ltl:suggestion', suggestion);
       saved.push(suggestion);
     }
+
     if (saved.length > 0) {
       await recordEvent({
-        tenantId: companyId, verb: 'ltl.scan.suggested', objectType: 'ltl_scan', objectId: null,
+        tenantId: companyId,
+        verb: 'ltl.scan.suggested',
+        objectType: 'ltl_scan',
+        objectId: null,
         payload: { count: saved.length, top_margin: saved[0]?.margin_eur ?? null },
       });
     }
+
     return this.listSuggestions(companyId);
   }
 
@@ -117,11 +381,16 @@ class LtlService {
     const s = await ltlRepository.findSuggestion(id, companyId);
     if (!s) throw new AppError(404, 'Suggestion not found');
     const updated = await ltlRepository.setSuggestionStatus(id, companyId, 'accepted');
-    await ltlRepository.setPartialStatus(s.partial_load_id, companyId, 'matched');
+    if (s.partial_load_id) {
+      await ltlRepository.setPartialStatus(s.partial_load_id, companyId, 'matched');
+    }
     emitToRoom(`company:${companyId}`, 'ltl:updated', updated);
     await recordEvent({
-      tenantId: companyId, actorId: userId, verb: 'ltl.accepted',
-      objectType: 'ltl_suggestion', objectId: id,
+      tenantId: companyId,
+      actorId: userId,
+      verb: 'ltl.accepted',
+      objectType: 'ltl_suggestion',
+      objectId: id,
       payload: { route: s.route_label, partial: s.partial_label, margin: s.margin_eur },
     });
     return updated!;

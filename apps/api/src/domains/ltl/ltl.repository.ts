@@ -19,7 +19,9 @@ export interface PartialLoad {
 export interface LtlSuggestion {
   id: string;
   company_id: string;
-  partial_load_id: string;
+  partial_load_id: string | null;
+  shipment_id: string | null;
+  load_id: string | null;
   route_id: string;
   route_label: string;
   partial_label: string;
@@ -28,7 +30,7 @@ export interface LtlSuggestion {
   added_revenue_eur: number;
   margin_eur: number;
   score: number;
-  status: string; // suggested | accepted | dismissed
+  status: string; // suggested | accepted | dismissed | stale
   created_at: Date;
 }
 
@@ -89,22 +91,56 @@ class LtlRepository {
     const { rows } = await db.query<LtlSuggestion>(`SELECT * FROM ltl_suggestions WHERE id = $1 AND company_id = $2`, [id, companyId]);
     return rows[0] ? numSuggestion(rows[0]) : null;
   }
-  /** Replace the live suggestion for a partial (only one 'suggested' per partial). */
+  /** Replace the live suggestion for a partial or shipment (only one 'suggested' per shipment/partial). */
   async upsertSuggestion(companyId: string, s: {
-    partial_load_id: string; route_id: string; route_label: string; partial_label: string;
-    detour_km: number; detour_min: number; added_revenue_eur: number; margin_eur: number; score: number;
+    partial_load_id?: string | null;
+    shipment_id?: string | null;
+    load_id?: string | null;
+    route_id: string;
+    route_label: string;
+    partial_label: string;
+    detour_km: number;
+    detour_min: number;
+    added_revenue_eur: number;
+    margin_eur: number;
+    score: number;
   }): Promise<LtlSuggestion> {
-    await db.query(`DELETE FROM ltl_suggestions WHERE partial_load_id = $1 AND status = 'suggested'`, [s.partial_load_id]);
+    if (s.shipment_id) {
+      await db.query(
+        `DELETE FROM ltl_suggestions WHERE shipment_id = $1 AND status = 'suggested'`,
+        [s.shipment_id]
+      );
+    } else if (s.partial_load_id) {
+      await db.query(
+        `DELETE FROM ltl_suggestions WHERE partial_load_id = $1 AND status = 'suggested'`,
+        [s.partial_load_id]
+      );
+    }
     const { rows } = await db.query<LtlSuggestion>(
-      `INSERT INTO ltl_suggestions (company_id, partial_load_id, route_id, route_label, partial_label, detour_km, detour_min, added_revenue_eur, margin_eur, score)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-      [companyId, s.partial_load_id, s.route_id, s.route_label, s.partial_label, s.detour_km, s.detour_min, s.added_revenue_eur, s.margin_eur, s.score]);
+      `INSERT INTO ltl_suggestions (company_id, partial_load_id, shipment_id, load_id, route_id, route_label, partial_label, detour_km, detour_min, added_revenue_eur, margin_eur, score)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+      [companyId, s.partial_load_id ?? null, s.shipment_id ?? null, s.load_id ?? null, s.route_id, s.route_label, s.partial_label, s.detour_km, s.detour_min, s.added_revenue_eur, s.margin_eur, s.score]
+    );
     return numSuggestion(rows[0]);
   }
   async setSuggestionStatus(id: string, companyId: string, status: string): Promise<LtlSuggestion | null> {
     const { rows } = await db.query<LtlSuggestion>(
       `UPDATE ltl_suggestions SET status = $3 WHERE id = $1 AND company_id = $2 RETURNING *`, [id, companyId, status]);
     return rows[0] ? numSuggestion(rows[0]) : null;
+  }
+  async setSuggestionsStatusByShipment(companyId: string, shipmentId: string, status: string): Promise<LtlSuggestion[]> {
+    const { rows } = await db.query<LtlSuggestion>(
+      `UPDATE ltl_suggestions SET status = $3 WHERE company_id = $1 AND shipment_id = $2 AND status = 'suggested' RETURNING *`,
+      [companyId, shipmentId, status]
+    );
+    return rows.map(numSuggestion);
+  }
+  async setSuggestionsStatusByLoad(companyId: string, loadId: string, status: string): Promise<LtlSuggestion[]> {
+    const { rows } = await db.query<LtlSuggestion>(
+      `UPDATE ltl_suggestions SET status = $3 WHERE company_id = $1 AND load_id = $2 AND status = 'suggested' RETURNING *`,
+      [companyId, loadId, status]
+    );
+    return rows.map(numSuggestion);
   }
 }
 
