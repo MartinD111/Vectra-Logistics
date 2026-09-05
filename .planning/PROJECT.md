@@ -4,34 +4,27 @@
 
 Vectra je workspace platforma, v kateri se projekti, podatki, mini programi, avtomatizacije in AI združijo v en operativni tok.
 
-Prvi tržni produkt je AI Project Program Builder & Dashboard:
-
-1. stranka vnese zahtevo in priloži datoteke,
-2. AI razume problem in vodi GSD `discuss`,
-3. AI pripravi GSD `plan`,
-4. uporabnik plan potrdi ali popravi,
-5. AI pripravi in izvede mini program,
-6. Vectra prikaže rezultat, statistiko, napake in naslednje akcije v dashboardu.
+Prvi tržni produkt je AI Project Program Builder & Dashboard, nadgrajen z integriranim operativnim modulom za logistično dispečiranje, telematiko in elektronsko izmenjavo podatkov (EDI).
 
 ## Core Value
 
-Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjenega, uporabnega programa, ki je vezan na njen projekt in katerega rezultat je merljiv.
+Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjenega, uporabnega programa, ki je vezan na njen projekt in katerega rezultat je merljiv. Dispečerji lahko varno upravljajo tovore, telematiko in prevozniški EDI ob strogem finančnem varovalu (credit-risk semaphore guard).
 
-## Current State (Active: 2026-09-03)
+## Current State (Shipped: 2026-09-05)
 
-**Milestone v10.0: Carrier EDI, Direct Telematics & Dispatching Vertical Slice** je v izvajanju.
+**Milestone v10.0: Carrier EDI, Direct Telematics & Dispatching Vertical Slice** je uspešno zaključen in arhiviran.
 - Celoten logistični vertikalni rez: Carrier EDI (204, 990, 214, 210), neposredna telematika (Samsara, Geotab), AETR tahograf ter dispečiranje s kreditnim varovalom.
 - Nadgradnja zbirke `collection_records` za pošiljke in tovore ter load builder z zaporedjem postankov.
-- 9 načrtovanih faz (64–72) in 13 zahtev, popisanih v `.planning/REQUIREMENTS.md` in `.planning/ROADMAP.md`.
+- 9 zaključenih faz (64–72) in 16 zahtev uspešno verificiranih z E2E testom in operativnim priročnikom.
 
-*Zgodovina: Milestone v9.0 AI Project Programs & Dashboards zaključen in arhiviran 2026-09-03.*
+*Status: Pripravljen na nov milestone (`/gsd-new-milestone`).*
 
-## Active Milestone Goals (v10.0)
+## Next Milestone Goals
 
-**Milestone v10.0: Carrier EDI, Direct Telematics & Dispatching Vertical Slice**
-- EDI 204 (Load Tender), EDI 990 (Tender Response), EDI 214 (Shipment Status) in EDI 210 (Freight Invoice).
-- Neposredna telematika za vozila (Samsara, Geotab), samodejni geofence dogodki ter spremljanje tahografov (AETR / EC 561-2006).
-- Operativni modul za dispečiranje z dodeljevanjem tovora, interaktivnim zemljevidom in striktnim preverjanjem kreditnih limitov (403 + UI frosted red glass).
+Pripravljeno za zagon naslednjega razvojnega cikla preko `/gsd-new-milestone`. Možna področja:
+- Napredna LTL konsolidacija in algoritemsko optimiziranje poti (matching engine v2).
+- Razširitev neposrednih strojne telematike (CAN-bus FMS J1939 streaming).
+- WMS skladiščni moduli ali javni marketplace za prevoznike.
 
 ## Validated Foundations
 
@@ -46,6 +39,11 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - AI Project Programs & Dashboards data plane, Command Center in zero-mock Coming Soon guard (v9.0).
 - Logistics Core Records & Load Builder: shipment and load lifecycle states, stop sequencing, manual overrides (Phase 64).
 - Credit-Risk Semaphore & Dispatch Guard: 3-tier frosted glass risk semaphore, server-side 403 enforcement on action.load.assign, and load assignment synchronization (Phase 65).
+- Direct Telematics & Tachograph: Samsara/Geotab webhook connectors, geofence stop triggers, and EU AETR / EC 561-2006 driving compliance calculator (Phase 66).
+- Interactive Dispatch Map: Leaflet real-time map with vehicle telemetry, corridor progression, and split-view dispatching (Phase 67).
+- Carrier EDI Exchange: ANSI ASC X12 Release 004010 204 (Tender), 990 (Response), 214 (Milestone Tracking), and 210 (Freight Invoicing with European Smart-VAT) (Phases 68, 69, 70).
+- Dispatch Outbox Events & Automations: Transactional outbox events, Outlook Graph API email dispatch packets, and HMAC-SHA256 signed webhooks (Phase 71).
+- Vertical Slice Verification: Automated E2E integration test suite (`vertical-slice-e2e.test.ts`), operational playbook (`DISPATCH-PLAYBOOK.md`), and EDI guide (`EDI-INTEGRATION-GUIDE.md`) (Phase 72).
 
 ## Historical Milestones
 
@@ -58,6 +56,7 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - v7.0 Mini Program v3 & Connector Lifecycle — archived in `.planning/milestones/`.
 - v8.0 Logistics Vertical Slice — superseded and archived in `.planning/milestones/v8.0-*`.
 - v9.0 AI Project Programs & Dashboards — archived in `.planning/milestones/v9.0-*`.
+- v10.0 Carrier EDI, Direct Telematics & Dispatching Vertical Slice — archived in `.planning/milestones/v10.0-*`.
 
 ## Key Decisions
 
@@ -65,7 +64,8 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - GSD `discuss`, `plan` in `execute` so produktne funkcije, ne samo interni proces.
 - Mini programi se organizirajo po projektih in merljivih rezultatih.
 - AI ne sme avtomatsko izvajati neodobrenih ali zunanje učinkovitih dejanj.
-- Prihodnje logistične funkcije ostanejo vidne kot `Coming Soon`, vendar niso del prvega tržnega obljubljenega toka.
+- Logistični modul za dispečiranje je operativen z vertikalnim rezom (EDI, telematika, varovalo).
+- Pri kreditnih limitih je varovalo striktno (HTTP 403) in neobhodljivo.
 - Pri statistikah so dejanski dogodki in rezultati pomembnejši od predstavitvenih demo številk.
 
 ## Evolution
@@ -80,4 +80,4 @@ Ta dokument se posodablja ob prehodih faz in milestoneov.
 5. določi naslednji produktni razširitveni milestone.
 
 ---
-*Last updated: 2026-09-03 — Milestone v10.0 Active.*
+*Last updated: 2026-09-05 — Milestone v10.0 Shipped.*

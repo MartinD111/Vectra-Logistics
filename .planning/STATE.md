@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v10.0
 milestone_name: milestone
-status: Milestone v10.0 complete
-last_updated: "2026-09-05T15:30:00.000Z"
+status: Archived
+last_updated: "2026-09-05T15:34:00.000Z"
 progress:
   total_phases: 9
   completed_phases: 9
@@ -22,18 +22,17 @@ See: `.planning/PROJECT.md` and `.planning/ROADMAP.md`.
 
 ## Current Position
 
-Milestone v10.0 (Carrier EDI, Direct Telematics & Dispatching Vertical Slice) is **COMPLETE**.
-All 9 phases (Phases 64 through 72) and all 18 plans are implemented, tested, and documented.
+Milestone v10.0 (Carrier EDI, Direct Telematics & Dispatching Vertical Slice) is **ARCHIVED**.
+All 9 phases (Phases 64 through 72) and all 18 plans are implemented, verified, audited, and archived to `.planning/milestones/v10.0-*`.
 
-## Current Phase Reference
+Ready to initialize next milestone cycle.
 
-- Phase: 72
-- Name: Vertical Slice E2E Verification & Playbook
-- Requirements: VERIF-01, VERIF-02
-- Status: Completed (2/2 plans executed and verified)
-- Plans:
-  - `72-01-PLAN.md`: Completed — Automated Vertical Slice End-to-End Integration Test Suite (VERIF-01)
-  - `72-02-PLAN.md`: Completed — Dispatcher Operational Playbook & EDI Integration Guide (VERIF-02)
+## Archived Milestone Reference (v10.0)
+
+- Archived Roadmap: `.planning/milestones/v10.0-ROADMAP.md`
+- Archived Requirements: `.planning/milestones/v10.0-REQUIREMENTS.md`
+- Audit Report: `.planning/milestones/v10.0-MILESTONE-AUDIT.md`
+- Phase Artifacts: `.planning/milestones/v10.0-phases/`
 
 ## Completed Phases in Milestone v10.0
 
@@ -47,15 +46,6 @@ All 9 phases (Phases 64 through 72) and all 18 plans are implemented, tested, an
 - **Phase 71**: Dispatch Outbox Events & Automations — Complete (2026-09-04)
 - **Phase 72**: Vertical Slice E2E Verification & Playbook — Complete (2026-09-05)
 
-## Archived Milestone Reference
-
-- Archived Roadmap: `.planning/milestones/v9.0-ROADMAP.md`
-- Archived Requirements: `.planning/milestones/v9.0-REQUIREMENTS.md`
-- Audit Report: `.planning/milestones/v9.0-MILESTONE-AUDIT.md`
-- Phase Artifacts: `.planning/milestones/v9.0-phases/`
-
 ## Operator Next Steps
 
-- Audit milestone completion against original intent: `/gsd-audit-milestone`
-- Archive completed milestone and prepare next version: `/gsd-complete-milestone`
-
+- Start next milestone cycle: `/gsd-new-milestone`
