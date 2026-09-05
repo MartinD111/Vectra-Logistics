@@ -54,4 +54,4 @@ Phase 74: Matching Engine v2: Multi-Stop Heuristics & Detour Optimizer — **VER
 
 ## Operator Next Steps
 
-- Execute Phase 74: `/gsd-execute-phase 74`
+- Plan Phase 75: `/gsd-plan-phase 75`
