@@ -50,6 +50,7 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - Carrier EDI Exchange: ANSI ASC X12 Release 004010 204, 990, 214, and 210 with European Smart-VAT (Phases 68, 69, 70).
 - Dispatch Outbox Events & Automations: Transactional outbox events, Outlook Graph API email dispatch packets, and HMAC-SHA256 signed webhooks (Phase 71).
 - Vertical Slice Verification: Automated E2E integration test suite (`vertical-slice-e2e.test.ts`), operational playbook (`DISPATCH-PLAYBOOK.md`), and EDI guide (`EDI-INTEGRATION-GUIDE.md`) (Phase 72).
+- Logistics Collection Bridge & Multi-Dimensional Capacity: Real collection records (Shipments, Loads, Stops) bridged to LTL domain, 30+ European freight hub gazetteer, 3D trailer capacity limits (24t / 33pal / 90m³), route leg delta simulation, and event-driven invalidation (Phase 73).
 
 ## Historical Milestones
 

@@ -16,8 +16,8 @@
 
 ## Logistics Collection Bridge & Capacity (LTL-CORE)
 
-- [ ] **LTL-01**: System bridges `Shipments` and `Loads` collection records to the LTL engine, extracting pickup/delivery coordinates, cargo specifications, and active vehicle capacity.
-- [ ] **LTL-02**: System evaluates multi-dimensional truck capacity constraints: payload weight ($kg$, max 24,000kg), pallet spaces (EUR pallets, standard 33), and cubic volume ($m^3$, max $90m^3$).
+- [x] **LTL-01**: System bridges `Shipments` and `Loads` collection records to the LTL engine, extracting pickup/delivery coordinates, cargo specifications, and active vehicle capacity.
+- [x] **LTL-02**: System evaluates multi-dimensional truck capacity constraints: payload weight ($kg$, max 24,000kg), pallet spaces (EUR pallets, standard 33), and cubic volume ($m^3$, max $90m^3$).
 
 ## Matching Engine v2 & Algorithmic Optimization (LTL-ALG)
 
