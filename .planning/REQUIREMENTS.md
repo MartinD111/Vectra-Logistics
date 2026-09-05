@@ -45,8 +45,8 @@
 
 ## Verification & Documentation (VERIF)
 
-- [ ] **VERIF-01**: End-to-end integration test suite verifies the full vertical slice: Tender (204) → Accept (990) → Credit-Risk Guard → Dispatch → Telematics/Tachograph → Status (214) → Delivery → Freight Invoice (210).
-- [ ] **VERIF-02**: Dispatcher operational runbook (`DISPATCH-PLAYBOOK.md`) and EDI integration specification (`EDI-INTEGRATION-GUIDE.md`) documented and verified against the implementation.
+- [x] **VERIF-01**: End-to-end integration test suite verifies the full vertical slice: Tender (204) → Accept (990) → Credit-Risk Guard → Dispatch → Telematics/Tachograph → Status (214) → Delivery → Freight Invoice (210).
+- [x] **VERIF-02**: Dispatcher operational runbook (`DISPATCH-PLAYBOOK.md`) and EDI integration specification (`EDI-INTEGRATION-GUIDE.md`) documented and verified against the implementation.
 
 ---
 
