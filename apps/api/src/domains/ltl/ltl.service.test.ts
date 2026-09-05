@@ -2,6 +2,7 @@ process.env.NODE_ENV = 'test';
 
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import axios from 'axios';
 import {
   extractCandidatePartials,
   extractCandidateRoutes,
@@ -230,6 +231,41 @@ describe('LTL Service Integration Tests', () => {
       assert.equal(candidates[0].pickup.lat, 45.548); // Koper
       assert.equal(candidates[0].dropoff.lat, 48.135); // Munich
     });
+
+    it('extracts temperature regime, ADR class, and food-grade flag', async () => {
+      const records: CollectionRecordRow[] = [
+        mockRecord('sh-temp-adr', shipmentsCollId, {
+          reference: 'SH-REEFER-ADR',
+          origin: 'Ljubljana',
+          destination: 'Munich',
+          origin_lat: 46.056,
+          origin_lng: 14.505,
+          dest_lat: 48.135,
+          dest_lng: 11.582,
+          weight: 5000,
+          pallets: 6,
+          status: 'draft',
+          temp_regime: 'refrigerated',
+          temp_min_c: 2,
+          temp_max_c: 8,
+          adr_class: 'class_3',
+          is_food_grade: false,
+        }),
+      ];
+
+      recordsRepository.listRecords = async (cid: string) => {
+        if (cid === shipmentsCollId) return records;
+        return [];
+      };
+
+      const candidates = await extractCandidatePartials(companyId);
+      assert.equal(candidates.length, 1);
+      assert.equal(candidates[0].temp_regime, 'refrigerated');
+      assert.equal(candidates[0].temp_min_c, 2);
+      assert.equal(candidates[0].temp_max_c, 8);
+      assert.equal(candidates[0].adr_class, 'class_3');
+      assert.equal(candidates[0].is_food_grade, false);
+    });
   });
 
   describe('extractCandidateRoutes', () => {
@@ -335,6 +371,73 @@ describe('LTL Service Integration Tests', () => {
       const routes = await extractCandidateRoutes(companyId);
       assert.equal(routes.length, 0);
     });
+
+    it('extracts sequenced stops, leg capacities, equipment type, and ADR certification', async () => {
+      const loads: CollectionRecordRow[] = [
+        mockRecord('ld-reefer-multi', loadsCollId, {
+          load_number: 'LD-REEFER-1',
+          status: 'draft',
+          equipment_type: 'reefer_single',
+          adr_certified: true,
+          current_temp_regime: 'refrigerated',
+          vehicle_preset: 'semi_trailer_24t',
+          stops: ['st-1', 'st-2', 'st-3'],
+        }),
+      ];
+
+      const stops: CollectionRecordRow[] = [
+        mockRecord('st-1', stopsCollId, {
+          load: 'ld-reefer-multi',
+          sequence_index: 1,
+          stop_type: 'pickup',
+          location_name: 'Ljubljana',
+          lat: 46.056,
+          lng: 14.505,
+          weight: 5000,
+          pallets: 6,
+        }),
+        mockRecord('st-2', stopsCollId, {
+          load: 'ld-reefer-multi',
+          sequence_index: 2,
+          stop_type: 'delivery',
+          location_name: 'Graz',
+          lat: 47.07,
+          lng: 15.439,
+          weight: 2000,
+          pallets: 2,
+        }),
+        mockRecord('st-3', stopsCollId, {
+          load: 'ld-reefer-multi',
+          sequence_index: 3,
+          stop_type: 'delivery',
+          location_name: 'Munich',
+          lat: 48.135,
+          lng: 11.582,
+          weight: 3000,
+          pallets: 4,
+        }),
+      ];
+
+      recordsRepository.listRecords = async (cid: string) => {
+        if (cid === loadsCollId) return loads;
+        if (cid === stopsCollId) return stops;
+        return [];
+      };
+
+      const routes = await extractCandidateRoutes(companyId);
+      assert.equal(routes.length, 1);
+      const r = routes[0];
+      assert.equal(r.equipment_type, 'reefer_single');
+      assert.equal(r.adr_certified, true);
+      assert.equal(r.current_temp_regime, 'refrigerated');
+      assert.equal(r.stops?.length, 3);
+      assert.equal(r.stops?.[0].sequence_index, 1);
+      assert.equal(r.stops?.[1].sequence_index, 2);
+      assert.equal(r.stops?.[2].sequence_index, 3);
+      assert.equal(r.legs?.length, 2);
+      assert.ok((r.legs?.[0].spare_weight_kg ?? 0) > 0);
+      assert.ok((r.legs?.[1].spare_weight_kg ?? 0) > 0);
+    });
   });
 
   describe('Candidate Pool Cache & Invalidation', () => {
@@ -437,6 +540,175 @@ describe('LTL Service Integration Tests', () => {
       const updateEmit = capturedEmits.find((e) => e.event === 'ltl:updated');
       assert.ok(updateEmit, 'ltl:updated event should be emitted');
       assert.equal((updateEmit?.payload as LtlSuggestion).id, 'sugg-100');
+    });
+  });
+
+  describe('scan flow with matching engine v2', () => {
+    it('passes multi-stop and compatibility fields to matching engine and persists insertion indexes', async () => {
+      const partials: CollectionRecordRow[] = [
+        mockRecord('sh-scan-1', shipmentsCollId, {
+          reference: 'SH-SCAN-1',
+          origin: 'Ljubljana',
+          destination: 'Munich',
+          origin_lat: 46.056,
+          origin_lng: 14.505,
+          dest_lat: 48.135,
+          dest_lng: 11.582,
+          weight: 3000,
+          pallets: 4,
+          status: 'draft',
+          temp_regime: 'refrigerated',
+          temp_min_c: 2,
+          temp_max_c: 8,
+          adr_class: 'class_3',
+          is_food_grade: false,
+        }),
+      ];
+
+      const loads: CollectionRecordRow[] = [
+        mockRecord('ld-scan-1', loadsCollId, {
+          load_number: 'LD-SCAN-1',
+          status: 'draft',
+          equipment_type: 'reefer_single',
+          adr_certified: true,
+          current_temp_regime: 'refrigerated',
+          vehicle_preset: 'semi_trailer_24t',
+          stops: ['st-scan-1', 'st-scan-2'],
+        }),
+      ];
+
+      const stops: CollectionRecordRow[] = [
+        mockRecord('st-scan-1', stopsCollId, {
+          load: 'ld-scan-1',
+          sequence_index: 1,
+          stop_type: 'pickup',
+          location_name: 'Koper',
+          lat: 45.548,
+          lng: 13.73,
+          weight: 4000,
+          pallets: 5,
+        }),
+        mockRecord('st-scan-2', stopsCollId, {
+          load: 'ld-scan-1',
+          sequence_index: 2,
+          stop_type: 'delivery',
+          location_name: 'Munich',
+          lat: 48.135,
+          lng: 11.582,
+          weight: 4000,
+          pallets: 5,
+        }),
+      ];
+
+      recordsRepository.listRecords = async (cid: string) => {
+        if (cid === shipmentsCollId) return partials;
+        if (cid === loadsCollId) return loads;
+        if (cid === stopsCollId) return stops;
+        return [];
+      };
+
+      let capturedPostUrl = '';
+      let capturedPayload: any = null;
+      const originalPost = axios.post;
+      axios.post = (async (url: string, payload: any) => {
+        capturedPostUrl = url;
+        capturedPayload = payload;
+        return {
+          data: {
+            suggestions: [
+              {
+                route_id: 'ld-scan-1',
+                route_label: 'LD-SCAN-1',
+                partial_id: 'sh-scan-1',
+                partial_label: 'SH-SCAN-1',
+                detour_km: 14.2,
+                detour_pct: 2.8,
+                detour_min: 16.5,
+                detour_cost_eur: 48.0,
+                added_revenue_eur: 450.0,
+                margin_eur: 402.0,
+                score: 89,
+                pickup_stop_idx: 0,
+                dropoff_stop_idx: 1,
+                spare_after_kg: 8000,
+                spare_after_pallets: 12,
+                spare_after_volume_m3: 35.0,
+              },
+            ],
+          },
+        };
+      }) as any;
+
+      let upsertArgs: any = null;
+      ltlRepository.upsertSuggestion = async (cid: string, s: any) => {
+        upsertArgs = { cid, ...s };
+        return {
+          id: 'sugg-scan-created',
+          company_id: cid,
+          ...s,
+          status: 'suggested',
+          created_at: new Date(),
+        };
+      };
+
+      ltlRepository.listSuggestions = async () => [
+        {
+          id: 'sugg-scan-created',
+          company_id: companyId,
+          partial_load_id: null,
+          shipment_id: 'sh-scan-1',
+          load_id: 'ld-scan-1',
+          route_id: 'ld-scan-1',
+          route_label: 'LD-SCAN-1',
+          partial_label: 'SH-SCAN-1',
+          detour_km: 14.2,
+          detour_min: 16.5,
+          added_revenue_eur: 450.0,
+          margin_eur: 402.0,
+          score: 89,
+          pickup_stop_idx: 0,
+          dropoff_stop_idx: 1,
+          detour_cost_eur: 48.0,
+          spare_after_kg: 8000,
+          spare_after_pallets: 12,
+          spare_after_volume_m3: 35.0,
+          status: 'suggested',
+          created_at: new Date(),
+        },
+      ];
+
+      try {
+        const results = await ltlService.scan(companyId);
+
+        assert.ok(capturedPostUrl.endsWith('/ltl-match'));
+        assert.equal(capturedPayload.routes.length, 1);
+        assert.equal(capturedPayload.partials.length, 1);
+        assert.equal(capturedPayload.routes[0].equipment_type, 'reefer_single');
+        assert.equal(capturedPayload.routes[0].stops?.length, 2);
+        assert.equal(capturedPayload.partials[0].temp_regime, 'refrigerated');
+        assert.equal(capturedPayload.partials[0].adr_class, 'class_3');
+
+        assert.ok(upsertArgs);
+        assert.equal(upsertArgs.pickup_stop_idx, 0);
+        assert.equal(upsertArgs.dropoff_stop_idx, 1);
+        assert.equal(upsertArgs.detour_cost_eur, 48.0);
+        assert.equal(upsertArgs.spare_after_kg, 8000);
+        assert.equal(upsertArgs.spare_after_pallets, 12);
+        assert.equal(upsertArgs.spare_after_volume_m3, 35.0);
+
+        assert.equal(results.length, 1);
+        assert.equal(results[0].id, 'sugg-scan-created');
+        assert.equal(results[0].pickup_stop_idx, 0);
+        assert.equal(results[0].dropoff_stop_idx, 1);
+        assert.equal(results[0].detour_cost_eur, 48.0);
+
+        const suggestionEmit = capturedEmits.find((e) => e.event === 'ltl:suggestion');
+        assert.ok(suggestionEmit);
+        assert.equal((suggestionEmit?.payload as any).pickup_stop_idx, 0);
+        assert.equal((suggestionEmit?.payload as any).detour_cost_eur, 48.0);
+      } finally {
+        axios.post = originalPost;
+      }
     });
   });
 });
