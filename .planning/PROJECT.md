@@ -51,6 +51,7 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - Dispatch Outbox Events & Automations: Transactional outbox events, Outlook Graph API email dispatch packets, and HMAC-SHA256 signed webhooks (Phase 71).
 - Vertical Slice Verification: Automated E2E integration test suite (`vertical-slice-e2e.test.ts`), operational playbook (`DISPATCH-PLAYBOOK.md`), and EDI guide (`EDI-INTEGRATION-GUIDE.md`) (Phase 72).
 - Logistics Collection Bridge & Multi-Dimensional Capacity: Real collection records (Shipments, Loads, Stops) bridged to LTL domain, 30+ European freight hub gazetteer, 3D trailer capacity limits (24t / 33pal / 90m³), route leg delta simulation, and event-driven invalidation (Phase 73).
+- Matching Engine v2 & Cargo Compatibility: Multi-stop detour heuristics across sequenced stops, onboard leg capacity span enforcement, European marginal operating cost model (€1.20/km base + €0.10/km reefer), temperature regimes, and ADR 7.5.2/7.5.4 hazmat segregation matrices (Phase 74).
 
 ## Historical Milestones
 
