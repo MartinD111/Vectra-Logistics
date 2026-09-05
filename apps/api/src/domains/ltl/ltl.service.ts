@@ -17,9 +17,14 @@ import { resolveVehicleCapacity, simulateRouteLegCapacity, deriveVolumeM3 } from
 import {
   EnginePoint,
   EngineRoute,
+  EngineRouteStop,
+  EngineRouteLeg,
   EnginePartial,
   EngineSuggestion,
   CandidatePoolCacheEntry,
+  TemperatureRegime,
+  AdrClass,
+  EquipmentType,
 } from './ltl.types';
 
 const ENGINE_URL = process.env.MATCHING_ENGINE_URL || 'http://matching-engine:8000';
@@ -178,6 +183,18 @@ export async function extractCandidatePartials(companyId: string): Promise<Engin
       rate = Math.round(dist * 1.6);
     }
 
+    const tempRegime = (p.temp_regime as TemperatureRegime) || 'ambient';
+    const tempMinC =
+      p.temp_min_c !== undefined && p.temp_min_c !== null && p.temp_min_c !== '' && !isNaN(Number(p.temp_min_c))
+        ? Number(p.temp_min_c)
+        : undefined;
+    const tempMaxC =
+      p.temp_max_c !== undefined && p.temp_max_c !== null && p.temp_max_c !== '' && !isNaN(Number(p.temp_max_c))
+        ? Number(p.temp_max_c)
+        : undefined;
+    const adrClass = (p.adr_class as AdrClass) || 'none';
+    const isFoodGrade = Boolean(p.is_food_grade);
+
     candidates.push({
       id: record.id,
       label: (p.reference as string) || (p.label as string) || `Shipment ${record.id.slice(0, 8)}`,
@@ -187,6 +204,11 @@ export async function extractCandidatePartials(companyId: string): Promise<Engin
       rate_eur: rate,
       pickup: { lat: originLat, lng: originLng },
       dropoff: { lat: destLat, lng: destLng },
+      temp_regime: tempRegime,
+      temp_min_c: tempMinC,
+      temp_max_c: tempMaxC,
+      adr_class: adrClass,
+      is_food_grade: isFoodGrade,
     });
   }
 
@@ -269,6 +291,39 @@ export async function extractCandidateRoutes(companyId: string): Promise<EngineR
     const firstStop = loadStops[0];
     const lastStop = loadStops[loadStops.length - 1];
 
+    const equipmentType = (lp.equipment_type as EquipmentType) || 'ambient_curtainsider';
+    const adrCertified = Boolean(lp.adr_certified);
+    const currentTempRegime = (lp.current_temp_regime as TemperatureRegime) || 'ambient';
+
+    const engineStops: EngineRouteStop[] = loadStops.map((st, idx) => ({
+      id: st.id,
+      sequence_index: Number(st.props?.sequence_index) || (idx + 1),
+      stop_type: (st.props?.stop_type as 'pickup' | 'delivery' | 'relay') || 'relay',
+      lat: Number(st.props?.lat),
+      lng: Number(st.props?.lng),
+      location_name: (st.props?.location_name as string) || (st.props?.address as string) || undefined,
+    }));
+
+    const engineLegs: EngineRouteLeg[] = sim.legs.map((l, idx) => ({
+      from_stop_idx: idx,
+      to_stop_idx: idx + 1,
+      spare_weight_kg: l.remainingWeightKg,
+      spare_pallets: l.remainingPallets,
+      spare_volume_m3: l.remainingVolumeM3,
+    }));
+
+    const adrClassSet = new Set<AdrClass>();
+    let isFoodGradeLoad = false;
+    for (const sh of loadShipments) {
+      const shp = sh.props || {};
+      if (shp.adr_class && shp.adr_class !== 'none') {
+        adrClassSet.add(shp.adr_class as AdrClass);
+      }
+      if (shp.is_food_grade) {
+        isFoodGradeLoad = true;
+      }
+    }
+
     candidateRoutes.push({
       id: load.id,
       label: (lp.load_number as string) || (lp.label as string) || `Load ${load.id.slice(0, 8)}`,
@@ -277,6 +332,13 @@ export async function extractCandidateRoutes(companyId: string): Promise<EngineR
       spare_kg: sim.bottleneckSpareWeightKg,
       spare_pallets: sim.bottleneckSparePallets,
       spare_volume_m3: sim.bottleneckSpareVolumeM3,
+      stops: engineStops,
+      legs: engineLegs,
+      equipment_type: equipmentType,
+      adr_certified: adrCertified,
+      current_temp_regime: currentTempRegime,
+      adr_classes: Array.from(adrClassSet),
+      is_food_grade: isFoodGradeLoad,
     });
   }
 
@@ -359,7 +421,13 @@ class LtlService {
         added_revenue_eur: s.added_revenue_eur,
         margin_eur: s.margin_eur,
         score: s.score,
-      });
+        pickup_stop_idx: s.pickup_stop_idx,
+        dropoff_stop_idx: s.dropoff_stop_idx,
+        detour_cost_eur: s.detour_cost_eur,
+        spare_after_kg: s.spare_after_kg,
+        spare_after_pallets: s.spare_after_pallets,
+        spare_after_volume_m3: s.spare_after_volume_m3,
+      } as any);
       emitToRoom(`company:${companyId}`, 'ltl:suggestion', suggestion);
       saved.push(suggestion);
     }
