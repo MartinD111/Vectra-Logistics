@@ -9,6 +9,7 @@ import { CreateRecordSchema } from './dto/create-record.dto';
 import { UpdateRecordSchema } from './dto/update-record.dto';
 import { CreateViewSchema } from './dto/create-view.dto';
 import { UpdateViewSchema } from './dto/update-view.dto';
+import { onRecordMutation } from '../ltl/ltl.service';
 
 class RecordsService {
   // ── Collections ──
@@ -63,13 +64,17 @@ class RecordsService {
     // Pitfall 2 ordering: 404 (collection ownership) before any prop validation.
     const collection = await this.getCollection(parsed.data.collection_id, companyId);
     this.validateProps(collection.schema, parsed.data.props ?? {});
-    return recordsRepository.createRecord(companyId, {
+    const record = await recordsRepository.createRecord(companyId, {
       collectionId: parsed.data.collection_id,
       parentRecordId: parsed.data.parent_record_id ?? null,
       props: parsed.data.props ?? {},
       body: parsed.data.body ?? { version: 1, blocks: [] },
       createdBy: null,
     });
+    onRecordMutation(companyId, collection.name, record).catch((err) =>
+      console.error('[LTL Invalidation Error]', err)
+    );
+    return record;
   }
 
   async getRecord(id: string, companyId: string): Promise<CollectionRecordRow> {
@@ -90,9 +95,9 @@ class RecordsService {
     const parsed = UpdateRecordSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
     const record = await this.getRecord(id, companyId);
+    const collection = await this.getCollection(record.collection_id, companyId);
 
     if (parsed.data.props !== undefined) {
-      const collection = await this.getCollection(record.collection_id, companyId);
       this.validateProps(collection.schema, parsed.data.props);
     }
 
@@ -103,7 +108,21 @@ class RecordsService {
       sort_order: parsed.data.sort_order,
     });
     if (!updated) throw new AppError(404, 'Record not found');
+    onRecordMutation(companyId, collection.name, updated).catch((err) =>
+      console.error('[LTL Invalidation Error]', err)
+    );
     return updated;
+  }
+
+  async deleteRecord(id: string, companyId: string): Promise<CollectionRecordRow> {
+    const record = await this.getRecord(id, companyId);
+    const collection = await this.getCollection(record.collection_id, companyId);
+    const deleted = await recordsRepository.deleteRecord(id, companyId);
+    if (!deleted) throw new AppError(404, 'Record not found');
+    onRecordMutation(companyId, collection.name, record).catch((err) =>
+      console.error('[LTL Invalidation Error]', err)
+    );
+    return deleted;
   }
 
   // ── Views ──

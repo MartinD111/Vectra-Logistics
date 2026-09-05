@@ -229,6 +229,14 @@ class RecordsRepository {
     return rows;
   }
 
+  async deleteRecord(id: string, companyId: string): Promise<CollectionRecordRow | null> {
+    const { rows } = await db.query<CollectionRecordRow>(
+      `DELETE FROM collection_records WHERE id = $1 AND company_id = $2 RETURNING *`,
+      [id, companyId]
+    );
+    return rows[0] ?? null;
+  }
+
   // ── Views ──
   async createView(companyId: string, d: {
     collectionId: string; name: string; type: string; config?: Record<string, unknown>;
