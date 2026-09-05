@@ -95,6 +95,62 @@ export function LoadBuilderDrawer({
   const [loadAmount, setLoadAmount] = useState<string>(
     loadProps.agreed_rate ? String(loadProps.agreed_rate) : ''
   );
+  const [vehiclePreset, setVehiclePreset] = useState<string>(
+    (loadProps.vehicle_preset as string) || 'semi_trailer_24t'
+  );
+  const [maxWeightKg, setMaxWeightKg] = useState<number>(
+    Number(loadProps.max_weight_kg) || 24000
+  );
+  const [maxPallets, setMaxPallets] = useState<number>(
+    Number(loadProps.max_pallets) || 33
+  );
+  const [maxVolumeM3, setMaxVolumeM3] = useState<number>(
+    Number(loadProps.max_volume_m3) || 90.0
+  );
+
+  const handlePresetChange = (preset: string) => {
+    setVehiclePreset(preset);
+    if (preset === 'semi_trailer_24t') {
+      setMaxWeightKg(24000);
+      setMaxPallets(33);
+      setMaxVolumeM3(90.0);
+    } else if (preset === 'rigid_18t') {
+      setMaxWeightKg(10000);
+      setMaxPallets(18);
+      setMaxVolumeM3(45.0);
+    } else if (preset === 'van_3_5t') {
+      setMaxWeightKg(1200);
+      setMaxPallets(4);
+      setMaxVolumeM3(14.0);
+    }
+  };
+
+  const totalAssignedWeight = shipments.reduce((sum, s) => {
+    const w = Number(s.props?.weight) || 0;
+    return sum + w;
+  }, 0);
+
+  const totalAssignedPallets = shipments.reduce((sum, s) => {
+    const p = Number(s.props?.pallets) || 0;
+    return sum + p;
+  }, 0);
+
+  const totalAssignedVolume = shipments.reduce((sum, s) => {
+    const sp = s.props || {};
+    const explicit = Number(sp.volume_m3);
+    if (!isNaN(explicit) && explicit > 0) return sum + explicit;
+    const pal = Number(sp.pallets);
+    if (!isNaN(pal) && pal > 0) return sum + pal * 2.4;
+    const wt = Number(sp.weight);
+    if (!isNaN(wt) && wt > 0) return sum + (wt / 1000) * 3.5;
+    return sum;
+  }, 0);
+  const roundedVolume = Math.round(totalAssignedVolume * 10) / 10;
+
+  const weightPct = maxWeightKg > 0 ? Math.round((totalAssignedWeight / maxWeightKg) * 100) : 0;
+  const palletPct = maxPallets > 0 ? Math.round((totalAssignedPallets / maxPallets) * 100) : 0;
+  const volumePct = maxVolumeM3 > 0 ? Math.round((roundedVolume / maxVolumeM3) * 100) : 0;
+
   const [isSaving, setIsSaving] = useState(false);
   const [isAssigning, setIsAssigning] = useState(false);
   const [isPulsing, setIsPulsing] = useState(false);
@@ -156,6 +212,10 @@ export function LoadBuilderDrawer({
         tractor_plate: tractorPlate.trim() || null,
         trailer_plate: trailerPlate.trim() || null,
         vehicle_plate: tractorPlate.trim() || null,
+        vehicle_preset: vehiclePreset,
+        max_weight_kg: Number(maxWeightKg),
+        max_pallets: Number(maxPallets),
+        max_volume_m3: Number(maxVolumeM3),
       });
       onReloadData();
     } catch (err: any) {
@@ -522,6 +582,157 @@ export function LoadBuilderDrawer({
               </div>
             </div>
 
+            {/* Vehicle Preset & 3D Multi-Dimensional Capacity Section */}
+            <div className="p-3.5 rounded-lg bg-muted/20 border border-border space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-foreground">
+                  Vehicle Preset & Capacity Limits
+                </label>
+                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border">
+                  {vehiclePreset}
+                </span>
+              </div>
+
+              <div>
+                <select
+                  value={vehiclePreset}
+                  onChange={(e) => handlePresetChange(e.target.value)}
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-xs font-medium"
+                >
+                  <option value="semi_trailer_24t">Semi-Trailer (24t / 33 PL / 90m³)</option>
+                  <option value="rigid_18t">Rigid 18t (10t / 18 PL / 45m³)</option>
+                  <option value="van_3_5t">Van 3.5t (1.2t / 4 PL / 14m³)</option>
+                  <option value="custom">Custom Limits</option>
+                </select>
+              </div>
+
+              {vehiclePreset === 'custom' && (
+                <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
+                  <div>
+                    <label className="block text-[11px] text-muted-foreground mb-1 font-medium">Max Weight (kg)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={maxWeightKg}
+                      onChange={(e) => setMaxWeightKg(Number(e.target.value) || 0)}
+                      className="w-full px-2.5 py-1.5 rounded border border-border bg-background text-foreground text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-muted-foreground mb-1 font-medium">Max Pallets</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={maxPallets}
+                      onChange={(e) => setMaxPallets(Number(e.target.value) || 0)}
+                      className="w-full px-2.5 py-1.5 rounded border border-border bg-background text-foreground text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-muted-foreground mb-1 font-medium">Max Volume (m³)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0.1"
+                      value={maxVolumeM3}
+                      onChange={(e) => setMaxVolumeM3(Number(e.target.value) || 0)}
+                      className="w-full px-2.5 py-1.5 rounded border border-border bg-background text-foreground text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* 3D Capacity Utilization Gauges */}
+              <div className="space-y-2.5 pt-2 border-t border-border/60">
+                <div>
+                  <div className="flex items-center justify-between text-[11px] mb-1">
+                    <span className="font-medium text-muted-foreground">Weight Utilization:</span>
+                    <span
+                      className={`font-mono font-semibold ${
+                        weightPct > 100
+                          ? 'text-rose-500'
+                          : weightPct > 85
+                          ? 'text-amber-500'
+                          : 'text-foreground'
+                      }`}
+                    >
+                      {totalAssignedWeight.toLocaleString()} / {maxWeightKg.toLocaleString()} kg ({weightPct}%)
+                    </span>
+                  </div>
+                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        weightPct > 100
+                          ? 'bg-rose-500'
+                          : weightPct > 85
+                          ? 'bg-amber-500'
+                          : 'bg-primary'
+                      }`}
+                      style={{ width: `${Math.min(weightPct, 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-[11px] mb-1">
+                    <span className="font-medium text-muted-foreground">Pallet Slots Utilization:</span>
+                    <span
+                      className={`font-mono font-semibold ${
+                        palletPct > 100
+                          ? 'text-rose-500'
+                          : palletPct > 85
+                          ? 'text-amber-500'
+                          : 'text-foreground'
+                      }`}
+                    >
+                      {totalAssignedPallets} / {maxPallets} PL ({palletPct}%)
+                    </span>
+                  </div>
+                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        palletPct > 100
+                          ? 'bg-rose-500'
+                          : palletPct > 85
+                          ? 'bg-amber-500'
+                          : 'bg-primary'
+                      }`}
+                      style={{ width: `${Math.min(palletPct, 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-[11px] mb-1">
+                    <span className="font-medium text-muted-foreground">Volume Utilization:</span>
+                    <span
+                      className={`font-mono font-semibold ${
+                        volumePct > 100
+                          ? 'text-rose-500'
+                          : volumePct > 85
+                          ? 'text-amber-500'
+                          : 'text-foreground'
+                      }`}
+                    >
+                      {roundedVolume} / {maxVolumeM3} m³ ({volumePct}%)
+                    </span>
+                  </div>
+                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        volumePct > 100
+                          ? 'bg-rose-500'
+                          : volumePct > 85
+                          ? 'bg-amber-500'
+                          : 'bg-primary'
+                      }`}
+                      style={{ width: `${Math.min(volumePct, 100)}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="flex items-center justify-between pt-2">
               <span className="text-[11px] text-muted-foreground">
                 {isOverLimit && (
@@ -660,14 +871,25 @@ export function LoadBuilderDrawer({
               <div className="space-y-2">
                 {shipments.map((s) => {
                   const sProps = s.props || {};
+                  const isUnlocated =
+                    sProps.coordinates_status === 'unresolved' ||
+                    !sProps.origin_lat ||
+                    !sProps.origin_lng ||
+                    !sProps.dest_lat ||
+                    !sProps.dest_lng;
                   return (
                     <div
                       key={s.id}
                       className="flex items-center justify-between p-2.5 rounded-lg border border-border bg-card text-xs"
                     >
                       <div>
-                        <div className="font-semibold text-foreground">
-                          {(sProps.reference as string) || s.id}
+                        <div className="font-semibold text-foreground flex items-center gap-1.5">
+                          <span>{(sProps.reference as string) || s.id}</span>
+                          {isUnlocated && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                              <AlertTriangle className="w-2.5 h-2.5" /> Unlocated
+                            </span>
+                          )}
                         </div>
                         <div className="text-muted-foreground text-[11px]">
                           {(sProps.origin as string) || 'Origin'} →{' '}

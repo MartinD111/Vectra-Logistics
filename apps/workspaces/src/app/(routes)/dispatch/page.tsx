@@ -31,7 +31,7 @@ import {
   useCreateRecord,
   useUpdateRecord,
 } from '@/lib/hooks/useRecords';
-import type { CollectionRecord } from '@/lib/api/records.api';
+import { recordsApi, type CollectionRecord } from '@/lib/api/records.api';
 import {
   LoadLifecycleStatus,
   StopType,
@@ -106,6 +106,8 @@ export default function DispatchPage() {
   const [newShipmentOrigin, setNewShipmentOrigin] = useState('');
   const [newShipmentDest, setNewShipmentDest] = useState('');
   const [newShipmentWeight, setNewShipmentWeight] = useState('');
+  const [newShipmentPallets, setNewShipmentPallets] = useState('');
+  const [newShipmentVolume, setNewShipmentVolume] = useState('');
 
   const loads = loadsQuery.data || [];
   const shipments = shipmentsQuery.data || [];
@@ -155,6 +157,12 @@ export default function DispatchPage() {
     const target = loads.find((l) => l.id === loadId);
     if (!target) return;
     const existing = target.props || {};
+    await recordsApi.updateRecord(loadId, {
+      props: {
+        ...existing,
+        ...patch,
+      },
+    });
     await loadsQuery.refetch();
   };
 
@@ -248,7 +256,8 @@ export default function DispatchPage() {
           origin: newShipmentOrigin.trim() || 'Ljubljana',
           destination: newShipmentDest.trim() || 'Munich',
           weight: Number(newShipmentWeight) || 1000,
-          pallets: 2,
+          pallets: newShipmentPallets ? Number(newShipmentPallets) : 2,
+          volume_m3: newShipmentVolume ? Number(newShipmentVolume) : undefined,
           status: 'draft',
           load: null,
         },
@@ -257,6 +266,8 @@ export default function DispatchPage() {
       setNewShipmentOrigin('');
       setNewShipmentDest('');
       setNewShipmentWeight('');
+      setNewShipmentPallets('');
+      setNewShipmentVolume('');
       await shipmentsQuery.refetch();
     } catch (err) {
       console.error('Failed to create shipment:', err);
@@ -797,7 +808,7 @@ export default function DispatchPage() {
               <div className="text-xs font-semibold text-foreground">
                 Quick Create Shipment
               </div>
-              <div className="grid grid-cols-4 gap-3 text-xs">
+              <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-xs">
                 <div>
                   <input
                     type="text"
@@ -826,12 +837,31 @@ export default function DispatchPage() {
                     className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs"
                   />
                 </div>
-                <div className="flex gap-2">
+                <div>
                   <input
                     type="number"
                     value={newShipmentWeight}
                     onChange={(e) => setNewShipmentWeight(e.target.value)}
                     placeholder="Weight kg"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs"
+                  />
+                </div>
+                <div>
+                  <input
+                    type="number"
+                    value={newShipmentPallets}
+                    onChange={(e) => setNewShipmentPallets(e.target.value)}
+                    placeholder="Pallets"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={newShipmentVolume}
+                    onChange={(e) => setNewShipmentVolume(e.target.value)}
+                    placeholder="Vol m³"
                     className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs"
                   />
                   <button
@@ -877,6 +907,12 @@ export default function DispatchPage() {
                     {filteredShipments.map((shipment) => {
                       const p = shipment.props || {};
                       const status = (p.status as string) || 'draft';
+                      const isUnlocated =
+                        p.coordinates_status === 'unresolved' ||
+                        !p.origin_lat ||
+                        !p.origin_lng ||
+                        !p.dest_lat ||
+                        !p.dest_lng;
                       return (
                         <tr
                           key={shipment.id}
@@ -886,9 +922,16 @@ export default function DispatchPage() {
                             {(p.reference as string) || shipment.id}
                           </td>
                           <td className="px-5 py-3.5 text-muted-foreground">
-                            {(p.origin as string) || 'N/A'}{' '}
-                            <ArrowRight className="inline w-3 h-3 mx-1 text-muted-foreground/50" />{' '}
-                            {(p.destination as string) || 'N/A'}
+                            <span>
+                              {(p.origin as string) || 'N/A'}{' '}
+                              <ArrowRight className="inline w-3 h-3 mx-1 text-muted-foreground/50" />{' '}
+                              {(p.destination as string) || 'N/A'}
+                            </span>
+                            {isUnlocated && (
+                              <span className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                                <AlertTriangle className="w-2.5 h-2.5" /> Unlocated
+                              </span>
+                            )}
                           </td>
                           <td className="px-5 py-3.5 font-mono text-muted-foreground">
                             {(p.weight as number) || 0} kg
