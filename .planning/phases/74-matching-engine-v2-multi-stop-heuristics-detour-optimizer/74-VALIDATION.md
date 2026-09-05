@@ -1,9 +1,9 @@
 ---
 phase: 74
 slug: matching-engine-v2-multi-stop-heuristics-detour-optimizer
-status: draft
+status: passed
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: 2026-09-05
 ---
 
@@ -38,14 +38,14 @@ created: 2026-09-05
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 74-01-01 | 01 | 1 | LTL-04 | T-74-01 | Schema migration for ADR & temp regimes is idempotent | schema | `cd apps/api; node --require ts-node/register --test src/domains/records/cargo_compatibility_074.test.ts` | ❌ W0 | ⬜ pending |
-| 74-01-02 | 01 | 1 | LTL-03, LTL-04 | — | TypeScript interfaces mirror multi-stop and compatibility fields | typecheck | `cd apps/api; npx tsc --noEmit` | ✅ | ⬜ pending |
-| 74-02-01 | 02 | 1 | LTL-04 | T-74-03 | Temperature regime and ADR segregation matrices reject hazardous co-loading | unit | `python -m unittest services/matching-engine/tests/test_compatibility.py` | ❌ W0 | ⬜ pending |
-| 74-02-02 | 02 | 1 | LTL-03 | — | Marginal operating cost calculator computes fuel, tolls, and reefer surcharges | unit | `python -m unittest services/matching-engine/tests/test_cost.py` | ❌ W0 | ⬜ pending |
-| 74-02-03 | 02 | 1 | LTL-03 | T-74-04 | Multi-stop insertion heuristics evaluate optimal leg pairs and prune overloads | unit | `python -m unittest services/matching-engine/tests/test_insertion.py` | ❌ W0 | ⬜ pending |
-| 74-03-01 | 03 | 2 | LTL-03, LTL-04 | T-74-02 | API candidate extractions pass multi-stop legs and compatibility specs to engine | integration | `cd apps/api; npx tsc --noEmit` | ✅ | ⬜ pending |
-| 74-03-02 | 03 | 2 | LTL-03 | — | Suggestions persist multi-stop insertion indexes and remaining 3D spare capacities | integration | `cd apps/api; npx tsc --noEmit` | ✅ | ⬜ pending |
-| 74-03-03 | 03 | 2 | LTL-03, LTL-04 | T-74-02 | End-to-end integration test verifies candidate extraction and multi-stop scan | integration | `cd apps/api; node --require ts-node/register --test src/domains/ltl/ltl.service.test.ts` | ✅ | ⬜ pending |
+| 74-01-01 | 01 | 1 | LTL-04 | T-74-01 | Schema migration for ADR & temp regimes is idempotent | schema | `cd apps/api; node --require ts-node/register --test src/domains/records/cargo_compatibility_074.test.ts` | ✅ | ✅ green |
+| 74-01-02 | 01 | 1 | LTL-03, LTL-04 | — | TypeScript interfaces mirror multi-stop and compatibility fields | typecheck | `cd apps/api; npx tsc --noEmit` | ✅ | ✅ green |
+| 74-02-01 | 02 | 1 | LTL-04 | T-74-03 | Temperature regime and ADR segregation matrices reject hazardous co-loading | unit | `python -m unittest services/matching-engine/tests/test_compatibility.py` | ✅ | ✅ green |
+| 74-02-02 | 02 | 1 | LTL-03 | — | Marginal operating cost calculator computes fuel, tolls, and reefer surcharges | unit | `python -m unittest services/matching-engine/tests/test_cost.py` | ✅ | ✅ green |
+| 74-02-03 | 02 | 1 | LTL-03 | T-74-04 | Multi-stop insertion heuristics evaluate optimal leg pairs and prune overloads | unit | `python -m unittest services/matching-engine/tests/test_insertion.py` | ✅ | ✅ green |
+| 74-03-01 | 03 | 2 | LTL-03, LTL-04 | T-74-02 | API candidate extractions pass multi-stop legs and compatibility specs to engine | integration | `cd apps/api; npx tsc --noEmit` | ✅ | ✅ green |
+| 74-03-02 | 03 | 2 | LTL-03 | — | Suggestions persist multi-stop insertion indexes and remaining 3D spare capacities | integration | `cd apps/api; npx tsc --noEmit` | ✅ | ✅ green |
+| 74-03-03 | 03 | 2 | LTL-03, LTL-04 | T-74-02 | End-to-end integration test verifies candidate extraction and multi-stop scan | integration | `cd apps/api; node --require ts-node/register --test src/domains/ltl/ltl.service.test.ts` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -53,10 +53,10 @@ created: 2026-09-05
 
 ## Wave 0 Requirements
 
-- [ ] `apps/api/src/domains/records/cargo_compatibility_074.test.ts` — stubs for migration 074 schema checks
-- [ ] `services/matching-engine/tests/test_compatibility.py` — stubs for temperature and ADR segregation tests
-- [ ] `services/matching-engine/tests/test_insertion.py` — stubs for multi-stop detour insertion tests
-- [ ] `services/matching-engine/tests/test_cost.py` — stubs for marginal operating cost and travel time tests
+- [x] `apps/api/src/domains/records/cargo_compatibility_074.test.ts` — stubs for migration 074 schema checks
+- [x] `services/matching-engine/tests/test_compatibility.py` — stubs for temperature and ADR segregation tests
+- [x] `services/matching-engine/tests/test_insertion.py` — stubs for multi-stop detour insertion tests
+- [x] `services/matching-engine/tests/test_cost.py` — stubs for marginal operating cost and travel time tests
 
 ---
 

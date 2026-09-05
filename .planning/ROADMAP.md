@@ -10,7 +10,7 @@ Deliver an intelligent LTL matching, multi-stop route optimization, and multi-sh
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|-------|------|--------------|------------------|
 | 73 | Logistics Collection Bridge & Multi-Dimensional Capacity | 3/3 | Complete    | 2026-09-05 |
-| 74 | Matching Engine v2: Multi-Stop Heuristics & Detour Optimizer | Python microservice detour optimization with marginal cost, time impact, and ADR/temp rules | LTL-03, LTL-04 | In planning |
+| 74 | Matching Engine v2: Multi-Stop Heuristics & Detour Optimizer | 3/3 | Complete    | 2026-09-05 |
 | 75 | Multi-Shipment Co-Loading & Freight Bundler | Algorithmic bundling solver grouping 2–5 partials into a new consolidated multi-stop load | LTL-05 | In planning |
 | 76 | LTL Optimization API & Dispatch Synchronization | Backend endpoints for scanning, bundling, and 1-click application with credit-risk checks | LTL-06, LTL-07 | In planning |
 | 77 | Interactive Consolidation Hub & Route Preview in Dispatch | Dedicated dispatch UI with capacity gauges, profit margins, and Leaflet route detour previews | LTL-08, LTL-09, LTL-10 | In planning |
