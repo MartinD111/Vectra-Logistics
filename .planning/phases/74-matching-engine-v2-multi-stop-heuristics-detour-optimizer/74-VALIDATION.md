@@ -1,4 +1,4 @@
-﻿---
+---
 phase: 74
 slug: matching-engine-v2-multi-stop-heuristics-detour-optimizer
 status: draft
@@ -41,10 +41,11 @@ created: 2026-09-05
 | 74-01-01 | 01 | 1 | LTL-04 | T-74-01 | Schema migration for ADR & temp regimes is idempotent | schema | `cd apps/api; node --require ts-node/register --test src/domains/records/cargo_compatibility_074.test.ts` | ❌ W0 | ⬜ pending |
 | 74-01-02 | 01 | 1 | LTL-03, LTL-04 | — | TypeScript interfaces mirror multi-stop and compatibility fields | typecheck | `cd apps/api; npx tsc --noEmit` | ✅ | ⬜ pending |
 | 74-02-01 | 02 | 1 | LTL-04 | T-74-03 | Temperature regime and ADR segregation matrices reject hazardous co-loading | unit | `python -m unittest services/matching-engine/tests/test_compatibility.py` | ❌ W0 | ⬜ pending |
-| 74-02-02 | 02 | 1 | LTL-03 | T-74-04 | Multi-stop insertion heuristics evaluate optimal leg pairs and prune overloads | unit | `python -m unittest services/matching-engine/tests/test_insertion.py` | ❌ W0 | ⬜ pending |
-| 74-02-03 | 02 | 1 | LTL-03 | — | Marginal operating cost calculator computes fuel, tolls, and reefer surcharges | unit | `python -m unittest services/matching-engine/tests/test_cost.py` | ❌ W0 | ⬜ pending |
-| 74-03-01 | 03 | 2 | LTL-03, LTL-04 | T-74-02 | API candidate extractions pass multi-stop legs and compatibility specs to engine | integration | `cd apps/api; node --require ts-node/register --test src/domains/ltl/ltl.service.test.ts` | ✅ | ⬜ pending |
-| 74-03-02 | 03 | 2 | LTL-03 | — | Suggestions persist multi-stop insertion indexes and remaining 3D spare capacities | integration | `cd apps/api; node --require ts-node/register --test src/domains/ltl/ltl.service.test.ts` | ✅ | ⬜ pending |
+| 74-02-02 | 02 | 1 | LTL-03 | — | Marginal operating cost calculator computes fuel, tolls, and reefer surcharges | unit | `python -m unittest services/matching-engine/tests/test_cost.py` | ❌ W0 | ⬜ pending |
+| 74-02-03 | 02 | 1 | LTL-03 | T-74-04 | Multi-stop insertion heuristics evaluate optimal leg pairs and prune overloads | unit | `python -m unittest services/matching-engine/tests/test_insertion.py` | ❌ W0 | ⬜ pending |
+| 74-03-01 | 03 | 2 | LTL-03, LTL-04 | T-74-02 | API candidate extractions pass multi-stop legs and compatibility specs to engine | integration | `cd apps/api; npx tsc --noEmit` | ✅ | ⬜ pending |
+| 74-03-02 | 03 | 2 | LTL-03 | — | Suggestions persist multi-stop insertion indexes and remaining 3D spare capacities | integration | `cd apps/api; npx tsc --noEmit` | ✅ | ⬜ pending |
+| 74-03-03 | 03 | 2 | LTL-03, LTL-04 | T-74-02 | End-to-end integration test verifies candidate extraction and multi-stop scan | integration | `cd apps/api; node --require ts-node/register --test src/domains/ltl/ltl.service.test.ts` | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
