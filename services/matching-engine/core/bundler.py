@@ -366,14 +366,17 @@ def build_bundles(
 
         # Only bundles with 2+ shipments qualify
         if len(shipment_ids) > 1:
-            total_distance = sum(
-                calculate_distance(
-                    _safe_float(stops[k].get("lat")),
-                    _safe_float(stops[k].get("lng")),
-                    _safe_float(stops[k + 1].get("lat")),
-                    _safe_float(stops[k + 1].get("lng")),
-                )
-                for k in range(len(stops) - 1)
+            total_distance = round(
+                sum(
+                    calculate_distance(
+                        _safe_float(stops[k].get("lat")),
+                        _safe_float(stops[k].get("lng")),
+                        _safe_float(stops[k + 1].get("lat")),
+                        _safe_float(stops[k + 1].get("lng")),
+                    )
+                    for k in range(len(stops) - 1)
+                ),
+                1,
             )
             operating_cost = round(total_distance * DEFAULT_BASE_COST_PER_KM, 2)
             margin_eur = round(total_revenue - operating_cost, 2)
@@ -393,7 +396,7 @@ def build_bundles(
                         "total_revenue": round(total_revenue, 2),
                         "operating_cost": operating_cost,
                         "margin_eur": margin_eur,
-                        "total_distance": round(total_distance, 1),
+                        "total_distance": total_distance,
                         "detour_pct": detour_pct,
                     },
                 }
