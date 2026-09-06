@@ -23,7 +23,7 @@
 
 - [x] **LTL-03**: Matching Engine v2 calculates detour distance, added travel time, and marginal operating cost (€/km) for partial shipment insertions along active corridor routes.
 - [x] **LTL-04**: System enforces cargo compatibility rules: temperature control regimes (ambient, refrigerated, frozen) and ADR/hazmat segregation classes.
-- [ ] **LTL-05**: Matching engine implements multi-shipment co-loading heuristics (freight bundling) to assemble 2 to 5 unassigned partial shipments into an optimal new consolidated multi-stop load.
+- [x] **LTL-05**: Matching engine implements multi-shipment co-loading heuristics (freight bundling) to assemble 2 to 5 unassigned partial shipments into an optimal new consolidated multi-stop load.
 
 ## Backend Orchestration & Dispatch Synchronization (LTL-API)
 
