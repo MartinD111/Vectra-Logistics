@@ -207,6 +207,7 @@ const EVENT_PROJECTORS: Record<string, (client: PoolClient, event: EventOutboxRo
   'dispatch.load.dispatched': projectDispatchEvent,
   'dispatch.load.completed': projectDispatchEvent,
   'dispatch.exception.alert': projectDispatchEvent,
+  'dispatch.ltl.consolidated': projectDispatchEvent,
 };
 
 export async function publishDurableEvent(event: EventOutboxRow): Promise<void> {
