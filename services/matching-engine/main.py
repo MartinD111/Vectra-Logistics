@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
 from core.scorer import calculate_match_score
 from core.ltl import match_partials
+from core.bundler import build_bundles
 
 app = FastAPI(title="VECTRA Matching Engine")
 
@@ -93,6 +94,12 @@ class LtlMatchRequest(BaseModel):
     cost_per_km: Optional[float] = None
 
 
+class LtlBundleRequest(BaseModel):
+    partials: List[Dict[str, Any]]
+    max_detour_pct: Optional[float] = 30.0
+    max_shipments_per_bundle: Optional[int] = 5
+
+
 @app.get("/ping")
 async def ping():
     return {"status": "OK", "service": "VECTRA Matching Engine"}
@@ -152,3 +159,17 @@ async def ltl_match(request: LtlMatchRequest):
         kwargs["cost_per_km"] = request.cost_per_km
     suggestions = match_partials(request.routes, request.partials, **kwargs)
     return {"suggestions": suggestions}
+
+
+@app.post("/ltl-bundle")
+async def ltl_bundle(request: LtlBundleRequest):
+    """
+    Multi-shipment freight bundling (Phase 75 & Phase 76): scan unassigned partial
+    shipments and assemble consolidated multi-stop bundles of 2-5 shipments.
+    """
+    bundles = build_bundles(
+        partials=request.partials,
+        max_detour_pct=request.max_detour_pct if request.max_detour_pct is not None else 30.0,
+        max_shipments_per_bundle=request.max_shipments_per_bundle if request.max_shipments_per_bundle is not None else 5,
+    )
+    return {"bundles": bundles}
