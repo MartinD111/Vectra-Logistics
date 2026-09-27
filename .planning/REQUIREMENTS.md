@@ -32,14 +32,14 @@
 
 ## Dispatcher Consolidation Hub & Route Visualization (LTL-UI)
 
-- [ ] **LTL-08**: Dispatcher can access a dedicated LTL Consolidation Hub inside `/dispatch` displaying ranked insertion suggestions, profit margins, and capacity utilization gauges.
-- [ ] **LTL-09**: Interactive map preview visualizes base route vs proposed detour route with numbered stop pins, detour mileage, and time impact.
-- [ ] **LTL-10**: Dispatcher can review candidate bundles, adjust waypoint sequence in `StopSequenceEditor`, and commit them directly to the active dispatch queue.
+- [x] **LTL-08**: Dispatcher can access a dedicated LTL Consolidation Hub inside `/dispatch` displaying ranked insertion suggestions, profit margins, and capacity utilization gauges.
+- [x] **LTL-09**: Interactive map preview visualizes base route vs proposed detour route with numbered stop pins, detour mileage, and time impact.
+- [x] **LTL-10**: Dispatcher can review candidate bundles, adjust waypoint sequence in `StopSequenceEditor`, and commit them directly to the active dispatch queue.
 
 ## Verification, Benchmarks & Operational Runbook (LTL-VERIF)
 
-- [ ] **LTL-11**: Automated integration test suite verifies algorithm correctness, multi-constraint enforcement (weight, pallets, ADR, temperature), and end-to-end flow from partials to consolidated load.
-- [ ] **LTL-12**: Dispatcher operational runbook (`docs/LTL-CONSOLIDATION-PLAYBOOK.md`) documenting consolidation workflows, profitability thresholds, and constraint overrides.
+- [x] **LTL-11**: Automated integration test suite verifies algorithm correctness, multi-constraint enforcement (weight, pallets, ADR, temperature), and end-to-end flow from partials to consolidated load.
+- [x] **LTL-12**: Dispatcher operational runbook (`docs/LTL-CONSOLIDATION-PLAYBOOK.md`) documenting consolidation workflows, profitability thresholds, and constraint overrides.
 
 ---
 

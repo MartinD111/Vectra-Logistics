@@ -51,5 +51,5 @@ Phase 78: LTL End-to-End Verification, Benchmarks & Playbook — **COMPLETED**.
 
 ## Operator Next Steps
 
-- Audit Milestone v11.0: `/gsd-audit-milestone`
+- Audit Milestone v11.0: COMPLETED (`.planning/milestones/v11.0-MILESTONE-AUDIT.md` — Status: PASSED)
 - Complete Milestone: `/gsd-complete-milestone`
