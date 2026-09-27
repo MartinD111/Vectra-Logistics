@@ -33,3 +33,15 @@ export const acceptSuggestion = asyncHandler(async (req: AuthRequest, res: Respo
 export const dismissSuggestion = asyncHandler(async (req: AuthRequest, res: Response) => {
   res.status(200).json({ suggestion: await ltlService.dismiss(req.params.id, requireCompany(req)) });
 });
+
+export const bundle = asyncHandler(async (req: AuthRequest, res: Response) => {
+  res.status(200).json(await ltlService.bundle(requireCompany(req), req.body));
+});
+
+export const applyBundle = asyncHandler(async (req: AuthRequest, res: Response) => {
+  res.status(200).json(await ltlService.applyBundle(req.body, requireCompany(req), req.user?.id ?? null));
+});
+
+export const applySuggestion = asyncHandler(async (req: AuthRequest, res: Response) => {
+  res.status(200).json(await ltlService.applySuggestion(req.params.id, requireCompany(req), req.user?.id ?? null));
+});
