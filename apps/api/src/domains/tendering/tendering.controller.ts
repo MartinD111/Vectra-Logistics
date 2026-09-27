@@ -5,6 +5,7 @@ import { asyncHandler } from '../../core/errors/asyncHandler';
 import { carrierRankingService } from './carrier-ranking.service';
 import { marginService } from './margin.service';
 import { dispatchPacketService } from './dispatch-packet.service';
+import { waterfallTenderingService } from './waterfall.service';
 import { RankCarriersSchema } from './dto/rank-carriers.dto';
 
 const requireCompany = (req: AuthRequest): string => {
@@ -79,5 +80,35 @@ export const getDispatchPacket = asyncHandler(async (req: AuthRequest, res: Resp
   }
   res.status(200).json({ success: true, packet });
 });
+
+export const startWaterfall = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const loadId = req.params.loadId;
+  const result = await waterfallTenderingService.startWaterfall(companyId, loadId, req.body);
+  res.status(200).json({ success: true, ...result });
+});
+
+export const acceptTender = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const tenderId = req.params.tenderId;
+  const tender = await waterfallTenderingService.acceptTender(companyId, tenderId);
+  res.status(200).json({ success: true, tender });
+});
+
+export const rejectTender = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const tenderId = req.params.tenderId;
+  const reason = req.body?.reason ? String(req.body.reason) : undefined;
+  const tender = await waterfallTenderingService.rejectTender(companyId, tenderId, reason);
+  res.status(200).json({ success: true, tender });
+});
+
+export const getLoadTenders = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const loadId = req.params.loadId;
+  const tenders = await waterfallTenderingService.listLoadTenders(companyId, loadId);
+  res.status(200).json({ success: true, tenders, count: tenders.length });
+});
+
 
 

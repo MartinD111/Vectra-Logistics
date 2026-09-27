@@ -6,7 +6,7 @@
 |---|-------|------|--------------|------------------|--------|
 | 79 | Algorithmic Carrier Ranking | Rank carriers by performance via Python Engine | TENDER-02 | 2 | Completed ✓ |
 | 80 | Margin Rules & Dispatch Packets | Validate margins and automate email/EDI packets | TENDER-01, DISPATCH-01 | 3 | Completed ✓ |
-| 81 | Waterfall Tendering State Machine | Sequential timeouts and offers via BullMQ | TENDER-03 | 3 | Pending |
+| 81 | Waterfall Tendering State Machine | Sequential timeouts and offers via BullMQ | TENDER-03 | 3 | Completed ✓ |
 | 82 | Control Tower Dashboard | Real-time monitoring and manual intervention | MONITOR-01 | 3 | Pending |
 
 ## Phase Details
@@ -29,6 +29,7 @@
 3. Loads below margin threshold route to a manual dispatcher review queue.
 
 ### Phase 81: Waterfall Tendering State Machine
+**Status:** Completed ✓ (2026-09-27)  
 **Goal:** Orchestrate sequential load offers with automated timeouts using BullMQ delayed jobs.
 **Requirements:** TENDER-03
 **Success criteria:**

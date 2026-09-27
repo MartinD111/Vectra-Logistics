@@ -57,3 +57,24 @@ export interface RankCarriersResponse {
   exploration_triggered: boolean;
   ranked_carriers: RankedCarrier[];
 }
+
+export type TenderStatus = 'offered' | 'accepted' | 'rejected' | 'expired' | 'withdrawn' | 'cancelled';
+
+export interface LoadTender {
+  id: string;
+  company_id: string;
+  load_id: string;
+  carrier_id?: string;
+  carrier_scac?: string;
+  rank_order: number;
+  status: TenderStatus;
+  offered_at: string;
+  expires_at: string;
+  responded_at?: string | null;
+  timeout_minutes: number;
+  bullmq_job_id?: string | null;
+  error_message?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+

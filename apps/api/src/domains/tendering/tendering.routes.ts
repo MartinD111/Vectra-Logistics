@@ -8,6 +8,10 @@ import {
   getReviewQueue,
   resendDispatchPacket,
   getDispatchPacket,
+  startWaterfall,
+  acceptTender,
+  rejectTender,
+  getLoadTenders,
 } from './tendering.controller';
 
 const router = Router();
@@ -30,4 +34,11 @@ router.post('/loads/:loadId/margin-approve', approveMargin);
 router.get('/loads/:loadId/dispatch-packet', getDispatchPacket);
 router.post('/loads/:loadId/dispatch-packet/resend', resendDispatchPacket);
 
+// Waterfall tendering state machine endpoints (TENDER-03)
+router.post('/loads/:loadId/waterfall-start', startWaterfall);
+router.get('/loads/:loadId/tenders', getLoadTenders);
+router.post('/tenders/:tenderId/accept', acceptTender);
+router.post('/tenders/:tenderId/reject', rejectTender);
+
 export default router;
+

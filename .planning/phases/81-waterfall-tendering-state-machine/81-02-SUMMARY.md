@@ -1,0 +1,40 @@
+# Phase 81 - Plan 02 Summary: Waterfall Tendering State Machine Service, Routes & Automated Tests
+
+## Completed Tasks
+- **`apps/api/src/domains/tendering/waterfall.service.ts`**:
+  - Implemented `startWaterfall`:
+    - Validates margin approval status (blocks pending review or rejected loads).
+    - Queries existing offers to guarantee idempotency and prevent duplicate active offers.
+    - Integrates `carrierRankingService.rankCarriersForLoad` to dynamically evaluate and sort candidates.
+    - Resolves carrier-specific timeout windows (`tender_timeout_minutes` or default 30 min, D-02).
+    - Inserts `load_tenders` record with status `'offered'`.
+    - Enqueues delayed BullMQ timeout job via `tenderingWorker.scheduleTenderTimeout`.
+    - Updates load collection record and emits real-time websocket notification (`tendering:offered`).
+    - Implemented exhaustion fallback (D-03): routes load to dispatcher review queue (`approval_status = 'pending_review'`, `approval_reason = 'WATERFALL_EXHAUSTED'`, `tender_status = 'manual_review'`) and emits `tendering:exhausted`.
+  - Implemented `handleTimeout`:
+    - Enforces atomic state check (`UPDATE load_tenders SET status = 'expired' WHERE id = $1 AND status = 'offered'`, D-04).
+    - Emits `tendering:expired` and automatically triggers `startWaterfall` to cascade to the next ranked carrier.
+  - Implemented `acceptTender`:
+    - Enforces atomic state check (`UPDATE load_tenders SET status = 'accepted' WHERE id = $1 AND status = 'offered'`, D-04) preventing double bookings.
+    - Throws HTTP 409 conflict if tender is no longer available.
+    - Cancels scheduled BullMQ timeout job.
+    - Updates load collection record (`tender_status = 'accepted'`, assigns carrier and SCAC).
+    - Automatically triggers dispatch packet compilation and transmission (Rate Con + BOL) via `dispatchPacketService.generateAndTransmitPacket` (Phase 80 / DISPATCH-01 integration).
+    - Emits `tendering:accepted`.
+  - Implemented `rejectTender`:
+    - Enforces atomic state check (`UPDATE load_tenders SET status = 'rejected' WHERE id = $1 AND status = 'offered'`, D-04).
+    - Cancels scheduled timeout job.
+    - Emits `tendering:rejected`.
+    - Immediately cascades to next carrier via `startWaterfall`.
+  - Implemented `listLoadTenders`:
+    - Retrieves full historical tender audit trail for a load sorted by rank and creation time.
+- **`apps/api/src/domains/tendering/tendering.controller.ts` & `tendering.routes.ts`**:
+  - Exposed `POST /api/v1/tendering/loads/:loadId/waterfall-start`
+  - Exposed `GET /api/v1/tendering/loads/:loadId/tenders`
+  - Exposed `POST /api/v1/tendering/tenders/:tenderId/accept`
+  - Exposed `POST /api/v1/tendering/tenders/:tenderId/reject`
+- **`apps/api/src/domains/tendering/waterfall.service.test.ts`**:
+  - Added 9 unit tests covering margin gate checks, top-carrier offering, idempotency, exhaustion fallback to review queue, atomic timeout expiration, atomic carrier acceptance with dispatch packet transmission, atomic rejection with immediate cascading, and race-condition conflict handling (HTTP 409).
+- **Verification**:
+  - All 28 tests in `src/domains/tendering/*.test.ts` passed (100% pass rate).
+  - `npx tsc --noEmit` passed with 0 errors.
