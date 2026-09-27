@@ -13,17 +13,21 @@ Platforma združuje:
 
 Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjenega, uporabnega programa, katerega rezultat je merljiv. Dispečerji lahko varno upravljajo tovore ob neprebojnem finančnem varovalu (credit-risk guard) ter z algoritemsko LTL konsolidacijo maksimizirajo izkoriščenost voznega parka in dobičkonosnost prevozov.
 
-## Current State (Shipped: 2026-09-27)
+## Current Milestone: v12.0 Autonomous Dispatch & Load Tendering
 
-**Milestone v11.0: Intelligent LTL Consolidation & Algorithmic Route Optimization** je zaključen in arhiviran (6 faz, 10 planov, 12 zahtev, 100% pokritost).
-- Platforma ima v celoti integriran LTL Consolidation Hub v `/dispatch`, Python Matching Engine v2 z multi-stop detour hevristiko in algoritemskim paketiranjem tovora (freight bundling), 3D kapacitetami (24t, 33 EUR palet, 90m³), temperaturno/ADR združljivostjo, neprebojnim credit-risk varovalom in operativnim priročnikom.
-- Sistem je pripravljen za definicijo naslednjega mejnika (`/gsd-new-milestone`).
+**Goal:** Samodejno potrjevanje in oddajanje konsolidiranih tovorov na podlagi pragov dobičkonosnosti in zaupanja vrednih prevoznikov.
+
+**Target features:**
+- Margin threshold rules (e.g., auto-tender if margin > 15%)
+- Trusted carrier ranking & performance scores
+- Time-based waterfall tendering (e.g., Carrier A for 30 mins, then B)
+- Automated email/EDI dispatch packets to carriers
+- Dashboard to monitor and intervene in active autonomous tenders
 
 *Zgodovina: Milestone v11.0 arhiviran 2026-09-27. Milestone v10.0 arhiviran 2026-09-05.*
 
-## Next Milestone Goals (v12.0 Candidates)
+## Next Milestone Goals (v13.0 Candidates)
 
-- **Autonomous Dispatch & Load Tendering**: Samodejno potrjevanje in oddajanje konsolidiranih tovorov na podlagi pragov dobičkonosnosti in zaupanja vrednih prevoznikov.
 - **Dynamic Spot Market Intelligence**: Povezava s tovornimi borzami (Timocom, Transporeon) za dinamično določanje cen in primerjavo marž.
 - **Direct Fleet IoT & CAN-bus Telematics**: Neposredna obdelava J1939 telemetričnih tokov za natančno porabo goriva, obrabo in diagnostiko.
 
@@ -88,4 +92,4 @@ Ta dokument se posodablja ob prehodih faz in milestoneov.
 5. določi naslednji produktni razširitveni milestone.
 
 ---
-*Last updated: 2026-09-27 — Milestone v11.0 Shipped & Archived.*
+*Last updated: 2026-09-27 — Milestone v12.0 Started.*

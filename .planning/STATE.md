@@ -1,36 +1,30 @@
 ---
 gsd_state_version: 1.0
-milestone: v11.0
-milestone_name: milestone
-status: Shipped & Archived
-last_updated: "2026-09-27T20:10:00.000Z"
+milestone: v12.0
+milestone_name: Autonomous Dispatch & Load Tendering
+status: Defining requirements
+last_updated: "2026-09-27T22:15:00.000Z"
 progress:
-  total_phases: 6
-  completed_phases: 6
-  total_plans: 10
-  completed_plans: 10
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` and `.planning/ROADMAP.md`.
-
-**Core value:** Maximize fleet utilization and profit margin through intelligent LTL matching, multi-dimensional capacity calculation, and automated multi-shipment freight bundling with credit-risk enforcement.
+See: `.planning/PROJECT.md`
 
 ## Current Position
 
-Milestone v11.0 (Intelligent LTL Consolidation & Algorithmic Route Optimization) is **SHIPPED & ARCHIVED**.
-
-## Archived Milestone Reference (v11.0)
-
-- Archived Roadmap: `.planning/milestones/v11.0-ROADMAP.md`
-- Archived Requirements: `.planning/milestones/v11.0-REQUIREMENTS.md`
-- Audit Report: `.planning/milestones/v11.0-MILESTONE-AUDIT.md`
-- Phase Artifacts: `.planning/milestones/v11.0-phases/`
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-09-27 — Milestone v12.0 started
 
 ## Operator Next Steps
 
-- Start Next Milestone: `/gsd-new-milestone`
+- Define Requirements and Roadmap
