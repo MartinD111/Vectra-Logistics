@@ -8,6 +8,9 @@
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "build": "tsc",
     "test": "node --require ts-node/register --test src/**/*.test.ts",
+    "test:ltl": "node --require ts-node/register --test src/domains/ltl/*.test.ts",
+    "test:e2e": "node --require ts-node/register --test src/domains/ltl/ltl.e2e.test.ts",
+    "benchmark:ltl": "ts-node scripts/benchmark-ltl.ts",
     "migrate": "node dist/scripts/migrate.js",
     "install:on-prem": "node dist/scripts/install.js"
   },

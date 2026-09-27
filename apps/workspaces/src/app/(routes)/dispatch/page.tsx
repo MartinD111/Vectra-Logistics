@@ -24,6 +24,8 @@ import {
   AlertTriangle,
   Receipt,
   Zap,
+  Sparkles,
+  BookOpen,
 } from 'lucide-react';
 import {
   useCollections,
@@ -35,12 +37,16 @@ import { recordsApi, type CollectionRecord } from '@/lib/api/records.api';
 import {
   LoadLifecycleStatus,
   StopType,
+  dispatchApi,
 } from '@/lib/api/dispatch.api';
+import type { RoutePreviewData } from '@/lib/api/ltl.api';
 import { useClients } from '@/lib/hooks/useCrm';
 import { useTelematics } from '@/lib/hooks/useFleet';
 import { LoadAssignmentModal } from '@/components/projectPage/LoadAssignmentModal';
 import { LoadBuilderDrawer } from '@/components/dispatch/LoadBuilderDrawer';
 import { DispatchAutomationsDrawer } from '@/components/dispatch/DispatchAutomationsDrawer';
+import { ConsolidationHubDrawer } from '@/components/dispatch/ConsolidationHubDrawer';
+import { LtlPlaybookDrawer } from '@/components/ltl/LtlPlaybookDrawer';
 import { filterUnlocatedLoads } from '@/components/maps/tracking.utils';
 import { EdiImportModal } from '@/components/edi/EdiImportModal';
 import { EdiTransactionsDrawer } from '@/components/edi/EdiTransactionsDrawer';
@@ -88,6 +94,7 @@ export default function DispatchPage() {
   const [drawerLoadId, setDrawerLoadId] = useState<string | null>(null);
   const [isCreatingLoad, setIsCreatingLoad] = useState(false);
   const [isCreatingShipment, setIsCreatingShipment] = useState(false);
+  const [operationError, setOperationError] = useState<string | null>(null);
   const [assigningLoad, setAssigningLoad] = useState<CollectionRecord | null>(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isTransactionsDrawerOpen, setIsTransactionsDrawerOpen] = useState(false);
@@ -98,6 +105,9 @@ export default function DispatchPage() {
   const [invoiceModalLoad, setInvoiceModalLoad] = useState<CollectionRecord | null>(null);
   const [isInvoiceImportModalOpen, setIsInvoiceImportModalOpen] = useState(false);
   const [isAutomationsDrawerOpen, setIsAutomationsDrawerOpen] = useState(false);
+  const [isHubOpen, setIsHubOpen] = useState(false);
+  const [isPlaybookOpen, setIsPlaybookOpen] = useState(false);
+  const [previewRoute, setPreviewRoute] = useState<RoutePreviewData | null>(null);
   const { data: clients } = useClients();
   const { data: telematicsData } = useTelematics();
 
@@ -172,59 +182,38 @@ export default function DispatchPage() {
     stop_type: StopType;
     eta?: string;
   }) => {
-    if (!selectedLoadId || !stopsCollection) return;
-    const nextSeq = selectedLoadStops.length + 1;
-    const newStop = await createStopMutation.mutateAsync({
-      props: {
-        location_name: stopData.location_name,
-        address: stopData.address,
-        stop_type: stopData.stop_type,
-        eta: stopData.eta || null,
-        sequence_index: nextSeq,
-        status: 'pending',
-        manual_override: false,
-        load: selectedLoadId,
-      },
+    if (!targetLoadId) return;
+    await dispatchApi.addStop(targetLoadId, {
+      ...stopData,
+      eta: stopData.eta ? new Date(stopData.eta).toISOString() : undefined,
     });
-
-    // Update load stops array
-    const targetLoad = loads.find((l) => l.id === selectedLoadId);
-    if (targetLoad) {
-      const currentStops = (targetLoad.props?.stops as string[]) || [];
-      const updatedStops = [...currentStops, newStop.id];
-      // refetch
-      await stopsQuery.refetch();
-      await loadsQuery.refetch();
-    }
+    await Promise.all([stopsQuery.refetch(), loadsQuery.refetch()]);
   };
 
   const handleDeleteStop = async (stopId: string) => {
-    if (!selectedLoadId) return;
-    await stopsQuery.refetch();
-    await loadsQuery.refetch();
+    if (!targetLoadId) return;
+    await dispatchApi.deleteStop(targetLoadId, stopId);
+    await Promise.all([stopsQuery.refetch(), loadsQuery.refetch()]);
   };
 
   const handleAttachShipment = async (shipmentId: string) => {
-    if (!selectedLoadId) return;
-    const shipment = shipments.find((s) => s.id === shipmentId);
-    if (!shipment) return;
-
-    // In a real flow, update shipment props.load = selectedLoadId
-    await shipmentsQuery.refetch();
-    await loadsQuery.refetch();
+    if (!targetLoadId) return;
+    await dispatchApi.attachShipment(targetLoadId, shipmentId);
+    await Promise.all([shipmentsQuery.refetch(), loadsQuery.refetch()]);
   };
 
   const handleDetachShipment = async (shipmentId: string) => {
-    if (!selectedLoadId) return;
-    await shipmentsQuery.refetch();
-    await loadsQuery.refetch();
+    if (!targetLoadId) return;
+    await dispatchApi.detachShipment(targetLoadId, shipmentId);
+    await Promise.all([shipmentsQuery.refetch(), loadsQuery.refetch()]);
   };
 
   const handleCreateNewLoad = async () => {
     if (!loadsCollection) return;
     try {
       setIsCreatingLoad(true);
-      const loadNum = `LD-${Math.floor(1000 + Math.random() * 9000)}`;
+      setOperationError(null);
+      const loadNum = `LD-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
       const created = await createLoadMutation.mutateAsync({
         props: {
           load_number: loadNum,
@@ -240,6 +229,7 @@ export default function DispatchPage() {
       setSelectedLoadId(created.id);
     } catch (err) {
       console.error('Failed to create load:', err);
+      setOperationError(err instanceof Error ? err.message : 'Failed to create load');
     } finally {
       setIsCreatingLoad(false);
     }
@@ -250,6 +240,7 @@ export default function DispatchPage() {
     if (!shipmentsCollection || !newShipmentRef.trim()) return;
     try {
       setIsCreatingShipment(true);
+      setOperationError(null);
       await createShipmentMutation.mutateAsync({
         props: {
           reference: newShipmentRef.trim(),
@@ -271,6 +262,7 @@ export default function DispatchPage() {
       await shipmentsQuery.refetch();
     } catch (err) {
       console.error('Failed to create shipment:', err);
+      setOperationError(err instanceof Error ? err.message : 'Failed to create shipment');
     } finally {
       setIsCreatingShipment(false);
     }
@@ -347,6 +339,7 @@ export default function DispatchPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-screen bg-background text-foreground">
+      {operationError && <div role="alert" className="mx-8 mt-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{operationError}</div>}
       {/* Page Header */}
       <div className="border-b border-border bg-card px-8 py-6">
         <div className="flex items-center justify-between">
@@ -365,6 +358,26 @@ export default function DispatchPage() {
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsHubOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition shadow-sm"
+              title="Open LTL Consolidation Hub"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+              <span>LTL Consolidation Hub</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsPlaybookOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-xs font-semibold transition shadow-sm"
+              title="Open LTL Consolidation Operational Playbook & Runbook"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-primary" />
+              <span>LTL Playbook</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setIsAutomationsDrawerOpen(true)}
@@ -790,6 +803,9 @@ export default function DispatchPage() {
                     setSelectedLoadId(id);
                     setDrawerLoadId(id);
                   }}
+                  previewRoute={previewRoute}
+                  onClearPreview={() => setPreviewRoute(null)}
+                  onCommitPreview={() => setIsHubOpen(true)}
                   className="h-[650px] shadow-sm rounded-xl border-border"
                 />
               </div>
@@ -1023,6 +1039,9 @@ export default function DispatchPage() {
                   setSelectedLoadId(id);
                   setDrawerLoadId(id);
                 }}
+                previewRoute={previewRoute}
+                onClearPreview={() => setPreviewRoute(null)}
+                onCommitPreview={() => setIsHubOpen(true)}
                 className="h-[750px] w-full"
               />
             </div>
@@ -1158,6 +1177,32 @@ export default function DispatchPage() {
       <DispatchAutomationsDrawer
         isOpen={isAutomationsDrawerOpen}
         onClose={() => setIsAutomationsDrawerOpen(false)}
+      />
+
+      {/* LTL Consolidation Hub Drawer */}
+      <ConsolidationHubDrawer
+        isOpen={isHubOpen}
+        onClose={() => setIsHubOpen(false)}
+        activePreviewId={previewRoute?.id}
+        onPreviewRoute={(preview) => {
+          setPreviewRoute(preview);
+          if (activeTab !== 'map' && !isSplitView) {
+            setIsSplitView(true);
+          }
+        }}
+        onClearPreview={() => setPreviewRoute(null)}
+        onCommitSuccess={() => {
+          loadsQuery.refetch();
+          shipmentsQuery.refetch();
+          stopsQuery.refetch();
+          setPreviewRoute(null);
+        }}
+      />
+
+      {/* LTL Consolidation Operational Playbook Drawer */}
+      <LtlPlaybookDrawer
+        isOpen={isPlaybookOpen}
+        onClose={() => setIsPlaybookOpen(false)}
       />
     </div>
   );

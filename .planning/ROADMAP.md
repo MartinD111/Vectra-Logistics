@@ -3,7 +3,7 @@
 ## Current Milestone
 
 **Milestone v11.0: Intelligent LTL Consolidation & Algorithmic Route Optimization**  
-**Status:** In planning (0/6 phases complete)  
+**Status:** Complete (6/6 phases complete)  
 
 Deliver an intelligent LTL matching, multi-stop route optimization, and multi-shipment consolidation system connecting the Python matching-engine microservice to the Workspaces dispatching workspace.
 
@@ -13,8 +13,8 @@ Deliver an intelligent LTL matching, multi-stop route optimization, and multi-sh
 | 74 | Matching Engine v2: Multi-Stop Heuristics & Detour Optimizer | 3/3 | Complete    | 2026-09-05 |
 | 75 | Multi-Shipment Co-Loading & Freight Bundler | 1/1 | Complete    | 2026-09-06 |
 | 76 | LTL Optimization API & Dispatch Synchronization | 1/1 | Complete    | 2026-09-27 |
-| 77 | Interactive Consolidation Hub & Route Preview in Dispatch | Dedicated dispatch UI with capacity gauges, profit margins, and Leaflet route detour previews | LTL-08, LTL-09, LTL-10 | In planning |
-| 78 | LTL End-to-End Verification, Benchmarks & Playbook | Automated integration test suite, performance benchmarks, and dispatcher operational runbook | LTL-11, LTL-12 | In planning |
+| 77 | Interactive Consolidation Hub & Route Preview in Dispatch | Dedicated dispatch UI with capacity gauges, profit margins, and Leaflet route detour previews | LTL-08, LTL-09, LTL-10 | Complete (2026-09-27) |
+| 78 | LTL End-to-End Verification, Benchmarks & Playbook | Automated integration test suite, performance benchmarks, and dispatcher operational runbook | LTL-11, LTL-12 | Complete (2026-09-27) |
 
 ---
 
