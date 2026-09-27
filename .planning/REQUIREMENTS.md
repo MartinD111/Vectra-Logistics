@@ -19,4 +19,8 @@
 - Spot market dynamic pricing boards (Timocom, Transporeon) (candidate for v13.0).
 
 ## Traceability
-*(To be filled by Roadmap)*
+- TENDER-01 -> Phase 80
+- TENDER-02 -> Phase 79
+- TENDER-03 -> Phase 81
+- DISPATCH-01 -> Phase 80
+- MONITOR-01 -> Phase 82

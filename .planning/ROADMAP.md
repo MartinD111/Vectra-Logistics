@@ -1,21 +1,43 @@
-# Vectra Platform Roadmap
+# Roadmap: Milestone v12.0
 
-## Current Milestone
+**4 phases** | **5 requirements mapped** | All covered ✓
 
-*No active milestone. Run `/gsd-new-milestone` to start the next milestone cycle.*
+| # | Phase | Goal | Requirements | Success Criteria |
+|---|-------|------|--------------|------------------|
+| 79 | Algorithmic Carrier Ranking | Rank carriers by performance via Python Engine | TENDER-02 | 2 |
+| 80 | Margin Rules & Dispatch Packets | Validate margins and automate email/EDI packets | TENDER-01, DISPATCH-01 | 3 |
+| 81 | Waterfall Tendering State Machine | Sequential timeouts and offers via BullMQ | TENDER-03 | 3 |
+| 82 | Control Tower Dashboard | Real-time monitoring and manual intervention | MONITOR-01 | 3 |
 
----
+## Phase Details
 
-## Archived Milestones
+### Phase 79: Algorithmic Carrier Ranking
+**Goal:** Implement pandas/numpy scoring models in the Matching Engine to rank carriers by historical performance.
+**Requirements:** TENDER-02
+**Success criteria:**
+1. Engine API returns sorted carrier lists based on past acceptance and on-time stats.
+2. Ranking logic includes basic mitigations against carrier starvation.
 
-- **[Milestone v11.0: Intelligent LTL Consolidation & Algorithmic Route Optimization](milestones/v11.0-ROADMAP.md)** (Shipped: 2026-09-27) — 6 phases (73–78), 10 plans. Intelligent LTL matching, multi-stop route optimization, and multi-shipment consolidation connecting Python matching-engine microservice to Workspaces dispatching workspace.
-- **[Milestone v10.0: Carrier EDI, Direct Telematics & Dispatching Vertical Slice](milestones/v10.0-ROADMAP.md)** (Shipped: 2026-09-05) — 9 phases (64–72), 18 plans. Full logistics vertical slice: Carrier EDI exchange (204, 990, 214, 210), direct telematics & AETR tachograph engine, interactive fleet map, credit-risk semaphore guard, transactional outbox automations, and vertical slice E2E verification.
-- **[Milestone v9.0: AI Project Programs & Dashboards](milestones/v9.0-ROADMAP.md)** (Shipped: 2026-09-03) — 9 phases (55–63), 16 plans. Core commercial pipeline (`intake → discuss → plan → run → metrics → dashboard`), statistics data plane, Command Center dashboard, and market pilot operational suite.
-- **[Milestone v8.0: Logistics Vertical Slice](milestones/v8.0-ROADMAP.md)** (Superseded: 2026-08-12)
-- **[Milestone v7.0: Mini Program v3 & Connector Lifecycle](milestones/v7.0-ROADMAP.md)** (Shipped: 2026-08-12)
-- **[Milestone v6.0: Unified Workspace Hierarchy](milestones/v6.0-ROADMAP.md)** (Shipped: 2026-07-20)
-- **[Milestone v5.0: Platform Foundation & Durable Execution](milestones/v5.0-ROADMAP.md)** (Shipped: 2026-07-15)
-- **[Milestone v4.0: Workspace Records & Views](milestones/v4.0-ROADMAP.md)** (Shipped: 2026-07-08)
-- **[Milestone v3.0: On-Premise GA](milestones/v3.0-ROADMAP.md)** (Shipped: 2026-06-30)
-- **[Milestone v2.0: Workspace Engine](milestones/v2.0-ROADMAP.md)** (Shipped: 2026-06-15)
-- **[Milestone v1.0: CRM Rework](milestones/v1.0-ROADMAP.md)** (Shipped: 2026-06-01)
+### Phase 80: Margin Rules & Dispatch Packets
+**Goal:** Automatically validate margins on matched loads and immediately transmit packets if approved.
+**Requirements:** TENDER-01, DISPATCH-01
+**Success criteria:**
+1. Loads with >15% margin automatically advance to "Approved" for tendering.
+2. Microsoft Graph API or EDI triggers transmission of PDF Rate Con to the carrier upon match.
+3. Loads below margin threshold route to a manual dispatcher review queue.
+
+### Phase 81: Waterfall Tendering State Machine
+**Goal:** Orchestrate sequential load offers with automated timeouts using BullMQ delayed jobs.
+**Requirements:** TENDER-03
+**Success criteria:**
+1. Tender automatically expires if unaccepted after the configured time window.
+2. Expired tender seamlessly re-routes to the next ranked carrier in the list.
+3. State transitions are atomic, preventing duplicate bookings.
+
+### Phase 82: Control Tower Dashboard
+**Goal:** Give dispatchers a real-time funnel view of autonomous tendering operations.
+**Requirements:** MONITOR-01
+**Success criteria:**
+1. Socket.io pushes state changes (Tendered, Accepted, Expired) to the frontend.
+2. UI displays a visual funnel of the autonomous pipeline (Matched -> Offered -> Booked).
+3. Dispatchers can manually intervene to override active timeouts or approve low-margin loads.
