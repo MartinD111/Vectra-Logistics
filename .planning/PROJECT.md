@@ -13,24 +13,19 @@ Platforma združuje:
 
 Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjenega, uporabnega programa, katerega rezultat je merljiv. Dispečerji lahko varno upravljajo tovore ob neprebojnem finančnem varovalu (credit-risk guard) ter z algoritemsko LTL konsolidacijo maksimizirajo izkoriščenost voznega parka in dobičkonosnost prevozov.
 
-## Current State (Active: 2026-09-05)
+## Current State (Shipped: 2026-09-27)
 
-**Milestone v11.0: Intelligent LTL Consolidation & Algorithmic Route Optimization** je v aktivnem razvoju.
-- Nadgradnja mikroservisa `services/matching-engine` v Matching Engine v2 z multi-stop VRP hevristiko, 3D/večdimenzionalnimi kapacitetami (teža, paletna mesta, volumen) ter združljivostjo tovora (temperaturni režimi, ADR).
-- Povezava realnih zbirk `Shipments`, `Loads` in `Stops` z LTL algoritmom za predlaganje donosnih detajlov (detour insertions) in avtomatskega paketiranja delnih pošiljk (co-loading freight bundling).
-- Integracija LTL Consolidation Huba v Workspaces `/dispatch` z interaktivnim prikazom poti na zemljevidu, grafom izkoriščenosti kapacitet ter takojšnjim uvozom v Load Builder.
-- 6 načrtovanih faz (73–78) in 12 zahtev v `.planning/REQUIREMENTS.md` in `.planning/ROADMAP.md`.
+**Milestone v11.0: Intelligent LTL Consolidation & Algorithmic Route Optimization** je zaključen in arhiviran (6 faz, 10 planov, 12 zahtev, 100% pokritost).
+- Platforma ima v celoti integriran LTL Consolidation Hub v `/dispatch`, Python Matching Engine v2 z multi-stop detour hevristiko in algoritemskim paketiranjem tovora (freight bundling), 3D kapacitetami (24t, 33 EUR palet, 90m³), temperaturno/ADR združljivostjo, neprebojnim credit-risk varovalom in operativnim priročnikom.
+- Sistem je pripravljen za definicijo naslednjega mejnika (`/gsd-new-milestone`).
 
-*Zgodovina: Milestone v10.0 Carrier EDI, Direct Telematics & Dispatching Vertical Slice zaključen in arhiviran 2026-09-05.*
+*Zgodovina: Milestone v11.0 arhiviran 2026-09-27. Milestone v10.0 arhiviran 2026-09-05.*
 
-## Active Milestone Goals (v11.0)
+## Next Milestone Goals (v12.0 Candidates)
 
-**Milestone v11.0: Intelligent LTL Consolidation & Algorithmic Route Optimization**
-- **Zbirčni most za delne pošiljke**: Povezava neposredno z `collection_records` za tovore in pošiljke namesto statičnih demo tabel.
-- **Matching Engine v2 (FastAPI/Python)**: Algoritemsko optimiziranje poti z več postanki (TSP-TW / VRP), izračun donosnosti detourov ob upoštevanju stroškov goriva in cestnin ter večkriterijska konsolidacija (teža kg, EUR palete 33, volumen $m^3$, temperaturne cone, ADR nevarno blago).
-- **Avtomatizirano paketiranje tovora (Freight Bundling)**: Iskanje optimalnih kombinacij 2–5 neprevzetih delnih pošiljk v nov konsolidiran multi-stop tovor.
-- **Dispečerski LTL Consolidation Hub**: Vizualni vmesnik v `/dispatch` z merilniki izkoriščenosti kapacitet, oceno marže ter predogledom alternativnih poti na Leaflet zemljevidu z uvozom v Load Builder.
-- **Finančna in operativna varnost**: Samodejno uveljavljanje credit-risk semaforja za vse vključene stranke ter oddajanje trajnih outbox dogodkov ob potrditvi konsolidacije.
+- **Autonomous Dispatch & Load Tendering**: Samodejno potrjevanje in oddajanje konsolidiranih tovorov na podlagi pragov dobičkonosnosti in zaupanja vrednih prevoznikov.
+- **Dynamic Spot Market Intelligence**: Povezava s tovornimi borzami (Timocom, Transporeon) za dinamično določanje cen in primerjavo marž.
+- **Direct Fleet IoT & CAN-bus Telematics**: Neposredna obdelava J1939 telemetričnih tokov za natančno porabo goriva, obrabo in diagnostiko.
 
 ## Validated Foundations
 
@@ -54,6 +49,8 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - Matching Engine v2 & Cargo Compatibility: Multi-stop detour heuristics across sequenced stops, onboard leg capacity span enforcement, European marginal operating cost model (€1.20/km base + €0.10/km reefer), temperature regimes, and ADR 7.5.2/7.5.4 hazmat segregation matrices (Phase 74).
 - Multi-Shipment Co-Loading & Freight Bundler: Combinatorial optimization in Python assembling 2-5 unassigned partial shipments into consolidated multi-stop loads with longest-seed heuristics, dynamic detour geofencing, cargo compatibility, and profit margin ranking (Phase 75).
 - LTL Optimization API & Dispatch Synchronization: Synchronous credit checks on unpayable freight consolidation, backend API endpoints for scans and multi-shipment bundles, and durable outbox emission to active dispatch records (Phase 76).
+- Interactive Consolidation Hub & Route Preview in Dispatch: Dedicated drawer in `/dispatch`, 3-tier capacity gauges, Leaflet detour comparisons with dashed indigo polylines, and sortable stop sequence editor (Phase 77).
+- LTL End-to-End Verification, Benchmarks & Playbook: Automated E2E test suite (`ltl.e2e.test.ts`), latency benchmark script (8.88 ms detour, 158.02 ms bundling), operational playbook (`LTL-CONSOLIDATION-PLAYBOOK.md`), and in-app `LtlPlaybookDrawer.tsx` (Phase 78).
 
 ## Historical Milestones
 
@@ -67,6 +64,7 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - v8.0 Logistics Vertical Slice — superseded and archived in `.planning/milestones/v8.0-*`.
 - v9.0 AI Project Programs & Dashboards — archived in `.planning/milestones/v9.0-*`.
 - v10.0 Carrier EDI, Direct Telematics & Dispatching Vertical Slice — archived in `.planning/milestones/v10.0-*`.
+- v11.0 Intelligent LTL Consolidation & Algorithmic Route Optimization — archived in `.planning/milestones/v11.0-*`.
 
 ## Key Decisions
 
@@ -90,4 +88,4 @@ Ta dokument se posodablja ob prehodih faz in milestoneov.
 5. določi naslednji produktni razširitveni milestone.
 
 ---
-*Last updated: 2026-09-27 — Milestone v11.0 Active.*
+*Last updated: 2026-09-27 — Milestone v11.0 Shipped & Archived.*

@@ -1,19 +1,39 @@
 # Milestones
 
-## v10.0 Carrier EDI, Direct Telematics & Dispatching Vertical Slice (In Progress)
+## v11.0 Intelligent LTL Consolidation & Algorithmic Route Optimization (Shipped: 2026-09-27)
+
+**Goal:** Povezava zbirk `Shipments`, `Loads` in `Stops` z Matching Engine v2 (FastAPI), 3D kapacitete (teža, palete, volumen), temperaturni/ADR režimi, algoritemsko paketiranje tovora (freight bundling) ter interaktivni LTL Consolidation Hub v `/dispatch` s credit-risk zaščito.
+
+**Phases completed:** 6 phases (73–78), 10 plans
+
+**Key accomplishments:**
+- Real-time logistics collection bridge (Shipments, Loads, Stops) to Python LTL solver with European freight gazetteer.
+- Multi-dimensional vehicle capacity calculator (24t, 33 EUR pallets, 90m³) with intermediate transit leg delta simulation.
+- Matching Engine v2 with multi-stop detour heuristics, European marginal operating cost model (€1.20/km base + €0.10/km reefer), and international ADR/temperature compatibility matrices.
+- Combinatorial multi-shipment co-loading heuristics (freight bundling) grouping unassigned partials into consolidated loads ranked by profit margin.
+- LTL Optimization API endpoints (`/scan`, `/bundle`, `/apply`) with atomic load mutations, transactional outbox events (`dispatch.ltl.consolidated`), and strict HTTP 403 credit-risk guard enforcement.
+- Interactive LTL Consolidation Hub sliding drawer in `/dispatch` with 3-tier capacity gauges, Leaflet detour route comparisons, and `@dnd-kit/sortable` waypoint sequence editor.
+- Automated end-to-end integration test suite (`ltl.e2e.test.ts`), latency benchmark script (8.88 ms detour, 158.02 ms bundling vs 1,500 ms budget), and operational playbook (`LTL-CONSOLIDATION-PLAYBOOK.md` and `LtlPlaybookDrawer.tsx`).
+
+**Archived artifacts:**
+- `.planning/milestones/v11.0-ROADMAP.md`
+- `.planning/milestones/v11.0-REQUIREMENTS.md`
+- `.planning/milestones/v11.0-MILESTONE-AUDIT.md`
+- `.planning/milestones/v11.0-phases/`
+
+---
+
+## v10.0 Carrier EDI, Direct Telematics & Dispatching Vertical Slice (Shipped: 2026-09-05)
 
 **Goal:** Carrier EDI izmenjava (204, 990, 214, 210), neposredna telematika (Samsara, Geotab) z AETR tahografi ter operativno dispečiranje s striktnim kreditnim varovalom.
 
-**Phases in scope:** 9 phases (64–72), 13 requirements
-- Phase 64: Logistics Core Records & Load Builder
-- Phase 65: Credit-Risk Semaphore & Dispatch Guard
-- Phase 66: Direct Telematics & Tachograph Engine
-- Phase 67: Interactive Fleet & Dispatch Map
-- Phase 68: Carrier EDI 204 & 990 Engine
-- Phase 69: Carrier EDI 214 Shipment Status Exchange
-- Phase 70: Carrier EDI 210 Freight Invoicing
-- Phase 71: Dispatch Outbox Events & Automations
-- Phase 72: Vertical Slice E2E Verification & Playbook
+**Phases completed:** 9 phases (64–72), 18 plans
+
+**Archived artifacts:**
+- `.planning/milestones/v10.0-ROADMAP.md`
+- `.planning/milestones/v10.0-REQUIREMENTS.md`
+- `.planning/milestones/v10.0-MILESTONE-AUDIT.md`
+- `.planning/milestones/v10.0-phases/`
 
 ---
 
