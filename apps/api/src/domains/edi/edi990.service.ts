@@ -5,6 +5,8 @@ import { ediSerializer } from './edi.serializer';
 import { ediRepository } from './edi.repository';
 import { Generate990Dto, Edi990ParsedDocument, EdiValidationResult } from './edi.types';
 import { CollectionRecordRow } from '../records/records.types';
+import { carrierRankingService } from '../tendering/carrier-ranking.service';
+import { dispatchPacketService } from '../tendering/dispatch-packet.service';
 
 export class Edi990Service {
   /**
@@ -103,6 +105,22 @@ export class Edi990Service {
       },
       ack_status: newTenderStatus === 'accepted' ? 'accepted' : 'declined',
     });
+
+    // Invalidate tendering carrier ranking cache (Phase 79 / D-12)
+    try {
+      await carrierRankingService.invalidateCarrierCache(companyId, carrierScac);
+    } catch (cacheErr) {
+      console.warn('[Edi990Service] Failed to invalidate carrier ranking cache:', cacheErr);
+    }
+
+    // Auto-transmit dispatch packet on carrier tender acceptance (Phase 80 / DISPATCH-01)
+    if (actionCode === 'A') {
+      try {
+        await dispatchPacketService.generateAndTransmitPacket(companyId, load.id, carrierScac);
+      } catch (packetErr) {
+        console.warn('[Edi990Service] Failed to auto-dispatch packet on carrier acceptance:', packetErr);
+      }
+    }
 
     return {
       success: true,

@@ -2,16 +2,17 @@
 
 **4 phases** | **5 requirements mapped** | All covered ✓
 
-| # | Phase | Goal | Requirements | Success Criteria |
-|---|-------|------|--------------|------------------|
-| 79 | Algorithmic Carrier Ranking | Rank carriers by performance via Python Engine | TENDER-02 | 2 |
-| 80 | Margin Rules & Dispatch Packets | Validate margins and automate email/EDI packets | TENDER-01, DISPATCH-01 | 3 |
-| 81 | Waterfall Tendering State Machine | Sequential timeouts and offers via BullMQ | TENDER-03 | 3 |
-| 82 | Control Tower Dashboard | Real-time monitoring and manual intervention | MONITOR-01 | 3 |
+| # | Phase | Goal | Requirements | Success Criteria | Status |
+|---|-------|------|--------------|------------------|--------|
+| 79 | Algorithmic Carrier Ranking | Rank carriers by performance via Python Engine | TENDER-02 | 2 | Completed ✓ |
+| 80 | Margin Rules & Dispatch Packets | Validate margins and automate email/EDI packets | TENDER-01, DISPATCH-01 | 3 | Completed ✓ |
+| 81 | Waterfall Tendering State Machine | Sequential timeouts and offers via BullMQ | TENDER-03 | 3 | Pending |
+| 82 | Control Tower Dashboard | Real-time monitoring and manual intervention | MONITOR-01 | 3 | Pending |
 
 ## Phase Details
 
 ### Phase 79: Algorithmic Carrier Ranking
+**Status:** Completed ✓ (2026-09-27)  
 **Goal:** Implement pandas/numpy scoring models in the Matching Engine to rank carriers by historical performance.
 **Requirements:** TENDER-02
 **Success criteria:**
@@ -19,6 +20,7 @@
 2. Ranking logic includes basic mitigations against carrier starvation.
 
 ### Phase 80: Margin Rules & Dispatch Packets
+**Status:** Completed ✓ (2026-09-27)  
 **Goal:** Automatically validate margins on matched loads and immediately transmit packets if approved.
 **Requirements:** TENDER-01, DISPATCH-01
 **Success criteria:**
