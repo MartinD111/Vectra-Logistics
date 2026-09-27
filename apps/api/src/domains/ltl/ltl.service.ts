@@ -11,6 +11,9 @@ import { emitToRoom } from '../../core/realtime/bus';
 import { recordEvent } from '../../core/events/activityLog';
 import { ltlRepository, PartialLoad, LtlSuggestion } from './ltl.repository';
 import { recordsRepository } from '../records/records.repository';
+import { assertLoadCredit, assertRecordAssignmentCredit } from '../fleet/dispatch-credit.service';
+import { createDurableEventEnvelope, insertDurableEvent, publishDurableEvent } from '../../core/events/outbox';
+import { db } from '../../core/db';
 import { CollectionRecordRow } from '../records/records.types';
 import { resolveLocationCoordinates } from './gazetteer';
 import { resolveVehicleCapacity, simulateRouteLegCapacity, deriveVolumeM3 } from './capacity';
@@ -470,6 +473,430 @@ class LtlService {
     const updated = await ltlRepository.setSuggestionStatus(id, companyId, 'dismissed');
     emitToRoom(`company:${companyId}`, 'ltl:updated', updated);
     return updated!;
+  }
+
+  async bundle(
+    companyId: string,
+    options?: { max_detour_pct?: number; max_shipments_per_bundle?: number }
+  ): Promise<{ bundles: any[] }> {
+    const allPartials = await this.extractCandidatePartials(companyId);
+    const partials = allPartials.slice(0, 50);
+    if (partials.length === 0) return { bundles: [] };
+
+    try {
+      const { data } = await axios.post(
+        `${ENGINE_URL}/ltl-bundle`,
+        {
+          partials,
+          max_detour_pct: options?.max_detour_pct ?? 30.0,
+          max_shipments_per_bundle: options?.max_shipments_per_bundle ?? 5,
+        },
+        { timeout: 15000 }
+      );
+
+      const bundles = data?.bundles ?? [];
+      emitToRoom(`company:${companyId}`, 'ltl:bundle_created', { count: bundles.length });
+
+      return { bundles };
+    } catch (err) {
+      throw new AppError(502, `Matching engine unavailable: ${(err as Error).message}`);
+    }
+  }
+
+  async applySuggestion(
+    id: string,
+    companyId: string,
+    userId: string | null
+  ): Promise<{ suggestion: LtlSuggestion; load_id: string; stop_ids: string[] }> {
+    const s = await ltlRepository.findSuggestion(id, companyId);
+    if (!s) throw new AppError(404, 'Suggestion not found');
+
+    const shipmentId = s.shipment_id || s.partial_load_id;
+    const loadId = s.load_id || s.route_id;
+    if (!shipmentId || !loadId) {
+      throw new AppError(400, 'Suggestion is missing shipment or load reference');
+    }
+
+    const [shipment, load] = await Promise.all([
+      recordsRepository.findRecord(shipmentId, companyId),
+      recordsRepository.findRecord(loadId, companyId),
+    ]);
+
+    if (!shipment) throw new AppError(404, 'Shipment not found');
+    if (!load) throw new AppError(404, 'Load not found');
+
+    await assertRecordAssignmentCredit(companyId, 'shipments', {
+      ...shipment.props,
+      load: load.id,
+      status: 'assigned',
+    });
+
+    const collections = await recordsRepository.listCollections(companyId);
+    const stopsColl = collections.find((c) => c.name.toLowerCase() === 'stops');
+    if (!stopsColl) throw new AppError(404, 'Stops collection not found');
+
+    const client = await db.connect();
+    let outboxRow;
+    const createdStopIds: string[] = [];
+
+    try {
+      await client.query('BEGIN');
+
+      const allStops = await recordsRepository.listRecords(stopsColl.id, companyId);
+      const loadStops = allStops
+        .filter((st) => String(st.props?.load) === load.id)
+        .sort((a, b) => (Number(a.props?.sequence_index) || 0) - (Number(b.props?.sequence_index) || 0));
+
+      const pickupStop = await recordsRepository.createRecord(
+        companyId,
+        {
+          collectionId: stopsColl.id,
+          parentRecordId: null,
+          props: {
+            load: load.id,
+            shipment: shipment.id,
+            stop_type: 'pickup',
+            location_name: shipment.props?.origin || 'Pickup',
+            lat: Number(shipment.props?.origin_lat) || 0,
+            lng: Number(shipment.props?.origin_lng) || 0,
+            weight: Number(shipment.props?.weight) || 0,
+            pallets: Number(shipment.props?.pallets) || 0,
+          },
+          createdBy: userId,
+        },
+        client
+      );
+      createdStopIds.push(pickupStop.id);
+
+      const deliveryStop = await recordsRepository.createRecord(
+        companyId,
+        {
+          collectionId: stopsColl.id,
+          parentRecordId: null,
+          props: {
+            load: load.id,
+            shipment: shipment.id,
+            stop_type: 'delivery',
+            location_name: shipment.props?.destination || 'Delivery',
+            lat: Number(shipment.props?.dest_lat) || 0,
+            lng: Number(shipment.props?.dest_lng) || 0,
+            weight: Number(shipment.props?.weight) || 0,
+            pallets: Number(shipment.props?.pallets) || 0,
+          },
+          createdBy: userId,
+        },
+        client
+      );
+      createdStopIds.push(deliveryStop.id);
+
+      const updatedStops = [...loadStops];
+      const pIdx = Math.min(Math.max(0, s.pickup_stop_idx ?? updatedStops.length), updatedStops.length);
+      updatedStops.splice(pIdx, 0, pickupStop);
+      const dIdx = Math.min(Math.max(pIdx + 1, s.dropoff_stop_idx ?? updatedStops.length), updatedStops.length);
+      updatedStops.splice(dIdx, 0, deliveryStop);
+
+      for (let i = 0; i < updatedStops.length; i++) {
+        const st = updatedStops[i];
+        const seq = i + 1;
+        await recordsRepository.updateRecord(
+          st.id,
+          companyId,
+          {
+            props: { ...st.props, sequence_index: seq },
+          },
+          client
+        );
+      }
+
+      const currentShipments = Array.isArray(load.props?.shipments) ? load.props.shipments : [];
+      const newShipments = [...new Set([...currentShipments, shipment.id])];
+      await recordsRepository.updateRecord(
+        load.id,
+        companyId,
+        {
+          props: {
+            ...load.props,
+            stops: updatedStops.map((st) => st.id),
+            shipments: newShipments,
+          },
+        },
+        client
+      );
+
+      await recordsRepository.updateRecord(
+        shipment.id,
+        companyId,
+        {
+          props: {
+            ...shipment.props,
+            load: load.id,
+            status: 'assigned',
+          },
+        },
+        client
+      );
+
+      const updatedSuggestion = await ltlRepository.setSuggestionStatus(id, companyId, 'accepted', client);
+      if (s.partial_load_id) {
+        await ltlRepository.setPartialStatus(s.partial_load_id, companyId, 'matched');
+      }
+
+      const event = createDurableEventEnvelope({
+        eventName: 'dispatch.ltl.consolidated',
+        tenantId: companyId,
+        actorId: userId,
+        objectType: 'ltl_consolidation',
+        objectId: id,
+        payload: {
+          load_id: load.id,
+          shipment_ids: [shipment.id],
+          stop_ids: createdStopIds,
+          total_revenue: Number(s.added_revenue_eur) || 0,
+          operating_cost: Number(s.detour_cost_eur) || 0,
+          net_profit_margin: Number(s.margin_eur) || 0,
+        },
+      });
+
+      outboxRow = await insertDurableEvent(client, event);
+
+      await client.query('COMMIT');
+
+      if (outboxRow) {
+        await publishDurableEvent(outboxRow);
+      }
+
+      emitToRoom(`company:${companyId}`, 'ltl:updated', updatedSuggestion);
+      emitToRoom(`company:${companyId}`, 'ltl:suggestion_applied', {
+        suggestion_id: id,
+        load_id: load.id,
+        stop_ids: createdStopIds,
+      });
+
+      await recordEvent({
+        tenantId: companyId,
+        actorId: userId,
+        verb: 'ltl.accepted',
+        objectType: 'ltl_suggestion',
+        objectId: id,
+        payload: { route: s.route_label, partial: s.partial_label, margin: s.margin_eur, load_id: load.id },
+      });
+
+      return {
+        suggestion: updatedSuggestion || s,
+        load_id: load.id,
+        stop_ids: createdStopIds,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async applyBundle(
+    bundlePayload: any,
+    companyId: string,
+    userId: string | null
+  ): Promise<{ load: CollectionRecordRow; stop_ids: string[]; shipment_ids: string[] }> {
+    const shipmentIds: string[] = Array.isArray(bundlePayload?.shipment_ids)
+      ? bundlePayload.shipment_ids
+      : [];
+    if (shipmentIds.length === 0) {
+      throw new AppError(400, 'Bundle must contain at least one shipment_id');
+    }
+
+    const collections = await recordsRepository.listCollections(companyId);
+    const loadsColl = collections.find((c) => c.name.toLowerCase() === 'loads');
+    const stopsColl = collections.find((c) => c.name.toLowerCase() === 'stops');
+    const shipmentsColl = collections.find((c) => c.name.toLowerCase() === 'shipments');
+
+    if (!loadsColl || !stopsColl || !shipmentsColl) {
+      throw new AppError(404, 'Required dispatch collections (loads, stops, shipments) not found');
+    }
+
+    const shipments: CollectionRecordRow[] = [];
+    for (const sid of shipmentIds) {
+      const sh = await recordsRepository.findRecord(sid, companyId);
+      if (!sh) throw new AppError(404, `Shipment ${sid} not found`);
+      shipments.push(sh);
+    }
+
+    const loadStatus = bundlePayload.vehicle_id || bundlePayload.driver_id ? 'assigned' : 'draft';
+    await assertLoadCredit(
+      companyId,
+      {
+        status: loadStatus,
+        shipments: shipmentIds,
+      },
+      {
+        extraShipments: shipments,
+        requireClient: false,
+      }
+    );
+
+    const client = await db.connect();
+    let outboxRow;
+    const createdStopIds: string[] = [];
+
+    try {
+      await client.query('BEGIN');
+
+      const totalRevenue = Number(bundlePayload.metrics?.total_revenue) || 0;
+      const operatingCost = Number(bundlePayload.metrics?.operating_cost) || 0;
+      const netProfitMargin = Number(bundlePayload.metrics?.margin_eur ?? bundlePayload.metrics?.net_profit_margin) || 0;
+
+      const loadRecord = await recordsRepository.createRecord(
+        companyId,
+        {
+          collectionId: loadsColl.id,
+          parentRecordId: null,
+          props: {
+            reference: `LTL-BUNDLE-${Date.now().toString().slice(-6)}`,
+            status: loadStatus,
+            vehicle: bundlePayload.vehicle_id ?? null,
+            driver: bundlePayload.driver_id ?? null,
+            shipments: shipmentIds,
+            stops: [],
+            total_revenue: totalRevenue,
+            operating_cost: operatingCost,
+            net_profit_margin: netProfitMargin,
+          },
+          createdBy: userId,
+        },
+        client
+      );
+
+      let rawStops = Array.isArray(bundlePayload.stops) ? bundlePayload.stops : [];
+      if (rawStops.length === 0) {
+        for (const sh of shipments) {
+          rawStops.push({
+            stop_type: 'pickup',
+            location_name: sh.props?.origin || 'Pickup',
+            lat: Number(sh.props?.origin_lat) || 0,
+            lng: Number(sh.props?.origin_lng) || 0,
+            weight: Number(sh.props?.weight) || 0,
+            pallets: Number(sh.props?.pallets) || 0,
+            shipment_id: sh.id,
+          });
+          rawStops.push({
+            stop_type: 'delivery',
+            location_name: sh.props?.destination || 'Delivery',
+            lat: Number(sh.props?.dest_lat) || 0,
+            lng: Number(sh.props?.dest_lng) || 0,
+            weight: Number(sh.props?.weight) || 0,
+            pallets: Number(sh.props?.pallets) || 0,
+            shipment_id: sh.id,
+          });
+        }
+      }
+
+      for (let i = 0; i < rawStops.length; i++) {
+        const st = rawStops[i];
+        const stopRecord = await recordsRepository.createRecord(
+          companyId,
+          {
+            collectionId: stopsColl.id,
+            parentRecordId: null,
+            props: {
+              load: loadRecord.id,
+              shipment: st.shipment_id ?? null,
+              sequence_index: i + 1,
+              stop_type: st.stop_type || (i === 0 ? 'pickup' : 'delivery'),
+              location_name: st.location_name || `Stop ${i + 1}`,
+              lat: Number(st.lat) || 0,
+              lng: Number(st.lng) || 0,
+              weight: Number(st.weight) || 0,
+              pallets: Number(st.pallets) || 0,
+            },
+            createdBy: userId,
+          },
+          client
+        );
+        createdStopIds.push(stopRecord.id);
+      }
+
+      const updatedLoad = await recordsRepository.updateRecord(
+        loadRecord.id,
+        companyId,
+        {
+          props: {
+            ...loadRecord.props,
+            stops: createdStopIds,
+          },
+        },
+        client
+      );
+
+      for (const sh of shipments) {
+        await recordsRepository.updateRecord(
+          sh.id,
+          companyId,
+          {
+            props: {
+              ...sh.props,
+              load: loadRecord.id,
+              status: 'assigned',
+            },
+          },
+          client
+        );
+      }
+
+      const event = createDurableEventEnvelope({
+        eventName: 'dispatch.ltl.consolidated',
+        tenantId: companyId,
+        actorId: userId,
+        objectType: 'ltl_consolidation',
+        objectId: loadRecord.id,
+        payload: {
+          load_id: loadRecord.id,
+          shipment_ids: shipmentIds,
+          stop_ids: createdStopIds,
+          total_revenue: totalRevenue,
+          operating_cost: operatingCost,
+          net_profit_margin: netProfitMargin,
+        },
+      });
+
+      outboxRow = await insertDurableEvent(client, event);
+
+      await client.query('COMMIT');
+
+      if (outboxRow) {
+        await publishDurableEvent(outboxRow);
+      }
+
+      emitToRoom(`company:${companyId}`, 'ltl:bundle_applied', {
+        load_id: loadRecord.id,
+        shipment_ids: shipmentIds,
+      });
+
+      await recordEvent({
+        tenantId: companyId,
+        actorId: userId,
+        verb: 'ltl.bundle.applied',
+        objectType: 'ltl_bundle',
+        objectId: loadRecord.id,
+        payload: {
+          load_id: loadRecord.id,
+          shipment_count: shipmentIds.length,
+          total_revenue: totalRevenue,
+          margin: netProfitMargin,
+        },
+      });
+
+      return {
+        load: updatedLoad || loadRecord,
+        stop_ids: createdStopIds,
+        shipment_ids: shipmentIds,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 }
 
