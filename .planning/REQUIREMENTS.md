@@ -27,8 +27,8 @@
 
 ## Backend Orchestration & Dispatch Synchronization (LTL-API)
 
-- [ ] **LTL-06**: Backend provides endpoints to trigger real-time LTL corridor scans (`POST /api/v1/ltl/scan`) and multi-shipment bundling (`POST /api/v1/ltl/bundle`).
-- [ ] **LTL-07**: One-click application of an LTL suggestion or bundle converts proposals into confirmed `Loads` and ordered `Stops` (`POST /api/v1/ltl/suggestions/:id/apply` and `/bundle/apply`) while enforcing client credit limits and emitting outbox events (`dispatch.ltl.consolidated`).
+- [x] **LTL-06**: Backend provides endpoints to trigger real-time LTL corridor scans (`POST /api/v1/ltl/scan`) and multi-shipment bundling (`POST /api/v1/ltl/bundle`).
+- [x] **LTL-07**: One-click application of an LTL suggestion or bundle converts proposals into confirmed `Loads` and ordered `Stops` (`POST /api/v1/ltl/suggestions/:id/apply` and `/bundle/apply`) while enforcing client credit limits and emitting outbox events (`dispatch.ltl.consolidated`).
 
 ## Dispatcher Consolidation Hub & Route Visualization (LTL-UI)
 
