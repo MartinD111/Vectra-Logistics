@@ -92,5 +92,6 @@ Ta dokument se posodablja ob prehodih faz in milestoneov.
 5. določi naslednji produktni razširitveni milestone.
 
 ---
-*Last updated: 2026-09-27 — Milestone v12.0 Completed.*
+*Last updated: 2026-09-27 — Milestone v13.0 Started.*
+
 
