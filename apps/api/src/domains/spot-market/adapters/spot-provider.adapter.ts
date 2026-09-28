@@ -19,4 +19,19 @@ export interface ISpotProviderAdapter {
     environment: SpotEnvironment,
     options: ProviderRateQueryOptions
   ): Promise<ProviderBenchmarkResponse>;
+  publishFreightOffer(
+    credentials: unknown,
+    environment: SpotEnvironment,
+    payload: import('../spot-market.types').SpotFreightOfferPayload
+  ): Promise<import('../spot-market.types').SpotPublishResult>;
+  withdrawFreightOffer(
+    credentials: unknown,
+    environment: SpotEnvironment,
+    externalPostingId: string
+  ): Promise<import('../spot-market.types').SpotWithdrawResult>;
+  getFreightOfferStatus(
+    credentials: unknown,
+    environment: SpotEnvironment,
+    externalPostingId: string
+  ): Promise<import('../spot-market.types').SpotOfferStatusResult>;
 }

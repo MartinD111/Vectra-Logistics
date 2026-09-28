@@ -161,3 +161,108 @@ export interface SpotRateIntelligence {
     simulationNotice?: string;
   };
 }
+
+export type SpotPostingStatus = 'published' | 'withdrawn' | 'expired' | 'booked';
+
+export interface SpotMarketPostingRow {
+  id: string;
+  company_id: string;
+  load_id: string;
+  provider: SpotProvider;
+  external_posting_id: string;
+  posted_rate_eur: number | null;
+  currency: string;
+  status: SpotPostingStatus;
+  expires_at: Date | null;
+  payload_snapshot: Record<string, unknown>;
+  error_message: string | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface SpotMarketPostingPublic {
+  id: string;
+  load_id: string;
+  provider: SpotProvider;
+  external_posting_id: string;
+  posted_rate_eur: number | null;
+  currency: string;
+  status: SpotPostingStatus;
+  expires_at: string | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SpotFreightOfferPayload {
+  loadId: string;
+  origin: {
+    country: string;
+    postalCode?: string;
+    city?: string;
+    address?: string;
+    lat?: number;
+    lon?: number;
+  };
+  destination: {
+    country: string;
+    postalCode?: string;
+    city?: string;
+    address?: string;
+    lat?: number;
+    lon?: number;
+  };
+  pickupDate?: string;
+  deliveryDate?: string;
+  equipmentType: string;
+  adrRequired: boolean;
+  weightKg?: number;
+  volumeM3?: number;
+  loadingMeters?: number;
+  priceEur?: number;
+  quoteRequested?: boolean;
+  notes?: string;
+}
+
+export interface SpotPublishResult {
+  success: boolean;
+  externalPostingId: string;
+  provider: SpotProvider;
+  status: SpotPostingStatus;
+  expiresAt?: string;
+  postedRateEur?: number;
+  details?: Record<string, unknown>;
+  error?: string;
+}
+
+export interface SpotWithdrawResult {
+  success: boolean;
+  externalPostingId: string;
+  provider: SpotProvider;
+  status: 'withdrawn';
+  details?: Record<string, unknown>;
+  error?: string;
+}
+
+export interface SpotOfferStatusResult {
+  status: SpotPostingStatus;
+  externalPostingId: string;
+  provider: SpotProvider;
+  details?: Record<string, unknown>;
+}
+
+export interface AutoPublishEvaluationResult {
+  eligible: boolean;
+  status: 'published' | 'blocked_margin' | 'unconfigured' | 'disabled' | 'error';
+  reason?: string;
+  postings?: SpotMarketPostingPublic[];
+  marginSemaphore?: RateComparisonSemaphore;
+  spotPostedRateEur?: number;
+}
+
+export interface PublishSpotLoadOptions {
+  providers?: SpotProvider[];
+  overridePriceEur?: number;
+  notes?: string;
+  force?: boolean;
+}

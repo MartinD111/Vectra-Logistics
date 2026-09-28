@@ -126,6 +126,9 @@ describe('Live Rate Intelligence Service (SPOT-02)', () => {
         confidence: 0.95,
         isSimulated: false,
       }),
+      publishFreightOffer: async () => ({} as any),
+      withdrawFreightOffer: async () => ({} as any),
+      getFreightOfferStatus: async () => ({} as any),
     };
 
     mockTransporeonAdapter = {
@@ -151,6 +154,9 @@ describe('Live Rate Intelligence Service (SPOT-02)', () => {
         confidence: 0.94,
         isSimulated: false,
       }),
+      publishFreightOffer: async () => ({} as any),
+      withdrawFreightOffer: async () => ({} as any),
+      getFreightOfferStatus: async () => ({} as any),
     };
 
     service = new RateIntelligenceService(

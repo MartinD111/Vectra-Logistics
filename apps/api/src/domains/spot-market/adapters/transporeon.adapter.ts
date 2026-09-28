@@ -6,6 +6,10 @@ import {
   TestConnectionResult,
   ProviderRateQueryOptions,
   ProviderBenchmarkResponse,
+  SpotFreightOfferPayload,
+  SpotPublishResult,
+  SpotWithdrawResult,
+  SpotOfferStatusResult,
 } from '../spot-market.types';
 import { simulatePricing } from '../simulation/pricing-model';
 import { AppError } from '../../../core/errors/AppError';
@@ -215,6 +219,197 @@ export class TransporeonAdapter implements ISpotProviderAdapter {
       const errorMsg = err instanceof Error ? err.message : String(err);
       throw new AppError(502, `Transporeon exchange rate query failed: ${errorMsg}`);
     }
+  }
+
+  private async getAccessToken(
+    creds: TransporeonCredentials,
+    environment: SpotEnvironment,
+    scope = 'transport:tender'
+  ): Promise<string> {
+    const tokenUrl =
+      environment === 'production'
+        ? 'https://identity.transporeon.com/connect/token'
+        : 'https://identity.test.transporeon.com/connect/token';
+
+    const tokenRes = await axios.post(
+      tokenUrl,
+      new URLSearchParams({
+        grant_type: 'client_credentials',
+        client_id: creds.clientId!,
+        client_secret: creds.clientSecret!,
+        scope,
+      }),
+      {
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        timeout: 3500,
+      }
+    );
+
+    return tokenRes.data.access_token;
+  }
+
+  async publishFreightOffer(
+    credentials: unknown,
+    environment: SpotEnvironment,
+    payload: SpotFreightOfferPayload
+  ): Promise<SpotPublishResult> {
+    if (environment === 'mock') {
+      await new Promise((resolve) => setTimeout(resolve, 140));
+      const externalPostingId = `MOCK-TRANSPOREON-${payload.loadId.slice(0, 8).toUpperCase()}`;
+      const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+      return {
+        success: true,
+        externalPostingId,
+        provider: this.provider,
+        status: 'published',
+        postedRateEur: payload.priceEur,
+        expiresAt,
+        details: {
+          platform: 'Transporeon Ticontract Spot Tender (Simulated)',
+          mode: 'mock',
+          vehicle_type: payload.equipmentType,
+          weight_kg: payload.weightKg,
+          loading_meters: payload.loadingMeters,
+        },
+      };
+    }
+
+    const creds = credentials as TransporeonCredentials;
+    if (!this.validateCredentials(creds)) {
+      throw new AppError(400, 'Invalid Transporeon credentials');
+    }
+
+    try {
+      const token = await this.getAccessToken(creds, environment);
+      const baseUrl =
+        environment === 'production'
+          ? 'https://api.transporeon.com/v1/transports/spot-tenders'
+          : 'https://test-api.transporeon.com/v1/transports/spot-tenders';
+
+      const response = await axios.post(
+        baseUrl,
+        {
+          shipperId: creds.shipperId,
+          groupId: creds.groupId,
+          origin: payload.origin,
+          destination: payload.destination,
+          equipmentType: payload.equipmentType,
+          adr: payload.adrRequired,
+          targetPriceEur: payload.priceEur,
+          weightKg: payload.weightKg,
+          volumeM3: payload.volumeM3,
+          loadingMeters: payload.loadingMeters,
+          pickupDate: payload.pickupDate,
+          deliveryDate: payload.deliveryDate,
+          notes: payload.notes,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          timeout: 4000,
+        }
+      );
+
+      const extId = response.data?.tenderId || response.data?.id || `TRANSPOREON-${payload.loadId.slice(0, 8)}`;
+      return {
+        success: true,
+        externalPostingId: String(extId),
+        provider: this.provider,
+        status: 'published',
+        postedRateEur: payload.priceEur,
+        expiresAt: response.data?.expiresAt,
+        details: response.data,
+      };
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      return {
+        success: false,
+        externalPostingId: '',
+        provider: this.provider,
+        status: 'withdrawn',
+        error: `Transporeon freight offer publication failed: ${errorMsg}`,
+      };
+    }
+  }
+
+  async withdrawFreightOffer(
+    credentials: unknown,
+    environment: SpotEnvironment,
+    externalPostingId: string
+  ): Promise<SpotWithdrawResult> {
+    if (environment === 'mock') {
+      await new Promise((resolve) => setTimeout(resolve, 110));
+      return {
+        success: true,
+        externalPostingId,
+        provider: this.provider,
+        status: 'withdrawn',
+        details: { withdrawnAt: new Date().toISOString(), simulated: true },
+      };
+    }
+
+    const creds = credentials as TransporeonCredentials;
+    if (!this.validateCredentials(creds)) {
+      throw new AppError(400, 'Invalid Transporeon credentials');
+    }
+
+    try {
+      const token = await this.getAccessToken(creds, environment);
+      const baseUrl =
+        environment === 'production'
+          ? `https://api.transporeon.com/v1/transports/spot-tenders/${externalPostingId}/cancel`
+          : `https://test-api.transporeon.com/v1/transports/spot-tenders/${externalPostingId}/cancel`;
+
+      await axios.post(
+        baseUrl,
+        { reason: 'CANCELLED_BY_SHIPPER' },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          timeout: 4000,
+        }
+      );
+
+      return {
+        success: true,
+        externalPostingId,
+        provider: this.provider,
+        status: 'withdrawn',
+        details: { withdrawnAt: new Date().toISOString() },
+      };
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      return {
+        success: false,
+        externalPostingId,
+        provider: this.provider,
+        status: 'withdrawn',
+        error: `Transporeon freight withdrawal failed: ${errorMsg}`,
+      };
+    }
+  }
+
+  async getFreightOfferStatus(
+    _credentials: unknown,
+    environment: SpotEnvironment,
+    externalPostingId: string
+  ): Promise<SpotOfferStatusResult> {
+    if (environment === 'mock') {
+      return {
+        status: 'published',
+        externalPostingId,
+        provider: this.provider,
+        details: { simulated: true },
+      };
+    }
+
+    return {
+      status: 'published',
+      externalPostingId,
+      provider: this.provider,
+    };
   }
 }
 

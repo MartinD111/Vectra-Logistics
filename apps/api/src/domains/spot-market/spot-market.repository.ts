@@ -5,6 +5,8 @@ import {
   SpotConfigStatus,
   SpotMarketConfigRow,
   SpotRateBenchmarkRow,
+  SpotMarketPostingRow,
+  SpotPostingStatus,
 } from './spot-market.types';
 
 export class SpotMarketRepository {
@@ -229,6 +231,103 @@ export class SpotMarketRepository {
     query += ` ORDER BY cached_at DESC LIMIT $${values.length}`;
 
     const { rows } = await db.query<SpotRateBenchmarkRow>(query, values);
+    return rows;
+  }
+
+  async createPosting(
+    companyId: string,
+    data: {
+      load_id: string;
+      provider: SpotProvider;
+      external_posting_id: string;
+      posted_rate_eur?: number | null;
+      currency?: string;
+      status: SpotPostingStatus;
+      expires_at?: Date | null;
+      payload_snapshot?: Record<string, unknown>;
+      error_message?: string | null;
+    }
+  ): Promise<SpotMarketPostingRow> {
+    const { rows } = await db.query<SpotMarketPostingRow>(
+      `INSERT INTO spot_market_postings (
+         company_id, load_id, provider, external_posting_id,
+         posted_rate_eur, currency, status, expires_at,
+         payload_snapshot, error_message, created_at, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
+       RETURNING *`,
+      [
+        companyId,
+        data.load_id,
+        data.provider,
+        data.external_posting_id,
+        data.posted_rate_eur ?? null,
+        data.currency || 'EUR',
+        data.status,
+        data.expires_at || null,
+        JSON.stringify(data.payload_snapshot || {}),
+        data.error_message || null,
+      ]
+    );
+    return rows[0];
+  }
+
+  async updatePostingStatus(
+    companyId: string,
+    postingId: string,
+    status: SpotPostingStatus,
+    errorMessage?: string | null
+  ): Promise<SpotMarketPostingRow | null> {
+    const { rows } = await db.query<SpotMarketPostingRow>(
+      `UPDATE spot_market_postings
+       SET status = $3,
+           error_message = COALESCE($4, error_message),
+           updated_at = NOW()
+       WHERE id = $1 AND company_id = $2
+       RETURNING *`,
+      [postingId, companyId, status, errorMessage ?? null]
+    );
+    return rows[0] || null;
+  }
+
+  async findPostingsByLoad(companyId: string, loadId: string): Promise<SpotMarketPostingRow[]> {
+    const { rows } = await db.query<SpotMarketPostingRow>(
+      `SELECT * FROM spot_market_postings
+       WHERE company_id = $1 AND load_id = $2
+       ORDER BY created_at DESC`,
+      [companyId, loadId]
+    );
+    return rows;
+  }
+
+  async findActivePostingsByLoad(companyId: string, loadId: string): Promise<SpotMarketPostingRow[]> {
+    const { rows } = await db.query<SpotMarketPostingRow>(
+      `SELECT * FROM spot_market_postings
+       WHERE company_id = $1 AND load_id = $2 AND status = 'published'
+       ORDER BY created_at DESC`,
+      [companyId, loadId]
+    );
+    return rows;
+  }
+
+  async withdrawActivePostingsForLoad(companyId: string, loadId: string): Promise<SpotMarketPostingRow[]> {
+    const { rows } = await db.query<SpotMarketPostingRow>(
+      `UPDATE spot_market_postings
+       SET status = 'withdrawn', updated_at = NOW()
+       WHERE company_id = $1 AND load_id = $2 AND status = 'published'
+       RETURNING *`,
+      [companyId, loadId]
+    );
+    return rows;
+  }
+
+  async listActivePostings(companyId: string, limit: number = 50): Promise<SpotMarketPostingRow[]> {
+    const { rows } = await db.query<SpotMarketPostingRow>(
+      `SELECT * FROM spot_market_postings
+       WHERE company_id = $1 AND status = 'published'
+       ORDER BY created_at DESC
+       LIMIT $2`,
+      [companyId, limit]
+    );
     return rows;
   }
 }

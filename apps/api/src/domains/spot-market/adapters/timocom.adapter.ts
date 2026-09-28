@@ -6,6 +6,10 @@ import {
   TestConnectionResult,
   ProviderRateQueryOptions,
   ProviderBenchmarkResponse,
+  SpotFreightOfferPayload,
+  SpotPublishResult,
+  SpotWithdrawResult,
+  SpotOfferStatusResult,
 } from '../spot-market.types';
 import { simulatePricing } from '../simulation/pricing-model';
 import { AppError } from '../../../core/errors/AppError';
@@ -192,6 +196,164 @@ export class TimocomAdapter implements ISpotProviderAdapter {
       const errorMsg = err instanceof Error ? err.message : String(err);
       throw new AppError(502, `Timocom exchange rate query failed: ${errorMsg}`);
     }
+  }
+
+  async publishFreightOffer(
+    credentials: unknown,
+    environment: SpotEnvironment,
+    payload: SpotFreightOfferPayload
+  ): Promise<SpotPublishResult> {
+    if (environment === 'mock') {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const externalPostingId = `MOCK-TIMOCOM-${payload.loadId.slice(0, 8).toUpperCase()}`;
+      const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+      return {
+        success: true,
+        externalPostingId,
+        provider: this.provider,
+        status: 'published',
+        postedRateEur: payload.priceEur,
+        expiresAt,
+        details: {
+          platform: 'Timocom Smart Logistics (Simulated)',
+          mode: 'mock',
+          vehicle_type: payload.equipmentType,
+          weight_kg: payload.weightKg,
+          loading_meters: payload.loadingMeters,
+        },
+      };
+    }
+
+    const creds = credentials as TimocomCredentials;
+    if (!this.validateCredentials(creds)) {
+      throw new AppError(400, 'Invalid Timocom credentials');
+    }
+
+    try {
+      const baseUrl =
+        environment === 'production'
+          ? 'https://api.timocom.com/v1/freight-offers'
+          : 'https://sandbox.api.timocom.com/v1/freight-offers';
+
+      const response = await axios.post(
+        baseUrl,
+        {
+          origin: payload.origin,
+          destination: payload.destination,
+          equipment: payload.equipmentType,
+          adr: payload.adrRequired,
+          priceEur: payload.priceEur,
+          weightKg: payload.weightKg,
+          volumeM3: payload.volumeM3,
+          loadingMeters: payload.loadingMeters,
+          pickupDate: payload.pickupDate,
+          deliveryDate: payload.deliveryDate,
+          notes: payload.notes,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${creds.apiToken || creds.clientSecret}`,
+            'X-Client-Id': creds.clientId,
+          },
+          timeout: 4000,
+        }
+      );
+
+      const extId = response.data?.id || response.data?.offerId || `TIMOCOM-${payload.loadId.slice(0, 8)}`;
+      return {
+        success: true,
+        externalPostingId: String(extId),
+        provider: this.provider,
+        status: 'published',
+        postedRateEur: payload.priceEur,
+        expiresAt: response.data?.expiresAt,
+        details: response.data,
+      };
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      return {
+        success: false,
+        externalPostingId: '',
+        provider: this.provider,
+        status: 'withdrawn',
+        error: `Timocom freight offer publication failed: ${errorMsg}`,
+      };
+    }
+  }
+
+  async withdrawFreightOffer(
+    credentials: unknown,
+    environment: SpotEnvironment,
+    externalPostingId: string
+  ): Promise<SpotWithdrawResult> {
+    if (environment === 'mock') {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return {
+        success: true,
+        externalPostingId,
+        provider: this.provider,
+        status: 'withdrawn',
+        details: { withdrawnAt: new Date().toISOString(), simulated: true },
+      };
+    }
+
+    const creds = credentials as TimocomCredentials;
+    if (!this.validateCredentials(creds)) {
+      throw new AppError(400, 'Invalid Timocom credentials');
+    }
+
+    try {
+      const baseUrl =
+        environment === 'production'
+          ? `https://api.timocom.com/v1/freight-offers/${externalPostingId}`
+          : `https://sandbox.api.timocom.com/v1/freight-offers/${externalPostingId}`;
+
+      await axios.delete(baseUrl, {
+        headers: {
+          Authorization: `Bearer ${creds.apiToken || creds.clientSecret}`,
+          'X-Client-Id': creds.clientId,
+        },
+        timeout: 4000,
+      });
+
+      return {
+        success: true,
+        externalPostingId,
+        provider: this.provider,
+        status: 'withdrawn',
+        details: { withdrawnAt: new Date().toISOString() },
+      };
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      return {
+        success: false,
+        externalPostingId,
+        provider: this.provider,
+        status: 'withdrawn',
+        error: `Timocom freight withdrawal failed: ${errorMsg}`,
+      };
+    }
+  }
+
+  async getFreightOfferStatus(
+    _credentials: unknown,
+    environment: SpotEnvironment,
+    externalPostingId: string
+  ): Promise<SpotOfferStatusResult> {
+    if (environment === 'mock') {
+      return {
+        status: 'published',
+        externalPostingId,
+        provider: this.provider,
+        details: { simulated: true },
+      };
+    }
+
+    return {
+      status: 'published',
+      externalPostingId,
+      provider: this.provider,
+    };
   }
 }
 
