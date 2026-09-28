@@ -44,13 +44,13 @@
 
 | Requirement | Phase |
 |---|---|
-| TELE-01, TELE-02, TELE-03 | Phase 86 |
-| TELE-04 | Phase 90 |
-| SAFE-01, SAFE-02, SAFE-03 | Phase 88 |
-| DIAG-01, DIAG-02, DIAG-03 | Phase 88 |
-| GEO-01, GEO-02, GEO-03, GEO-04 | Phase 87 |
-| ING-01 | Phase 85 |
-| ING-02, ING-03 | Phase 89 |
-| ETA-01 | Phase 89 |
-| ETA-02 | Phase 86 |
-| PROG-01, PROG-02, PROG-03 | Phase 90 |
+| TELE-01, TELE-02, TELE-03 | Phase 88 |
+| TELE-04 | Phase 92 |
+| SAFE-01, SAFE-02, SAFE-03 | Phase 90 |
+| DIAG-01, DIAG-02, DIAG-03 | Phase 90 |
+| GEO-01, GEO-02, GEO-03, GEO-04 | Phase 89 |
+| ING-01 | Phase 87 |
+| ING-02, ING-03 | Phase 91 |
+| ETA-01 | Phase 91 |
+| ETA-02 | Phase 88 |
+| PROG-01, PROG-02, PROG-03 | Phase 92 |
