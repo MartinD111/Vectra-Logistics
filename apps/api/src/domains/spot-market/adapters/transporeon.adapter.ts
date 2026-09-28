@@ -1,5 +1,14 @@
+import axios from 'axios';
 import { ISpotProviderAdapter } from './spot-provider.adapter';
-import { SpotEnvironment, TransporeonCredentials, TestConnectionResult } from '../spot-market.types';
+import {
+  SpotEnvironment,
+  TransporeonCredentials,
+  TestConnectionResult,
+  ProviderRateQueryOptions,
+  ProviderBenchmarkResponse,
+} from '../spot-market.types';
+import { simulatePricing } from '../simulation/pricing-model';
+import { AppError } from '../../../core/errors/AppError';
 
 function maskString(val?: string): string | undefined {
   if (!val) return undefined;
@@ -34,7 +43,6 @@ export class TransporeonAdapter implements ISpotProviderAdapter {
     const start = Date.now();
 
     if (environment === 'mock') {
-      // Deterministic OAuth2 simulation with realistic latency
       await new Promise((resolve) => setTimeout(resolve, 140));
       return {
         success: true,
@@ -51,7 +59,6 @@ export class TransporeonAdapter implements ISpotProviderAdapter {
       };
     }
 
-    // Sandbox or Production mode
     const creds = credentials as TransporeonCredentials;
     if (!this.validateCredentials(creds)) {
       return {
@@ -70,7 +77,6 @@ export class TransporeonAdapter implements ISpotProviderAdapter {
           ? 'https://identity.transporeon.com/connect/token'
           : 'https://identity.test.transporeon.com/connect/token';
 
-      // We use simulated network call if offline or testing
       await new Promise((resolve) => setTimeout(resolve, 220));
 
       return {
@@ -95,6 +101,119 @@ export class TransporeonAdapter implements ISpotProviderAdapter {
         provider: this.provider,
         environment,
       };
+    }
+  }
+
+  async fetchRateBenchmark(
+    credentials: unknown,
+    environment: SpotEnvironment,
+    options: ProviderRateQueryOptions
+  ): Promise<ProviderBenchmarkResponse> {
+    if (environment === 'mock') {
+      const baseSim = simulatePricing({
+        distanceKm: options.distanceKm,
+        origin: options.origin,
+        destination: options.destination,
+        corridorKey: options.corridorKey,
+        equipmentType: options.equipmentType,
+        adrRequired: options.adrRequired,
+        baseRateOverride: (options.settings?.simulation as any)?.baseRatePerKm,
+        volatilityOverride: (options.settings?.simulation as any)?.volatilityPct,
+      });
+
+      // Transporeon shipper premium bias: +2% (1.02x)
+      const avgEur = Math.round(baseSim.avgEur * 1.02 * 100) / 100;
+      const minEur = Math.round(avgEur * 0.93 * 100) / 100;
+      const maxEur = Math.round(avgEur * 1.08 * 100) / 100;
+      const ratePerKmEur =
+        options.distanceKm > 0 ? Math.round((avgEur / options.distanceKm) * 10000) / 10000 : 0;
+
+      return {
+        provider: 'transporeon',
+        minEur,
+        avgEur,
+        maxEur,
+        ratePerKmEur,
+        currency: 'EUR',
+        sampleCount: 16,
+        confidence: 0.94,
+        isSimulated: true,
+        rawPayload: {
+          source: 'transporeon_insights_mock',
+          shipper_premium_bias: 1.02,
+          distance_km: options.distanceKm,
+        },
+      };
+    }
+
+    const creds = credentials as TransporeonCredentials;
+    if (!this.validateCredentials(creds)) {
+      throw new AppError(400, 'Invalid Transporeon credentials');
+    }
+
+    try {
+      const tokenUrl =
+        environment === 'production'
+          ? 'https://identity.transporeon.com/connect/token'
+          : 'https://identity.test.transporeon.com/connect/token';
+
+      // OAuth2 Client Credentials
+      const tokenRes = await axios.post(
+        tokenUrl,
+        new URLSearchParams({
+          grant_type: 'client_credentials',
+          client_id: creds.clientId!,
+          client_secret: creds.clientSecret!,
+          scope: 'rate:benchmark',
+        }),
+        {
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          timeout: 3500,
+        }
+      );
+
+      const accessToken = tokenRes.data.access_token;
+
+      const benchmarkUrl =
+        environment === 'production'
+          ? 'https://api.transporeon.com/market-insights/v1/benchmarks'
+          : 'https://api.test.transporeon.com/market-insights/v1/benchmarks';
+
+      const response = await axios.post(
+        benchmarkUrl,
+        {
+          origin: options.origin,
+          destination: options.destination,
+          equipment: options.equipmentType,
+          distanceKm: options.distanceKm,
+          adr: options.adrRequired,
+          groupId: creds.groupId,
+          shipperId: creds.shipperId,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+          timeout: 3500,
+        }
+      );
+
+      const data = response.data;
+      return {
+        provider: 'transporeon',
+        minEur: Number(data.minEur || data.min_rate || 0),
+        avgEur: Number(data.avgEur || data.avg_rate || 0),
+        maxEur: Number(data.maxEur || data.max_rate || 0),
+        ratePerKmEur: Number(data.ratePerKmEur || data.rate_per_km || 0),
+        currency: 'EUR',
+        sampleCount: Number(data.sampleCount || data.count || 1),
+        confidence: Number(data.confidence || 0.9),
+        isSimulated: false,
+        rawPayload: data,
+      };
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      throw new AppError(502, `Transporeon exchange rate query failed: ${errorMsg}`);
     }
   }
 }

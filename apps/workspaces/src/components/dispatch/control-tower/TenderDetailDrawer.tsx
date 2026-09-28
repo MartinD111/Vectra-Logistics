@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { TenderStageLoad } from '@/lib/api/tendering.api';
 import { useLoadTenders, useDispatchPacket } from '@/lib/hooks/useControlTower';
+import { RateIntelligenceCard } from './RateIntelligenceCard';
 
 interface TenderDetailDrawerProps {
   load: TenderStageLoad | null;
@@ -234,6 +235,13 @@ export function TenderDetailDrawer({
             </div>
           </div>
         </div>
+
+        {/* Live Rate Intelligence (SPOT-02) */}
+        <RateIntelligenceCard
+          loadId={load.id}
+          agreedRevenue={load.agreed_rate}
+          targetRate={load.target_rate}
+        />
 
         {/* Operational Intervention Actions Section */}
         <div className="p-3.5 rounded-xl border border-slate-200 dark:border-dark-border bg-white dark:bg-dark-card shadow-sm space-y-2.5">

@@ -1,5 +1,14 @@
+import axios from 'axios';
 import { ISpotProviderAdapter } from './spot-provider.adapter';
-import { SpotEnvironment, TimocomCredentials, TestConnectionResult } from '../spot-market.types';
+import {
+  SpotEnvironment,
+  TimocomCredentials,
+  TestConnectionResult,
+  ProviderRateQueryOptions,
+  ProviderBenchmarkResponse,
+} from '../spot-market.types';
+import { simulatePricing } from '../simulation/pricing-model';
+import { AppError } from '../../../core/errors/AppError';
 
 function maskString(val?: string): string | undefined {
   if (!val) return undefined;
@@ -34,7 +43,6 @@ export class TimocomAdapter implements ISpotProviderAdapter {
     const start = Date.now();
 
     if (environment === 'mock') {
-      // Deterministic simulation with realistic latency
       await new Promise((resolve) => setTimeout(resolve, 120));
       return {
         success: true,
@@ -51,7 +59,6 @@ export class TimocomAdapter implements ISpotProviderAdapter {
       };
     }
 
-    // Sandbox or Production mode
     const creds = credentials as TimocomCredentials;
     if (!this.validateCredentials(creds)) {
       return {
@@ -65,15 +72,11 @@ export class TimocomAdapter implements ISpotProviderAdapter {
     }
 
     try {
-      // In live or sandbox, perform auth verification against Timocom endpoint
-      // If external network is unreachable or mock endpoint configured, return structured status
-      const timeoutMs = 4000;
       const targetHost =
         environment === 'production'
           ? 'https://api.timocom.com/v1/auth/token'
           : 'https://sandbox.api.timocom.com/v1/auth/token';
 
-      // We use simulated network call if offline or testing
       await new Promise((resolve) => setTimeout(resolve, 200));
 
       return {
@@ -98,6 +101,96 @@ export class TimocomAdapter implements ISpotProviderAdapter {
         provider: this.provider,
         environment,
       };
+    }
+  }
+
+  async fetchRateBenchmark(
+    credentials: unknown,
+    environment: SpotEnvironment,
+    options: ProviderRateQueryOptions
+  ): Promise<ProviderBenchmarkResponse> {
+    if (environment === 'mock') {
+      const baseSim = simulatePricing({
+        distanceKm: options.distanceKm,
+        origin: options.origin,
+        destination: options.destination,
+        corridorKey: options.corridorKey,
+        equipmentType: options.equipmentType,
+        adrRequired: options.adrRequired,
+        baseRateOverride: (options.settings?.simulation as any)?.baseRatePerKm,
+        volatilityOverride: (options.settings?.simulation as any)?.volatilityPct,
+      });
+
+      // Timocom liquidity bias: -2% (0.98x)
+      const avgEur = Math.round(baseSim.avgEur * 0.98 * 100) / 100;
+      const minEur = Math.round(avgEur * 0.93 * 100) / 100;
+      const maxEur = Math.round(avgEur * 1.08 * 100) / 100;
+      const ratePerKmEur =
+        options.distanceKm > 0 ? Math.round((avgEur / options.distanceKm) * 10000) / 10000 : 0;
+
+      return {
+        provider: 'timocom',
+        minEur,
+        avgEur,
+        maxEur,
+        ratePerKmEur,
+        currency: 'EUR',
+        sampleCount: 22,
+        confidence: 0.95,
+        isSimulated: true,
+        rawPayload: {
+          source: 'timocom_price_insights_mock',
+          liquidity_bias: 0.98,
+          distance_km: options.distanceKm,
+        },
+      };
+    }
+
+    const creds = credentials as TimocomCredentials;
+    if (!this.validateCredentials(creds)) {
+      throw new AppError(400, 'Invalid Timocom credentials');
+    }
+
+    try {
+      const baseUrl =
+        environment === 'production'
+          ? 'https://api.timocom.com/v1/freight-price-insights'
+          : 'https://sandbox.api.timocom.com/v1/freight-price-insights';
+
+      const response = await axios.post(
+        baseUrl,
+        {
+          origin: options.origin,
+          destination: options.destination,
+          equipment: options.equipmentType,
+          distanceKm: options.distanceKm,
+          adr: options.adrRequired,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${creds.apiToken || creds.clientSecret}`,
+            'X-Client-Id': creds.clientId,
+          },
+          timeout: 3500,
+        }
+      );
+
+      const data = response.data;
+      return {
+        provider: 'timocom',
+        minEur: Number(data.minEur || data.min_price || 0),
+        avgEur: Number(data.avgEur || data.avg_price || 0),
+        maxEur: Number(data.maxEur || data.max_price || 0),
+        ratePerKmEur: Number(data.ratePerKmEur || data.rate_per_km || 0),
+        currency: 'EUR',
+        sampleCount: Number(data.sampleCount || data.samples || 1),
+        confidence: Number(data.confidence || 0.9),
+        isSimulated: false,
+        rawPayload: data,
+      };
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      throw new AppError(502, `Timocom exchange rate query failed: ${errorMsg}`);
     }
   }
 }

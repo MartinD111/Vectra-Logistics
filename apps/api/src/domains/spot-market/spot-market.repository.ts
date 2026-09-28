@@ -4,6 +4,7 @@ import {
   SpotEnvironment,
   SpotConfigStatus,
   SpotMarketConfigRow,
+  SpotRateBenchmarkRow,
 } from './spot-market.types';
 
 export class SpotMarketRepository {
@@ -136,6 +137,99 @@ export class SpotMarketRepository {
        WHERE company_id = $1 AND provider = $2`,
       [companyId, provider]
     );
+  }
+
+  async saveBenchmark(
+    benchmark: Omit<SpotRateBenchmarkRow, 'id' | 'created_at'>
+  ): Promise<SpotRateBenchmarkRow> {
+    const { rows } = await db.query<SpotRateBenchmarkRow>(
+      `INSERT INTO spot_rate_benchmarks (
+         company_id, load_id, provider, corridor_key,
+         origin_country, origin_postal, origin_city,
+         destination_country, destination_postal, destination_city,
+         equipment_type, distance_km, min_eur, avg_eur, max_eur,
+         rate_per_km_eur, currency, sample_count, confidence_score,
+         resolution, is_simulated, raw_payload, cached_at, expires_at
+       ) VALUES (
+         $1, $2, $3, $4,
+         $5, $6, $7,
+         $8, $9, $10,
+         $11, $12, $13, $14, $15,
+         $16, $17, $18, $19,
+         $20, $21, $22, $23, $24
+       )
+       RETURNING *`,
+      [
+        benchmark.company_id,
+        benchmark.load_id || null,
+        benchmark.provider,
+        benchmark.corridor_key,
+        benchmark.origin_country,
+        benchmark.origin_postal || null,
+        benchmark.origin_city || null,
+        benchmark.destination_country,
+        benchmark.destination_postal || null,
+        benchmark.destination_city || null,
+        benchmark.equipment_type,
+        benchmark.distance_km,
+        benchmark.min_eur,
+        benchmark.avg_eur,
+        benchmark.max_eur,
+        benchmark.rate_per_km_eur,
+        benchmark.currency || 'EUR',
+        benchmark.sample_count ?? 1,
+        benchmark.confidence_score ?? 1.0,
+        benchmark.resolution,
+        benchmark.is_simulated ?? false,
+        JSON.stringify(benchmark.raw_payload || {}),
+        benchmark.cached_at || new Date(),
+        benchmark.expires_at,
+      ]
+    );
+    return rows[0];
+  }
+
+  async findLatestBenchmark(
+    companyId: string,
+    corridorKey: string,
+    equipmentType: string,
+    provider?: string
+  ): Promise<SpotRateBenchmarkRow | null> {
+    const values: any[] = [companyId, corridorKey, equipmentType];
+    let query = `SELECT * FROM spot_rate_benchmarks
+                 WHERE company_id = $1 AND corridor_key = $2 AND equipment_type = $3`;
+
+    if (provider) {
+      values.push(provider);
+      query += ` AND provider = $${values.length}`;
+    }
+
+    query += ` ORDER BY cached_at DESC LIMIT 1`;
+
+    const { rows } = await db.query<SpotRateBenchmarkRow>(query, values);
+    return rows[0] || null;
+  }
+
+  async listBenchmarkHistory(
+    companyId: string,
+    corridorKey: string,
+    equipmentType?: string,
+    limit: number = 50
+  ): Promise<SpotRateBenchmarkRow[]> {
+    const values: any[] = [companyId, corridorKey];
+    let query = `SELECT * FROM spot_rate_benchmarks
+                 WHERE company_id = $1 AND corridor_key = $2`;
+
+    if (equipmentType) {
+      values.push(equipmentType);
+      query += ` AND equipment_type = $${values.length}`;
+    }
+
+    values.push(limit);
+    query += ` ORDER BY cached_at DESC LIMIT $${values.length}`;
+
+    const { rows } = await db.query<SpotRateBenchmarkRow>(query, values);
+    return rows;
   }
 }
 
