@@ -13,23 +13,23 @@ Platforma združuje:
 
 Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjenega, uporabnega programa, katerega rezultat je merljiv. Dispečerji lahko varno upravljajo tovore ob neprebojnem finančnem varovalu (credit-risk guard) ter z algoritemsko LTL konsolidacijo maksimizirajo izkoriščenost voznega parka in dobičkonosnost prevozov.
 
-## Current State: v13.0 Spot Market Integration
+## Current State: v14.0 Direct Fleet IoT & CAN-bus Telematics
 
-**Goal:** Dinamicno dolocanje cen in povezava s tovornimi borzami (Timocom, Transporeon).
+**Goal:** Neposredna obdelava J1939 telemetričnih tokov in CAN-bus podatkov za integracijo z AI Mini Programi, dispatch mapo in AETR tahografom.
 
 **Target features:**
-- Multi-tenant encrypted API credentials for exchanges
-- Live rate intelligence with margin delta comparisons
-- Auto-publishing of unmatched loads to spot exchanges
-- Control Tower spot market lane and rate overlays
-- 
+- Webhook/MQTT ingestion za IoT naprave (Teltonika/Ruptela).
+- Avtomatizacija prihodov in odhodov (Geofence + speed 0).
+- Live ETA in telemetrija na Dispatch Mapi.
+- Maintenance (DTC kodi) in Driver Safety Scorecard.
+- Izpostavitev telemetrije kot Data Source in Triggerji za Mini Program Builder.
 
 *Zgodovina: Milestone v13.0 arhiviran 2026-09-28. Milestone v12.0 arhiviran 2026-09-28. Milestone v11.0 arhiviran 2026-09-27. Milestone v10.0 arhiviran 2026-09-05.*
 
-## Next Milestone Goals (v14.0 Candidates)
+## Next Milestone Goals (v15.0 Candidates)
 
-- **Dynamic Spot Market Intelligence**: Povezava s tovornimi borzami (Timocom, Transporeon) za dinamično določanje cen in primerjavo marž.
-- **Direct Fleet IoT & CAN-bus Telematics**: Neposredna obdelava J1939 telemetričnih tokov za natančno porabo goriva, obrabo in diagnostiko.
+- **Automated Load Tendering Waterfall**: Samodejno ponujanje tovorov prevoznikom glede na margin in trusted carrier score (EDI waterfall).
+- **Driver Mobile App MVP**: Native ali PWA aplikacija za voznike za chat in potrjevanje dokumentov (če ne uporabljamo EDI).
 
 ## Validated Foundations
 
