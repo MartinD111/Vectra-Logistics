@@ -13,20 +13,20 @@ Platforma združuje:
 
 Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjenega, uporabnega programa, katerega rezultat je merljiv. Dispečerji lahko varno upravljajo tovore ob neprebojnem finančnem varovalu (credit-risk guard) ter z algoritemsko LTL konsolidacijo maksimizirajo izkoriščenost voznega parka in dobičkonosnost prevozov.
 
-## Current State: v12.0 Autonomous Dispatch & Load Tendering
+## Current State: v13.0 Spot Market Integration
 
-**Goal:** Samodejno potrjevanje in oddajanje konsolidiranih tovorov na podlagi pragov dobičkonosnosti in zaupanja vrednih prevoznikov.
+**Goal:** Dinamicno dolocanje cen in povezava s tovornimi borzami (Timocom, Transporeon).
 
 **Target features:**
-- Margin threshold rules (e.g., auto-tender if margin > 15%)
-- Trusted carrier ranking & performance scores
-- Time-based waterfall tendering (e.g., Carrier A for 30 mins, then B)
-- Automated email/EDI dispatch packets to carriers
-- Dashboard to monitor and intervene in active autonomous tenders
+- Multi-tenant encrypted API credentials for exchanges
+- Live rate intelligence with margin delta comparisons
+- Auto-publishing of unmatched loads to spot exchanges
+- Control Tower spot market lane and rate overlays
+- 
 
-*Zgodovina: Milestone v12.0 arhiviran 2026-09-28. Milestone v11.0 arhiviran 2026-09-27. Milestone v10.0 arhiviran 2026-09-05.*
+*Zgodovina: Milestone v13.0 arhiviran 2026-09-28. Milestone v12.0 arhiviran 2026-09-28. Milestone v11.0 arhiviran 2026-09-27. Milestone v10.0 arhiviran 2026-09-05.*
 
-## Next Milestone Goals (v13.0 Candidates)
+## Next Milestone Goals (v14.0 Candidates)
 
 - **Dynamic Spot Market Intelligence**: Povezava s tovornimi borzami (Timocom, Transporeon) za dinamično določanje cen in primerjavo marž.
 - **Direct Fleet IoT & CAN-bus Telematics**: Neposredna obdelava J1939 telemetričnih tokov za natančno porabo goriva, obrabo in diagnostiko.
