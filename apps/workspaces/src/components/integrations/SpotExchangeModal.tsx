@@ -14,6 +14,8 @@ import {
   ShieldCheck,
   Server,
   Zap,
+  Sliders,
+  Info,
 } from 'lucide-react';
 import {
   SpotProvider,
@@ -51,6 +53,10 @@ export default function SpotExchangeModal({
   const [environment, setEnvironment] = useState<SpotEnvironment>('mock');
   const [isEnabled, setIsEnabled] = useState(true);
 
+  // Simulation defaults (D-13, D-16)
+  const [baseRatePerKm, setBaseRatePerKm] = useState<number>(1.60);
+  const [volatilityPct, setVolatilityPct] = useState<number>(5);
+
   // Form fields
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
@@ -71,6 +77,21 @@ export default function SpotExchangeModal({
     if (config) {
       setEnvironment(config.environment || 'mock');
       setIsEnabled(config.is_enabled !== undefined ? config.is_enabled : true);
+
+      // Hydrate simulation settings
+      const simConfig = (config.settings as any)?.simulation;
+      if (simConfig?.baseRatePerKm !== undefined && simConfig?.baseRatePerKm !== null) {
+        setBaseRatePerKm(Number(simConfig.baseRatePerKm));
+      } else {
+        setBaseRatePerKm(1.60);
+      }
+      if (simConfig?.volatilityPct !== undefined && simConfig?.volatilityPct !== null) {
+        const vol = Number(simConfig.volatilityPct);
+        setVolatilityPct(vol <= 1 ? Math.round(vol * 100) : vol);
+      } else {
+        setVolatilityPct(5);
+      }
+
       const masked = config.masked_credentials || {};
       if (isTimocom) {
         setClientId(String(masked.clientId || ''));
@@ -86,6 +107,8 @@ export default function SpotExchangeModal({
     } else {
       setEnvironment('mock');
       setIsEnabled(true);
+      setBaseRatePerKm(1.60);
+      setVolatilityPct(5);
       setClientId('');
       setClientSecret('');
       setApiToken('');
@@ -115,6 +138,15 @@ export default function SpotExchangeModal({
         if (shipperId) credentialsPayload.shipperId = shipperId;
       }
 
+      const existingSettings = (config?.settings as Record<string, unknown>) || {};
+      const settingsPayload = {
+        ...existingSettings,
+        simulation: {
+          baseRatePerKm,
+          volatilityPct: volatilityPct / 100,
+        },
+      };
+
       if (Object.keys(credentialsPayload).length > 0 || config?.is_configured) {
         await saveMutation.mutateAsync({
           provider,
@@ -122,6 +154,7 @@ export default function SpotExchangeModal({
             environment,
             is_enabled: isEnabled,
             credentials: Object.keys(credentialsPayload).length > 0 ? credentialsPayload : undefined,
+            settings: settingsPayload,
           },
         });
       }
@@ -148,6 +181,15 @@ export default function SpotExchangeModal({
       if (shipperId) credentialsPayload.shipperId = shipperId;
     }
 
+    const existingSettings = (config?.settings as Record<string, unknown>) || {};
+    const settingsPayload = {
+      ...existingSettings,
+      simulation: {
+        baseRatePerKm,
+        volatilityPct: volatilityPct / 100,
+      },
+    };
+
     try {
       await saveMutation.mutateAsync({
         provider,
@@ -155,6 +197,7 @@ export default function SpotExchangeModal({
           environment,
           is_enabled: isEnabled,
           credentials: Object.keys(credentialsPayload).length > 0 ? credentialsPayload : undefined,
+          settings: settingsPayload,
         },
       });
       onClose();
@@ -307,6 +350,73 @@ export default function SpotExchangeModal({
                 </div>
               </>
             )}
+          </div>
+
+          {/* Rate Intelligence & Simulation Defaults (D-13, D-16) */}
+          <div className="p-4 rounded-xl bg-gray-50/80 dark:bg-slate-900/40 border border-gray-200 dark:border-dark-border space-y-4">
+            <div className="flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <h3 className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
+                Rate Intelligence & Simulation Defaults
+              </h3>
+            </div>
+
+            {/* Base Rate Slider */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-gray-700 dark:text-gray-300">
+                  Base Tariff Rate
+                </span>
+                <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800/40">
+                  €{baseRatePerKm.toFixed(2)} / km
+                </span>
+              </div>
+              <input
+                type="range"
+                min="1.20"
+                max="2.50"
+                step="0.05"
+                value={baseRatePerKm}
+                onChange={(e) => setBaseRatePerKm(parseFloat(e.target.value))}
+                className="w-full accent-indigo-600 cursor-pointer"
+              />
+              <div className="flex justify-between text-[10px] text-gray-400">
+                <span>€1.20 / km</span>
+                <span>€2.50 / km</span>
+              </div>
+            </div>
+
+            {/* Volatility Slider */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-gray-700 dark:text-gray-300">
+                  Corridor Variance
+                </span>
+                <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800/40">
+                  ±{volatilityPct}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min="2"
+                max="15"
+                step="1"
+                value={volatilityPct}
+                onChange={(e) => setVolatilityPct(parseInt(e.target.value, 10))}
+                className="w-full accent-indigo-600 cursor-pointer"
+              />
+              <div className="flex justify-between text-[10px] text-gray-400">
+                <span>±2%</span>
+                <span>±15%</span>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-1.5 text-[11px] text-gray-500 dark:text-gray-400 bg-white/60 dark:bg-slate-800/40 p-2.5 rounded-lg border border-gray-100 dark:border-dark-border">
+              <Info className="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5" />
+              <span>
+                These defaults calibrate European freight rate benchmarking when running in simulation mode or when external market liquidity is sparse.
+              </span>
+            </div>
           </div>
 
           {/* Enablement Toggle */}
