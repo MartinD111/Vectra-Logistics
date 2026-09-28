@@ -13,7 +13,7 @@ Platforma združuje:
 
 Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjenega, uporabnega programa, katerega rezultat je merljiv. Dispečerji lahko varno upravljajo tovore ob neprebojnem finančnem varovalu (credit-risk guard) ter z algoritemsko LTL konsolidacijo maksimizirajo izkoriščenost voznega parka in dobičkonosnost prevozov.
 
-## Current Milestone: v12.0 Autonomous Dispatch & Load Tendering
+## Current State: v12.0 Autonomous Dispatch & Load Tendering
 
 **Goal:** Samodejno potrjevanje in oddajanje konsolidiranih tovorov na podlagi pragov dobičkonosnosti in zaupanja vrednih prevoznikov.
 
@@ -24,7 +24,7 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - Automated email/EDI dispatch packets to carriers
 - Dashboard to monitor and intervene in active autonomous tenders
 
-*Zgodovina: Milestone v11.0 arhiviran 2026-09-27. Milestone v10.0 arhiviran 2026-09-05.*
+*Zgodovina: Milestone v12.0 arhiviran 2026-09-28. Milestone v11.0 arhiviran 2026-09-27. Milestone v10.0 arhiviran 2026-09-05.*
 
 ## Next Milestone Goals (v13.0 Candidates)
 
@@ -92,4 +92,5 @@ Ta dokument se posodablja ob prehodih faz in milestoneov.
 5. določi naslednji produktni razširitveni milestone.
 
 ---
-*Last updated: 2026-09-27 — Milestone v12.0 Started.*
+*Last updated: 2026-09-27 — Milestone v12.0 Completed.*
+
