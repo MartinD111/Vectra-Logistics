@@ -4,7 +4,7 @@
 
 | # | Phase | Goal | Requirements | Status |
 |---|-------|------|--------------|--------|
-| 83 | Spot Market Providers & Config | Multi-tenant encrypted storage for Timocom/Transporeon credentials | SPOT-01 | Pending |
+| 83 | Spot Market Providers & Config | Multi-tenant encrypted storage for Timocom/Transporeon credentials | SPOT-01 | Completed |
 | 84 | Live Rate Intelligence | Fetch and cache spot market rates for route segments | SPOT-02 | Pending |
 | 85 | Auto-Publishing Workflow | Extend waterfall engine to publish to exchanges upon exhaustion | SPOT-03 | Pending |
 | 86 | Control Tower UI Extension | Add spot market lane and rate overlays to the dashboard | SPOT-04 | Pending |
@@ -12,7 +12,7 @@
 ## Phase Details
 
 ### Phase 83: Spot Market Providers & Config
-**Status:** Pending
+**Status:** Completed
 **Goal:** Implement encrypted storage and API configuration for freight exchange providers per workspace.
 **Requirements:** SPOT-01
 

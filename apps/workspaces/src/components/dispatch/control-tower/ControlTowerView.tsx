@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Search, RefreshCw, Radio, Loader2 } from 'lucide-react';
+import { Search, RefreshCw, Radio, Loader2, Globe } from 'lucide-react';
 import { useCurrentWorkspace } from '@/lib/hooks/useTenantWorkspace';
 import { useControlTower } from '@/lib/hooks/useControlTower';
 import type { TenderStageLoad } from '@/lib/api/tendering.api';
@@ -83,6 +83,16 @@ export function ControlTowerView() {
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
+
+          {/* Spot Market Exchanges Shortcut Link */}
+          <a
+            href="/integrations"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-dark-border bg-white dark:bg-dark-card text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm whitespace-nowrap"
+            title="Manage Freight Exchange Credentials & Rate Settings"
+          >
+            <Globe className="w-3.5 h-3.5 text-indigo-500" />
+            <span className="hidden sm:inline">Spot Exchanges</span>
+          </a>
         </div>
       </div>
 

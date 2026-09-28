@@ -29,6 +29,8 @@ import intakeRouter from './intake/intake.routes';
 import metricsRouter from './metrics/metrics.routes';
 import dashboardRouter from './dashboard/dashboard.routes';
 import ediRouter from './edi/edi.routes';
+import tenderingRouter from './tendering/tendering.routes';
+import spotMarketRouter from './spot-market/spot-market.routes';
 
 const router = Router();
 
@@ -62,6 +64,8 @@ router.use('/connectors', connectorsRouter);
 router.use('/intake', intakeRouter);
 router.use('/dashboard', dashboardRouter);
 router.use('/edi', ediRouter);
+router.use('/tendering', tenderingRouter);
+router.use('/spot-market', spotMarketRouter);
 
 // Future domains mount here:
 // router.use('/routes', routesDomainRouter);

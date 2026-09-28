@@ -1,7 +1,7 @@
 # Milestone v13.0 Requirements
 
 ## Spot Market Integration (SPOT)
-- [ ] **SPOT-01 (Tenant Config)**: Workspaces can securely configure and store their own API credentials for external freight exchanges (Timocom, Transporeon).
+- [x] **SPOT-01 (Tenant Config)**: Workspaces can securely configure and store their own API credentials for external freight exchanges (Timocom, Transporeon).
 - [ ] **SPOT-02 (Rate Intelligence)**: System fetches live spot market rates for active load routes and calculates margin deltas against internal carrier rates.
 - [ ] **SPOT-03 (Auto-Publish)**: When the internal waterfall tendering cascade exhausts, the system automatically publishes the unmatched load to the configured spot market exchange.
 - [ ] **SPOT-04 (Control Tower UI)**: The Control Tower dashboard displays live spot rates on load cards and includes a new "Spot Market" Kanban lane for published loads.
