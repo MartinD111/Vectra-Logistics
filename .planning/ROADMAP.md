@@ -6,7 +6,7 @@
 |---|-------|------|--------------|--------|
 | 83 | Spot Market Providers & Config | Multi-tenant encrypted storage for Timocom/Transporeon credentials | SPOT-01 | Completed |
 | 84 | Live Rate Intelligence | 2/2 | Complete    | 2026-09-28 |
-| 85 | Auto-Publishing Workflow | Extend waterfall engine to publish to exchanges upon exhaustion | SPOT-03 | Pending |
+| 85 | Auto-Publishing Workflow | Extend waterfall engine to publish to exchanges upon exhaustion | SPOT-03 | In progress |
 | 86 | Control Tower UI Extension | Add spot market lane and rate overlays to the dashboard | SPOT-04 | Pending |
 
 ## Phase Details

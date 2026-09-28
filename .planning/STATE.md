@@ -22,17 +22,17 @@ See: .planning/PROJECT.md
 ## Current Position
 
 Phase: 85 - Auto-Publishing Workflow
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-09-28 -- Discussed Phase 85: Auto-Publishing Workflow
+Plan: Ready to execute (2 plans)
+Status: Ready to execute
+Last activity: 2026-09-28 -- Created plans for Phase 85: Auto-Publishing Workflow
 
 ## Milestone v13.0 Progress
 
 - Phase 83: Spot Market Providers & Config — Completed
 - Phase 84: Live Rate Intelligence — Completed (2 plans)
-- Phase 85: Auto-Publishing Workflow — Context gathered
+- Phase 85: Auto-Publishing Workflow — Plans created (2 plans)
 - Phase 86: Control Tower UI Extension — Pending
 
 ## Operator Next Steps
 
-- Proceed to /gsd-plan-phase 85 to create execution plans for Phase 85.
+- Proceed to /gsd-execute-phase 85 to execute Phase 85 plans.
