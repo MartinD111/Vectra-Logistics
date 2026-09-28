@@ -5,19 +5,29 @@ import {
   getLoadIntelligence,
   refreshLoadIntelligence,
   getBenchmarkHistory,
+  publishLoadToSpot,
+  withdrawLoadFromSpot,
+  getLoadSpotPostings,
 } from './spot-market.controller';
 import { rateIntelligenceService } from './rate-intelligence.service';
 import { spotMarketRepository } from './spot-market.repository';
+import { spotPublishingService } from './spot-publishing.service';
 
 test('Spot Market Controller - Rate Intelligence Endpoints', async (t) => {
   const originalGetCorridor = rateIntelligenceService.getCorridorRateIntelligence;
   const originalGetForLoad = rateIntelligenceService.getRateIntelligenceForLoad;
   const originalListHistory = spotMarketRepository.listBenchmarkHistory;
+  const originalPublishLoad = spotPublishingService.publishLoadToSpot;
+  const originalWithdrawLoad = spotPublishingService.withdrawLoadFromSpot;
+  const originalFindPostings = spotMarketRepository.findPostingsByLoad;
 
   t.after(() => {
     rateIntelligenceService.getCorridorRateIntelligence = originalGetCorridor;
     rateIntelligenceService.getRateIntelligenceForLoad = originalGetForLoad;
     spotMarketRepository.listBenchmarkHistory = originalListHistory;
+    spotPublishingService.publishLoadToSpot = originalPublishLoad;
+    spotPublishingService.withdrawLoadFromSpot = originalWithdrawLoad;
+    spotMarketRepository.findPostingsByLoad = originalFindPostings;
   });
 
   await t.test('1. getCorridorIntelligence validates query and normalizes ISO country codes', async () => {
@@ -315,4 +325,164 @@ test('Spot Market Controller - Rate Intelligence Endpoints', async (t) => {
     assert.equal(capturedLimit, 25);
     assert.equal(jsonBody.history.length, 1);
   });
+
+  await t.test('5. publishLoadToSpot validates payload and calls publishing service', async () => {
+    let capturedCompanyId = '';
+    let capturedLoadId = '';
+    let capturedPayload: any = null;
+
+    spotPublishingService.publishLoadToSpot = async (companyId, loadId, payload) => {
+      capturedCompanyId = companyId;
+      capturedLoadId = loadId;
+      capturedPayload = payload;
+      return {
+        success: true,
+        status: 'published',
+        postings: [
+          {
+            id: 'post-1',
+            companyId,
+            loadId,
+            provider: 'timocom',
+            externalOfferId: 'tim-123',
+            status: 'active',
+            offerRateEur: 1200,
+            currency: 'EUR',
+            publishedAt: new Date().toISOString(),
+          } as any,
+        ],
+        spotPostedRateEur: 1200,
+      };
+    };
+
+    const req: any = {
+      user: { company_id: 'test-company-1' },
+      params: { loadId: 'load-abc-999' },
+      body: {
+        providers: ['timocom'],
+        overridePriceEur: 1250,
+      },
+    };
+
+    let status = 0;
+    let jsonBody: any = null;
+    const res: any = {
+      status: (s: number) => {
+        status = s;
+        return res;
+      },
+      json: (b: any) => {
+        jsonBody = b;
+        return res;
+      },
+    };
+
+    await publishLoadToSpot(req, res, () => {});
+
+    assert.equal(status, 200);
+    assert.equal(capturedCompanyId, 'test-company-1');
+    assert.equal(capturedLoadId, 'load-abc-999');
+    assert.deepEqual(capturedPayload.providers, ['timocom']);
+    assert.equal(capturedPayload.overridePriceEur, 1250);
+    assert.equal(jsonBody.result.success, true);
+    assert.equal(jsonBody.result.postings.length, 1);
+  });
+
+  await t.test('6. withdrawLoadFromSpot validates payload and calls service to withdraw', async () => {
+    let capturedCompanyId = '';
+    let capturedLoadId = '';
+    let capturedReason: string | undefined = '';
+
+    spotPublishingService.withdrawLoadFromSpot = async (companyId, loadId, reason) => {
+      capturedCompanyId = companyId;
+      capturedLoadId = loadId;
+      capturedReason = reason;
+      return {
+        success: true,
+        withdrawnCount: 2,
+      };
+    };
+
+    const req: any = {
+      user: { company_id: 'test-company-1' },
+      params: { loadId: 'load-abc-999' },
+      body: {
+        reason: 'tender_accepted_internally',
+      },
+    };
+
+    let status = 0;
+    let jsonBody: any = null;
+    const res: any = {
+      status: (s: number) => {
+        status = s;
+        return res;
+      },
+      json: (b: any) => {
+        jsonBody = b;
+        return res;
+      },
+    };
+
+    await withdrawLoadFromSpot(req, res, () => {});
+
+    assert.equal(status, 200);
+    assert.equal(capturedCompanyId, 'test-company-1');
+    assert.equal(capturedLoadId, 'load-abc-999');
+    assert.equal(capturedReason, 'tender_accepted_internally');
+    assert.equal(jsonBody.result.withdrawnCount, 2);
+  });
+
+  await t.test('7. getLoadSpotPostings returns active postings from repository', async () => {
+    let capturedCompanyId = '';
+    let capturedLoadId = '';
+
+    spotMarketRepository.findPostingsByLoad = async (companyId, loadId) => {
+      capturedCompanyId = companyId;
+      capturedLoadId = loadId;
+      return [
+        {
+          id: 'post-1',
+          company_id: companyId,
+          load_id: loadId,
+          provider: 'timocom',
+          external_offer_id: 'tim-1',
+          status: 'active',
+          offer_rate_eur: 1200,
+          currency: 'EUR',
+          published_at: new Date(),
+          withdrawn_at: null,
+          created_at: new Date(),
+          updated_at: new Date(),
+        } as any,
+      ];
+    };
+
+    const req: any = {
+      user: { company_id: 'test-company-1' },
+      params: { loadId: 'load-abc-999' },
+    };
+
+    let status = 0;
+    let jsonBody: any = null;
+    const res: any = {
+      status: (s: number) => {
+        status = s;
+        return res;
+      },
+      json: (b: any) => {
+        jsonBody = b;
+        return res;
+      },
+    };
+
+    await getLoadSpotPostings(req, res, () => {});
+
+    assert.equal(status, 200);
+    assert.equal(capturedCompanyId, 'test-company-1');
+    assert.equal(capturedLoadId, 'load-abc-999');
+    assert.equal(jsonBody.postings.length, 1);
+    assert.equal(jsonBody.postings[0].id, 'post-1');
+  });
 });
+

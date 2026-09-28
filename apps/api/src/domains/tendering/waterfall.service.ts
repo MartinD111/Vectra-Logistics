@@ -6,6 +6,7 @@ import { carrierRankingService } from './carrier-ranking.service';
 import { dispatchPacketService } from './dispatch-packet.service';
 import { LoadTender } from './tendering.types';
 import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
+import { spotPublishingService } from '../spot-market/spot-publishing.service';
 
 export interface StartWaterfallOptions {
   timeoutMinutes?: number;
@@ -91,8 +92,30 @@ export class WaterfallTenderingService {
         (!c.scac || !attemptedCarrierScacs.has(c.scac))
     );
 
-    // If no eligible carriers remain, fallback to dispatcher manual review queue (D-03)
+    // If no eligible carriers remain, check if spot market auto-publishing is eligible and enabled (D-01)
     if (eligibleCarriers.length === 0) {
+      try {
+        const spotResult = await spotPublishingService.handleWaterfallExhaustion(companyId, loadId);
+
+        if (spotResult.eligible && spotResult.status === 'published') {
+          return {
+            status: 'spot_market',
+            message: 'Waterfall exhausted; load published to spot market exchanges.',
+            postings: spotResult.postings as any,
+          } as any;
+        }
+
+        if (spotResult.status === 'blocked_margin') {
+          return {
+            status: 'margin_violation',
+            message: 'Waterfall exhausted but spot auto-publishing was blocked due to unfavorable margin.',
+          } as any;
+        }
+      } catch (spotErr) {
+        console.warn(`[WaterfallService] Spot publishing evaluation failed for load ${loadId}:`, spotErr);
+      }
+
+      // Fallback to dispatcher manual review queue if unconfigured, disabled, or opted out (D-01 / Phase 81 D-03)
       await recordsRepository.updateRecord(loadId, companyId, {
         props: {
           ...props,
@@ -282,6 +305,20 @@ export class WaterfallTenderingService {
           tender_accepted_at: new Date().toISOString(),
         },
       });
+
+      // Automated withdrawal of active spot market postings upon tender acceptance (D-07)
+      try {
+        await spotPublishingService.withdrawLoadFromSpot(
+          companyId,
+          acceptedTender.load_id,
+          'LOAD_ACCEPTED'
+        );
+      } catch (withdrawErr) {
+        console.warn(
+          `[WaterfallService] Failed to auto-withdraw spot postings for load ${acceptedTender.load_id}:`,
+          withdrawErr
+        );
+      }
     }
 
     // Auto-transmit dispatch packet (Rate Con + BOL) via Microsoft Graph API / EDI (Phase 80 / DISPATCH-01)
@@ -448,6 +485,20 @@ export class WaterfallTenderingService {
 
     if (rows.length > 0) {
       await tenderingWorker.cancelTenderTimeout(rows[0].id);
+    }
+
+    // Automated withdrawal of active spot market postings upon tender withdrawal (D-07)
+    try {
+      await spotPublishingService.withdrawLoadFromSpot(
+        companyId,
+        loadId,
+        options.reason || 'MANUAL_DISPATCHER_WITHDRAWAL'
+      );
+    } catch (withdrawErr) {
+      console.warn(
+        `[WaterfallService] Failed to withdraw spot postings for load ${loadId}:`,
+        withdrawErr
+      );
     }
 
     const props = (load.props as Record<string, any>) || {};

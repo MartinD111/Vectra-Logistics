@@ -5,12 +5,17 @@ import { asyncHandler } from '../../core/errors/asyncHandler';
 import { spotMarketService } from './spot-market.service';
 import { rateIntelligenceService } from './rate-intelligence.service';
 import { spotMarketRepository } from './spot-market.repository';
+import { spotPublishingService } from './spot-publishing.service';
 import { SaveSpotConfigSchema } from './dto/save-spot-config.dto';
 import {
   QueryCorridorRateSchema,
   QueryLoadRateSchema,
   QueryBenchmarkHistorySchema,
 } from './dto/query-rate-intelligence.dto';
+import {
+  PublishSpotLoadSchema,
+  WithdrawSpotLoadSchema,
+} from './dto/publish-spot-load.dto';
 import { SpotProvider } from './spot-market.types';
 
 const requireCompany = (req: AuthRequest): string => {
@@ -161,5 +166,48 @@ export const getBenchmarkHistory = asyncHandler(async (req: AuthRequest, res: Re
   );
 
   res.status(200).json({ history });
+});
+
+export const publishLoadToSpot = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const loadId = req.params.loadId;
+  if (!loadId) {
+    throw new AppError(400, 'loadId is required');
+  }
+
+  const parsed = PublishSpotLoadSchema.safeParse(req.body);
+  if (!parsed.success) {
+    throw new AppError(400, `Validation failed: ${parsed.error.issues[0]?.message}`);
+  }
+
+  const result = await spotPublishingService.publishLoadToSpot(companyId, loadId, parsed.data);
+  res.status(200).json({ result });
+});
+
+export const withdrawLoadFromSpot = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const loadId = req.params.loadId;
+  if (!loadId) {
+    throw new AppError(400, 'loadId is required');
+  }
+
+  const parsed = WithdrawSpotLoadSchema.safeParse(req.body);
+  if (!parsed.success) {
+    throw new AppError(400, `Validation failed: ${parsed.error.issues[0]?.message}`);
+  }
+
+  const result = await spotPublishingService.withdrawLoadFromSpot(companyId, loadId, parsed.data.reason);
+  res.status(200).json({ result });
+});
+
+export const getLoadSpotPostings = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const loadId = req.params.loadId;
+  if (!loadId) {
+    throw new AppError(400, 'loadId is required');
+  }
+
+  const rows = await spotMarketRepository.findPostingsByLoad(companyId, loadId);
+  res.status(200).json({ postings: rows });
 });
 

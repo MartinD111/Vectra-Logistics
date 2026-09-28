@@ -8,6 +8,7 @@ import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
 import { db } from '../../core/db';
 import { CollectionRecordRow } from '../records/records.types';
 import { LoadTender } from './tendering.types';
+import { spotPublishingService } from '../spot-market/spot-publishing.service';
 
 describe('WaterfallTenderingService (TENDER-03)', () => {
   beforeEach(() => {
@@ -232,6 +233,79 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
       assert.equal(updateRecordCalls[0].props.approval_reason, 'WATERFALL_EXHAUSTED');
       assert.equal(updateRecordCalls[0].props.tender_status, 'manual_review');
     });
+
+    it('auto-publishes to spot market exchanges when waterfall exhausts and spot market is enabled (SPOT-03)', async () => {
+      mock.method(recordsRepository, 'findRecord', async () => mockLoad);
+
+      mock.method(db, 'query', async (sql: string) => {
+        if (sql.includes('SELECT * FROM load_tenders')) {
+          return { rows: [] };
+        }
+        return { rows: [] };
+      });
+
+      // No eligible carriers available
+      mock.method(carrierRankingService, 'rankCarriersForLoad', async () => ({
+        load_id: 'load-100',
+        exploration_triggered: false,
+        ranked_carriers: [],
+      }));
+
+      // Mock spotPublishingService.handleWaterfallExhaustion
+      mock.method(spotPublishingService, 'handleWaterfallExhaustion', async () => ({
+        eligible: true,
+        status: 'published',
+        postings: [
+          {
+            id: 'post-1',
+            load_id: 'load-100',
+            provider: 'timocom',
+            external_posting_id: 'MOCK-TIMOCOM-1',
+            status: 'published',
+          },
+          {
+            id: 'post-2',
+            load_id: 'load-100',
+            provider: 'transporeon',
+            external_posting_id: 'MOCK-TRANSPOREON-1',
+            status: 'published',
+          },
+        ] as any,
+        spotPostedRateEur: 1350,
+      }));
+
+      const res = await waterfallTenderingService.startWaterfall('comp-1', 'load-100');
+      assert.equal(res.status, 'spot_market');
+      assert.match(res.message || '', /published to spot market exchanges/i);
+      assert.equal((res as any).postings?.length, 2);
+    });
+
+    it('halts spot auto-publishing and flags margin violation when rate semaphore is unfavorable (D-03)', async () => {
+      mock.method(recordsRepository, 'findRecord', async () => mockLoad);
+
+      mock.method(db, 'query', async (sql: string) => {
+        if (sql.includes('SELECT * FROM load_tenders')) {
+          return { rows: [] };
+        }
+        return { rows: [] };
+      });
+
+      mock.method(carrierRankingService, 'rankCarriersForLoad', async () => ({
+        load_id: 'load-100',
+        exploration_triggered: false,
+        ranked_carriers: [],
+      }));
+
+      mock.method(spotPublishingService, 'handleWaterfallExhaustion', async () => ({
+        eligible: false,
+        status: 'blocked_margin',
+        reason: 'Unfavorable spot margin semaphore',
+      }));
+
+      const res = await waterfallTenderingService.startWaterfall('comp-1', 'load-100');
+      assert.equal(res.status, 'margin_violation');
+      assert.match(res.message || '', /blocked due to unfavorable margin/i);
+    });
   });
 
   describe('handleTimeout', () => {
@@ -333,6 +407,47 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
           message: 'Tender is no longer available to accept (it may have expired or already been responded to)',
         }
       );
+    });
+
+    it('automatically withdraws active spot market postings upon tender acceptance (D-07)', async () => {
+      const offeredTender: LoadTender = {
+        id: 'tender-1',
+        company_id: 'comp-1',
+        load_id: 'load-100',
+        carrier_id: 'carrier-1',
+        carrier_scac: 'ACME',
+        rank_order: 1,
+        status: 'offered',
+        offered_at: new Date().toISOString(),
+        expires_at: new Date().toISOString(),
+        timeout_minutes: 30,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      mock.method(db, 'query', async (sql: string) => {
+        if (sql.includes('UPDATE load_tenders') && sql.includes('status = \'accepted\'')) {
+          return { rows: [offeredTender] };
+        }
+        return { rows: [] };
+      });
+
+      mock.method(recordsRepository, 'findRecord', async () => mockLoad);
+      mock.method(recordsRepository, 'updateRecord', async () => mockLoad);
+      mock.method(dispatchPacketService, 'generateAndTransmitPacket', async () => ({ success: true } as any));
+
+      let spotWithdrawn = false;
+      mock.method(spotPublishingService, 'withdrawLoadFromSpot', async (cid: string, lid: string) => {
+        if (cid === 'comp-1' && lid === 'load-100') {
+          spotWithdrawn = true;
+          return { success: true, withdrawnCount: 2 };
+        }
+        return { success: false, withdrawnCount: 0 };
+      });
+
+      const res = await waterfallTenderingService.acceptTender('comp-1', 'tender-1');
+      assert.equal(res.id, 'tender-1');
+      assert.equal(spotWithdrawn, true);
     });
   });
 

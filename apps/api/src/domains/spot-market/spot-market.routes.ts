@@ -10,6 +10,9 @@ import {
   getLoadIntelligence,
   refreshLoadIntelligence,
   getBenchmarkHistory,
+  publishLoadToSpot,
+  withdrawLoadFromSpot,
+  getLoadSpotPostings,
 } from './spot-market.controller';
 
 const router = Router();
@@ -28,5 +31,10 @@ router.get('/rate-intelligence/corridor', getCorridorIntelligence);
 router.get('/rate-intelligence/loads/:loadId', getLoadIntelligence);
 router.post('/rate-intelligence/loads/:loadId/refresh', refreshLoadIntelligence);
 router.get('/rate-intelligence/history', getBenchmarkHistory);
+
+// Spot publishing & postings endpoints (SPOT-03)
+router.post('/loads/:loadId/publish', publishLoadToSpot);
+router.post('/loads/:loadId/withdraw', withdrawLoadFromSpot);
+router.get('/loads/:loadId/postings', getLoadSpotPostings);
 
 export default router;

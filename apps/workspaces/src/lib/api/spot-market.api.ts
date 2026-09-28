@@ -154,5 +154,30 @@ export const spotMarketApi = {
     const qs = new URLSearchParams({ corridorKey, ...(equipmentType ? { equipmentType } : {}) });
     return apiFetch<{ history: any[] }>(`${BASE}/rate-intelligence/history?${qs.toString()}`).then((r) => r.history);
   },
+
+  publishLoadToSpot: (loadId: string, options?: { providers?: SpotProvider[]; overridePriceEur?: number; notes?: string; force?: boolean }) =>
+    apiFetch<{ result: any }>(`${BASE}/loads/${loadId}/publish`, 'POST', options || {}).then((r) => r.result),
+
+  withdrawLoadFromSpot: (loadId: string, reason?: string) =>
+    apiFetch<{ result: any }>(`${BASE}/loads/${loadId}/withdraw`, 'POST', { reason }).then((r) => r.result),
+
+  getLoadSpotPostings: (loadId: string) =>
+    apiFetch<{ postings: any[] }>(`${BASE}/loads/${loadId}/postings`).then((r) => r.postings),
 };
+
+export type SpotPostingStatus = 'published' | 'withdrawn' | 'expired' | 'booked';
+
+export interface SpotMarketPostingSummary {
+  id: string;
+  load_id: string;
+  provider: SpotProvider;
+  external_posting_id: string;
+  posted_rate_eur: number | null;
+  currency: string;
+  status: SpotPostingStatus;
+  expires_at: string | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
 

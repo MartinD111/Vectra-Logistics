@@ -6,7 +6,7 @@
 |---|-------|------|--------------|--------|
 | 83 | Spot Market Providers & Config | Multi-tenant encrypted storage for Timocom/Transporeon credentials | SPOT-01 | Completed |
 | 84 | Live Rate Intelligence | 2/2 | Complete    | 2026-09-28 |
-| 85 | Auto-Publishing Workflow | Extend waterfall engine to publish to exchanges upon exhaustion | SPOT-03 | In progress |
+| 85 | Auto-Publishing Workflow | Extend waterfall engine to publish to exchanges upon exhaustion | SPOT-03 | Completed |
 | 86 | Control Tower UI Extension | Add spot market lane and rate overlays to the dashboard | SPOT-04 | Pending |
 
 ## Phase Details
@@ -17,12 +17,12 @@
 **Requirements:** SPOT-01
 
 ### Phase 84: Live Rate Intelligence
-**Status:** Pending
+**Status:** Completed
 **Goal:** Build a backend service to query Transporeon/Timocom APIs for average route rates and compare against internal margins.
 **Requirements:** SPOT-02
 
 ### Phase 85: Auto-Publishing Workflow
-**Status:** Pending
+**Status:** Completed
 **Goal:** Hook into the end of the Phase 81 waterfall cascade. When internal carriers are exhausted, dispatch the load to the spot exchange.
 **Requirements:** SPOT-03
 
