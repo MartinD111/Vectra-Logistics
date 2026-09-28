@@ -41,4 +41,16 @@
 - Direct control over vehicle engine functions (e.g., remote engine kill switch or remote diagnostics clearing) is out of scope for safety and liability reasons.
 
 ## Traceability
-*(To be populated by ROADMAP.md)*
+
+| Requirement | Phase |
+|---|---|
+| TELE-01, TELE-02, TELE-03 | Phase 86 |
+| TELE-04 | Phase 90 |
+| SAFE-01, SAFE-02, SAFE-03 | Phase 88 |
+| DIAG-01, DIAG-02, DIAG-03 | Phase 88 |
+| GEO-01, GEO-02, GEO-03, GEO-04 | Phase 87 |
+| ING-01 | Phase 85 |
+| ING-02, ING-03 | Phase 89 |
+| ETA-01 | Phase 89 |
+| ETA-02 | Phase 86 |
+| PROG-01, PROG-02, PROG-03 | Phase 90 |
