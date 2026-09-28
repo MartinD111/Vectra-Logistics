@@ -31,6 +31,7 @@ import dashboardRouter from './dashboard/dashboard.routes';
 import ediRouter from './edi/edi.routes';
 import tenderingRouter from './tendering/tendering.routes';
 import spotMarketRouter from './spot-market/spot-market.routes';
+import telematicsIngressRouter from './fleet/telematics-ingress.routes';
 
 const router = Router();
 
@@ -66,6 +67,7 @@ router.use('/dashboard', dashboardRouter);
 router.use('/edi', ediRouter);
 router.use('/tendering', tenderingRouter);
 router.use('/spot-market', spotMarketRouter);
+router.use('/telematics/ingress', telematicsIngressRouter);
 
 // Future domains mount here:
 // router.use('/routes', routesDomainRouter);

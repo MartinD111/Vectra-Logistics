@@ -2,7 +2,7 @@
 
 | Phase | Title | Goal | Requirements | Status |
 |---|---|---|---|---|
-| **Phase 87** | Telemetry Ingress & Foundation | Setup webhook/MQTT ingestion pipeline and parse raw CAN-bus payloads. | ING-01 | Pending |
+| **Phase 87** | Telemetry Ingress & Foundation | Setup webhook/MQTT ingestion pipeline and parse raw CAN-bus payloads. | ING-01 | Completed |
 | **Phase 88** | Live Dispatch Telemetry & Vitals | Display real-time fuel, RPM, and idle states on the active dispatch map and stream them. | TELE-01, TELE-02, TELE-03, ETA-02 | Pending |
 | **Phase 89** | Geofencing & Autonomous Stop Progression | Correlate telemetry with geofences to automate load arrivals and departures. | GEO-01, GEO-02, GEO-03, GEO-04 | Pending |
 | **Phase 90** | Driver Behavior & Diagnostic Intelligence | Aggregate CAN-bus events to generate safety scorecards and read DTC engine codes. | SAFE-01, SAFE-02, SAFE-03, DIAG-01, DIAG-02, DIAG-03 | Pending |
