@@ -6,11 +6,22 @@ import {
   spotMarketApi,
   SpotProvider,
   SaveSpotConfigPayload,
+  QueryCorridorRateParams,
+  QueryLoadRateParams,
+  SpotRateIntelligence,
 } from '@/lib/api/spot-market.api';
 
 export const spotMarketQueryKeys = {
   list: ['spot-market', 'configs'] as const,
   detail: (provider: SpotProvider) => ['spot-market', 'configs', provider] as const,
+  rateIntelligence: {
+    corridor: (params: QueryCorridorRateParams) =>
+      ['spot-market', 'rate-intelligence', 'corridor', params] as const,
+    load: (loadId: string, params?: QueryLoadRateParams) =>
+      ['spot-market', 'rate-intelligence', 'load', loadId, params] as const,
+    history: (corridorKey: string, equipmentType?: string) =>
+      ['spot-market', 'rate-intelligence', 'history', corridorKey, equipmentType] as const,
+  },
 };
 
 export function useSpotMarketConfigs() {
@@ -71,3 +82,61 @@ export function useDeleteSpotMarketConfig() {
     },
   });
 }
+
+export function useCorridorRateIntelligence(
+  params: QueryCorridorRateParams,
+  options?: { enabled?: boolean }
+) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: spotMarketQueryKeys.rateIntelligence.corridor(params),
+    queryFn: () => spotMarketApi.getCorridorIntelligence(params),
+    enabled:
+      !!user?.company_id &&
+      (options?.enabled ?? true) &&
+      !!params.originCountry &&
+      !!params.destCountry,
+    staleTime: 1000 * 60 * 5, // 5 minutes
+  });
+}
+
+export function useLoadRateIntelligence(
+  loadId: string,
+  params?: QueryLoadRateParams,
+  options?: { enabled?: boolean }
+) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: spotMarketQueryKeys.rateIntelligence.load(loadId, params),
+    queryFn: () => spotMarketApi.getLoadIntelligence(loadId, params),
+    enabled: !!user?.company_id && !!loadId && (options?.enabled ?? true),
+    staleTime: 1000 * 60 * 5, // 5 minutes
+  });
+}
+
+export function useRefreshLoadRateIntelligence() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ loadId, params }: { loadId: string; params?: QueryLoadRateParams }) =>
+      spotMarketApi.refreshLoadIntelligence(loadId, params),
+    onSuccess: (data, { loadId }) => {
+      queryClient.invalidateQueries({
+        queryKey: ['spot-market', 'rate-intelligence', 'load', loadId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ['control-tower', 'loads'],
+      });
+    },
+  });
+}
+
+export function useBenchmarkHistory(corridorKey: string, equipmentType?: string) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: spotMarketQueryKeys.rateIntelligence.history(corridorKey, equipmentType),
+    queryFn: () => spotMarketApi.getBenchmarkHistory(corridorKey, equipmentType),
+    enabled: !!user?.company_id && !!corridorKey,
+    staleTime: 1000 * 60 * 15,
+  });
+}
+
