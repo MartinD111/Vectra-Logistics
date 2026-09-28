@@ -370,6 +370,341 @@ export class WaterfallTenderingService {
     );
     return rows;
   }
+
+  /**
+   * Manually force-expires an active tender and cascades to the next ranked carrier (D-03).
+   */
+  async forceTimeout(
+    companyId: string,
+    tenderId: string
+  ): Promise<{ success: boolean; message: string; expired_tender_id: string }> {
+    // Atomic check-and-update to 'expired'
+    const { rows } = await db.query<LoadTender>(
+      `UPDATE load_tenders
+       SET status = 'expired', responded_at = NOW(), error_message = 'FORCE_TIMEOUT_DISPATCHER_OVERRIDE', updated_at = NOW()
+       WHERE id = $1 AND company_id = $2 AND status = 'offered'
+       RETURNING *`,
+      [tenderId, companyId]
+    );
+
+    if (rows.length === 0) {
+      throw new AppError(
+        409,
+        'Tender is no longer offered or active (it may have expired or already been responded to)'
+      );
+    }
+
+    const expiredTender = rows[0];
+
+    // Cancel delayed BullMQ job
+    await tenderingWorker.cancelTenderTimeout(tenderId);
+
+    emitToRoom(`company:${companyId}`, 'tendering:expired', {
+      tenderId,
+      loadId: expiredTender.load_id,
+      carrierId: expiredTender.carrier_id,
+      carrierScac: expiredTender.carrier_scac,
+      forced: true,
+    });
+
+    // Cascade to next carrier via waterfall
+    try {
+      await this.startWaterfall(companyId, expiredTender.load_id);
+    } catch (err) {
+      console.error(
+        `[WaterfallService] Failed to advance waterfall for load ${expiredTender.load_id} after force timeout:`,
+        err
+      );
+    }
+
+    return {
+      success: true,
+      message: 'Tender force-expired and cascaded to next carrier',
+      expired_tender_id: expiredTender.id,
+    };
+  }
+
+  /**
+   * Manually withdraws an active tender and routes the load to manual review (D-03).
+   */
+  async withdrawTender(
+    companyId: string,
+    loadId: string,
+    options: { reason?: string } = {}
+  ): Promise<{ success: boolean; load_id: string; tender_status: string }> {
+    const load = await recordsRepository.findRecord(loadId, companyId);
+    if (!load) {
+      throw new AppError(404, `Load ${loadId} not found`);
+    }
+
+    // Cancel any active offer in load_tenders
+    const { rows } = await db.query<LoadTender>(
+      `UPDATE load_tenders
+       SET status = 'cancelled', responded_at = NOW(), error_message = $3, updated_at = NOW()
+       WHERE load_id = $1 AND company_id = $2 AND status = 'offered'
+       RETURNING *`,
+      [loadId, companyId, options.reason || 'MANUAL_DISPATCHER_WITHDRAWAL']
+    );
+
+    if (rows.length > 0) {
+      await tenderingWorker.cancelTenderTimeout(rows[0].id);
+    }
+
+    const props = (load.props as Record<string, any>) || {};
+    props.tender_status = 'withdrawn';
+    props.approval_status = 'manual_review';
+    props.approval_reason = options.reason || 'MANUAL_DISPATCHER_WITHDRAWAL';
+    props.withdrawn_at = new Date().toISOString();
+
+    await recordsRepository.updateRecord(loadId, companyId, { props });
+
+    emitToRoom(`company:${companyId}`, 'tendering:withdrawn', {
+      loadId,
+      reason: options.reason,
+    });
+
+    return {
+      success: true,
+      load_id: loadId,
+      tender_status: 'withdrawn',
+    };
+  }
+
+  /**
+   * Extends the timeout window for an active tender offer by N minutes (D-03).
+   */
+  async extendTimeout(
+    companyId: string,
+    tenderId: string,
+    options: { extensionMinutes: number }
+  ): Promise<LoadTender> {
+    const minutes = Math.max(1, Math.min(240, Number(options.extensionMinutes) || 15));
+
+    const { rows: existingRows } = await db.query<LoadTender>(
+      `SELECT * FROM load_tenders WHERE id = $1 AND company_id = $2 AND status = 'offered'`,
+      [tenderId, companyId]
+    );
+
+    if (existingRows.length === 0) {
+      throw new AppError(
+        409,
+        'Tender is not active or has already transitioned'
+      );
+    }
+
+    const currentTender = existingRows[0];
+    const newExpiresAt = new Date(
+      new Date(currentTender.expires_at).getTime() + minutes * 60 * 1000
+    );
+    const newTimeoutMinutes = currentTender.timeout_minutes + minutes;
+
+    const { rows: updatedRows } = await db.query<LoadTender>(
+      `UPDATE load_tenders
+       SET expires_at = $1, timeout_minutes = $2, updated_at = NOW()
+       WHERE id = $3 AND company_id = $4 AND status = 'offered'
+       RETURNING *`,
+      [newExpiresAt.toISOString(), newTimeoutMinutes, tenderId, companyId]
+    );
+
+    if (updatedRows.length === 0) {
+      throw new AppError(409, 'Failed to extend tender timeout');
+    }
+
+    const extendedTender = updatedRows[0];
+
+    // Reschedule delayed BullMQ timeout job
+    await tenderingWorker.cancelTenderTimeout(tenderId);
+    const remainingMs = Math.max(0, newExpiresAt.getTime() - Date.now());
+    await tenderingWorker.scheduleTenderTimeout(
+      companyId,
+      extendedTender.load_id,
+      tenderId,
+      remainingMs
+    );
+
+    emitToRoom(`company:${companyId}`, 'tendering:extended', {
+      tenderId,
+      loadId: extendedTender.load_id,
+      newExpiresAt: newExpiresAt.toISOString(),
+      extensionMinutes: minutes,
+    });
+
+    return extendedTender;
+  }
+
+  /**
+   * Retrieves aggregated Control Tower Funnel stages and summary KPIs (MONITOR-01, D-02).
+   */
+  async getControlTowerFunnel(companyId: string): Promise<{
+    stages: {
+      pending_review: any[];
+      queued: any[];
+      active: any[];
+      booked: any[];
+      exhausted: any[];
+    };
+    metrics: {
+      active_tenders_count: number;
+      pending_margin_review_count: number;
+      auto_tender_win_rate: number;
+      avg_acceptance_minutes: number;
+    };
+  }> {
+    // 1. Fetch loads for company
+    let loads: any[] = [];
+    try {
+      const collections = await recordsRepository.listCollections(companyId);
+      const loadsCol = collections.find((c) => c.name.toLowerCase() === 'loads');
+      if (loadsCol) {
+        loads = await recordsRepository.listRecords(loadsCol.id, companyId);
+      }
+    } catch {
+      // Fallback direct DB query if collection list encounters issues
+    }
+
+    if (loads.length === 0) {
+      const { rows } = await db.query(
+        `SELECT r.* FROM collection_records r
+         JOIN data_collections c ON r.collection_id = c.id
+         WHERE c.company_id = $1
+           AND lower(c.name) = 'loads'
+           AND r.archived_at IS NULL
+         ORDER BY r.created_at DESC`,
+        [companyId]
+      );
+      loads = rows;
+    }
+
+    // 2. Fetch all tenders for company
+    const { rows: tenders } = await db.query<LoadTender>(
+      `SELECT * FROM load_tenders
+       WHERE company_id = $1
+       ORDER BY rank_order ASC, created_at DESC`,
+      [companyId]
+    );
+
+    const tendersByLoadId = new Map<string, LoadTender[]>();
+    for (const tender of tenders) {
+      const list = tendersByLoadId.get(tender.load_id) || [];
+      list.push(tender);
+      tendersByLoadId.set(tender.load_id, list);
+    }
+
+    const stages = {
+      pending_review: [] as any[],
+      queued: [] as any[],
+      active: [] as any[],
+      booked: [] as any[],
+      exhausted: [] as any[],
+    };
+
+    for (const load of loads) {
+      const p = (load.props as Record<string, any>) || {};
+      const loadTenders = tendersByLoadId.get(load.id) || [];
+      const activeTender = loadTenders.find((t) => t.status === 'offered');
+
+      const formatItem = (tender?: LoadTender) => {
+        let remainingSeconds = 0;
+        if (tender?.expires_at) {
+          remainingSeconds = Math.max(
+            0,
+            Math.floor((new Date(tender.expires_at).getTime() - Date.now()) / 1000)
+          );
+        }
+        return {
+          id: load.id,
+          load_number: p.load_number || load.id.slice(0, 8).toUpperCase(),
+          origin: p.origin || p.pickup_city || 'Origin',
+          destination: p.destination || p.delivery_city || 'Destination',
+          cargo_weight: p.cargo_weight || p.weight || 0,
+          target_rate: p.target_rate || p.target_rate_eur || 0,
+          agreed_rate: p.agreed_rate || p.agreed_rate_eur || 0,
+          margin_percent: p.margin_percent ?? p.margin_pct ?? 0,
+          approval_status: p.approval_status || 'approved',
+          approval_reason: p.approval_reason || null,
+          tender_status: p.tender_status || 'unoffered',
+          active_tender: tender
+            ? {
+                id: tender.id,
+                carrier_id: tender.carrier_id,
+                carrier_name: p.carrier_name || tender.carrier_scac || 'Carrier',
+                carrier_scac: tender.carrier_scac,
+                rank_order: tender.rank_order,
+                timeout_minutes: tender.timeout_minutes,
+                expires_at: tender.expires_at,
+                remaining_seconds: remainingSeconds,
+              }
+            : undefined,
+          tender_history_count: loadTenders.length,
+          created_at: load.created_at,
+        };
+      };
+
+      if (p.approval_status === 'pending_review') {
+        stages.pending_review.push(formatItem());
+      } else if (p.tender_status === 'accepted') {
+        stages.booked.push(formatItem(loadTenders.find((t) => t.status === 'accepted')));
+      } else if (
+        p.tender_status === 'manual_review' ||
+        p.tender_status === 'withdrawn' ||
+        p.approval_reason === 'WATERFALL_EXHAUSTED'
+      ) {
+        stages.exhausted.push(formatItem());
+      } else if (activeTender) {
+        stages.active.push(formatItem(activeTender));
+      } else if (
+        p.approval_status === 'approved' &&
+        (!p.tender_status || p.tender_status === 'unoffered' || p.tender_status === 'queued')
+      ) {
+        stages.queued.push(formatItem());
+      }
+    }
+
+    // Sort stages: active by expiration ascending (soonest first); others by creation descending
+    stages.active.sort(
+      (a, b) =>
+        (a.active_tender?.remaining_seconds ?? 0) - (b.active_tender?.remaining_seconds ?? 0)
+    );
+    stages.pending_review.sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    stages.queued.sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    stages.booked.sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    stages.exhausted.sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+
+    // Compute Metrics
+    const acceptedTenders = tenders.filter((t) => t.status === 'accepted' && t.responded_at);
+    let totalAcceptanceMinutes = 0;
+    for (const t of acceptedTenders) {
+      const offered = new Date(t.offered_at).getTime();
+      const responded = new Date(t.responded_at!).getTime();
+      totalAcceptanceMinutes += Math.max(0, (responded - offered) / 60000);
+    }
+    const avgAcceptanceMinutes =
+      acceptedTenders.length > 0
+        ? Math.round((totalAcceptanceMinutes / acceptedTenders.length) * 10) / 10
+        : 0;
+
+    const totalDecided = stages.booked.length + stages.exhausted.length;
+    const winRate =
+      totalDecided > 0 ? Math.round((stages.booked.length / totalDecided) * 100) : 0;
+
+    return {
+      stages,
+      metrics: {
+        active_tenders_count: stages.active.length,
+        pending_margin_review_count: stages.pending_review.length,
+        auto_tender_win_rate: winRate,
+        avg_acceptance_minutes: avgAcceptanceMinutes,
+      },
+    };
+  }
 }
 
 export const waterfallTenderingService = new WaterfallTenderingService();

@@ -110,5 +110,37 @@ export const getLoadTenders = asyncHandler(async (req: AuthRequest, res: Respons
   res.status(200).json({ success: true, tenders, count: tenders.length });
 });
 
+export const getControlTowerFunnel = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const funnel = await waterfallTenderingService.getControlTowerFunnel(companyId);
+  res.status(200).json({ success: true, ...funnel });
+});
+
+export const forceTimeout = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const tenderId = req.params.tenderId;
+  const result = await waterfallTenderingService.forceTimeout(companyId, tenderId);
+  res.status(200).json(result);
+});
+
+export const withdrawTender = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const loadId = req.params.loadId;
+  const reason = req.body?.reason ? String(req.body.reason) : undefined;
+  const result = await waterfallTenderingService.withdrawTender(companyId, loadId, { reason });
+  res.status(200).json(result);
+});
+
+export const extendTimeout = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const tenderId = req.params.tenderId;
+  const extensionMinutes = Number(req.body?.extensionMinutes) || 15;
+  const tender = await waterfallTenderingService.extendTimeout(companyId, tenderId, {
+    extensionMinutes,
+  });
+  res.status(200).json({ success: true, tender });
+});
+
+
 
 

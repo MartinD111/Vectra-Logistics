@@ -1,0 +1,32 @@
+# Phase 82 - Plan 01 Summary: Backend Control Tower Funnel & Manual Override Endpoints
+
+## Completed Tasks
+- **`apps/api/src/domains/tendering/waterfall.service.ts`**:
+  - Implemented `forceTimeout(companyId, tenderId)`:
+    - Atomically transitions tender status to `'expired'` with reason `'FORCE_TIMEOUT_DISPATCHER_OVERRIDE'`.
+    - Cancels scheduled delayed BullMQ timeout job via `tenderingWorker.cancelTenderTimeout`.
+    - Emits real-time event `tendering:expired` with `{ forced: true }`.
+    - Automatically advances waterfall cascade to next ranked carrier.
+  - Implemented `withdrawTender(companyId, loadId, options)`:
+    - Cancels active offer in `load_tenders` and cancels BullMQ job.
+    - Updates load collection record: `tender_status = 'withdrawn'`, `approval_status = 'manual_review'`, `approval_reason = 'MANUAL_DISPATCHER_WITHDRAWAL'`.
+    - Emits real-time event `tendering:withdrawn`.
+  - Implemented `extendTimeout(companyId, tenderId, options)`:
+    - Validates active status and recalculates `expires_at = current_expires_at + (extensionMinutes * 60 * 1000)`.
+    - Reschedules delayed BullMQ timeout job with remaining milliseconds.
+    - Emits real-time event `tendering:extended`.
+  - Implemented `getControlTowerFunnel(companyId)`:
+    - Queries company loads and tenders.
+    - Partitions loads into 5 operational funnel stages: `pending_review`, `queued`, `active`, `booked`, `exhausted`.
+    - Attaches active offer details and calculated `remaining_seconds` for active tenders.
+    - Calculates summary KPIs: `active_tenders_count`, `pending_margin_review_count`, `auto_tender_win_rate`, `avg_acceptance_minutes`.
+- **`apps/api/src/domains/tendering/tendering.controller.ts` & `tendering.routes.ts`**:
+  - Exposed `GET /api/v1/tendering/control-tower/funnel`
+  - Exposed `POST /api/v1/tendering/tenders/:tenderId/force-timeout`
+  - Exposed `POST /api/v1/tendering/loads/:loadId/withdraw`
+  - Exposed `POST /api/v1/tendering/tenders/:tenderId/extend-timeout`
+- **`apps/api/src/domains/tendering/control-tower.test.ts`**:
+  - Added unit test suite validating funnel stage partitioning, metric calculations, and all manual override operations (force timeout, withdraw, extend timeout, 409 conflict handling, tenant isolation).
+- **Verification**:
+  - All 35 tests in `src/domains/tendering/*.test.ts` passed (100% pass rate).
+  - `npx tsc --noEmit` in `apps/api` passed with 0 errors.

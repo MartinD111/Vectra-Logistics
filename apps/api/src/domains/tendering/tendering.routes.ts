@@ -12,6 +12,10 @@ import {
   acceptTender,
   rejectTender,
   getLoadTenders,
+  getControlTowerFunnel,
+  forceTimeout,
+  withdrawTender,
+  extendTimeout,
 } from './tendering.controller';
 
 const router = Router();
@@ -39,6 +43,12 @@ router.post('/loads/:loadId/waterfall-start', startWaterfall);
 router.get('/loads/:loadId/tenders', getLoadTenders);
 router.post('/tenders/:tenderId/accept', acceptTender);
 router.post('/tenders/:tenderId/reject', rejectTender);
+
+// Control Tower & manual overrides (MONITOR-01)
+router.get('/control-tower/funnel', getControlTowerFunnel);
+router.post('/tenders/:tenderId/force-timeout', forceTimeout);
+router.post('/loads/:loadId/withdraw', withdrawTender);
+router.post('/tenders/:tenderId/extend-timeout', extendTimeout);
 
 export default router;
 

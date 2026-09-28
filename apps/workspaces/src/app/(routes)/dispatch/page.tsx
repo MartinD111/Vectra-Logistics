@@ -56,6 +56,7 @@ import { Edi214ImportModal } from '@/components/edi/Edi214ImportModal';
 import { Edi214StatusModal } from '@/components/edi/Edi214StatusModal';
 import { Edi210InvoiceModal } from '@/components/edi/Edi210InvoiceModal';
 import { Edi210ImportModal } from '@/components/edi/Edi210ImportModal';
+import { ControlTowerView } from '@/components/dispatch/control-tower/ControlTowerView';
 
 const LiveTrackingMap = dynamic(
   () => import('@/components/maps/LiveTrackingMap'),
@@ -86,7 +87,7 @@ export default function DispatchPage() {
   const createStopMutation = useCreateRecord(stopsCollection?.id || '');
 
   // UI state
-  const [activeTab, setActiveTab] = useState<'loads' | 'shipments' | 'map'>('loads');
+  const [activeTab, setActiveTab] = useState<'loads' | 'shipments' | 'control-tower' | 'map'>('loads');
   const [isSplitView, setIsSplitView] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -503,6 +504,17 @@ export default function DispatchPage() {
             Shipments ({shipments.length})
           </button>
           <button
+            onClick={() => setActiveTab('control-tower')}
+            className={`pb-3 text-xs font-semibold border-b-2 transition flex items-center gap-1.5 ${
+              activeTab === 'control-tower'
+                ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Radio className="w-3.5 h-3.5 text-indigo-500 animate-pulse" />
+            Control Tower
+          </button>
+          <button
             onClick={() => setActiveTab('map')}
             className={`pb-3 text-xs font-semibold border-b-2 transition flex items-center gap-1.5 ${
               activeTab === 'map'
@@ -519,55 +531,57 @@ export default function DispatchPage() {
       {/* Main Content Area */}
       <div className="flex-1 p-8 space-y-6">
         {/* Search & Filter Toolbar */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Search ${activeTab}...`}
-              className="w-full pl-9 pr-4 py-2 rounded-lg border border-border bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-            />
-          </div>
+        {activeTab !== 'control-tower' && (
+          <div className="flex items-center justify-between gap-4">
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Search ${activeTab}...`}
+                className="w-full pl-9 pr-4 py-2 rounded-lg border border-border bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
 
-          <div className="flex items-center gap-3">
-            {activeTab === 'loads' && (
-              <button
-                type="button"
-                onClick={() => setIsSplitView((prev) => !prev)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer ${
-                  isSplitView
-                    ? 'bg-primary/10 border-primary text-primary font-semibold'
-                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                }`}
-                title={isSplitView ? 'Switch to Table Only' : 'Switch to Split View'}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                {isSplitView ? 'Table Only' : 'Split View'}
-              </button>
-            )}
+            <div className="flex items-center gap-3">
+              {activeTab === 'loads' && (
+                <button
+                  type="button"
+                  onClick={() => setIsSplitView((prev) => !prev)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer ${
+                    isSplitView
+                      ? 'bg-primary/10 border-primary text-primary font-semibold'
+                      : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                  }`}
+                  title={isSplitView ? 'Switch to Table Only' : 'Switch to Split View'}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  {isSplitView ? 'Table Only' : 'Split View'}
+                </button>
+              )}
 
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Filter className="w-3.5 h-3.5" />
-              <span>Status:</span>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-xs text-foreground"
-              >
-                <option value="all">All Statuses</option>
-                <option value="draft">Draft</option>
-                <option value="assigned">Assigned</option>
-                <option value="dispatched">Dispatched</option>
-                <option value="in_transit">In Transit</option>
-                <option value="delivered">Delivered</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Filter className="w-3.5 h-3.5" />
+                <span>Status:</span>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-xs text-foreground"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="draft">Draft</option>
+                  <option value="assigned">Assigned</option>
+                  <option value="dispatched">Dispatched</option>
+                  <option value="in_transit">In Transit</option>
+                  <option value="delivered">Delivered</option>
+                  <option value="completed">Completed</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Tab 1: Loads Table */}
         {activeTab === 'loads' && (
@@ -980,6 +994,11 @@ export default function DispatchPage() {
               )}
             </div>
           </div>
+        )}
+
+        {/* Tab: Autonomous Tendering Control Tower */}
+        {activeTab === 'control-tower' && (
+          <ControlTowerView />
         )}
 
         {/* Tab 3: Interactive Live Fleet Map */}
