@@ -14,8 +14,8 @@ progress:
 ---
 # Current State
 **Milestone:** v14.0 Direct Fleet IoT & CAN-bus Telematics
-**Active Phase:** Phase 90 (Driver Behavior & Diagnostic Intelligence)
-**Status:** In Progress (Phase 90 Planned)
+**Active Phase:** Phase 91 (Advanced Compliance & ETA Engine)
+**Status:** In Progress (Phase 91 Planned)
 
 ## Context
 Phase 89 (Geofencing & Autonomous Stop Progression) completed successfully. Phase 90 (Driver Behavior & Diagnostic Intelligence) plans created. Phase 91 (Advanced Compliance & ETA Engine) context discussion concluded with user alignment on:
