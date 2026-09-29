@@ -79,6 +79,18 @@ export interface DispatchOutboxEvent {
 }
 
 export const dispatchApi = {
+  async attachShipment(loadId: string, shipmentId: string): Promise<{ load: CollectionRecord }> {
+    return apiFetch(`/api/v1/fleet/loads/${loadId}/shipments/${shipmentId}`, 'POST');
+  },
+  async detachShipment(loadId: string, shipmentId: string): Promise<{ load: CollectionRecord }> {
+    return apiFetch(`/api/v1/fleet/loads/${loadId}/shipments/${shipmentId}`, 'DELETE');
+  },
+  async addStop(loadId: string, payload: { location_name: string; address: string; stop_type: StopType; eta?: string }): Promise<{ stop: CollectionRecord }> {
+    return apiFetch(`/api/v1/fleet/loads/${loadId}/stops`, 'POST', payload);
+  },
+  async deleteStop(loadId: string, stopId: string): Promise<{ success: boolean }> {
+    return apiFetch(`/api/v1/fleet/loads/${loadId}/stops/${stopId}`, 'DELETE');
+  },
   async reorderStops(loadId: string, stopIds: string[]): Promise<{
     success: boolean;
     load_id: string;
@@ -127,7 +139,8 @@ export const dispatchApi = {
   },
 
   async listWebhooks(): Promise<{ subscriptions: WebhookSubscription[] }> {
-    return apiFetch('/api/v1/fleet/dispatch/webhooks', 'GET');
+    const result = await apiFetch<{ webhooks: WebhookSubscription[] }>('/api/v1/fleet/dispatch/webhooks', 'GET');
+    return { subscriptions: result.webhooks };
   },
 
   async createWebhook(payload: {
@@ -136,7 +149,8 @@ export const dispatchApi = {
     events?: string[];
     secret?: string;
   }): Promise<{ subscription: WebhookSubscription }> {
-    return apiFetch('/api/v1/fleet/dispatch/webhooks', 'POST', payload);
+    const result = await apiFetch<{ webhook: WebhookSubscription }>('/api/v1/fleet/dispatch/webhooks', 'POST', payload);
+    return { subscription: result.webhook };
   },
 
   async deleteWebhook(id: string): Promise<{ success: boolean }> {

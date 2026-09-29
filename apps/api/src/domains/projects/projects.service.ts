@@ -10,6 +10,7 @@ import { CreateProgramSchema, UpdateProgramSchema } from './dto/program.dto';
 import { CreatePageSchema, UpdatePageSchema } from './dto/page.dto';
 import { CreateProgramRunSchema } from './dto/create-program-run.dto';
 import { UpdateProgramRunSchema } from './dto/update-program-run.dto';
+import { CreateProjectMetricSchema } from './dto/create-project-metric.dto';
 import { metricsService } from '../metrics/metrics.service';
 import { emitToRoom } from '../../core/realtime/bus';
 
@@ -250,6 +251,10 @@ class ProjectsService {
     await this.assertOwnedProject(projectId, companyId);
     const parsed = CreateProgramRunSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+    const program = await this.assertOwnedProgram(parsed.data.program_id, companyId);
+    if (program.project_id && program.project_id !== projectId) {
+      throw new AppError(404, 'Program not found in this project');
+    }
     const run = await projectsRepository.createProgramRun({
       program_id: parsed.data.program_id,
       project_id: projectId,
@@ -279,7 +284,7 @@ class ProjectsService {
     if (parsed.data.started_at) updates.started_at = new Date(parsed.data.started_at);
     if (parsed.data.completed_at) updates.completed_at = new Date(parsed.data.completed_at);
 
-    const run = await projectsRepository.updateProgramRun(runId, updates);
+    const run = await projectsRepository.updateProgramRun(runId, projectId, companyId, updates);
     if (!run) throw new AppError(404, 'Program run not found');
 
     if (run.status === 'completed' || run.status === 'failed') {
@@ -301,13 +306,18 @@ class ProjectsService {
 
   async createProjectMetric(companyId: string, projectId: string, actorId: string | null, body: Record<string, unknown>): Promise<ProjectMetric> {
     await this.assertOwnedProject(projectId, companyId);
-    if (!body.name || typeof body.name !== 'string') throw new AppError(400, 'Metric name required');
+    const parsed = CreateProjectMetricSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+    if (parsed.data.program_run_id) {
+      const run = await projectsRepository.findProgramRun(parsed.data.program_run_id, projectId, companyId);
+      if (!run) throw new AppError(404, 'Program run not found');
+    }
     return projectsRepository.createProjectMetric({
       project_id: projectId,
-      name: body.name,
-      value: body.value ?? {},
-      source: typeof body.source === 'string' ? body.source : 'automated',
-      program_run_id: typeof body.program_run_id === 'string' ? body.program_run_id : null,
+      name: parsed.data.name,
+      value: parsed.data.value,
+      source: parsed.data.source,
+      program_run_id: parsed.data.program_run_id ?? null,
       recorded_by: actorId,
     });
   }

@@ -131,3 +131,26 @@ export async function healthCheck(req: AuthRequest, res: Response): Promise<void
     });
   }
 }
+
+/**
+ * Triggers autonomous auto-approval sweeper for stale suggested arrival/departure states.
+ */
+export async function triggerAutoApprove(req: AuthRequest, res: Response): Promise<void> {
+  const companyId = req.user?.company_id;
+  const timeoutMs = req.body?.timeoutMs ? Number(req.body.timeoutMs) : undefined;
+
+  try {
+    const result = await telematicsIngressService.checkAndAutoApproveStaleStops(companyId ?? undefined, timeoutMs);
+    res.status(200).json({
+      success: true,
+      approvedArrivals: result.approvedArrivals,
+      approvedDepartures: result.approvedDepartures,
+    });
+  } catch (err) {
+    console.error('[TelematicsIngressController] triggerAutoApprove error:', err);
+    res.status(500).json({
+      error: 'Failed to run auto-approve sweeper',
+      details: (err as Error).message,
+    });
+  }
+}

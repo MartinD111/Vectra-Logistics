@@ -94,7 +94,9 @@ const UI_NODES = new Set(['text', 'badge', 'button', 'input', 'progress', 'table
 // (D-03, Pitfall 1: two independently-maintained lists, since this frontend
 // app cannot import the backend's actions.types.ts). actionKindsDrift.test.ts
 // is the automated backstop that catches drift between the two.
-export const IMPLEMENTED_DURABLE_ACTION_KINDS = new Set(['action.notification.create', 'action.workflow.run']);
+export const IMPLEMENTED_DURABLE_ACTION_KINDS = new Set([
+  'action.notification.create', 'action.workflow.run', 'action.connector.invoke', 'action.load.assign',
+]);
 
 export interface ManifestValidation {
   ok: boolean;

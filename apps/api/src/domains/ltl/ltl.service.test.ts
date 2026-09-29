@@ -1,8 +1,11 @@
 process.env.NODE_ENV = 'test';
 
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import axios from 'axios';
+import { invoicingService } from '../billing/invoicing.service';
+import { db } from '../../core/db';
+import { AppError } from '../../core/errors/AppError';
 import {
   extractCandidatePartials,
   extractCandidateRoutes,
@@ -708,6 +711,379 @@ describe('LTL Service Integration Tests', () => {
         assert.equal((suggestionEmit?.payload as any).detour_cost_eur, 48.0);
       } finally {
         axios.post = originalPost;
+      }
+    });
+  });
+
+  describe('bundle flow with matching engine', () => {
+    it('calls /ltl-bundle, caps candidates at 50, and emits ltl:bundle_created', async () => {
+      const originalListCollections = recordsRepository.listCollections;
+      const originalListRecords = recordsRepository.listRecords;
+      const originalPost = axios.post;
+
+      recordsRepository.listCollections = async () => collections;
+      recordsRepository.listRecords = async () => [
+        mockRecord('sh-b1', shipmentsCollId, {
+          status: 'draft',
+          weight: 4000,
+          pallets: 6,
+          origin: 'Ljubljana',
+          destination: 'Munich',
+          origin_lat: 46.0569,
+          origin_lng: 14.5058,
+          dest_lat: 48.1351,
+          dest_lng: 11.582,
+          offered_rate_eur: 500,
+        }),
+        mockRecord('sh-b2', shipmentsCollId, {
+          status: 'draft',
+          weight: 5000,
+          pallets: 8,
+          origin: 'Maribor',
+          destination: 'Salzburg',
+          origin_lat: 46.5547,
+          origin_lng: 15.6459,
+          dest_lat: 47.8095,
+          dest_lng: 13.055,
+          offered_rate_eur: 600,
+        }),
+      ];
+
+      let capturedUrl = '';
+      let capturedBody: any = null;
+      axios.post = (async (url: string, body: any) => {
+        capturedUrl = url;
+        capturedBody = body;
+        return {
+          data: {
+            bundles: [
+              {
+                bundle_id: 'bundle-123',
+                shipment_ids: ['sh-b1', 'sh-b2'],
+                metrics: { total_revenue: 1100, operating_cost: 350, margin_eur: 750 },
+              },
+            ],
+          },
+        };
+      }) as any;
+
+      try {
+        const result = await ltlService.bundle(companyId);
+        assert.ok(capturedUrl.endsWith('/ltl-bundle'));
+        assert.equal(capturedBody.partials.length, 2);
+        assert.equal(result.bundles.length, 1);
+        assert.equal(result.bundles[0].bundle_id, 'bundle-123');
+
+        const bundleEmit = capturedEmits.find((e) => e.event === 'ltl:bundle_created');
+        assert.ok(bundleEmit);
+        assert.equal((bundleEmit?.payload as any).count, 1);
+      } finally {
+        recordsRepository.listCollections = originalListCollections;
+        recordsRepository.listRecords = originalListRecords;
+        axios.post = originalPost;
+      }
+    });
+  });
+
+  describe('applySuggestion dispatch synchronization', () => {
+    it('enforces credit check and rejects with 403 if credit exceeded', async () => {
+      const originalFindSuggestion = ltlRepository.findSuggestion;
+      const originalFindRecord = recordsRepository.findRecord;
+      const originalAssertCredit = invoicingService.assertCreditOk;
+
+      ltlRepository.findSuggestion = async () => ({
+        id: 'sugg-credit-fail',
+        company_id: companyId,
+        partial_load_id: null,
+        shipment_id: 'sh-credit',
+        load_id: 'ld-credit',
+        route_id: 'ld-credit',
+        route_label: 'Route',
+        partial_label: 'Partial',
+        detour_km: 10,
+        detour_min: 10,
+        added_revenue_eur: 500,
+        margin_eur: 300,
+        score: 80,
+        status: 'suggested',
+        created_at: new Date(),
+      });
+
+      recordsRepository.findRecord = async (id: string) => {
+        if (id === 'sh-credit') {
+          return mockRecord('sh-credit', shipmentsCollId, {
+            status: 'draft',
+            client: 'cl-blocked',
+            offered_rate_eur: 500,
+          });
+        }
+        if (id === 'ld-credit') {
+          return mockRecord('ld-credit', loadsCollId, {
+            status: 'draft',
+            client: 'cl-blocked',
+          });
+        }
+        return null;
+      };
+
+      invoicingService.assertCreditOk = async (clientId: string) => {
+        throw new AppError(403, `Credit limit exceeded for ${clientId}`);
+      };
+
+      try {
+        await assert.rejects(
+          () => ltlService.applySuggestion('sugg-credit-fail', companyId, 'u-1'),
+          (err: AppError) => err.status === 403
+        );
+      } finally {
+        ltlRepository.findSuggestion = originalFindSuggestion;
+        recordsRepository.findRecord = originalFindRecord;
+        invoicingService.assertCreditOk = originalAssertCredit;
+      }
+    });
+
+    it('mutates load, sequences stops, emits outbox event, and marks accepted', async () => {
+      const originalFindSuggestion = ltlRepository.findSuggestion;
+      const originalFindRecord = recordsRepository.findRecord;
+      const originalListCollections = recordsRepository.listCollections;
+      const originalListRecords = recordsRepository.listRecords;
+      const originalCreateRecord = recordsRepository.createRecord;
+      const originalUpdateRecord = recordsRepository.updateRecord;
+      const originalSetStatus = ltlRepository.setSuggestionStatus;
+      const originalAssertCredit = invoicingService.assertCreditOk;
+      const originalDbConnect = db.connect;
+
+      invoicingService.assertCreditOk = async () => ({} as any);
+
+      ltlRepository.findSuggestion = async () => ({
+        id: 'sugg-success',
+        company_id: companyId,
+        partial_load_id: null,
+        shipment_id: 'sh-1',
+        load_id: 'ld-1',
+        route_id: 'ld-1',
+        route_label: 'Route 1',
+        partial_label: 'Shipment 1',
+        detour_km: 12,
+        detour_min: 15,
+        added_revenue_eur: 450,
+        detour_cost_eur: 50,
+        margin_eur: 400,
+        score: 90,
+        pickup_stop_idx: 1,
+        dropoff_stop_idx: 2,
+        status: 'suggested',
+        created_at: new Date(),
+      });
+
+      const existingStops = [
+        mockRecord('st-orig-1', stopsCollId, { load: 'ld-1', sequence_index: 1, stop_type: 'pickup' }),
+        mockRecord('st-orig-2', stopsCollId, { load: 'ld-1', sequence_index: 2, stop_type: 'delivery' }),
+      ];
+
+      recordsRepository.findRecord = async (id: string) => {
+        if (id === 'sh-1') {
+          return mockRecord('sh-1', shipmentsCollId, {
+            status: 'draft',
+            origin: 'Trieste',
+            destination: 'Graz',
+            origin_lat: 45.65,
+            origin_lng: 13.78,
+            dest_lat: 47.07,
+            dest_lng: 15.44,
+            weight: 2000,
+            pallets: 3,
+            offered_rate_eur: 450,
+          });
+        }
+        if (id === 'ld-1') {
+          return mockRecord('ld-1', loadsCollId, {
+            status: 'assigned',
+            stops: ['st-orig-1', 'st-orig-2'],
+            shipments: ['sh-base'],
+          });
+        }
+        return null;
+      };
+
+      recordsRepository.listCollections = async () => collections;
+      recordsRepository.listRecords = async (cid: string) => {
+        if (cid === stopsCollId) return existingStops;
+        return [];
+      };
+
+      const createdRecords: any[] = [];
+      recordsRepository.createRecord = async (cid: string, d: any) => {
+        const id = `created-${createdRecords.length + 1}`;
+        const rec = mockRecord(id, d.collectionId, d.props);
+        createdRecords.push(rec);
+        return rec;
+      };
+
+      const updatedRecords: any[] = [];
+      recordsRepository.updateRecord = async (id: string, cid: string, patch: any) => {
+        updatedRecords.push({ id, patch });
+        return mockRecord(id, 'coll', patch.props);
+      };
+
+      let suggestionAccepted = false;
+      ltlRepository.setSuggestionStatus = async (id: string, cid: string, status: string) => {
+        if (id === 'sugg-success' && status === 'accepted') suggestionAccepted = true;
+        return null;
+      };
+
+      const executedQueries: string[] = [];
+      const mockClient = {
+        query: async (q: any, params?: any[]) => {
+          const sql = typeof q === 'string' ? q : q.text;
+          executedQueries.push(sql);
+          if (sql.includes('INSERT INTO event_outbox')) {
+            return {
+              rows: [
+                {
+                  id: 'outbox-1',
+                  event_id: 'evt-1',
+                  event_name: 'dispatch.ltl.consolidated',
+                  tenant_id: companyId,
+                  payload: params?.[11] || {},
+                  status: 'publishing',
+                },
+              ],
+            };
+          }
+          return { rows: [] };
+        },
+        release: () => {},
+      };
+      db.connect = async () => mockClient as any;
+
+      try {
+        const res = await ltlService.applySuggestion('sugg-success', companyId, 'user-1');
+        assert.equal(res.load_id, 'ld-1');
+        assert.equal(res.stop_ids.length, 2);
+        assert.equal(createdRecords.length, 2);
+        assert.equal(suggestionAccepted, true);
+
+        assert.ok(executedQueries.includes('BEGIN'));
+        assert.ok(executedQueries.includes('COMMIT'));
+
+        const appliedEmit = capturedEmits.find((e) => e.event === 'ltl:suggestion_applied');
+        assert.ok(appliedEmit);
+      } finally {
+        ltlRepository.findSuggestion = originalFindSuggestion;
+        recordsRepository.findRecord = originalFindRecord;
+        recordsRepository.listCollections = originalListCollections;
+        recordsRepository.listRecords = originalListRecords;
+        recordsRepository.createRecord = originalCreateRecord;
+        recordsRepository.updateRecord = originalUpdateRecord;
+        ltlRepository.setSuggestionStatus = originalSetStatus;
+        invoicingService.assertCreditOk = originalAssertCredit;
+        db.connect = originalDbConnect;
+      }
+    });
+  });
+
+  describe('applyBundle dispatch synchronization', () => {
+    it('creates new Load, sequential Stops, updates Shipments, and emits outbox event', async () => {
+      const originalListCollections = recordsRepository.listCollections;
+      const originalFindRecord = recordsRepository.findRecord;
+      const originalCreateRecord = recordsRepository.createRecord;
+      const originalUpdateRecord = recordsRepository.updateRecord;
+      const originalAssertCredit = invoicingService.assertCreditOk;
+      const originalDbConnect = db.connect;
+
+      invoicingService.assertCreditOk = async () => ({} as any);
+
+      recordsRepository.listCollections = async () => collections;
+      recordsRepository.findRecord = async (id: string) => {
+        return mockRecord(id, shipmentsCollId, {
+          status: 'draft',
+          origin: `Origin ${id}`,
+          destination: `Dest ${id}`,
+          origin_lat: 46.0,
+          origin_lng: 14.0,
+          dest_lat: 48.0,
+          dest_lng: 16.0,
+          weight: 3000,
+          pallets: 4,
+          offered_rate_eur: 400,
+        });
+      };
+
+      const createdRecords: any[] = [];
+      recordsRepository.createRecord = async (cid: string, d: any) => {
+        const id = `rec-${createdRecords.length + 1}`;
+        const rec = mockRecord(id, d.collectionId, d.props);
+        createdRecords.push(rec);
+        return rec;
+      };
+
+      const updatedRecords: any[] = [];
+      recordsRepository.updateRecord = async (id: string, cid: string, patch: any) => {
+        updatedRecords.push({ id, patch });
+        return mockRecord(id, 'coll', patch.props);
+      };
+
+      const executedQueries: string[] = [];
+      let outboxPayload: any = null;
+      const mockClient = {
+        query: async (q: any, params?: any[]) => {
+          const sql = typeof q === 'string' ? q : q.text;
+          executedQueries.push(sql);
+          if (sql.includes('INSERT INTO event_outbox')) {
+            outboxPayload = JSON.parse(params?.[11] || '{}');
+            return {
+              rows: [
+                {
+                  id: 'outbox-bundle',
+                  event_id: 'evt-bundle',
+                  event_name: 'dispatch.ltl.consolidated',
+                  tenant_id: companyId,
+                  payload: outboxPayload,
+                  status: 'publishing',
+                },
+              ],
+            };
+          }
+          return { rows: [] };
+        },
+        release: () => {},
+      };
+      db.connect = async () => mockClient as any;
+
+      try {
+        const res = await ltlService.applyBundle(
+          {
+            shipment_ids: ['sh-1', 'sh-2'],
+            metrics: {
+              total_revenue: 1200,
+              operating_cost: 400,
+              net_profit_margin: 800,
+            },
+          },
+          companyId,
+          'user-1'
+        );
+
+        assert.ok(res.load);
+        assert.equal(res.shipment_ids.length, 2);
+        assert.equal(res.stop_ids.length, 4);
+
+        assert.ok(outboxPayload);
+        assert.deepEqual(outboxPayload.shipment_ids, ['sh-1', 'sh-2']);
+        assert.equal(outboxPayload.total_revenue, 1200);
+        assert.equal(outboxPayload.operating_cost, 400);
+        assert.equal(outboxPayload.net_profit_margin, 800);
+
+        const appliedEmit = capturedEmits.find((e) => e.event === 'ltl:bundle_applied');
+        assert.ok(appliedEmit);
+      } finally {
+        recordsRepository.listCollections = originalListCollections;
+        recordsRepository.findRecord = originalFindRecord;
+        recordsRepository.createRecord = originalCreateRecord;
+        recordsRepository.updateRecord = originalUpdateRecord;
+        invoicingService.assertCreditOk = originalAssertCredit;
+        db.connect = originalDbConnect;
       }
     });
   });

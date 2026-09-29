@@ -7,7 +7,7 @@ export type LoadLifecycleStatus =
   | 'completed'
   | 'cancelled';
 
-export type StopStatus = 'pending' | 'arrived' | 'departed' | 'completed';
+export type StopStatus = 'pending' | 'arrived' | 'departed' | 'completed' | 'suggested_arrival' | 'suggested_departure';
 export type StopType = 'pickup' | 'delivery' | 'relay';
 
 export const VALID_LOAD_TRANSITIONS: Record<LoadLifecycleStatus, LoadLifecycleStatus[]> = {

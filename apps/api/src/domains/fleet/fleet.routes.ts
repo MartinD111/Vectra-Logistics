@@ -21,6 +21,7 @@ import {
   deleteWebhookHandler,
   listWebhookLogsHandler,
   listOutboxEventsHandler,
+  attachShipmentHandler, detachShipmentHandler, addDispatchStopHandler, deleteDispatchStopHandler,
 } from './dispatch.controller';
 
 const router = Router();
@@ -29,6 +30,10 @@ router.use(authenticateToken, requireRole(['carrier', 'admin', 'dispatcher', 'sh
 
 // Dispatch operations (Phase 64 & Phase 71)
 router.post('/loads/:loadId/stops/reorder', reorderStopsHandler);
+router.post('/loads/:loadId/stops', addDispatchStopHandler);
+router.delete('/loads/:loadId/stops/:stopId', deleteDispatchStopHandler);
+router.post('/loads/:loadId/shipments/:shipmentId', attachShipmentHandler);
+router.delete('/loads/:loadId/shipments/:shipmentId', detachShipmentHandler);
 router.patch('/stops/:stopId/status', updateStopStatusHandler);
 router.patch('/loads/:loadId/status', transitionLoadStatusHandler);
 router.post('/loads/:loadId/assign-equipment', assignEquipmentHandler);

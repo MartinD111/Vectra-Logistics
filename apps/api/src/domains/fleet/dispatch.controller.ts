@@ -3,6 +3,7 @@ import { AuthRequest } from '../../core/auth/middleware';
 import { AppError } from '../../core/errors/AppError';
 import { asyncHandler } from '../../core/errors/asyncHandler';
 import { dispatchService } from './dispatch.service';
+import { dispatchPlanningService } from './dispatch-planning.service';
 import {
   AssignEquipmentSchema,
   ReportExceptionSchema,
@@ -20,8 +21,27 @@ export const reorderStopsHandler = asyncHandler(async (req: AuthRequest, res: Re
   const companyId = requireCompany(req);
   const { loadId } = req.params;
   const { stop_ids } = req.body;
-  const result = await dispatchService.reorderStops(companyId, loadId, stop_ids);
+  const result = await dispatchPlanningService.reorderStops(companyId, loadId, stop_ids, req.user?.id ?? null);
   res.status(200).json(result);
+});
+
+export const attachShipmentHandler = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const load = await dispatchPlanningService.attachShipment(requireCompany(req), req.params.loadId, req.params.shipmentId, req.user?.id ?? null);
+  res.json({ load });
+});
+
+export const detachShipmentHandler = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const load = await dispatchPlanningService.detachShipment(requireCompany(req), req.params.loadId, req.params.shipmentId, req.user?.id ?? null);
+  res.json({ load });
+});
+
+export const addDispatchStopHandler = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const stop = await dispatchPlanningService.addStop(requireCompany(req), req.params.loadId, req.body, req.user?.id ?? null);
+  res.status(201).json({ stop });
+});
+
+export const deleteDispatchStopHandler = asyncHandler(async (req: AuthRequest, res: Response) => {
+  res.json(await dispatchPlanningService.deleteStop(requireCompany(req), req.params.loadId, req.params.stopId, req.user?.id ?? null));
 });
 
 export const updateStopStatusHandler = asyncHandler(async (req: AuthRequest, res: Response) => {

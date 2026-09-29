@@ -475,7 +475,17 @@ class ProjectsRepository {
     return rows[0];
   }
 
-  async updateProgramRun(id: string, updates: Partial<ProgramRun>): Promise<ProgramRun | null> {
+  async findProgramRun(id: string, projectId: string, companyId: string): Promise<ProgramRun | null> {
+    const { rows } = await db.query<ProgramRun>(
+      `SELECT r.* FROM program_runs r
+       JOIN projects p ON p.id = r.project_id
+       WHERE r.id = $1 AND r.project_id = $2 AND p.company_id = $3`,
+      [id, projectId, companyId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async updateProgramRun(id: string, projectId: string, companyId: string, updates: Partial<ProgramRun>): Promise<ProgramRun | null> {
     const { rows } = await db.query<ProgramRun>(
       `UPDATE program_runs SET
          status        = COALESCE($2, status),
@@ -483,7 +493,9 @@ class ProjectsRepository {
          error_details = CASE WHEN $5::boolean THEN $6::jsonb ELSE error_details END,
          started_at    = COALESCE($7, started_at),
          completed_at  = COALESCE($8, completed_at)
-       WHERE id = $1 RETURNING *`,
+       WHERE id = $1 AND project_id = $9
+         AND EXISTS (SELECT 1 FROM projects p WHERE p.id = program_runs.project_id AND p.company_id = $10)
+       RETURNING *`,
       [
         id,
         updates.status ?? null,
@@ -491,6 +503,8 @@ class ProjectsRepository {
         updates.error_details !== undefined, updates.error_details ? JSON.stringify(updates.error_details) : null,
         updates.started_at ?? null,
         updates.completed_at ?? null,
+        projectId,
+        companyId,
       ],
     );
     return rows[0] ?? null;

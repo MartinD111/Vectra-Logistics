@@ -12,6 +12,8 @@ import { recordEvent } from '../../core/events/activityLog';
 import { documentsRepository } from '../documents/documents.repository';
 import { invoicingService } from '../billing/invoicing.service';
 import { podRepository, PodRequest } from './pod.repository';
+import type { PoolClient } from 'pg';
+import { createDurableEventEnvelope, insertDurableEvent } from '../../core/events/outbox';
 
 const TOKEN_TTL_HOURS = 48;
 
@@ -48,6 +50,9 @@ class PodService {
   async create(companyId: string, userId: string | null, body: unknown): Promise<PodRequest> {
     const parsed = CreatePodSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+    if (parsed.data.shipment_id && !await podRepository.ownsShipment(parsed.data.shipment_id, companyId)) {
+      throw new AppError(404, 'Shipment not found');
+    }
 
     // Credit-limit guardrail (Phase 6): assigning a load to an over-limit
     // client is blocked with 403 before any token is minted.
@@ -94,18 +99,31 @@ class PodService {
     return { label: req.label, status: req.status, expired, pod_url: req.pod_url };
   }
 
+  async assertUploadable(token: string, client?: PoolClient): Promise<PodRequest> {
+    if (!/^[A-Za-z0-9_-]{32}$/.test(token)) throw new AppError(404, 'This delivery link is invalid.');
+    const request = await podRepository.findByToken(token, client);
+    if (!request) throw new AppError(404, 'This delivery link is invalid.');
+    if (request.status === 'delivered') throw new AppError(409, 'A proof of delivery has already been uploaded for this link.');
+    if (request.status !== 'pending' || request.expires_at.getTime() <= Date.now()) throw new AppError(410, 'This delivery link has expired.');
+    return request;
+  }
+
   /**
    * Attach an uploaded POD photo. Single-use: the token must still be pending
    * and unexpired. Attaches a `documents` row, flips the request to delivered,
    * marks a linked shipment delivered, and broadcasts live.
    */
   async attachPod(token: string, file: { filename: string; originalname: string; mimetype: string; size: number }): Promise<PodRequest> {
-    const req = await podRepository.findByToken(token);
-    if (!req) throw new AppError(404, 'This delivery link is invalid.');
-    if (req.status === 'delivered') throw new AppError(409, 'A proof of delivery has already been uploaded for this link.');
-    if (req.expires_at.getTime() < Date.now()) throw new AppError(410, 'This delivery link has expired.');
-
+    const client = await db.connect();
+    let req: PodRequest;
+    let delivered: PodRequest;
     const fileUrl = `/uploads/${file.filename}`;
+    try {
+    await client.query('BEGIN');
+    req = await this.assertUploadable(token, client);
+    if (req.shipment_id && !await podRepository.ownsShipment(req.shipment_id, req.company_id, client)) {
+      throw new AppError(404, 'Shipment not found');
+    }
     const doc = await documentsRepository.insert({
       subject: 'shipment',
       subjectId: req.shipment_id,
@@ -116,19 +134,29 @@ class PodService {
       sizeBytes: file.size,
       issuedAt: new Date().toISOString().slice(0, 10),
       expiresAt: null,
-      uploadedBy: req.created_by ?? await this.anyCompanyUser(req.company_id),
+      uploadedBy: await this.anyCompanyUser(req.company_id, client),
       companyId: req.company_id,
-    });
+    }, client);
 
-    const delivered = await podRepository.markDelivered(req.id, doc.id, fileUrl);
-    if (!delivered) throw new AppError(409, 'A proof of delivery has already been uploaded for this link.');
+    const consumed = await podRepository.markDelivered(req.id, doc.id, fileUrl, client);
+    if (!consumed) throw new AppError(409, 'A proof of delivery has already been uploaded for this link.');
+    delivered = consumed;
 
     // Flip a linked shipment to delivered (best-effort; enum has 'delivered').
     if (req.shipment_id) {
-      await db.query(`UPDATE shipments SET status = 'delivered', updated_at = NOW() WHERE id = $1`, [req.shipment_id])
-        .catch(() => { /* shipment may not exist for demo POD requests */ });
-      emitToRoom(`shipment:${req.shipment_id}`, 'shipment:status', { shipment_id: req.shipment_id, status: 'delivered', changed_at: new Date().toISOString() });
+      if (!await podRepository.deliverShipment(client, req.shipment_id, req.company_id)) throw new AppError(404, 'Shipment not found');
     }
+    await insertDurableEvent(client, createDurableEventEnvelope({
+      tenantId: req.company_id, eventName: 'pod.delivered', objectType: 'pod_request', objectId: req.id,
+      payload: { label: req.label, url: fileUrl, client_id: req.client_id, shipment_id: req.shipment_id },
+    }));
+    await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
+
+    if (req.shipment_id) emitToRoom(`shipment:${req.shipment_id}`, 'shipment:status', { shipment_id: req.shipment_id, status: 'delivered', changed_at: delivered.delivered_at?.toISOString() });
 
     emitToRoom(`company:${req.company_id}`, 'pod:delivered', delivered);
     await recordEvent({
@@ -145,14 +173,14 @@ class PodService {
         label: req.label,
         agreedRateEur: req.agreed_rate_eur == null ? null : Number(req.agreed_rate_eur),
         podUrl: fileUrl,
-      });
+      }).catch(() => { console.error('[POD] Invoice draft could not be created for confirmed delivery', req.id); });
     }
     return delivered;
   }
 
   /** documents.uploaded_by is NOT NULL; fall back to any company user for driver uploads. */
-  private async anyCompanyUser(companyId: string): Promise<string> {
-    const { rows } = await db.query<{ id: string }>(
+  private async anyCompanyUser(companyId: string, client?: PoolClient): Promise<string> {
+    const { rows } = await (client ?? db).query<{ id: string }>(
       `SELECT id FROM users WHERE company_id = $1 ORDER BY created_at ASC LIMIT 1`, [companyId],
     );
     if (!rows[0]) throw new AppError(500, 'No user to attribute the upload to.');

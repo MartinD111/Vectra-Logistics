@@ -16,6 +16,7 @@ import {
   TrackingMilestone,
 } from './edi.types';
 import { CollectionRecordRow } from '../records/records.types';
+import { carrierRankingService } from '../tendering/carrier-ranking.service';
 
 function getStatusDescription(code: string, reason?: string): string {
   switch (code) {
@@ -514,6 +515,16 @@ export class Edi214Service {
         exception_reason: exceptionReason,
       },
     });
+
+    // Invalidate tendering carrier ranking cache on delivery (Phase 79 / D-12)
+    const hasDeliveryMilestone = document.milestones.some((m) => m.at7?.statusCode === 'D1') || currentLifecycleStatus === 'delivered';
+    if (hasDeliveryMilestone) {
+      try {
+        await carrierRankingService.invalidateCarrierCache(companyId, carrierScac);
+      } catch (cacheErr) {
+        console.warn('[Edi214Service] Failed to invalidate carrier ranking cache:', cacheErr);
+      }
+    }
 
     return {
       loadId: load.id,

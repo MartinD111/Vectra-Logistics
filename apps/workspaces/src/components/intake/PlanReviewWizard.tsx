@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { CheckCircle2, AlertTriangle, ShieldAlert, FileText, ChevronDown, ChevronRight, Zap } from 'lucide-react';
 import type { ProjectPlan, PlanPhase, PlanStep } from '@/lib/api/records.api';
 import { BlueprintPreviewCard } from './BlueprintPreviewCard';
 
 import { ProgramRunnerModal } from '../miniProgram/ProgramRunnerModal';
 import { ProgramResultViewer } from '../miniProgram/ProgramResultViewer';
-import type { Row } from '@/lib/miniProgram/blocks';
+import { isMiniProgramConfig, type Row } from '@/lib/miniProgram/blocks';
+import { projectsApi } from '@/lib/api/projects.api';
 
 export interface PlanReviewWizardProps {
   plan: ProjectPlan;
@@ -20,6 +21,31 @@ export function PlanReviewWizard({ plan: initialPlan, onApprove, onCancel }: Pla
   const [isApproved, setIsApproved] = useState<boolean>(initialPlan.status === 'approved');
   const [isRunnerOpen, setIsRunnerOpen] = useState<boolean>(false);
   const [executedResult, setExecutedResult] = useState<{ runId: string; outputRows: Row[] } | null>(null);
+  const [programId, setProgramId] = useState<string | null>(null);
+  const [isPreparingRun, setIsPreparingRun] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
+  const preparing = useRef(false);
+
+  const launch = async () => {
+    if (preparing.current) return;
+    preparing.current = true;
+    setIsPreparingRun(true);
+    setLaunchError(null);
+    try {
+      if (!isMiniProgramConfig(currentPlan.blueprint)) throw new Error('The generated blueprint is not a valid mini program. Regenerate the plan before running it.');
+      const data = { name: currentPlan.title.slice(0, 120), config: currentPlan.blueprint as unknown as Record<string, unknown> };
+      const program = programId
+        ? await projectsApi.updateProgram(programId, data)
+        : await projectsApi.createProgram({ ...data, project_id: currentPlan.projectId, type: 'transform' });
+      setProgramId(program.id);
+      setIsRunnerOpen(true);
+    } catch (error) {
+      setLaunchError(error instanceof Error ? error.message : 'Could not save the program before execution');
+    } finally {
+      preparing.current = false;
+      setIsPreparingRun(false);
+    }
+  };
 
   const [expandedPhases, setExpandedPhases] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
@@ -111,7 +137,8 @@ export function PlanReviewWizard({ plan: initialPlan, onApprove, onCancel }: Pla
           </div>
           <button
             type="button"
-            onClick={() => setIsRunnerOpen(true)}
+            onClick={() => void launch()}
+            disabled={isPreparingRun}
             className="flex items-center gap-2 px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm rounded-lg shadow-lg shadow-emerald-950/50 transition-colors"
           >
             🚀 Launch Mini Program Execution
@@ -120,6 +147,7 @@ export function PlanReviewWizard({ plan: initialPlan, onApprove, onCancel }: Pla
       )}
 
       {/* Execution Phases & Steps */}
+      {launchError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{launchError}</p>}
       <div className="space-y-4">
         <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
           <FileText className="w-5 h-5 text-purple-600" /> Plan Phases & Verification Checkpoints
@@ -238,7 +266,8 @@ export function PlanReviewWizard({ plan: initialPlan, onApprove, onCancel }: Pla
         ) : (
           <button
             type="button"
-            onClick={() => setIsRunnerOpen(true)}
+            onClick={() => void launch()}
+            disabled={isPreparingRun}
             className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm rounded-lg shadow-sm transition-colors"
           >
             🚀 Launch Mini Program Execution
@@ -247,14 +276,14 @@ export function PlanReviewWizard({ plan: initialPlan, onApprove, onCancel }: Pla
       </div>
 
       {/* Runner Modal */}
-      <ProgramRunnerModal
+      {programId && <ProgramRunnerModal
         isOpen={isRunnerOpen}
         projectId={currentPlan.projectId}
-        programId="generated-program"
+        programId={programId}
         config={currentPlan.blueprint}
         onClose={() => setIsRunnerOpen(false)}
         onComplete={handleRunComplete}
-      />
+      />}
 
       {/* Output Materialization Viewer */}
       {executedResult && (
@@ -268,4 +297,3 @@ export function PlanReviewWizard({ plan: initialPlan, onApprove, onCancel }: Pla
     </div>
   );
 }
-

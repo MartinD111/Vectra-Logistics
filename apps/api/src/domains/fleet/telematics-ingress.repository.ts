@@ -130,7 +130,8 @@ export async function upsertUnmappedDevice(
 export async function updateVehicleLiveState(
   vehicleId: string,
   companyId: string,
-  reading: TelemetryRecord
+  reading: TelemetryRecord,
+  tripStatusOverride?: string | null
 ): Promise<void> {
   try {
     await db.query(
@@ -139,6 +140,8 @@ export async function updateVehicleLiveState(
         gps_lng = COALESCE($2, gps_lng),
         speed_kmh = COALESCE($3, speed_kmh),
         trip_status = CASE
+          WHEN $7 IS NOT NULL AND $7 <> '' THEN $7
+          WHEN trip_status IN ('suggested_arrival', 'suggested_departure') THEN trip_status
           WHEN $4 = TRUE THEN 'idle'
           WHEN $3 > 0 THEN 'in_transit'
           ELSE 'stopped'
@@ -152,10 +155,29 @@ export async function updateVehicleLiveState(
         reading.is_idling,
         vehicleId,
         companyId,
+        tripStatusOverride ?? reading.trip_status ?? null,
       ]
     );
   } catch (err) {
     console.error('[TelematicsIngressRepository] updateVehicleLiveState error:', err);
+  }
+}
+
+/**
+ * Updates vehicle trip status directly in the vehicles table.
+ */
+export async function updateVehicleTripStatus(
+  vehicleId: string,
+  companyId: string,
+  tripStatus: string
+): Promise<void> {
+  try {
+    await db.query(
+      `UPDATE vehicles SET trip_status = $1, last_synced_at = NOW() WHERE id = $2 AND company_id = $3`,
+      [tripStatus, vehicleId, companyId]
+    );
+  } catch (err) {
+    console.error('[TelematicsIngressRepository] updateVehicleTripStatus error:', err);
   }
 }
 

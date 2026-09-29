@@ -1,7 +1,6 @@
 // Edge-AI gate webhooks. Physical gate cameras POST ANPR (plate) and OCR
 // (container number) reads here; each read auto-checks-in the asset and assigns
-// it to a free yard slot. Public (no session) — a real deployment would carry a
-// signed gate token; here the payload names the company (documented as such).
+// it to a free yard slot. Company identity comes only from a verified gate token.
 
 import { Request, Response } from 'express';
 import { z } from 'zod';

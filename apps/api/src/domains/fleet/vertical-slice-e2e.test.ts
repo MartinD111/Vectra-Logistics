@@ -86,6 +86,9 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
     inMemoryRecords.set(carrierRecord.id, carrierRecord);
 
     // Mock recordsRepository
+    mock.method(recordsRepository, 'findCollection', async (id: string) => {
+      return Object.values(collections).find((collection) => collection.id === id) ?? null;
+    });
     mock.method(recordsRepository, 'listCollections', async (cid: string) => {
       return Object.values(collections);
     });

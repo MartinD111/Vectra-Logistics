@@ -7,6 +7,7 @@ import {
   Radio,
   CheckCircle2,
   ShieldAlert,
+  Globe,
 } from 'lucide-react';
 import type { TenderStageLoad, ControlTowerFunnelData } from '@/lib/api/tendering.api';
 import { TenderCard } from './TenderCard';
@@ -77,6 +78,16 @@ export function ControlTowerFunnel({
       emptyText: 'No active offers currently ticking.',
     },
     {
+      key: 'spot_market',
+      title: 'Spot Market Exchanges',
+      loads: filterList(stages?.spot_market),
+      icon: Globe,
+      color: 'text-purple-600 dark:text-purple-400',
+      badgeClass: 'bg-purple-100 text-purple-800 dark:bg-purple-950/50 dark:text-purple-300',
+      borderClass: 'border-purple-200/60 dark:border-purple-900/30',
+      emptyText: 'No loads currently active on spot exchanges.',
+    },
+    {
       key: 'booked',
       title: 'Booked / Accepted',
       loads: filterList(stages?.booked),
@@ -99,7 +110,7 @@ export function ControlTowerFunnel({
   ];
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-5 gap-3.5 items-start overflow-x-auto pb-4">
+    <div className="grid grid-cols-1 md:grid-cols-6 gap-3.5 items-start overflow-x-auto pb-4 min-w-[1500px]">
       {columns.map((col) => {
         const Icon = col.icon;
         return (

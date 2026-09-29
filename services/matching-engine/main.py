@@ -4,6 +4,7 @@ from typing import List, Dict, Any, Optional
 from core.scorer import calculate_match_score
 from core.ltl import match_partials
 from core.bundler import build_bundles
+from core.carrier_ranker import rank_carriers
 
 app = FastAPI(title="VECTRA Matching Engine")
 
@@ -100,6 +101,40 @@ class LtlBundleRequest(BaseModel):
     max_shipments_per_bundle: Optional[int] = 5
 
 
+class CandidateQuote(BaseModel):
+    carrier_id: str
+    carrier_name: Optional[str] = None
+    scac: Optional[str] = None
+    quoted_rate_eur: float
+    lifetime_volume: Optional[int] = 0
+    onboarded_at: Optional[str] = None
+    last_tendered_at: Optional[str] = None
+    historical_metrics: Optional[Dict[str, Any]] = None
+
+
+class HistoricalEvent(BaseModel):
+    carrier_id: str
+    event_type: str
+    timestamp: str
+    lane: Optional[str] = None
+    on_time: Optional[bool] = None
+    cost_eur: Optional[float] = None
+
+
+class RankCarriersRequest(BaseModel):
+    load_id: str
+    target_rate_eur: Optional[float] = None
+    corridor: Optional[str] = None
+    candidates: List[CandidateQuote]
+    historical_events: Optional[List[HistoricalEvent]] = []
+    weight_on_time: Optional[float] = 0.40
+    weight_acceptance: Optional[float] = 0.35
+    weight_cost: Optional[float] = 0.25
+    epsilon: Optional[float] = 0.10
+    seed: Optional[str] = None
+    eval_timestamp: Optional[str] = None
+
+
 @app.get("/ping")
 async def ping():
     return {"status": "OK", "service": "VECTRA Matching Engine"}
@@ -173,3 +208,13 @@ async def ltl_bundle(request: LtlBundleRequest):
         max_shipments_per_bundle=request.max_shipments_per_bundle if request.max_shipments_per_bundle is not None else 5,
     )
     return {"bundles": bundles}
+
+
+@app.post("/rank-carriers")
+async def rank_carriers_endpoint(request: RankCarriersRequest):
+    """
+    Algorithmic Carrier Ranking (Phase 79 / TENDER-02): scores and ranks candidate carriers
+    based on historical OTD, acceptance rate, cost ratio, credibility lane blending,
+    SLA disqualification, and anti-starvation exploration.
+    """
+    return rank_carriers(request.model_dump())

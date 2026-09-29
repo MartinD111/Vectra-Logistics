@@ -30,6 +30,7 @@ export interface EngineRouteStop {
   lat: number;
   lng: number;
   location_name?: string;
+  geofence_radius_m?: number;
 }
 
 export interface EngineRouteLeg {

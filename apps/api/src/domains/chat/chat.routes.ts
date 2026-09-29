@@ -5,6 +5,7 @@ import { asyncHandler } from '../../core/errors/asyncHandler';
 import { chatRepository } from './chat.repository';
 import { emitToRoom } from '../../core/realtime/bus';
 import { db } from '../../core/db';
+import { canAccessChat, canAccessShipment } from '../../core/auth/resource-access';
 
 const MESSAGE_CHANNELS = new Set(['internal', 'whatsapp', 'email']);
 
@@ -19,6 +20,9 @@ router.use(authenticateToken);
 router.post('/threads/by-shipment/:shipmentId', asyncHandler(async (req: AuthRequest, res: Response) => {
   const userId = requireUser(req);
   const { shipmentId } = req.params;
+  if (!req.user || !await canAccessShipment(req.user, shipmentId)) {
+    throw new AppError(403, 'Not authorized to access this shipment');
+  }
   let thread = await chatRepository.findThreadByShipment(shipmentId);
   if (!thread) thread = await chatRepository.createThreadForShipment(shipmentId);
   await chatRepository.addParticipant(thread.id, userId);
@@ -43,7 +47,7 @@ router.post('/threads/by-project/:projectId', asyncHandler(async (req: AuthReque
 router.get('/threads/:threadId/messages', asyncHandler(async (req: AuthRequest, res: Response) => {
   const userId = requireUser(req);
   const { threadId } = req.params;
-  const allowed = await chatRepository.isParticipant(threadId, userId);
+  const allowed = !!req.user && await canAccessChat(req.user, threadId);
   if (!allowed) throw new AppError(403, 'Not a participant of this thread');
   res.status(200).json(await chatRepository.listMessages(threadId));
 }));
@@ -57,7 +61,7 @@ router.post('/threads/:threadId/messages', asyncHandler(async (req: AuthRequest,
   const channel = String(req.body?.channel ?? 'internal');
   if (!MESSAGE_CHANNELS.has(channel)) throw new AppError(400, 'channel must be internal | whatsapp | email');
 
-  const allowed = await chatRepository.isParticipant(threadId, userId);
+  const allowed = !!req.user && await canAccessChat(req.user, threadId);
   if (!allowed) throw new AppError(403, 'Not a participant of this thread');
 
   const message = await chatRepository.insertMessage(threadId, userId, body, channel);

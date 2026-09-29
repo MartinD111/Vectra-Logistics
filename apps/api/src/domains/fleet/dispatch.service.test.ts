@@ -4,6 +4,7 @@ import { dispatchService } from './dispatch.service';
 import { recordsRepository } from '../records/records.repository';
 import { AppError } from '../../core/errors/AppError';
 import { db } from '../../core/db';
+import { invoicingService } from '../billing/invoicing.service';
 import type { CollectionRecordRow } from '../records/records.types';
 
 function createMockRecord(id: string, props: Record<string, unknown> = {}): CollectionRecordRow {
@@ -116,7 +117,8 @@ describe('DispatchService', () => {
 
   describe('transitionLoadStatus', () => {
     it('allows valid lifecycle progression', async () => {
-      const draftLoad = createMockRecord('load-1', { load_number: 'LD-1', status: 'draft' });
+      const draftLoad = createMockRecord('load-1', { load_number: 'LD-1', status: 'draft', client: 'client-1' });
+      mock.method(invoicingService, 'assertCreditOk', async () => ({}));
       mock.method(recordsRepository, 'findRecord', async () => draftLoad);
 
       const mockClient = {

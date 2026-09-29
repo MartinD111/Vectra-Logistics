@@ -1,4 +1,5 @@
 import { db } from '../../core/db';
+import type { PoolClient } from 'pg';
 
 export interface PodRequest {
   id: string;
@@ -34,8 +35,8 @@ class PodRepository {
     return rows[0] ?? null;
   }
 
-  async findByToken(token: string): Promise<PodRequest | null> {
-    const { rows } = await db.query<PodRequest>(`SELECT * FROM pod_requests WHERE token = $1`, [token]);
+  async findByToken(token: string, client?: PoolClient): Promise<PodRequest | null> {
+    const { rows } = await (client ?? db).query<PodRequest>(`SELECT * FROM pod_requests WHERE token = $1${client ? ' FOR UPDATE' : ''}`, [token]);
     return rows[0] ?? null;
   }
 
@@ -53,15 +54,32 @@ class PodRepository {
   }
 
   /** Atomically consume a pending token — single-use. Returns null if already used/expired. */
-  async markDelivered(id: string, podDocumentId: string, podUrl: string): Promise<PodRequest | null> {
-    const { rows } = await db.query<PodRequest>(
+  async markDelivered(id: string, podDocumentId: string, podUrl: string, client?: PoolClient): Promise<PodRequest | null> {
+    const { rows } = await (client ?? db).query<PodRequest>(
       `UPDATE pod_requests
        SET status = 'delivered', pod_document_id = $2, pod_url = $3, delivered_at = NOW()
-       WHERE id = $1 AND status = 'pending'
+       WHERE id = $1 AND status = 'pending' AND expires_at > NOW()
        RETURNING *`,
       [id, podDocumentId, podUrl],
     );
     return rows[0] ?? null;
+  }
+
+  async ownsShipment(id: string, companyId: string, client?: PoolClient): Promise<boolean> {
+    const { rows } = await (client ?? db).query(
+      `SELECT 1 FROM shipments s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND u.company_id = $2`,
+      [id, companyId],
+    );
+    return rows.length > 0;
+  }
+
+  async deliverShipment(client: PoolClient, id: string, companyId: string): Promise<boolean> {
+    const { rowCount } = await client.query(
+      `UPDATE shipments s SET status = 'delivered', updated_at = NOW()
+       FROM users u WHERE s.id = $1 AND u.id = s.user_id AND u.company_id = $2`,
+      [id, companyId],
+    );
+    return rowCount === 1;
   }
 }
 

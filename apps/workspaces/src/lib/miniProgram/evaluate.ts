@@ -1,0 +1,109 @@
+import { applyStep, projectColumns } from '../programBuilder/engine';
+import { getDataSource, sourceKey, type Block, type Row } from './blocks';
+import type { PluginBlockManifest } from './plugins/manifest';
+import { runInSandbox } from './plugins/sandbox';
+
+export interface RuntimeState {
+  inputs: Record<string, Row[]>;
+  vars: Record<string, unknown>;
+  records: Row[];
+  pluginOutputs: Record<string, Row[]>;
+}
+
+export interface EvalResult {
+  inputTo: Record<string, Row[]>;
+  outputOf: Record<string, Row[]>;
+  final: Row[];
+  vars: Record<string, unknown>;
+}
+
+export const emptyRuntimeState = (): RuntimeState => ({ inputs: {}, vars: {}, records: [], pluginOutputs: {} });
+export const emptyEvalResult = (): EvalResult => ({ inputTo: {}, outputOf: {}, final: [], vars: {} });
+
+export interface EvaluationOptions {
+  signal?: AbortSignal;
+  getPlugin?: (id: string) => PluginBlockManifest | undefined;
+  runCode?: typeof runInSandbox;
+  beforeBlock?: (block: Block, index: number) => Promise<void>;
+  afterBlock?: (block: Block, index: number, rows: Row[]) => void;
+}
+
+export class ProgramEvaluationError extends Error {
+  constructor(public blockId: string, public stepIndex: number, message: string) {
+    super(message);
+    this.name = 'ProgramEvaluationError';
+  }
+}
+
+export function rowCodeSource(code: string): string {
+  return `const transform = function(row) {\n${code}\n};\nreturn rows.flatMap((row, index) => {\n` +
+    `const copy = { ...row };\ntry { return transform(copy) === false ? [] : [copy]; }\n` +
+    `catch (error) { throw new Error('Row ' + (index + 1) + ': ' + error.message); }\n});`;
+}
+
+/** Execute each block once, awaiting custom transforms before downstream work. */
+export async function evaluateAsync(blocks: Block[], state: RuntimeState, options: EvaluationOptions = {}): Promise<EvalResult> {
+  const result = emptyEvalResult();
+  result.vars = { ...state.vars };
+  const runCode = options.runCode ?? runInSandbox;
+  const assertActive = () => {
+    if (options.signal?.aborted) throw new DOMException('Execution cancelled', 'AbortError');
+  };
+  let current: Row[] = [];
+  for (let index = 0; index < blocks.length; index++) {
+    assertActive();
+    const block = blocks[index];
+    try {
+      await options.beforeBlock?.(block, index);
+      assertActive();
+      if (Object.prototype.hasOwnProperty.call(result.outputOf, block.id)) throw new Error('Duplicate block identifier');
+      const key = sourceKey(getDataSource(block));
+      if (key && !Object.prototype.hasOwnProperty.call(result.outputOf, key)) {
+        throw new Error('The selected data source must be an earlier block. Check the block order.');
+      }
+      const input = key ? result.outputOf[key] : current;
+      result.inputTo[block.id] = input;
+      const customCode = async (source: string, rows: Row[]): Promise<Row[]> => {
+        const output = await runCode(source, { rows, config: {}, vars: result.vars }, { signal: options.signal });
+        return output.rows ?? rows;
+      };
+      switch (block.kind) {
+        case 'file-input':
+        case 'paste-input': current = state.inputs[block.id] ?? []; break;
+        case 'columns': current = block.columns.length ? projectColumns(input, block.columns) : input; break;
+        case 'code': current = block.code.trim() ? await customCode(rowCodeSource(block.code), input) : input; break;
+        case 'transform':
+          current = input;
+          for (const step of block.steps) {
+            assertActive();
+            current = step.op === 'code'
+              ? (step.code.trim() ? await customCode(rowCodeSource(step.code), current) : current)
+              : applyStep(current, step);
+          }
+          break;
+        case 'plugin': {
+          const plugin = options.getPlugin?.(block.pluginId);
+          if (!plugin) throw new Error(`Plugin "${block.pluginId}" is not installed`);
+          if (plugin.logic.kind === 'transform') {
+            const output = await runCode(plugin.logic.source, { rows: input, config: block.config, vars: result.vars }, { signal: options.signal });
+            current = output.rows ?? input;
+            if (output.vars) Object.assign(result.vars, output.vars);
+          } else {
+            current = state.pluginOutputs[block.id] ?? input;
+          }
+          break;
+        }
+        case 'records': current = state.records; break;
+        default: current = input;
+      }
+      assertActive();
+      result.outputOf[block.id] = current;
+      options.afterBlock?.(block, index, current);
+    } catch (error) {
+      assertActive();
+      throw new ProgramEvaluationError(block.id, index, error instanceof Error ? error.message : 'Block evaluation failed');
+    }
+  }
+  result.final = current;
+  return result;
+}

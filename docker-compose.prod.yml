@@ -36,8 +36,8 @@ services:
   # script) exists in this repo — run it via the command shown above before every "up".
   api:
     build:
-      context: ./apps/api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/api/Dockerfile
       args:
         VERSION: ${VERSION:?VERSION is required (export VERSION from the VERSION file before build)}
     container_name: vectra_api

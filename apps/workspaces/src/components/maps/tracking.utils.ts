@@ -323,3 +323,24 @@ export function filterUnlocatedLoads(loads: any[], stops: any[]): any[] {
     return true;
   });
 }
+
+/**
+ * Determines status color for vehicle fuel percentage level (TELE-01, ETA-02).
+ */
+export function getFuelStatusColor(fuelPct: number | null | undefined): string {
+  if (fuelPct === null || fuelPct === undefined) return '#94a3b8';
+  if (fuelPct > 35) return '#10b981';
+  if (fuelPct > 15) return '#f59e0b';
+  return '#ef4444';
+}
+
+/**
+ * Checks whether vehicle is in an excessive idling state (>= 15 minutes) (TELE-03).
+ */
+export function isExcessiveIdle(
+  isIdling: boolean | null | undefined,
+  idleDurationMin: number | null | undefined
+): boolean {
+  return Boolean(isIdling && (idleDurationMin ?? 0) >= 15);
+}
+

@@ -634,6 +634,14 @@ export class WaterfallTenderingService {
       [companyId]
     );
 
+    // 3. Fetch active spot market postings for company
+    const { rows: spotPostings } = await db.query(
+      `SELECT load_id FROM spot_market_postings
+       WHERE company_id = $1 AND status = 'published'`,
+      [companyId]
+    );
+    const activeSpotLoads = new Set(spotPostings.map((p) => p.load_id));
+
     const tendersByLoadId = new Map<string, LoadTender[]>();
     for (const tender of tenders) {
       const list = tendersByLoadId.get(tender.load_id) || [];
@@ -645,6 +653,7 @@ export class WaterfallTenderingService {
       pending_review: [] as any[],
       queued: [] as any[],
       active: [] as any[],
+      spot_market: [] as any[],
       booked: [] as any[],
       exhausted: [] as any[],
     };
@@ -695,6 +704,8 @@ export class WaterfallTenderingService {
         stages.pending_review.push(formatItem());
       } else if (p.tender_status === 'accepted') {
         stages.booked.push(formatItem(loadTenders.find((t) => t.status === 'accepted')));
+      } else if (p.tender_status === 'spot_market' || activeSpotLoads.has(load.id)) {
+        stages.spot_market.push(formatItem());
       } else if (
         p.tender_status === 'manual_review' ||
         p.tender_status === 'withdrawn' ||
@@ -720,6 +731,9 @@ export class WaterfallTenderingService {
       (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     );
     stages.queued.sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    stages.spot_market.sort(
       (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     );
     stages.booked.sort(

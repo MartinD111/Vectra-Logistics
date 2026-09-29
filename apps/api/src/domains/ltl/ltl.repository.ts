@@ -1,3 +1,4 @@
+import { PoolClient } from 'pg';
 import { db } from '../../core/db';
 
 export interface PartialLoad {
@@ -168,8 +169,9 @@ class LtlRepository {
     );
     return numSuggestion(rows[0]);
   }
-  async setSuggestionStatus(id: string, companyId: string, status: string): Promise<LtlSuggestion | null> {
-    const { rows } = await db.query<LtlSuggestion>(
+  async setSuggestionStatus(id: string, companyId: string, status: string, client?: PoolClient): Promise<LtlSuggestion | null> {
+    const executor = client ?? db;
+    const { rows } = await executor.query<LtlSuggestion>(
       `UPDATE ltl_suggestions SET status = $3 WHERE id = $1 AND company_id = $2 RETURNING *`, [id, companyId, status]);
     return rows[0] ? numSuggestion(rows[0]) : null;
   }

@@ -1,4 +1,5 @@
 import { db } from '../../core/db';
+import type { PoolClient } from 'pg';
 
 export interface DocumentRecord {
   id: string;
@@ -68,8 +69,8 @@ class DocumentsRepository {
     return rows;
   }
 
-  async insert(input: InsertDocumentInput): Promise<DocumentRecord> {
-    const { rows } = await db.query<DocumentRecord>(
+  async insert(input: InsertDocumentInput, client?: PoolClient): Promise<DocumentRecord> {
+    const { rows } = await (client ?? db).query<DocumentRecord>(
       `INSERT INTO documents (
         subject, subject_id, document_type, file_url, file_name, mime_type, size_bytes,
         issued_at, expires_at, uploaded_by, company_id

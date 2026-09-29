@@ -5,6 +5,7 @@ import { AppError } from '../../core/errors/AppError';
 import { createDurableEventEnvelope, insertDurableEvent } from '../../core/events/outbox';
 import { recordsRepository } from '../records/records.repository';
 import { invoicingService } from '../billing/invoicing.service';
+import { assertLoadCredit, relationIds, CREDIT_ACTIVE_STATUSES } from './dispatch-credit.service';
 import {
   LoadLifecycleStatus,
   StopStatus,
@@ -73,7 +74,7 @@ export class DispatchService {
     status: StopStatus,
     manualOverride: boolean = true,
   ) {
-    const validStatuses: StopStatus[] = ['pending', 'arrived', 'departed', 'completed'];
+    const validStatuses: StopStatus[] = ['pending', 'arrived', 'departed', 'completed', 'suggested_arrival', 'suggested_departure'];
     if (!validStatuses.includes(status)) {
       throw new AppError(400, `Invalid stop status: ${status}. Must be one of: ${validStatuses.join(', ')}`);
     }
@@ -108,15 +109,16 @@ export class DispatchService {
     }
 
     const existingProps = (load.props as LoadRecordProps) || {};
-    const clientId = dto.client_id || (existingProps.client as string | undefined);
+    if (existingProps.status && !['draft', 'assigned'].includes(existingProps.status)) {
+      throw new AppError(409, 'Only draft or assigned loads can be assigned equipment');
+    }
+    const clientId = dto.client_id || relationIds(existingProps.client)[0];
     const agreedRate = typeof dto.agreed_rate === 'number'
       ? dto.agreed_rate
       : (typeof existingProps.agreed_rate === 'number' ? existingProps.agreed_rate : 0);
 
     // Credit-risk guard assertion
-    if (clientId) {
-      await invoicingService.assertCreditOk(clientId, companyId, agreedRate);
-    }
+    await assertLoadCredit(companyId, { ...existingProps, client: clientId, agreed_rate: agreedRate }, { requireClient: true });
 
     const assignedAt = new Date().toISOString();
     const updatedProps: LoadRecordProps = {
@@ -198,6 +200,10 @@ export class DispatchService {
         400,
         `Invalid status transition from '${currentStatus}' to '${nextStatus}'. Allowed transitions: ${allowedNext.join(', ') || 'none'}`,
       );
+    }
+
+    if (CREDIT_ACTIVE_STATUSES.has(nextStatus)) {
+      await assertLoadCredit(companyId, existingProps, { requireClient: true });
     }
 
     const timestamp = new Date().toISOString();

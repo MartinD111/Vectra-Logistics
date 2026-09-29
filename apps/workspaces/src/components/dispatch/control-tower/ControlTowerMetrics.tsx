@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Radio, CheckCircle2, Clock, AlertTriangle } from 'lucide-react';
+import { Radio, CheckCircle2, Clock, AlertTriangle, Globe } from 'lucide-react';
 import type { ControlTowerMetrics as MetricsType } from '@/lib/api/tendering.api';
 
 interface ControlTowerMetricsProps {
@@ -47,10 +47,25 @@ export function ControlTowerMetrics({ metrics, isLoading }: ControlTowerMetricsP
       bgColor: 'bg-amber-50 dark:bg-amber-950/30',
       borderColor: 'border-amber-200 dark:border-amber-900/50',
     },
+    {
+      title: 'Active Spot Postings',
+      value: isLoading ? '-' : metrics?.active_spot_postings_count ?? 0,
+      subtext: 'Live on connected exchanges',
+      icon: Globe,
+      iconColor: 'text-purple-500',
+      bgColor: 'bg-purple-50 dark:bg-purple-950/30',
+      borderColor: 'border-purple-200 dark:border-purple-900/50',
+      badges: (
+        <div className="flex gap-1 ml-2">
+          <span className="px-1 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">Timo</span>
+          <span className="px-1 py-0.5 rounded text-[9px] font-bold bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-300">Transp</span>
+        </div>
+      )
+    },
   ];
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
+    <div className="grid grid-cols-2 md:grid-cols-5 gap-3 md:gap-4 mb-6">
       {cards.map((card) => {
         const Icon = card.icon;
         return (
@@ -70,9 +85,12 @@ export function ControlTowerMetrics({ metrics, isLoading }: ControlTowerMetricsP
               <div className="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
                 {card.value}
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
-                {card.subtext}
-              </p>
+              <div className="mt-1 flex items-center justify-between">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {card.subtext}
+                </p>
+                {card.badges && card.badges}
+              </div>
             </div>
           </div>
         );

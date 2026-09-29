@@ -36,13 +36,15 @@ function testCtx(): RequestContext {
 
 import { recordsRepository } from '../records/records.repository';
 import { outlookService } from '../outlook/outlook.service';
+import { invoicingService } from '../billing/invoicing.service';
 
 test('action.load.assign returns dispatch.load.assigned event and payload', async () => {
+  mock.method(invoicingService, 'assertCreditOk', async () => undefined);
   mock.method(recordsRepository, 'findRecord', async () => ({
     id: 'load-101',
     company_id: 'tenant-1',
     collection_id: 'col-loads',
-    props: { load_number: 'LD-9901', status: 'draft' },
+    props: { load_number: 'LD-9901', status: 'draft', client: 'client-1' },
     body: {},
     parent_record_id: null,
     sort_order: 0,

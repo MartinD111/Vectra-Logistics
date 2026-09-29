@@ -134,4 +134,50 @@ describe('Telematics Ingress Routes HTTP Integration Tests', () => {
       server.close();
     }
   });
+
+  test('POST /auto-approve requires JWT and triggers auto-approval sweeper', async () => {
+    const testCompanyId = '11111111-1111-1111-1111-111111111111';
+    mock.method(telematicsIngressService, 'checkAndAutoApproveStaleStops', async () => {
+      return { approvedArrivals: 2, approvedDepartures: 1 };
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use('/api/v1/telematics/ingress', telematicsIngressRouter);
+
+    const server = app.listen(0);
+    const address = server.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+
+    try {
+      // 1. Without auth
+      const resNoAuth = await fetch(`http://localhost:${port}/api/v1/telematics/ingress/auto-approve`, {
+        method: 'POST',
+      });
+      assert.equal(resNoAuth.status, 401);
+
+      // 2. With valid JWT
+      const token = jwt.sign(
+        { id: 'user-1', email: 'dispatch@vectra.test', role: 'dispatcher', company_id: testCompanyId },
+        process.env.JWT_SECRET as string
+      );
+
+      const resAuth = await fetch(`http://localhost:${port}/api/v1/telematics/ingress/auto-approve`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ timeoutMs: 1800000 }),
+      });
+
+      assert.equal(resAuth.status, 200);
+      const data = await resAuth.json();
+      assert.equal(data.success, true);
+      assert.equal(data.approvedArrivals, 2);
+      assert.equal(data.approvedDepartures, 1);
+    } finally {
+      server.close();
+    }
+  });
 });

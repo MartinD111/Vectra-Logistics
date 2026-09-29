@@ -226,6 +226,9 @@ test('listFolderTree and getFolder do not call assertCapability (reads stay capa
 
 function project(overrides: Partial<Project> = {}): Project {
   return {
+    type: 'generic',
+    status: 'draft',
+    owner_id: null,
     id: 'project-1',
     company_id: 'company-1',
     name: 'Project',
@@ -242,6 +245,7 @@ function project(overrides: Partial<Project> = {}): Project {
 
 function program(overrides: Partial<Program> = {}): Program {
   return {
+    is_template: false,
     id: 'program-1',
     company_id: 'company-1',
     project_id: null,

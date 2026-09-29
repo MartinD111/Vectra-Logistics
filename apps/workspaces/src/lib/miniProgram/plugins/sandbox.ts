@@ -1,8 +1,7 @@
 // Plugin logic sandbox. Untrusted plugin code (marketplace / AI-authored) runs
 // in a hardened Web Worker with NO DOM, NO network, NO storage, and a hard
-// wall-clock timeout. This is a different trust boundary from the built-in
-// `code` block (which is the program author's own trusted code on the main
-// thread) — plugin code may come from a third party, so it must not be able to
+// wall-clock timeout. Both plugins and mini-program code blocks use this
+// boundary: a shared program author must not be able to
 // exfiltrate data, reach the network, spawn escape workers, or hang the tab.
 
 import type { Row } from '../blocks';
@@ -90,18 +89,11 @@ export const SANDBOX_WORKER_SOURCE = `
 })();
 `;
 
-let blobUrl: string | null = null;
-function workerUrl(): string {
-  if (blobUrl) return blobUrl;
-  const blob = new Blob([SANDBOX_WORKER_SOURCE], { type: 'application/javascript' });
-  blobUrl = URL.createObjectURL(blob);
-  return blobUrl;
-}
-
 let seq = 0;
 
 export interface RunOptions {
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 /**
@@ -112,6 +104,10 @@ export interface RunOptions {
 export function runInSandbox(source: string, input: SandboxInput, opts: RunOptions = {}): Promise<SandboxOutput> {
   const timeoutMs = opts.timeoutMs ?? 3000;
   return new Promise<SandboxOutput>((resolve, reject) => {
+    if (opts.signal?.aborted) {
+      reject(new DOMException('Execution cancelled', 'AbortError'));
+      return;
+    }
     if (typeof Worker === 'undefined') {
       reject(new Error('Sandbox unavailable (no Web Worker in this environment)'));
       return;
@@ -119,14 +115,27 @@ export function runInSandbox(source: string, input: SandboxInput, opts: RunOptio
     const id = ++seq;
     let worker: Worker;
     try {
-      worker = new Worker(workerUrl());
+      // A response CSP governs this worker independently from the app page and
+      // blocks dynamic imports as well as network APIs. Blob workers inherit
+      // the page policy and cannot provide this isolation.
+      worker = new Worker('/mini-program-sandbox');
     } catch (e) {
       reject(new Error(`Failed to start sandbox: ${e instanceof Error ? e.message : 'unknown'}`));
       return;
     }
 
-    const done = (fn: () => void) => { clearTimeout(timer); worker.terminate(); fn(); };
+    let settled = false;
+    const done = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', abort);
+      worker.terminate();
+      fn();
+    };
+    const abort = () => done(() => reject(new DOMException('Execution cancelled', 'AbortError')));
     const timer = setTimeout(() => done(() => reject(new Error(`Plugin timed out after ${timeoutMs}ms`))), timeoutMs);
+    opts.signal?.addEventListener('abort', abort, { once: true });
 
     worker.onmessage = (ev: MessageEvent) => {
       const data = ev.data as { id: number; ok: boolean; result?: SandboxOutput; error?: string };
@@ -144,6 +153,10 @@ export function runInSandbox(source: string, input: SandboxInput, opts: RunOptio
       done(() => reject(new Error('Plugin input is not serialisable')));
       return;
     }
-    worker.postMessage({ id, source, ...payload });
+    try {
+      worker.postMessage({ id, source, ...payload });
+    } catch {
+      done(() => reject(new Error('Could not send input to the execution worker')));
+    }
   });
 }

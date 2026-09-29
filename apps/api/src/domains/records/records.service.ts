@@ -10,6 +10,7 @@ import { UpdateRecordSchema } from './dto/update-record.dto';
 import { CreateViewSchema } from './dto/create-view.dto';
 import { UpdateViewSchema } from './dto/update-view.dto';
 import { onRecordMutation } from '../ltl/ltl.service';
+import { assertRecordAssignmentCredit } from '../fleet/dispatch-credit.service';
 
 class RecordsService {
   // ── Collections ──
@@ -64,6 +65,7 @@ class RecordsService {
     // Pitfall 2 ordering: 404 (collection ownership) before any prop validation.
     const collection = await this.getCollection(parsed.data.collection_id, companyId);
     this.validateProps(collection.schema, parsed.data.props ?? {});
+    await assertRecordAssignmentCredit(companyId, collection.name, parsed.data.props ?? {});
     const record = await recordsRepository.createRecord(companyId, {
       collectionId: parsed.data.collection_id,
       parentRecordId: parsed.data.parent_record_id ?? null,
@@ -99,6 +101,7 @@ class RecordsService {
 
     if (parsed.data.props !== undefined) {
       this.validateProps(collection.schema, parsed.data.props);
+      await assertRecordAssignmentCredit(companyId, collection.name, parsed.data.props);
     }
 
     const updated = await recordsRepository.updateRecord(id, companyId, {
@@ -175,6 +178,8 @@ class RecordsService {
   }
 
   private validatePropValue(type: CollectionPropertyDef['type'], value: unknown): boolean {
+    // Empty optional cells are represented as null by dispatch and table editors.
+    if (value === null || value === undefined) return true;
     switch (type) {
       case 'text':
       case 'url':
@@ -183,15 +188,17 @@ class RecordsService {
       case 'select':
         return typeof value === 'string';
       case 'number':
-        return typeof value === 'number';
+        return typeof value === 'number' && Number.isFinite(value);
       case 'checkbox':
         return typeof value === 'boolean';
       case 'date':
         return typeof value === 'string';
       case 'multi-select':
       case 'files':
-      case 'relation':
         return Array.isArray(value) && value.every((v) => typeof v === 'string');
+      case 'relation':
+        // Logistics single relationships predate the multi-relation editor.
+        return typeof value === 'string' || (Array.isArray(value) && value.every((v) => typeof v === 'string'));
       case 'person':
         return typeof value === 'string';
       default:

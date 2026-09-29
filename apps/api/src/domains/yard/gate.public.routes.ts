@@ -7,10 +7,11 @@
 
 import { Router } from 'express';
 import { anprWebhook, ocrWebhook } from './gate.controller';
+import { asyncHandler } from '../../core/errors/asyncHandler';
 
 const router = Router();
 
-router.post('/anpr', anprWebhook);
-router.post('/ocr', ocrWebhook);
+router.post('/anpr', asyncHandler(anprWebhook));
+router.post('/ocr', asyncHandler(ocrWebhook));
 
 export default router;

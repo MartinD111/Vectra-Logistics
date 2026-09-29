@@ -150,6 +150,9 @@ export function parseTeltonika(
       let coolantTempC: number | null = null;
       let ignitionOn: boolean | null = null;
       const dtcCodes: string[] = [];
+      let driverCardPresent: boolean | null = null;
+      let driverCardId: string | null = null;
+      let tachographMode: 'rest' | 'work' | 'drive' | 'available' | null = null;
 
       if (codecId === 0x08) {
         // Codec 8: 1-byte IO IDs
@@ -169,6 +172,7 @@ export function parseTeltonika(
           if (id === 84) fuelPct = val;
           else if (id === 115) coolantTempC = val > 127 ? val - 256 : val;
           else if (id === 239) ignitionOn = val === 1;
+          else if (id === 155) tachographMode = val === 0 ? 'rest' : val === 1 ? 'available' : val === 2 ? 'work' : val === 3 ? 'drive' : null;
         }
 
         // 2-byte IOs
@@ -212,6 +216,14 @@ export function parseTeltonika(
           } else if (id === 102) {
             // Engine hours in seconds or 0.1h
             engineHours = Number((Number(val) / 3600).toFixed(1));
+          } else if (id === 156 || id === 205) {
+            const hexStr = val.toString(16);
+            if (hexStr && !/^0+$/.test(hexStr)) {
+              driverCardId = hexStr;
+              driverCardPresent = true;
+            } else {
+              driverCardPresent = false;
+            }
           }
         }
       } else {
@@ -232,6 +244,7 @@ export function parseTeltonika(
           if (id === 84) fuelPct = val;
           else if (id === 115) coolantTempC = val > 127 ? val - 256 : val;
           else if (id === 239) ignitionOn = val === 1;
+          else if (id === 155) tachographMode = val === 0 ? 'rest' : val === 1 ? 'available' : val === 2 ? 'work' : val === 3 ? 'drive' : null;
         }
 
         // 2-byte IOs
@@ -273,6 +286,14 @@ export function parseTeltonika(
             odometerKm = Math.round(Number(val) / 1000);
           } else if (id === 102) {
             engineHours = Number((Number(val) / 3600).toFixed(1));
+          } else if (id === 156 || id === 205) {
+            const hexStr = val.toString(16);
+            if (hexStr && !/^0+$/.test(hexStr)) {
+              driverCardId = hexStr;
+              driverCardPresent = true;
+            } else {
+              driverCardPresent = false;
+            }
           }
         }
 
@@ -291,6 +312,14 @@ export function parseTeltonika(
               // Parse variable length DTC buffer if present
               const codeStr = valBuf.toString('hex').toUpperCase();
               dtcCodes.push(`DTC-${codeStr}`);
+            } else if (id === 156 || id === 205) {
+              const strVal = valBuf.toString('ascii').replace(/\0/g, '').trim();
+              if (strVal && !/^0+$/.test(strVal)) {
+                driverCardId = strVal;
+                driverCardPresent = true;
+              } else {
+                driverCardPresent = false;
+              }
             }
           }
         }
@@ -313,6 +342,9 @@ export function parseTeltonika(
         coolant_temp_c: coolantTempC,
         is_idling: isIdling,
         dtc_codes: dtcCodes.length > 0 ? dtcCodes : null,
+        driver_card_present: driverCardPresent,
+        driver_card_id: driverCardId,
+        tachograph_mode: tachographMode,
         raw_payload: buf.toString('hex'),
       });
     } catch (parseErr) {

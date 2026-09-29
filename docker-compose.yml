@@ -54,13 +54,14 @@ services:
   # ── Backend API (shared by all three frontends) ─────────────────────────────
   api:
     build:
-      context: ./apps/api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/api/Dockerfile
     container_name: vectra_api
     restart: always
     command: npm run dev
     environment:
       - NODE_ENV=development
+      - DEPLOYMENT_MODE=${DEPLOYMENT_MODE:-cloud}
       - PORT=8080
       - DATABASE_URL=postgres://${POSTGRES_USER:-vectra_user}:${POSTGRES_PASSWORD:-vectra_password}@postgres:5432/${POSTGRES_DB:-vectra_db}
       - REDIS_URL=redis://redis:6379
@@ -76,6 +77,7 @@ services:
       - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-}
       - WORKSPACES_APP_URL=${WORKSPACES_APP_URL:-http://localhost:3001}
       - API_PUBLIC_URL=${API_PUBLIC_URL:-http://localhost:8080}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:3002}
     ports:
       - "8080:8080"
     depends_on:
@@ -84,8 +86,9 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./apps/api:/app
-      - /app/node_modules
+      - ./apps/api/src:/repo/apps/api/src
+      - ./database:/repo/database:ro
+      - api_uploads:/repo/apps/api/uploads
 
   matching-engine:
     build:
@@ -182,3 +185,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  api_uploads:

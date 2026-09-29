@@ -2,9 +2,9 @@
 **Direct Fleet IoT & CAN-bus Telematics**
 
 ## 1. Telemetry & Vitals (TELE)
-- [ ] **TELE-01**: System streams real-time fuel level and consumption rates.
-- [ ] **TELE-02**: Dispatch map displays live engine RPM tracking.
-- [ ] **TELE-03**: System triggers an alert when the engine is idling beyond a configured threshold.
+- [x] **TELE-01**: System streams real-time fuel level and consumption rates.
+- [x] **TELE-02**: Dispatch map displays live engine RPM tracking.
+- [x] **TELE-03**: System triggers an alert when the engine is idling beyond a configured threshold.
 - [ ] **TELE-04**: Command Center provides a Fleet Health Widget summarizing active DTCs, low fuel, and fleet-wide idle times.
 
 ## 2. Driver Behavior & Safety (SAFE)
@@ -18,19 +18,19 @@
 - [ ] **DIAG-03**: System automatically logs maintenance records based on odometer readings.
 
 ## 4. Geofencing & Stop Automation (GEO)
-- [ ] **GEO-01**: System triggers alerts when a vehicle enters or exits a yard geofence with the engine running.
-- [ ] **GEO-02**: System alerts dispatch if CAN-bus movement is detected outside the planned route corridor.
-- [ ] **GEO-03**: System automatically marks a load stop as "Arrived" when entering a destination geofence with zero speed.
-- [ ] **GEO-04**: System automatically marks a load stop as "Departed" when exiting a destination geofence and resuming route speed.
+- [x] **GEO-01**: System triggers alerts when a vehicle enters or exits a yard geofence with the engine running.
+- [x] **GEO-02**: System alerts dispatch if CAN-bus movement is detected outside the planned route corridor.
+- [x] **GEO-03**: System automatically marks a load stop as "Arrived" when entering a destination geofence with zero speed.
+- [x] **GEO-04**: System automatically marks a load stop as "Departed" when exiting a destination geofence and resuming route speed.
 
 ## 5. Ingress & Compliance (ING)
-- [ ] **ING-01**: System exposes a unified webhook/MQTT endpoint to ingest raw CAN-bus payloads from European telematics hardware.
+- [x] **ING-01**: System exposes a unified webhook/MQTT endpoint to ingest raw CAN-bus payloads from European telematics hardware.
 - [ ] **ING-02**: System alerts dispatch if vehicle movement is detected without an active tachograph driver card.
 - [ ] **ING-03**: System alerts dispatch if engine activity occurs while the tachograph is set to "Break/Rest" mode.
 
 ## 6. Live Dispatch & ETA (ETA)
 - [ ] **ETA-01**: System dynamically recalculates load ETAs based on live CAN-bus speed and AETR remaining drive time.
-- [ ] **ETA-02**: Dispatch map overlays live vehicle vitals (Fuel, RPM, Score) onto the active route view.
+- [x] **ETA-02**: Dispatch map overlays live vehicle vitals (Fuel, RPM, Score) onto the active route view.
 
 ## 7. Mini Programs & Automations (PROG)
 - [ ] **PROG-01**: Add a data source block to the Mini Program Builder to query historical telemetry, fuel usage, and driver scores.

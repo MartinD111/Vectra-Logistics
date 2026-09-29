@@ -6,8 +6,26 @@ import { v4 as uuidv4 } from 'uuid';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { recordEvent } from '../core/events/activityLog';
 import { getJwtSecret, getDeploymentMode } from '../core/config/secrets';
+import { z } from 'zod';
+import type { PoolClient } from 'pg';
 
 const JWT_EXPIRES_IN = '24h';
+
+const SignupSchema = z.object({
+  email: z.string().trim().email().max(255).transform((value) => value.toLowerCase()),
+  password: z.string().min(8, 'Password must be at least 8 characters long')
+    .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password must be at most 72 bytes long'),
+  first_name: z.string().trim().min(1).max(100),
+  last_name: z.string().trim().min(1).max(100),
+  role: z.enum(['carrier', 'shipper']),
+  phone: z.string().trim().max(50).optional(),
+  company_name: z.string().trim().min(1, 'Company name is required').max(255),
+  company_address: z.string().trim().max(1000).optional(),
+  company_vat: z.string().trim().max(50).optional(),
+  company_city: z.string().trim().max(100).optional(),
+  company_country: z.string().trim().max(100).optional(),
+  company_postal_code: z.string().trim().max(20).optional(),
+});
 
 // Signup
 export const signup = async (req: Request, res: Response) => {
@@ -17,25 +35,28 @@ export const signup = async (req: Request, res: Response) => {
     return res.status(403).json({ error: 'Registration is closed on this on-premise install' });
   }
 
-  const client = await db.connect(); // use a transaction
+  const parsed = SignupSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0].message });
+  }
+
+  let client: PoolClient | undefined;
+  let inTransaction = false;
   try {
+    client = await db.connect();
     const { 
       email, password, first_name, last_name, role, phone,
-      company_name, company_type, company_address, company_vat, company_city, company_country, company_postal_code
-    } = req.body;
-
-    // Validate inputs
-    if (!email || !password || !first_name || !last_name || !role) {
-      return res.status(400).json({ error: 'Missing required fields' });
-    }
+      company_name, company_address, company_vat, company_city, company_country, company_postal_code
+    } = parsed.data;
 
     // Check if user already exists
-    const existingUser = await client.query('SELECT id FROM users WHERE email = $1', [email]);
+    const existingUser = await client.query('SELECT id FROM users WHERE LOWER(email) = $1', [email]);
     if (existingUser.rows.length > 0) {
       return res.status(409).json({ error: 'Email already registered' });
     }
 
     await client.query('BEGIN');
+    inTransaction = true;
 
     let companyId = null;
 
@@ -103,6 +124,7 @@ export const signup = async (req: Request, res: Response) => {
     );
 
     await client.query('COMMIT');
+    inTransaction = false;
 
     // Event spine: record workspace creation after the transaction commits.
     if (companyId) {
@@ -112,7 +134,7 @@ export const signup = async (req: Request, res: Response) => {
         verb: 'workspace.created',
         objectType: 'workspace',
         payload: { via: 'signup', company_name },
-      });
+      }).catch(() => console.error('[Signup] Workspace event could not be recorded'));
     }
 
     // Here we would normally send an email with the verification token
@@ -122,28 +144,30 @@ export const signup = async (req: Request, res: Response) => {
       user: newUser 
     });
 
-  } catch (error: any) {
-    await client.query('ROLLBACK');
-    console.error('Signup error:', error);
-    res.status(500).json({ error: error.message || 'Internal server error' });
+  } catch (error: unknown) {
+    if (inTransaction) await client?.query('ROLLBACK').catch(() => undefined);
+    const duplicate = typeof error === 'object' && error !== null && 'code' in error && error.code === '23505';
+    if (duplicate) return res.status(409).json({ error: 'Email already registered' });
+    console.error('[Signup] Account creation failed');
+    res.status(500).json({ error: 'Internal server error' });
   } finally {
-    client.release();
+    client?.release();
   }
 };
 
 // Login
 export const login = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body ?? {};
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
     // Find user
     const result = await db.query(
-      `SELECT * FROM users WHERE email = $1`,
-      [email]
+      `SELECT * FROM users WHERE LOWER(email) = $1`,
+      [email.trim().toLowerCase()]
     );
 
     if (result.rows.length === 0) {

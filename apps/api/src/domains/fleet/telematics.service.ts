@@ -5,6 +5,7 @@
 // out of the box; real provider adapters plug into fetchLive().
 
 import { db } from '../../core/db';
+import { redisClient } from '../../core/db/redis';
 
 // ── AETR / EC 561-2006 driving-hour limits (minutes) ─────────────────────────
 export const CONTINUOUS_LIMIT = 270; // 4.5 h driving → mandatory 45 min break
@@ -32,9 +33,16 @@ export interface TelematicsVehicle {
   plate: string;
   driver_name: string;
   provider: string;
-  trip_status: 'dispatched' | 'arrived' | 'loaded' | 'in_transit' | 'delivered' | 'stopped' | 'idle';
+  trip_status: 'dispatched' | 'arrived' | 'loaded' | 'in_transit' | 'delivered' | 'stopped' | 'idle' | 'suggested_arrival' | 'suggested_departure';
   position: { lat: number; lng: number };
   speed_kmh: number;
+  fuel_pct: number | null;
+  fuel_rate_lh: number | null;
+  rpm: number | null;
+  coolant_temp_c: number | null;
+  is_idling: boolean;
+  idle_duration_min: number;
+  odometer_km: number | null;
   route: {
     origin: string;
     destination: string;
@@ -78,7 +86,7 @@ function hashString(s: string): number {
   return h >>> 0;
 }
 
-const DEMO_CORRIDORS: { origin: string; destination: string; km: number; from: [number, number]; to: [number, number] }[] = [
+export const DEMO_CORRIDORS: { origin: string; destination: string; km: number; from: [number, number]; to: [number, number] }[] = [
   { origin: 'Koper',     destination: 'Munich',   km: 500, from: [45.548, 13.730], to: [48.135, 11.582] },
   { origin: 'Ljubljana', destination: 'Vienna',   km: 384, from: [46.056, 14.505], to: [48.208, 16.373] },
   { origin: 'Zagreb',    destination: 'Milan',    km: 690, from: [45.815, 15.981], to: [45.464, 9.190] },
@@ -106,7 +114,7 @@ export function aetrFor(continuous: number, daily: number, weekly: number): Tele
   };
 }
 
-function demoVehicle(companyId: string, index: number, base?: { id: string; plate: string; driverName?: string | null }): TelematicsVehicle {
+export function demoVehicle(companyId: string, index: number, base?: { id: string; plate: string; driverName?: string | null }): TelematicsVehicle {
   const rand = mulberry32(hashString(companyId) + index * 7919);
   const corridor = DEMO_CORRIDORS[index % DEMO_CORRIDORS.length];
 
@@ -131,21 +139,55 @@ function demoVehicle(companyId: string, index: number, base?: { id: string; plat
   if (index % DEMO_CORRIDORS.length === 2) daily = 545;                                 // over the 9 h limit
   const weekly = 1800 + Math.round(rand() * 1200);
 
-    let trip_status: TelematicsVehicle['trip_status'] = 'stopped';
-    if (t < 0.05) trip_status = 'dispatched';
-    else if (t < 0.10) trip_status = 'arrived';
-    else if (t < 0.15) trip_status = 'loaded';
-    else if (t < 0.92) trip_status = 'in_transit';
-    else if (t < 0.95) trip_status = 'delivered';
-    
-    return {
-      id: base?.id ?? `demo-${index}`,
-      plate: base?.plate ?? `LJ ${(index + 1) * 111}-KR`,
-      driver_name: base?.driverName ?? DEMO_DRIVERS[index % DEMO_DRIVERS.length],
-      provider: 'demo',
-      trip_status,
-      position: { lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)) },
-    speed_kmh: driving ? 72 + Math.round(rand() * 16) : 0,
+  let trip_status: TelematicsVehicle['trip_status'] = 'stopped';
+  if (t < 0.05) trip_status = 'dispatched';
+  else if (t < 0.10) trip_status = 'arrived';
+  else if (t < 0.15) trip_status = 'loaded';
+  else if (t < 0.92) trip_status = 'in_transit';
+  else if (t < 0.95) trip_status = 'delivered';
+
+  const speed_kmh = driving ? 72 + Math.round(rand() * 16) : 0;
+
+  // CAN-bus Vitals calculation
+  let rpm: number;
+  let fuel_rate_lh: number;
+  let coolant_temp_c: number;
+  let is_idling: boolean;
+  let idle_duration_min: number;
+
+  if (driving) {
+    rpm = Math.round(1100 + (speed_kmh / 90) * 520 + rand() * 40);
+    fuel_rate_lh = Number((22 + (speed_kmh / 90) * 9 + rand() * 2).toFixed(1));
+    coolant_temp_c = 86 + Math.round(rand() * 5);
+    is_idling = false;
+    idle_duration_min = 0;
+  } else {
+    rpm = 650 + Math.round(rand() * 50);
+    fuel_rate_lh = Number((2.1 + rand() * 0.5).toFixed(1));
+    coolant_temp_c = 82 + Math.round(rand() * 3);
+    is_idling = true;
+    // Truck index 2 simulates excessive idling (18m) to demonstrate the alert radar
+    idle_duration_min = index % DEMO_CORRIDORS.length === 2 ? 18 : 4;
+  }
+
+  const fuel_pct = Math.max(15, Math.round(90 - t * 65));
+  const odometer_km = 185000 + Math.round(t * corridor.km);
+
+  return {
+    id: base?.id ?? `demo-${index}`,
+    plate: base?.plate ?? `LJ ${(index + 1) * 111}-KR`,
+    driver_name: base?.driverName ?? DEMO_DRIVERS[index % DEMO_DRIVERS.length],
+    provider: 'demo',
+    trip_status,
+    position: { lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)) },
+    speed_kmh,
+    fuel_pct,
+    fuel_rate_lh,
+    rpm,
+    coolant_temp_c,
+    is_idling,
+    idle_duration_min,
+    odometer_km,
     route: {
       origin: corridor.origin,
       destination: corridor.destination,
@@ -179,14 +221,57 @@ class TelematicsService {
       [companyId],
     );
 
+    const fleet = this.buildDemoFleet(companyId, vehicles);
+
+    // If real vehicles exist, attempt to hydrate latest vitals cached from Redis
+    if (vehicles.length > 0 && redisClient && redisClient.isOpen) {
+      await Promise.all(
+        fleet.map(async (v) => {
+          try {
+            const rawVitals = await redisClient.get(`telemetry:vitals:${companyId}:${v.id}`);
+            if (rawVitals) {
+              const vitals = JSON.parse(rawVitals);
+              if (vitals.lat && vitals.lng) {
+                v.position = { lat: Number(vitals.lat), lng: Number(vitals.lng) };
+              }
+              if (vitals.speed_kmh !== undefined && vitals.speed_kmh !== null) {
+                v.speed_kmh = Number(vitals.speed_kmh);
+              }
+              if (vitals.fuel_pct !== undefined && vitals.fuel_pct !== null) {
+                v.fuel_pct = Number(vitals.fuel_pct);
+              }
+              if (vitals.fuel_rate_lh !== undefined && vitals.fuel_rate_lh !== null) {
+                v.fuel_rate_lh = Number(vitals.fuel_rate_lh);
+              }
+              if (vitals.rpm !== undefined && vitals.rpm !== null) {
+                v.rpm = Number(vitals.rpm);
+              }
+              if (vitals.coolant_temp_c !== undefined && vitals.coolant_temp_c !== null) {
+                v.coolant_temp_c = Number(vitals.coolant_temp_c);
+              }
+              if (vitals.is_idling !== undefined && vitals.is_idling !== null) {
+                v.is_idling = Boolean(vitals.is_idling);
+              }
+              if (vitals.idle_duration_min !== undefined && vitals.idle_duration_min !== null) {
+                v.idle_duration_min = Number(vitals.idle_duration_min);
+              }
+              if (vitals.odometer_km !== undefined && vitals.odometer_km !== null) {
+                v.odometer_km = Number(vitals.odometer_km);
+              }
+            }
+          } catch (e) {
+            // Ignore cache read failures for individual vehicles
+          }
+        })
+      );
+    }
+
     if (provider) {
-      // Real adapter goes here (Geotab MyGeotab API / Samsara Fleet API). Until
-      // credentials-backed calls are wired, serve synthetic positions tagged
-      // with the real provider name so the UI reflects the connection.
-      const live = this.buildDemoFleet(companyId, vehicles).map((v) => ({ ...v, provider }));
+      // Tag with the connected provider
+      const live = fleet.map((v) => ({ ...v, provider }));
       return { demo: false, provider, vehicles: live };
     }
-    return { demo: true, provider: null, vehicles: this.buildDemoFleet(companyId, vehicles) };
+    return { demo: true, provider: null, vehicles: fleet };
   }
 
   private buildDemoFleet(

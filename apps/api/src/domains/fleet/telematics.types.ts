@@ -14,8 +14,13 @@ export interface TelemetryRecord {
   engine_hours: number | null;
   coolant_temp_c: number | null;
   is_idling: boolean | null;
+  idle_duration_min?: number | null;
   dtc_codes: string[] | Record<string, unknown> | null;
+  driver_card_present?: boolean | null;
+  driver_card_id?: string | null;
+  tachograph_mode?: 'rest' | 'work' | 'drive' | 'available' | null;
   raw_payload?: string | null;
+  trip_status?: string | null;
   created_at?: string | Date;
 }
 
@@ -60,3 +65,91 @@ export interface ParsedCodecResult {
   records: TelemetryRecord[];
   crc_valid: boolean;
 }
+
+export interface DtcCode {
+  code: string;
+  description: string;
+  severity: 'critical' | 'warning' | 'info';
+  subsystem?: string;
+  recommendedAction?: string;
+}
+
+export interface DriverSafetyEventRow {
+  id: string;
+  company_id: string;
+  driver_id: string | null;
+  vehicle_id: string;
+  event_type: 'harsh_braking' | 'rapid_acceleration' | 'speeding' | 'idle_prolonged' | string;
+  severity_value: number | null;
+  occurred_at: string | Date;
+  created_at: string | Date;
+}
+
+export interface VehicleMaintenanceRow {
+  id: string;
+  company_id: string;
+  vehicle_id: string;
+  service_type: 'A-Service' | 'B-Service' | 'C-Service' | string;
+  target_odometer_km: number;
+  status: 'upcoming' | 'due' | 'overdue' | 'completed' | string;
+  created_at: string | Date;
+  updated_at: string | Date;
+}
+
+export interface DriverSafetyScorecard {
+  driverId: string;
+  driverName?: string;
+  score: number;
+  tier?: 'excellent' | 'good' | 'fair' | 'high_risk';
+  eventsCount: {
+    harshBraking: number;
+    rapidAcceleration: number;
+    speeding: number;
+    idleProlonged: number;
+  };
+  kmDriven: number;
+}
+
+export type AetrStatus = 'ok' | 'warning' | 'violation';
+
+export interface TelematicsVehicle {
+  id: string;
+  plate: string;
+  driver_name: string;
+  provider: string;
+  trip_status: 'dispatched' | 'arrived' | 'loaded' | 'in_transit' | 'delivered' | 'stopped' | 'idle' | 'suggested_arrival' | 'suggested_departure';
+  position: { lat: number; lng: number };
+  speed_kmh: number;
+  fuel_pct: number | null;
+  fuel_rate_lh: number | null;
+  rpm: number | null;
+  coolant_temp_c: number | null;
+  is_idling: boolean;
+  idle_duration_min: number;
+  odometer_km: number | null;
+  driver_card_present?: boolean | null;
+  driver_card_id?: string | null;
+  tachograph_mode?: 'rest' | 'work' | 'drive' | 'available' | null;
+  activeDtc?: DtcCode[];
+  safetyScore?: number;
+  nextServiceDueKm?: number;
+  route: {
+    origin: string;
+    destination: string;
+    eta: string;
+    progress_pct: number;
+    aetr_delay_min?: number;
+    rest_explanation?: string;
+  } | null;
+  aetr: {
+    continuous_drive_min: number;
+    daily_drive_min: number;
+    weekly_drive_min: number;
+    remaining_continuous_min: number;
+    remaining_daily_min: number;
+    next_rest: 'break_45min' | 'daily_rest';
+    status: AetrStatus;
+  };
+}
+
+

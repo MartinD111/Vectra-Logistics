@@ -1,9 +1,15 @@
 import { Router } from 'express';
 import express from 'express';
-import { receiveWebhook, healthCheck } from './telematics-ingress.controller';
+import { receiveWebhook, healthCheck, triggerAutoApprove } from './telematics-ingress.controller';
 import { authenticateToken } from '../../core/auth/middleware';
 
 const router = Router();
+
+// Ingress health diagnostics (authenticated via JWT)
+router.get('/health', authenticateToken, healthCheck);
+
+// Autonomous Stop Progression Sweeper (authenticated via JWT)
+router.post('/auto-approve', authenticateToken, triggerAutoApprove);
 
 // Ingress webhook for IoT hardware (Teltonika, Ruptela, generic forwarders)
 // Secured via x-telematics-secret header or token parameter (no JWT)
@@ -19,8 +25,5 @@ router.post(
   }),
   receiveWebhook
 );
-
-// Ingress health diagnostics (authenticated via JWT)
-router.get('/health', authenticateToken, healthCheck);
 
 export default router;

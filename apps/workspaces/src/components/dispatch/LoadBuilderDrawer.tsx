@@ -57,7 +57,12 @@ interface LoadBuilderDrawerProps {
   onReloadData: () => void;
 }
 
-export function LoadBuilderDrawer({
+export function LoadBuilderDrawer(props: LoadBuilderDrawerProps) {
+  if (!props.isOpen || !props.load) return null;
+  return <LoadBuilderDrawerContent key={props.load.id} {...props} load={props.load} />;
+}
+
+function LoadBuilderDrawerContent({
   isOpen,
   onClose,
   load,
@@ -70,16 +75,14 @@ export function LoadBuilderDrawer({
   onAttachShipment,
   onDetachShipment,
   onReloadData,
-}: LoadBuilderDrawerProps) {
-  if (!isOpen || !load) return null;
-
+}: LoadBuilderDrawerProps & { load: CollectionRecord }) {
   const loadProps = load.props || {};
   const currentStatus: LoadLifecycleStatus =
     (loadProps.status as LoadLifecycleStatus) || 'draft';
 
-  const [carrier, setCarrier] = useState<string>((loadProps.carrier as string) || '');
+  const [carrier, setCarrier] = useState<string>(String(loadProps.carrier || ''));
   const [carrierEmail, setCarrierEmail] = useState<string>((loadProps.carrier_email as string) || '');
-  const [driver, setDriver] = useState<string>((loadProps.driver as string) || '');
+  const [driver, setDriver] = useState<string>(String(loadProps.driver || ''));
   const [driverEmail, setDriverEmail] = useState<string>((loadProps.driver_email as string) || '');
   const [tractorPlate, setTractorPlate] = useState<string>(
     (loadProps.tractor_plate as string) || (loadProps.vehicle_plate as string) || ''
@@ -91,7 +94,7 @@ export function LoadBuilderDrawer({
   const { data: telematics } = useTelematics();
   const assignEquipmentMutation = useAssignEquipment();
 
-  const [clientId, setClientId] = useState<string>((loadProps.client as string) || '');
+  const [clientId, setClientId] = useState<string>(String(Array.isArray(loadProps.client) ? (loadProps.client[0] ?? '') : (loadProps.client ?? '')));
   const [loadAmount, setLoadAmount] = useState<string>(
     loadProps.agreed_rate ? String(loadProps.agreed_rate) : ''
   );
@@ -899,7 +902,7 @@ export function LoadBuilderDrawer({
                       </div>
                       <button
                         type="button"
-                        onClick={() => onDetachShipment(s.id)}
+                        onClick={() => { setErrorMessage(null); void onDetachShipment(s.id).catch((error) => setErrorMessage(error instanceof Error ? error.message : 'Failed to detach shipment')); }}
                         className="text-xs text-muted-foreground hover:text-destructive transition"
                       >
                         Detach
@@ -919,7 +922,8 @@ export function LoadBuilderDrawer({
                   defaultValue=""
                   onChange={(e) => {
                     if (e.target.value) {
-                      onAttachShipment(e.target.value);
+                      setErrorMessage(null);
+                      void onAttachShipment(e.target.value).catch((error) => setErrorMessage(error instanceof Error ? error.message : 'Failed to attach shipment'));
                       e.target.value = '';
                     }
                   }}

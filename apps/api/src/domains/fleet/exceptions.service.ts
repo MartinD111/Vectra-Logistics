@@ -8,7 +8,7 @@ import { db } from '../../core/db';
 import { AppError } from '../../core/errors/AppError';
 import { emitToRoom } from '../../core/realtime/bus';
 
-export const EXCEPTION_KINDS = ['border_delay', 'port_congestion', 'wagon_damage', 'engine_fault'] as const;
+export const EXCEPTION_KINDS = ['border_delay', 'port_congestion', 'wagon_damage', 'engine_fault', 'route_deviation'] as const;
 
 export const CreateExceptionSchema = z.object({
   kind: z.enum(EXCEPTION_KINDS),

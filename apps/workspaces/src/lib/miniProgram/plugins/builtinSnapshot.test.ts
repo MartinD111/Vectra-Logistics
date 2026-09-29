@@ -74,10 +74,15 @@ async function main(): Promise<void> {
   // Monkey-patch the shared pluginsApi export's method (plain object,
   // mutable property) to simulate an unreachable backend without a real
   // network call.
-  (pluginsApi as { listInstalls: () => Promise<never> }).listInstalls = () =>
+  const originalListInstalls = pluginsApi.listInstalls;
+  pluginsApi.listInstalls = () =>
     Promise.reject(new Error('simulated network failure'));
 
-  await hydrateInstalledPlugins();
+  try {
+    await hydrateInstalledPlugins();
+  } finally {
+    pluginsApi.listInstalls = originalListInstalls;
+  }
 
   const idsAfterFailedHydration = pluginRegistry.list().map((m) => m.id);
   for (const builtin of BUILTIN_PLUGIN_SNAPSHOT) {

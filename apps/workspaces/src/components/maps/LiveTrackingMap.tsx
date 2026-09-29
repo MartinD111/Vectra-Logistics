@@ -3,9 +3,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import 'leaflet/dist/leaflet.css';
+import { Route, Zap } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSocketEvent } from '@vectra/data';
 import { useTelematics } from '@/lib/hooks/useFleet';
-import type { TelematicsVehicle } from '@/lib/api/fleet.api';
+import type { TelematicsVehicle, TelematicsSnapshot } from '@/lib/api/fleet.api';
+import type { RoutePreviewData } from '@/lib/api/ltl.api';
 import MapSkeleton from './MapSkeleton';
 import { VehicleMarker, StopPinMarker } from './LoadMarker';
 import { UnlocatedLoadsDrawer } from './UnlocatedLoadsDrawer';
@@ -37,6 +40,9 @@ export interface LiveTrackingMapProps {
   onSelectLoad?: (loadId: string) => void;
   loads?: any[];
   stops?: any[];
+  previewRoute?: RoutePreviewData | null;
+  onClearPreview?: () => void;
+  onCommitPreview?: () => void;
   className?: string;
 }
 
@@ -94,11 +100,18 @@ export function LiveTrackingMap({
   onSelectLoad,
   loads = [],
   stops = [],
+  previewRoute,
+  onClearPreview,
+  onCommitPreview,
   className = '',
 }: LiveTrackingMapProps) {
+  const queryClient = useQueryClient();
   const [isMounted, setIsMounted] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [socketLocations, setSocketLocations] = useState<Record<string, ActiveLoadLocation>>({});
+  const [idleAlerts, setIdleAlerts] = useState<
+    Array<{ vehicleId: string; licensePlate: string; idleDurationMin: number; timestamp: string }>
+  >([]);
 
   const { data: telematicsData } = useTelematics();
 
@@ -121,6 +134,65 @@ export function LiveTrackingMap({
   useSocketEvent<{ stopId: string; status: string }>('stop.status.updated', (_payload) => {
     // Triggers re-render / state sync
   });
+
+  // Listen to telematics.ping.received for real-time CAN-bus vitals (TELE-01, TELE-02)
+  useSocketEvent<{ vehicleId: string; licensePlate?: string; data: any }>('telematics.ping.received', (payload) => {
+    if (!payload || !payload.vehicleId || !payload.data) return;
+
+    // Update React Query cache for instant sync across tabs and blocks
+    queryClient.setQueryData<TelematicsSnapshot>(['telematics'], (old) => {
+      if (!old || !old.vehicles) return old;
+      return {
+        ...old,
+        vehicles: old.vehicles.map((v) => {
+          if (v.id === payload.vehicleId || v.plate === payload.licensePlate) {
+            return {
+              ...v,
+              position:
+                typeof payload.data.lat === 'number' && typeof payload.data.lng === 'number'
+                  ? { lat: payload.data.lat, lng: payload.data.lng }
+                  : v.position,
+              speed_kmh: payload.data.speed_kmh ?? v.speed_kmh,
+              fuel_pct: payload.data.fuel_pct ?? v.fuel_pct,
+              fuel_rate_lh: payload.data.fuel_rate_lh ?? v.fuel_rate_lh,
+              rpm: payload.data.rpm ?? v.rpm,
+              coolant_temp_c: payload.data.coolant_temp_c ?? v.coolant_temp_c,
+              is_idling: payload.data.is_idling !== undefined ? Boolean(payload.data.is_idling) : v.is_idling,
+              idle_duration_min: payload.data.idle_duration_min ?? v.idle_duration_min,
+              odometer_km: payload.data.odometer_km ?? v.odometer_km,
+            };
+          }
+          return v;
+        }),
+      };
+    });
+
+    // Also update socket locations if GPS coordinates are present
+    if (typeof payload.data.lat === 'number' && typeof payload.data.lng === 'number') {
+      setSocketLocations((prev) => ({
+        ...prev,
+        [payload.vehicleId]: {
+          loadId: payload.vehicleId,
+          vehicleId: payload.vehicleId,
+          status: payload.data.is_idling ? 'idle' : payload.data.speed_kmh > 0 ? 'in_transit' : 'stopped',
+          coordinates: { lat: payload.data.lat, lng: payload.data.lng },
+          timestamp: payload.data.timestamp,
+        },
+      }));
+    }
+  });
+
+  // Listen to telematics.idle.alert (TELE-03)
+  useSocketEvent<{ vehicleId: string; licensePlate: string; idleDurationMin: number; timestamp: string }>(
+    'telematics.idle.alert',
+    (payload) => {
+      if (!payload || !payload.vehicleId) return;
+      setIdleAlerts((prev) => {
+        const filtered = prev.filter((a) => a.vehicleId !== payload.vehicleId);
+        return [payload, ...filtered].slice(0, 5);
+      });
+    }
+  );
 
   // Merge telematics vehicles with socket location overrides
   const vehicles: TelematicsVehicle[] = useMemo(() => {
@@ -166,7 +238,7 @@ export function LiveTrackingMap({
     const pinsList: {
       id: string;
       stopNumber: number;
-      stopType: 'pickup' | 'delivery';
+      stopType: 'pickup' | 'delivery' | 'relay';
       status: string;
       locationName: string;
       coordinates: [number, number];
@@ -236,6 +308,22 @@ export function LiveTrackingMap({
 
   // Aggregate all active points for framing
   const allPoints = useMemo(() => {
+    // If previewRoute is active, focus bounds specifically on preview route points
+    if (previewRoute && previewRoute.proposedStops && previewRoute.proposedStops.length > 0) {
+      const previewPts: [number, number][] = [];
+      previewRoute.proposedStops.forEach((s) => {
+        if (
+          typeof s.lat === 'number' &&
+          typeof s.lng === 'number' &&
+          !isNaN(s.lat) &&
+          !isNaN(s.lng)
+        ) {
+          previewPts.push([s.lat, s.lng]);
+        }
+      });
+      if (previewPts.length > 0) return previewPts;
+    }
+
     const pts: [number, number][] = [];
     vehicles.forEach((v) => {
       if (
@@ -254,7 +342,7 @@ export function LiveTrackingMap({
     });
 
     return pts;
-  }, [vehicles, corridorData.pinsList]);
+  }, [vehicles, corridorData.pinsList, previewRoute]);
 
   if (!isMounted) {
     return <MapSkeleton />;
@@ -283,31 +371,70 @@ export function LiveTrackingMap({
         {/* Dynamic map framing */}
         <MapController bounds={allPoints.length > 0 ? allPoints : null} selectedPos={selectedPos} />
 
-        {/* Corridor Polylines */}
+        {/* Corridor Polylines (muted when previewRoute active) */}
         {corridorData.legsList.map((entry) =>
           entry.legs.map((leg, idx) => (
             <Polyline
               key={`${entry.id}-leg-${idx}`}
               positions={[leg.from, leg.to]}
               pathOptions={{
-                color: leg.color,
+                color: previewRoute ? '#94a3b8' : leg.color,
                 weight: leg.weight,
-                opacity: leg.opacity,
+                opacity: previewRoute ? 0.35 : leg.opacity,
                 dashArray: leg.dashArray,
               }}
             />
           ))
         )}
 
-        {/* Sequenced Stop Pins */}
-        {corridorData.pinsList.map((pin) => (
+        {/* Base Corridor Polyline for preview route if provided */}
+        {previewRoute?.baseStops && previewRoute.baseStops.length > 1 && (
+          <Polyline
+            positions={previewRoute.baseStops.map((b) => [b.lat, b.lng])}
+            pathOptions={{
+              color: '#94a3b8',
+              weight: 3,
+              opacity: 0.35,
+            }}
+          />
+        )}
+
+        {/* Detour Route Polyline */}
+        {previewRoute?.proposedStops && previewRoute.proposedStops.length > 1 && (
+          <Polyline
+            positions={previewRoute.proposedStops.map((s) => [s.lat, s.lng])}
+            pathOptions={{
+              color: '#6366f1',
+              weight: 4,
+              opacity: 0.95,
+              dashArray: '8, 8',
+            }}
+          />
+        )}
+
+        {/* Existing Sequenced Stop Pins (hidden or normal when not previewing) */}
+        {!previewRoute &&
+          corridorData.pinsList.map((pin) => (
+            <StopPinMarker
+              key={pin.id}
+              stopNumber={pin.stopNumber}
+              stopType={pin.stopType}
+              status={pin.status}
+              locationName={pin.locationName}
+              coordinates={pin.coordinates}
+            />
+          ))}
+
+        {/* Route Preview Proposed Stop Pins */}
+        {previewRoute?.proposedStops?.map((stop, idx) => (
           <StopPinMarker
-            key={pin.id}
-            stopNumber={pin.stopNumber}
-            stopType={pin.stopType}
-            status={pin.status}
-            locationName={pin.locationName}
-            coordinates={pin.coordinates}
+            key={`preview-stop-${idx}-${stop.lat}-${stop.lng}`}
+            stopNumber={stop.sequence_index || idx + 1}
+            stopType={stop.stop_type}
+            status="preview"
+            locationName={stop.location_name}
+            coordinates={[stop.lat, stop.lng]}
+            isDetour={Boolean(stop.is_detour)}
           />
         ))}
 
@@ -338,13 +465,81 @@ export function LiveTrackingMap({
         })}
       </MapContainer>
 
+      {/* Floating Preview HUD Overlay */}
+      {previewRoute && (
+        <div className="absolute top-4 right-4 z-[1000] bg-card/95 backdrop-blur-md border border-border shadow-xl rounded-xl p-3.5 flex items-center gap-4 text-xs">
+          <div>
+            <div className="flex items-center gap-1.5 font-bold text-foreground">
+              <Route className="w-3.5 h-3.5 text-indigo-500" />
+              <span>Detour Preview: {previewRoute.label}</span>
+            </div>
+            <div className="flex items-center gap-3 text-muted-foreground mt-0.5 text-[11px] font-mono">
+              <span>Detour: +{previewRoute.detour_km} km (+{previewRoute.detour_min}m)</span>
+              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                Net Margin: +€{previewRoute.margin_eur.toLocaleString()}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {onClearPreview && (
+              <button
+                type="button"
+                onClick={onClearPreview}
+                className="px-2.5 py-1.5 rounded-lg border border-border bg-muted/50 hover:bg-muted text-muted-foreground text-xs font-medium transition"
+              >
+                Exit Preview
+              </button>
+            )}
+            {onCommitPreview && (
+              <button
+                type="button"
+                onClick={onCommitPreview}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center gap-1 shadow-sm transition"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                Commit Route
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Unlocated Loads Drawer & Missing Signals Pill */}
-      <UnlocatedLoadsDrawer
-        unlocatedLoads={unlocatedLoads}
-        onInspectLoad={onSelectLoad}
-        isOpen={isDrawerOpen}
-        onToggle={() => setIsDrawerOpen((prev) => !prev)}
-      />
+      {!previewRoute && (
+        <UnlocatedLoadsDrawer
+          unlocatedLoads={unlocatedLoads}
+          onInspectLoad={onSelectLoad}
+          isOpen={isDrawerOpen}
+          onToggle={() => setIsDrawerOpen((prev) => !prev)}
+        />
+      )}
+
+      {/* Real-time Idle Alerts Banner (TELE-03) */}
+      {idleAlerts.length > 0 && (
+        <div className="absolute top-4 left-4 z-[1000] max-w-sm space-y-1.5 pointer-events-auto">
+          {idleAlerts.map((alert) => (
+            <div
+              key={`${alert.vehicleId}-${alert.timestamp}`}
+              className="bg-amber-500/95 text-slate-950 px-3 py-2 rounded-xl shadow-lg border border-amber-600 backdrop-blur-sm flex items-center justify-between gap-3 text-xs font-semibold animate-in fade-in slide-in-from-top-2"
+            >
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-red-600 animate-ping" />
+                <span>
+                  <strong>{alert.licensePlate}</strong> idling {alert.idleDurationMin}m (exceeds 15m)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIdleAlerts((prev) => prev.filter((a) => a.vehicleId !== alert.vehicleId))}
+                className="text-slate-900/70 hover:text-slate-950 font-bold ml-1 text-sm leading-none"
+                title="Dismiss"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Empty state overlay when no vehicle signals or active points exist */}
       {allPoints.length === 0 && (

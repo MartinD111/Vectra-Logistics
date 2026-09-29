@@ -28,6 +28,8 @@ export function useControlTower(companyId?: string) {
   useSocketEvent('tendering:review_required', invalidateFunnel);
   useSocketEvent('tendering:withdrawn', invalidateFunnel);
   useSocketEvent('tendering:extended', invalidateFunnel);
+  useSocketEvent('tendering:spot_published', invalidateFunnel);
+  useSocketEvent('tendering:spot_withdrawn', invalidateFunnel);
 
   const funnelQuery = useQuery<ControlTowerFunnelData>({
     queryKey: ['control-tower-funnel'],

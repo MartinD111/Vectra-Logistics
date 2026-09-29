@@ -58,6 +58,9 @@ test('getProgram and getPage use company-scoped repository helpers', async () =>
 });
 
 const baseProject = {
+  type: 'generic' as const,
+  status: 'draft',
+  owner_id: null,
   id: 'project-1',
   company_id: 'company-1',
   name: 'Project',
@@ -71,6 +74,7 @@ const baseProject = {
 };
 
 const baseProgram = {
+  is_template: false,
   id: 'program-1',
   company_id: 'company-1',
   project_id: null as string | null,
@@ -154,7 +158,8 @@ test('unarchiveProgram clears archived_at and emits program.unarchived', async (
 
 test('createProgramRun creates run for valid project', async () => {
   mock.method(projectsRepository, 'findProjectForCompany', async () => ({ ...baseProject }));
-  const createRunMock = mock.method(projectsRepository, 'createProgramRun', async (data) => ({
+  mock.method(projectsRepository, 'findProgramForCompany', async () => ({ ...baseProgram, project_id: 'project-1' }));
+  const createRunMock = mock.method(projectsRepository, 'createProgramRun', async (data: Parameters<typeof projectsRepository.createProgramRun>[0]) => ({
     id: 'run-1',
     program_id: data.program_id,
     project_id: data.project_id,
@@ -169,7 +174,7 @@ test('createProgramRun creates run for valid project', async () => {
   }));
 
   const run = await projectsService.createProgramRun('company-1', 'project-1', 'user-1', {
-    program_id: '00000000-0000-0000-0000-000000000001',
+    program_id: '00000000-0000-4000-8000-000000000001',
     status: 'running',
   });
 
@@ -180,9 +185,9 @@ test('createProgramRun creates run for valid project', async () => {
 
 test('updateProgramRun updates status and output', async () => {
   mock.method(projectsRepository, 'findProjectForCompany', async () => ({ ...baseProject }));
-  const updateRunMock = mock.method(projectsRepository, 'updateProgramRun', async (id, data) => ({
+  const updateRunMock = mock.method(projectsRepository, 'updateProgramRun', async (id: string, _projectId: string, _companyId: string, data: Parameters<typeof projectsRepository.updateProgramRun>[3]) => ({
     id,
-    program_id: '00000000-0000-0000-0000-000000000001',
+    program_id: '00000000-0000-4000-8000-000000000001',
     project_id: 'project-1',
     status: data.status ?? 'completed',
     input_data: {},
@@ -200,6 +205,46 @@ test('updateProgramRun updates status and output', async () => {
   });
 
   assert.equal(updateRunMock.mock.calls.length, 1);
+  assert.deepEqual(updateRunMock.mock.calls[0].arguments.slice(0, 3), ['run-1', 'project-1', 'company-1']);
   assert.equal(run.status, 'completed');
 });
+
+test('createProgramRun rejects foreign and different-project programs before inserting a run', async () => {
+  mock.method(projectsRepository, 'findProjectForCompany', async () => ({ ...baseProject }));
+  const create = mock.method(projectsRepository, 'createProgramRun', async () => { throw new Error('must not insert'); });
+  const find = mock.method(projectsRepository, 'findProgramForCompany', async () => null);
+  const body = { program_id: '00000000-0000-4000-8000-000000000001' };
+  await assert.rejects(projectsService.createProgramRun('company-1', 'project-1', 'user-1', body), { status: 404 });
+  assert.deepEqual(find.mock.calls[0].arguments, [body.program_id, 'company-1']);
+  find.mock.mockImplementation(async () => ({ ...baseProgram, project_id: 'other-project' }));
+  await assert.rejects(projectsService.createProgramRun('company-1', 'project-1', 'user-1', body), { status: 404 });
+  assert.equal(create.mock.calls.length, 0);
+});
+
+test('updateProgramRun reports 404 for a run outside the authorized project', async () => {
+  mock.method(projectsRepository, 'findProjectForCompany', async () => ({ ...baseProject }));
+  const update = mock.method(projectsRepository, 'updateProgramRun', async () => null);
+  await assert.rejects(projectsService.updateProgramRun('company-1', 'project-1', 'foreign-run', { status: 'running' }), { status: 404 });
+  assert.deepEqual(update.mock.calls[0].arguments.slice(0, 3), ['foreign-run', 'project-1', 'company-1']);
+});
+
+test('createProjectMetric rejects a foreign run reference before recording a metric', async () => {
+  mock.method(projectsRepository, 'findProjectForCompany', async () => ({ ...baseProject }));
+  const find = mock.method(projectsRepository, 'findProgramRun', async () => null);
+  const create = mock.method(projectsRepository, 'createProjectMetric', async () => { throw new Error('must not insert'); });
+  const runId = '00000000-0000-4000-8000-000000000001';
+  await assert.rejects(projectsService.createProjectMetric('company-1', 'project-1', 'user-1', {
+    name: 'rows', program_run_id: runId, value: 12,
+  }), { status: 404 });
+  assert.deepEqual(find.mock.calls[0].arguments, [runId, 'project-1', 'company-1']);
+  assert.equal(create.mock.calls.length, 0);
+});
+
+test('createProjectMetric validates name and run identifier', async () => {
+  mock.method(projectsRepository, 'findProjectForCompany', async () => ({ ...baseProject }));
+  for (const body of [{ name: ' ' }, { name: 'rows', program_run_id: 'invalid' }]) {
+    await assert.rejects(projectsService.createProjectMetric('company-1', 'project-1', 'user-1', body), { status: 400 });
+  }
+});
+
 

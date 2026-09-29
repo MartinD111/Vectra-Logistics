@@ -15,6 +15,8 @@ describe('Pilot Market Flow Verification', () => {
   const mockProjectId = '660e8400-e29b-41d4-a716-446655440001';
 
   const samplePilotProject: Project = {
+    folder_id: null,
+    created_by: null,
     id: mockProjectId,
     company_id: mockCompanyId,
     name: 'Pilot Freight Intake & Analysis',

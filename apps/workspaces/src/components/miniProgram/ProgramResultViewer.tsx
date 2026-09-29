@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { CheckCircle, Database, FileSpreadsheet, FileText, Search, X } from 'lucide-react';
 import { type Row } from '@/lib/miniProgram/blocks';
-import { exportToPdf } from '@/lib/miniProgram/docExport';
-import { saveAsSpreadsheet } from '@/lib/miniProgram/fileSaver';
+import { saveRows } from '@/lib/programBuilder/exporter';
+import { columnsOf } from '@/lib/miniProgram/runtime';
 import { recordsApi } from '@/lib/api/records.api';
 
 export interface ProgramResultViewerProps {
@@ -25,39 +25,58 @@ export function ProgramResultViewer({
   const [searchTerm, setSearchTerm] = useState('');
   const [isSavingToRecords, setIsSavingToRecords] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const collectionRef = useRef<string | null>(null);
+  const savedRows = useRef(0);
+  const saving = useRef(false);
 
-  const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
+  const columns = useMemo(() => columnsOf(rows), [rows]);
 
   const filteredRows = rows.filter((r) =>
     Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
   const handleSaveRecords = async () => {
+    if (saving.current || saved) return;
+    saving.current = true;
     try {
       setIsSavingToRecords(true);
       const collectionName = `Run Output #${runId.slice(0, 6)}`;
-      const collection = await recordsApi.createCollection({ name: collectionName, description: `Program run ${runId} output dataset` });
-
-      for (const row of rows) {
-        await recordsApi.createRecord(collection.id, { data: row });
+      if (columns.length > 100) throw new Error('Records supports up to 100 columns. Export to Excel or reduce the output columns.');
+      if (!collectionRef.current) {
+        const { collection } = await recordsApi.createCollection({
+          name: collectionName,
+          schema: columns.map((name, index) => ({ id: `column_${index}`, name: (name || `Column ${index + 1}`).slice(0, 120), type: 'text' })),
+        });
+        collectionRef.current = collection.id;
       }
 
+      for (let index = savedRows.current; index < rows.length; index++) {
+        const row = rows[index];
+        const props = Object.fromEntries(columns.map((column, columnIndex) => {
+          const value = row[column];
+          return [`column_${columnIndex}`, value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)];
+        }));
+        await recordsApi.createRecord(collectionRef.current, { props, body: { program_run_id: runId, project_id: projectId } });
+        savedRows.current = index + 1;
+        setSaveStatus(`Saved ${savedRows.current} of ${rows.length} rows…`);
+      }
+
+      setSaved(true);
       setSaveStatus(`Saved ${rows.length} rows to Records Collection "${collectionName}"`);
       if (onSaveToRecords) onSaveToRecords(collectionName);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Save failed';
-      setSaveStatus(`Error saving to Records: ${msg}`);
+      setSaveStatus(`Saved ${savedRows.current} of ${rows.length} rows. ${msg} You can retry the remaining rows.`);
     } finally {
       setIsSavingToRecords(false);
+      saving.current = false;
     }
   };
 
-  const handleExportPdf = () => {
-    exportToPdf(rows, `ProgramRun_${runId.slice(0, 8)}_Output.pdf`);
-  };
-
-  const handleExportExcel = () => {
-    saveAsSpreadsheet(rows, `ProgramRun_${runId.slice(0, 8)}_Output.xlsx`);
+  const exportOutput = async (format: 'xlsx' | 'pdf') => {
+    try { await saveRows(rows, `ProgramRun_${runId.slice(0, 8)}_Output`, format); }
+    catch (error) { setSaveStatus(error instanceof Error ? error.message : 'Export failed'); }
   };
 
   return (
@@ -100,15 +119,15 @@ export function ProgramResultViewer({
             <button
               type="button"
               onClick={handleSaveRecords}
-              disabled={isSavingToRecords}
+              disabled={isSavingToRecords || saved || rows.length === 0}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-300 bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-800/50 rounded-lg transition-colors disabled:opacity-50"
             >
               <Database className="w-3.5 h-3.5" />
-              {isSavingToRecords ? 'Saving...' : 'Save to Records'}
+              {isSavingToRecords ? 'Saving...' : saved ? 'Saved to Records' : 'Save to Records'}
             </button>
             <button
               type="button"
-              onClick={handleExportPdf}
+              onClick={() => void exportOutput('pdf')}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors"
             >
               <FileText className="w-3.5 h-3.5 text-rose-400" />
@@ -116,7 +135,7 @@ export function ProgramResultViewer({
             </button>
             <button
               type="button"
-              onClick={handleExportExcel}
+              onClick={() => void exportOutput('xlsx')}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
@@ -147,7 +166,7 @@ export function ProgramResultViewer({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 bg-slate-900/30 font-mono text-slate-200">
-                  {filteredRows.map((row, idx) => (
+                  {filteredRows.slice(0, 500).map((row, idx) => (
                     <tr key={idx} className="hover:bg-slate-800/40 transition-colors">
                       {columns.map((col) => (
                         <td key={col} className="px-4 py-2.5 max-w-xs truncate">{String(row[col] ?? '')}</td>
@@ -156,6 +175,7 @@ export function ProgramResultViewer({
                   ))}
                 </tbody>
               </table>
+              {filteredRows.length > 500 && <p className="p-3 text-xs text-slate-400">Showing the first 500 matching rows. Exports include all {rows.length} rows.</p>}
             </div>
           )}
         </div>

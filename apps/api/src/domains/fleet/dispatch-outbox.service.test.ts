@@ -130,6 +130,7 @@ test('assignEquipmentAndDriver rejects over-limit client assignments with HTTP 4
 });
 
 test('transitionLoadStatus to dispatched emits dispatch.load.dispatched outbox event', async () => {
+  mock.method(invoicingService, 'assertCreditOk', async () => ({}));
   const mockLoad: CollectionRecordRow = {
     id: 'load-103',
     company_id: 'tenant-1',
@@ -137,6 +138,7 @@ test('transitionLoadStatus to dispatched emits dispatch.load.dispatched outbox e
     props: {
       load_number: 'LD-103',
       status: 'assigned',
+      client: 'client-1',
       carrier: 'Fast Haul',
       driver: 'Ivan',
       tractor_plate: 'ST-9988-CC',

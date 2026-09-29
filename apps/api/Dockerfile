@@ -1,14 +1,17 @@
-FROM node:18-alpine
+FROM node:24-alpine
 
 ARG VERSION=unknown
 ENV VERSION=$VERSION
 
-WORKDIR /app
+WORKDIR /repo
 
 COPY package*.json ./
-RUN npm install
+COPY apps ./apps
+COPY packages ./packages
+RUN npm ci --workspace @vectra/api
 
-COPY . .
+COPY database ./database
+WORKDIR /repo/apps/api
 RUN npm run build
 
 EXPOSE 8080

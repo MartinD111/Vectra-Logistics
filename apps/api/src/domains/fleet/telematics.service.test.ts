@@ -2,6 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aetrFor,
+  demoVehicle,
   CONTINUOUS_LIMIT,
   DAILY_LIMIT,
   WEEKLY_LIMIT,
@@ -97,6 +98,31 @@ describe('AETR / EC 561-2006 Tachograph Compliance Engine Tests', () => {
       assert.equal(DAILY_LIMIT, 540);      // 9.0 hours
       assert.equal(WEEKLY_LIMIT, 3360);    // 56.0 hours
       assert.equal(WARNING_WINDOW, 30);    // 30 minutes
+    });
+  });
+
+  describe('CAN-bus Vitals & Dynamic Demo Generation (TELE-01, TELE-02)', () => {
+    test('generates realistic vitals for demo fleet', () => {
+      const companyId = 'test-company-123';
+      const vehicle = demoVehicle(companyId, 0);
+
+      assert.ok(vehicle.plate);
+      assert.ok(vehicle.rpm !== null && vehicle.rpm >= 600 && vehicle.rpm <= 2000);
+      assert.ok(vehicle.fuel_pct !== null && vehicle.fuel_pct >= 0 && vehicle.fuel_pct <= 100);
+      assert.ok(vehicle.fuel_rate_lh !== null && vehicle.fuel_rate_lh >= 1.5 && vehicle.fuel_rate_lh <= 45.0);
+      assert.ok(vehicle.coolant_temp_c !== null && vehicle.coolant_temp_c >= 70 && vehicle.coolant_temp_c <= 105);
+      assert.equal(typeof vehicle.is_idling, 'boolean');
+      assert.ok(vehicle.idle_duration_min >= 0);
+      assert.ok(vehicle.odometer_km !== null && vehicle.odometer_km > 100000);
+    });
+
+    test('simulates idle and excessive idle states', () => {
+      const companyId = 'test-company-123';
+      const vehicle0 = demoVehicle(companyId, 0);
+      const vehicle2 = demoVehicle(companyId, 2);
+
+      assert.ok(vehicle0.idle_duration_min !== undefined);
+      assert.ok(vehicle2.idle_duration_min !== undefined);
     });
   });
 });

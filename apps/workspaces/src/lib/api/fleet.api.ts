@@ -9,14 +9,26 @@ export interface TelematicsVehicle {
   plate: string;
   driver_name: string;
   provider: string;
-  trip_status: 'dispatched' | 'arrived' | 'loaded' | 'in_transit' | 'delivered' | 'stopped' | 'idle';
+  trip_status: 'dispatched' | 'arrived' | 'loaded' | 'in_transit' | 'delivered' | 'stopped' | 'idle' | 'suggested_arrival' | 'suggested_departure';
   position: { lat: number; lng: number };
   speed_kmh: number;
+  fuel_pct: number | null;
+  fuel_rate_lh: number | null;
+  rpm: number | null;
+  coolant_temp_c: number | null;
+  is_idling: boolean;
+  idle_duration_min: number;
+  odometer_km: number | null;
+  driver_card_present?: boolean | null;
+  driver_card_id?: string | null;
+  tachograph_mode?: 'rest' | 'work' | 'drive' | 'available' | null;
   route: {
     origin: string;
     destination: string;
     eta: string;
     progress_pct: number;
+    aetr_delay_min?: number;
+    rest_explanation?: string;
   } | null;
   aetr: {
     continuous_drive_min: number;

@@ -8,6 +8,21 @@ afterEach(() => {
   mock.restoreAll();
 });
 
+test('program run lookups and updates include project and tenant ownership in SQL', async () => {
+  const queries: { sql: string; params: unknown[] }[] = [];
+  mock.method(db, 'query', async (sql: string, params: unknown[]) => {
+    queries.push({ sql, params });
+    return { rows: [] };
+  });
+  assert.equal(await projectsRepository.findProgramRun('foreign-run', 'my-project', 'my-company'), null);
+  assert.match(queries[0].sql, /r\.id = \$1 AND r\.project_id = \$2 AND p\.company_id = \$3/);
+  assert.deepEqual(queries[0].params, ['foreign-run', 'my-project', 'my-company']);
+  assert.equal(await projectsRepository.updateProgramRun('foreign-run', 'my-project', 'my-company', { status: 'completed' }), null);
+  assert.match(queries[1].sql, /WHERE id = \$1 AND project_id = \$9/);
+  assert.match(queries[1].sql, /p\.id = program_runs\.project_id AND p\.company_id = \$10/);
+  assert.deepEqual(queries[1].params.slice(-2), ['my-project', 'my-company']);
+});
+
 // TREEAPI-02: reorderProjects — lock-safe sibling renumber
 
 test('reorderProjects locks siblings with blocking FOR UPDATE (no SKIP LOCKED), then renumbers via a single VALUES UPDATE', async () => {

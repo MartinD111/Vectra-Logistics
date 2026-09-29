@@ -150,4 +150,99 @@ describe('Telematics Ingress Service Tests', () => {
       assert.equal(diagnostics.devices.length, 3);
     });
   });
+
+  describe('processIdleState: continuous idle detection and alerting', () => {
+    it('tracks idle duration and triggers alert and exception when threshold (>= 15m) is reached', async () => {
+      const companyId = '11111111-1111-1111-1111-111111111111';
+      const vehicleId = 'veh-idle-test-01';
+      const plate = 'LJ-IDLE-99';
+
+      const memStore = new Map<string, string>();
+      const { redisClient } = await import('../../core/db/redis');
+      const { exceptionsService } = await import('./exceptions.service');
+
+      // Setup in-memory mock for redisClient
+      Object.defineProperty(redisClient, 'isOpen', { value: true, configurable: true });
+      mock.method(redisClient, 'get', async (key: string) => memStore.get(key) ?? null);
+      mock.method(redisClient, 'set', async (key: string, val: string) => {
+        memStore.set(key, String(val));
+        return 'OK';
+      });
+      mock.method(redisClient, 'setEx', async (key: string, _ttl: number, val: string) => {
+        memStore.set(key, String(val));
+        return 'OK';
+      });
+      mock.method(redisClient, 'del', async (key: string) => {
+        memStore.delete(key);
+        return 1;
+      });
+
+      const emittedEvents: Array<{ room: string; event: string; payload: any }> = [];
+      mock.method(bus, 'emitToRoom', (room: string, event: string, payload: any) => {
+        emittedEvents.push({ room, event, payload });
+      });
+
+      const createdExceptions: any[] = [];
+      mock.method(exceptionsService, 'create', async (_comp: string, body: any) => {
+        createdExceptions.push(body);
+        return body;
+      });
+
+      const baseTime = Date.now();
+
+      // Ping 1: Truck just stopped and started idling
+      const duration1 = await telematicsIngressService.processIdleState(
+        companyId,
+        vehicleId,
+        plate,
+        true,
+        baseTime
+      );
+      assert.equal(duration1, 0);
+      assert.equal(emittedEvents.length, 0);
+      assert.equal(createdExceptions.length, 0);
+
+      // Ping 2: 10 minutes later (below 15m threshold)
+      const duration2 = await telematicsIngressService.processIdleState(
+        companyId,
+        vehicleId,
+        plate,
+        true,
+        baseTime + 10 * 60000
+      );
+      assert.equal(duration2, 10);
+      assert.equal(emittedEvents.length, 0);
+      assert.equal(createdExceptions.length, 0);
+
+      // Ping 3: 16 minutes later (crosses 15m threshold)
+      const duration3 = await telematicsIngressService.processIdleState(
+        companyId,
+        vehicleId,
+        plate,
+        true,
+        baseTime + 16 * 60000
+      );
+      assert.equal(duration3, 16);
+      assert.equal(emittedEvents.length, 1);
+      assert.equal(emittedEvents[0].event, 'telematics.idle.alert');
+      assert.equal(emittedEvents[0].payload.vehicleId, vehicleId);
+      assert.equal(emittedEvents[0].payload.idleDurationMin, 16);
+
+      assert.equal(createdExceptions.length, 1);
+      assert.equal(createdExceptions[0].kind, 'engine_fault');
+      assert.equal(createdExceptions[0].severity, 'warning');
+      assert.match(createdExceptions[0].title, /Excessive idling detected/);
+
+      // Ping 4: Vehicle resumes driving (isIdling = false) -> resets state
+      const duration4 = await telematicsIngressService.processIdleState(
+        companyId,
+        vehicleId,
+        plate,
+        false,
+        baseTime + 20 * 60000
+      );
+      assert.equal(duration4, 0);
+      assert.equal(memStore.has(`telemetry:idle:${companyId}:${vehicleId}`), false);
+    });
+  });
 });

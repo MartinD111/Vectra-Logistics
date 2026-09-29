@@ -88,6 +88,7 @@ export function getPlugin(id: string): PluginBlockManifest | undefined {
 // (e.g. RuntimeProvider mounting more than once per page) calling this
 // function should trigger at most one network fetch.
 let hydrationAttempted = false;
+let hydrationPromise: Promise<void> | null = null;
 
 /**
  * Fetches this company's installed (non-builtin) plugins from the backend
@@ -98,13 +99,17 @@ let hydrationAttempted = false;
  * never go fully empty, and no error is ever surfaced to a caller.
  */
 export async function hydrateInstalledPlugins(): Promise<void> {
+  if (hydrationPromise) return hydrationPromise;
   if (hydrationAttempted) return;
   hydrationAttempted = true;
-  try {
-    const { installs } = await pluginsApi.listInstalls();
-    pluginRegistry.hydrate(installs.map((i) => i.manifest));
-  } catch {
-    // D-06: backend unreachable — keep the builtin-only snapshot, no error
-    // surfaced to any caller.
-  }
+  hydrationPromise = (async () => {
+    try {
+      const { installs } = await pluginsApi.listInstalls();
+      pluginRegistry.hydrate(installs.map((i) => i.manifest));
+    } catch {
+      // Keep builtins available and permit a later mount/run to retry.
+      hydrationAttempted = false;
+    } finally { hydrationPromise = null; }
+  })();
+  return hydrationPromise;
 }

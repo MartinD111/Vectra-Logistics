@@ -103,7 +103,7 @@ class FoldersRepository {
       [companyId, parentId],
     );
     const lockedIds = new Set(locked.map((r) => r.id));
-    if (lockedIds.size !== orderedIds.length || !orderedIds.every((id) => lockedIds.has(id))) {
+    if (lockedIds.size !== orderedIds.length || new Set(orderedIds).size !== orderedIds.length || !orderedIds.every((id) => lockedIds.has(id))) {
       throw new AppError(409, 'Sibling set has changed since last read — refresh and retry');
     }
     if (orderedIds.length === 0) return;
@@ -111,7 +111,7 @@ class FoldersRepository {
     await client.query(
       `UPDATE folders AS f SET sort_order = v.pos, updated_at = NOW()
        FROM (VALUES ${values}) AS v(id, pos)
-       WHERE f.id = v.id`,
+       WHERE f.id = v.id AND f.company_id = $1 AND f.parent_id IS NOT DISTINCT FROM $2::uuid`,
       [companyId, parentId, ...orderedIds],
     );
   }
@@ -129,7 +129,7 @@ class FoldersRepository {
       `UPDATE folders SET
          ancestor_ids = $3 || ancestor_ids[array_position(ancestor_ids, $4::uuid):],
          updated_at = NOW()
-       WHERE company_id = $1 AND ancestor_ids @> ARRAY[$4]::uuid[]`,
+       WHERE company_id = $1 AND $2::uuid = ANY(ancestor_ids) AND ancestor_ids @> ARRAY[$4]::uuid[]`,
       [companyId, folderId, newAncestorIds, folderId],
     );
   }

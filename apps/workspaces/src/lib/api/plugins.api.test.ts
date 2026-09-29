@@ -23,6 +23,8 @@ function rawInstallDetail() {
     manifest: { id: 'p1' } as unknown as InstalledPlugin['manifest'],
     granted_action_kinds: [],
     update_available_version: null,
+    pinned_version_status: 'published' as const,
+    revoked_reason: null,
   };
 }
 
@@ -40,6 +42,8 @@ function rawInstallDetail() {
     manifest: { id: 'p1' },
     granted_action_kinds: [],
     update_available_version: null,
+    pinned_version_status: 'published',
+    revoked_reason: null,
   }, 'Test 1 failed: flattenInstallDetail should map nested install fields to a flat shape');
 }
 
@@ -57,6 +61,8 @@ function rawInstallDetail() {
     'manifest',
     'granted_action_kinds',
     'update_available_version',
+    'pinned_version_status',
+    'revoked_reason',
   ];
 
   for (const field of requiredFields) {

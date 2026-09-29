@@ -33,6 +33,7 @@ export interface ControlTowerMetrics {
   pending_margin_review_count: number;
   auto_tender_win_rate: number;
   avg_acceptance_minutes: number;
+  active_spot_postings_count?: number;
 }
 
 export interface ControlTowerFunnelData {
@@ -40,6 +41,7 @@ export interface ControlTowerFunnelData {
     pending_review: TenderStageLoad[];
     queued: TenderStageLoad[];
     active: TenderStageLoad[];
+    spot_market: TenderStageLoad[];
     booked: TenderStageLoad[];
     exhausted: TenderStageLoad[];
   };

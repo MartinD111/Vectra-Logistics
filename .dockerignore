@@ -1,0 +1,16 @@
+**/node_modules
+**/.next
+**/dist
+**/__pycache__
+**/.pytest_cache
+.git
+.planning
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+**/*.log
+**/uploads
+**/.venv
+**/venv

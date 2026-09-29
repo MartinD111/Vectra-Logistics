@@ -64,12 +64,12 @@ export function DynamicBlockView({ block }: { block: PluginBlockInstance }) {
   }
 
   async function runAction(actionId: string) {
-    if (!manifest) return;
+    if (!manifest || rt.busy || rt.error) return;
     setBusyAction(actionId); setError(null); setSuccessMessage(null);
     try {
       const out = await runInSandbox(manifest.logic.source, { rows: dataset, config: block.config, vars: rt.state.vars, actionId });
-      if (out.rows) rt.setPluginOutput(block.id, out.rows);
       if (out.vars && Object.keys(out.vars).length > 0) rt.setVars(out.vars);
+      if (out.rows) rt.setPluginOutput(block.id, out.rows);
 
       if (manifest.durableAction) {
         // D-05/D-06: fresh crypto.randomUUID() generated once per click, inside
@@ -113,7 +113,7 @@ export function DynamicBlockView({ block }: { block: PluginBlockInstance }) {
         return <span key={key} className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${BADGE_TONE[node.tone ?? 'neutral']}`}>{resolve(node.text, ctx)}</span>;
       case 'button':
         return (
-          <button key={key} onClick={() => runAction(node.action)} disabled={busyAction !== null}
+          <button key={key} onClick={() => runAction(node.action)} disabled={busyAction !== null || rt.busy || !!rt.error}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-500 disabled:opacity-60 text-white text-sm font-semibold">
             {busyAction === node.action ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {node.label}
           </button>

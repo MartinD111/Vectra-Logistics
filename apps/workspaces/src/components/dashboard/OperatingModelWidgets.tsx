@@ -1,76 +1,51 @@
 'use client';
 
-import React from 'react';
-import { Truck, Cpu } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Cpu } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { projectsApi, type Project } from '@/lib/api/projects.api';
 
-export interface OperatingModelWidgetsProps {
-  project: {
-    id: string;
-    type: string;
-    [key: string]: any;
-  };
-}
+export function OperatingModelWidgets({ project }: { project: Project }) {
+  const { user } = useAuth();
+  const { data: runs, isLoading, error, refetch } = useQuery({
+    queryKey: ['projects', user?.company_id, project.id, 'runs'],
+    queryFn: () => projectsApi.listProgramRuns(project.id),
+    enabled: !!user?.company_id && !!project.id,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  });
 
-export function OperatingModelWidgets({ project }: OperatingModelWidgetsProps) {
-  if (project.type === 'logistics') {
-    return (
-      <div className="saas-card bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 border-t-4 border-t-blue-500 rounded-xl p-5 shadow-sm">
-        <div className="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-slate-800 pb-3">
-          <div className="p-1.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-lg">
-            <Truck className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-gray-900 dark:text-white">LTL Load Assignment Summary</h3>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="p-3 bg-gray-50 dark:bg-slate-800 rounded-lg">
-            <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">Pending Loads</div>
-            <div className="text-lg font-bold text-gray-900 dark:text-white">12</div>
-          </div>
-          <div className="p-3 bg-gray-50 dark:bg-slate-800 rounded-lg">
-            <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">In Transit</div>
-            <div className="text-lg font-bold text-gray-900 dark:text-white">45</div>
-          </div>
-          <div className="p-3 bg-gray-50 dark:bg-slate-800 rounded-lg">
-            <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">Delivered Today</div>
-            <div className="text-lg font-bold text-gray-900 dark:text-white">8</div>
-          </div>
-          <div className="p-3 bg-gray-50 dark:bg-slate-800 rounded-lg">
-            <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">Exceptions</div>
-            <div className="text-lg font-bold text-amber-600 dark:text-amber-400">2</div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const counts = [
+    { label: 'Queued', count: runs?.filter((run) => run.status === 'pending').length },
+    { label: 'Running', count: runs?.filter((run) => run.status === 'running').length },
+    { label: 'Awaiting approval', count: runs?.filter((run) => run.status === 'awaiting_approval').length },
+    { label: 'Failed', count: runs?.filter((run) => run.status === 'failed').length },
+  ];
 
-  if (project.type === 'generic') {
-    return (
-      <div className="saas-card bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 border-t-4 border-t-indigo-500 rounded-xl p-5 shadow-sm">
-        <div className="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-slate-800 pb-3">
-          <div className="p-1.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg">
-            <Cpu className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-gray-900 dark:text-white">Program Execution Queue</h3>
+  return (
+    <section className="saas-card rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900" aria-label="Recent program runs">
+      <h3 className="mb-4 flex items-center gap-2 font-semibold text-gray-900 dark:text-white">
+        <Cpu className="h-5 w-5 text-indigo-500" /> Recent program runs
+      </h3>
+      {error ? (
+        <div role="alert" className="text-sm text-red-600 dark:text-red-400">
+          Could not load program runs.{' '}
+          <button type="button" onClick={() => void refetch()} className="underline">Try again</button>
         </div>
-        <div className="space-y-3">
-          <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-slate-800 rounded-lg">
-            <div className="flex items-center gap-3">
-              <span className="flex h-2 w-2 rounded-full bg-emerald-500"></span>
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Data Extraction Pipeline</span>
+      ) : isLoading ? (
+        <p role="status" className="text-sm text-gray-500">Loading program runs…</p>
+      ) : !runs?.length ? (
+        <p className="text-sm text-gray-500">Run a program in this project to see its progress here.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          {counts.map(({ label, count }) => (
+            <div key={label} className="rounded-lg bg-gray-50 p-3 dark:bg-slate-800">
+              <div className="mb-1 text-xs text-gray-500 dark:text-gray-400">{label}</div>
+              <div className="text-lg font-bold text-gray-900 dark:text-white">{count}</div>
             </div>
-            <span className="text-xs text-gray-500 dark:text-gray-400">Running (45s)</span>
-          </div>
-          <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-slate-800 rounded-lg">
-            <div className="flex items-center gap-3">
-              <span className="flex h-2 w-2 rounded-full bg-amber-500"></span>
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Invoice Reconciliation</span>
-            </div>
-            <span className="text-xs text-gray-500 dark:text-gray-400">Queued</span>
-          </div>
+          ))}
         </div>
-      </div>
-    );
-  }
-
-  return null;
+      )}
+    </section>
+  );
 }

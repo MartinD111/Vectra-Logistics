@@ -175,8 +175,8 @@ class RecordsRepository {
   async createRecord(companyId: string, d: {
     collectionId: string; parentRecordId: string | null;
     props?: Record<string, unknown>; body?: Record<string, unknown>; createdBy: string | null;
-  }): Promise<CollectionRecordRow> {
-    const { rows } = await db.query<CollectionRecordRow>(
+  }, client?: PoolClient): Promise<CollectionRecordRow> {
+    const { rows } = await (client ?? db).query<CollectionRecordRow>(
       `INSERT INTO collection_records (company_id, collection_id, parent_record_id, props, body, created_by)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
       [
@@ -229,8 +229,8 @@ class RecordsRepository {
     return rows;
   }
 
-  async deleteRecord(id: string, companyId: string): Promise<CollectionRecordRow | null> {
-    const { rows } = await db.query<CollectionRecordRow>(
+  async deleteRecord(id: string, companyId: string, client?: PoolClient): Promise<CollectionRecordRow | null> {
+    const { rows } = await (client ?? db).query<CollectionRecordRow>(
       `DELETE FROM collection_records WHERE id = $1 AND company_id = $2 RETURNING *`,
       [id, companyId]
     );

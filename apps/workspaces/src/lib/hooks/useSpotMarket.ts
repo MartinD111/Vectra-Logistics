@@ -140,3 +140,36 @@ export function useBenchmarkHistory(corridorKey: string, equipmentType?: string)
   });
 }
 
+export function usePublishLoadToSpot() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ loadId, payload }: { loadId: string; payload?: any }) =>
+      spotMarketApi.publishLoadToSpot(loadId, payload),
+    onSuccess: (data, { loadId }) => {
+      queryClient.invalidateQueries({ queryKey: ['control-tower-funnel'] });
+      queryClient.invalidateQueries({ queryKey: ['spot-market', 'postings', loadId] });
+    },
+  });
+}
+
+export function useWithdrawLoadFromSpot() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ loadId, provider }: { loadId: string; provider?: string }) =>
+      spotMarketApi.withdrawLoadFromSpot(loadId, provider), // passing provider as reason for now, API takes reason
+    onSuccess: (data, { loadId }) => {
+      queryClient.invalidateQueries({ queryKey: ['control-tower-funnel'] });
+      queryClient.invalidateQueries({ queryKey: ['spot-market', 'postings', loadId] });
+    },
+  });
+}
+
+export function useLoadSpotPostings(loadId: string, options?: { enabled?: boolean }) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['spot-market', 'postings', loadId],
+    queryFn: () => spotMarketApi.getLoadSpotPostings(loadId),
+    enabled: !!user?.company_id && !!loadId && (options?.enabled ?? true),
+  });
+}
+

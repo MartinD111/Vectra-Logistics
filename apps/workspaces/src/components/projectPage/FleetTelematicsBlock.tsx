@@ -79,6 +79,25 @@ function VehicleRow({ vehicle }: { vehicle: TelematicsVehicle }) {
           {vehicle.trip_status === 'in_transit' || vehicle.trip_status === 'dispatched' || vehicle.trip_status === 'arrived' || vehicle.trip_status === 'loaded'
             ? <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 capitalize">{vehicle.trip_status.replace('_', ' ')} · {vehicle.speed_kmh} km/h</span>
             : <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-300 capitalize">{vehicle.trip_status}</span>}
+          {vehicle.fuel_pct !== null && vehicle.fuel_pct !== undefined && (
+            <span className="text-[10px] font-semibold font-mono px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              ⛽ {vehicle.fuel_pct}%
+            </span>
+          )}
+          {vehicle.rpm !== null && vehicle.rpm !== undefined && (
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+              {vehicle.rpm} rpm
+            </span>
+          )}
+          {vehicle.is_idling && (
+            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+              (vehicle.idle_duration_min ?? 0) >= 15
+                ? 'bg-amber-500 text-slate-950 animate-pulse'
+                : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+            }`}>
+              IDLE {(vehicle.idle_duration_min ?? 0) > 0 ? `${vehicle.idle_duration_min}m` : ''}
+            </span>
+          )}
           {aetr.status === 'ok' ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100/70 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
               AETR OK
@@ -95,9 +114,18 @@ function VehicleRow({ vehicle }: { vehicle: TelematicsVehicle }) {
         </div>
         {route && (
           <div className="mt-1.5">
-            <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400">
-              <span className="truncate">{route.origin} → {route.destination}</span>
-              <span className="flex-shrink-0 ml-2">ETA {fmtEta(route.eta)}</span>
+            <div className="flex flex-col gap-1 text-[11px] text-gray-500 dark:text-gray-400">
+              <div className="flex items-center justify-between">
+                <span className="truncate">{route.origin} → {route.destination}</span>
+                <span className="flex-shrink-0 ml-2 font-bold">ETA {fmtEta(route.eta)}</span>
+              </div>
+              {route.aetr_delay_min && route.aetr_delay_min > 0 ? (
+                <div className="flex justify-end">
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400" title={route.rest_explanation}>
+                    +{route.aetr_delay_min}m AETR Rest Factored In
+                  </span>
+                </div>
+              ) : null}
             </div>
             <div className="mt-1 h-1.5 rounded-full bg-gray-100 dark:bg-slate-800 overflow-hidden">
               <div className="h-full rounded-full bg-primary-500 transition-all" style={{ width: `${route.progress_pct}%` }} />
