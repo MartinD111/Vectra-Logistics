@@ -5,9 +5,9 @@
 | **Phase 87** | Telemetry Ingress & Foundation | Setup webhook/MQTT ingestion pipeline and parse raw CAN-bus payloads. | ING-01 | Completed |
 | **Phase 88** | Live Dispatch Telemetry & Vitals | Display real-time fuel, RPM, and idle states on the active dispatch map and stream them. | TELE-01, TELE-02, TELE-03, ETA-02 | Completed |
 | **Phase 89** | Geofencing & Autonomous Stop Progression | Correlate telemetry with geofences to automate load arrivals and departures. | GEO-01, GEO-02, GEO-03, GEO-04 | Completed |
-| **Phase 90** | Driver Behavior & Diagnostic Intelligence | Aggregate CAN-bus events to generate safety scorecards and read DTC engine codes. | SAFE-01, SAFE-02, SAFE-03, DIAG-01, DIAG-02, DIAG-03 | Pending |
-| **Phase 91** | Advanced Compliance & ETA Engine | Dynamically recalculate ETAs and alert on tachograph/movement violations. | ING-02, ING-03, ETA-01 | Pending |
-| **Phase 92** | Mini Program Integration & Command Center | Expose all telematics data and events to the Mini Program Builder and AI Command Center. | TELE-04, PROG-01, PROG-02, PROG-03 | Pending |
+| **Phase 90** | Driver Behavior & Diagnostic Intelligence | Aggregate CAN-bus events to generate safety scorecards and read DTC engine codes. | SAFE-01, SAFE-02, SAFE-03, DIAG-01, DIAG-02, DIAG-03 | Completed |
+| **Phase 91** | Advanced Compliance & ETA Engine | Dynamically recalculate ETAs and alert on tachograph/movement violations. | ING-02, ING-03, ETA-01 | Completed |
+| **Phase 92** | Mini Program Integration & Command Center | Expose all telematics data and events to the Mini Program Builder and AI Command Center. | TELE-04, PROG-01, PROG-02, PROG-03 | Completed |
 
 ## Phase Details
 
