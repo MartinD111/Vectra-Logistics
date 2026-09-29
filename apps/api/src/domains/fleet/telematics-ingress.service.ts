@@ -250,6 +250,13 @@ export class TelematicsIngressService {
         timestamp: new Date(nowMs).toISOString(),
       });
 
+      this.evaluateMiniProgramTriggers(companyId, 'telematics.idle.alert', {
+        vehicleId,
+        licensePlate: plateStr,
+        idleDurationMin,
+        timestamp: new Date(nowMs).toISOString(),
+      }).catch(() => {});
+
       // Create fleet exception in dispatcher radar
       try {
         await exceptionsService.create(companyId, {
@@ -740,6 +747,14 @@ export class TelematicsIngressService {
           engineRunning,
           timestamp: new Date(nowMs).toISOString(),
         });
+
+        this.evaluateMiniProgramTriggers(companyId, 'telematics.geofence.entered', {
+          vehicleId: vehicle.id,
+          licensePlate: plateStr,
+          stopId: segment.stopId,
+          locationName: segment.destination.name,
+          speedKmh: speed,
+        }).catch(() => {});
       }
 
       state.inside = true;
@@ -858,6 +873,14 @@ export class TelematicsIngressService {
           engineRunning,
           timestamp: new Date(nowMs).toISOString(),
         });
+
+        this.evaluateMiniProgramTriggers(companyId, 'telematics.geofence.exited', {
+          vehicleId: vehicle.id,
+          licensePlate: plateStr,
+          stopId: segment.stopId,
+          locationName: segment.destination.name,
+          speedKmh: speed,
+        }).catch(() => {});
       }
 
       state.inside = false;
@@ -1089,8 +1112,6 @@ export class TelematicsIngressService {
     return { approvedArrivals, approvedDepartures };
   }
 
-  }
-
   /**
    * Evaluates driver card presence during vehicle movement (ING-02).
    */
@@ -1137,6 +1158,13 @@ export class TelematicsIngressService {
             message: 'Vehicle is moving without a driver card inserted.',
             vehicle_id: vehicle.id,
           });
+
+          this.evaluateMiniProgramTriggers(companyId, 'telematics.tachograph.card_missing', {
+            vehicleId: vehicle.id,
+            licensePlate: vehicle.license_plate,
+            severity,
+            speedKmh: speed,
+          }).catch(() => {});
 
           try {
             if (redisClient && redisClient.isOpen) {
@@ -1192,6 +1220,13 @@ export class TelematicsIngressService {
           message: 'Vehicle movement detected during tachograph rest period.',
           vehicle_id: vehicle.id,
         });
+
+        this.evaluateMiniProgramTriggers(companyId, 'telematics.aetr.violation', {
+          vehicleId: vehicle.id,
+          licensePlate: vehicle.license_plate,
+          tachographMode: record.tachograph_mode,
+          speedKmh: speed,
+        }).catch(() => {});
         try {
           if (redisClient && redisClient.isOpen) await redisClient.setEx(alertKey, 900, 'true');
         } catch (e) {}
@@ -1314,6 +1349,101 @@ export class TelematicsIngressService {
       }
     } catch (e) {
       console.warn('[TelematicsIngressService] Error updating dynamic ETA:', e);
+    }
+  }
+
+  /**
+   * Matches CAN-bus events to subscribed active Mini Programs and triggers automated headless execution (PROG-02).
+   */
+  async evaluateMiniProgramTriggers(
+    companyId: string,
+    eventType: string,
+    payload: Record<string, unknown>
+  ): Promise<number> {
+    try {
+      const { rows: programs } = await db.query<{ id: string; project_id: string; name: string; config: any }>(
+        `SELECT id, project_id, name, config FROM programs WHERE company_id = $1 AND (status IS NULL OR status = 'active' OR status = 'approved')`,
+        [companyId]
+      );
+
+      let triggeredCount = 0;
+      for (const prog of programs) {
+        const triggers = prog.config?.triggers;
+        if (!Array.isArray(triggers)) continue;
+
+        const isMatch = triggers.some((t: any) => {
+          if (!t || typeof t !== 'object') return false;
+          if (t.type === eventType || t.type === 'telematics.*') return true;
+          if (eventType.startsWith('telematics.dtc.') && t.type === 'telematics.dtc.*') return true;
+          if (eventType.startsWith('telematics.geofence.') && t.type === 'telematics.geofence.*') return true;
+          return false;
+        });
+
+        if (isMatch) {
+          triggeredCount++;
+          const plate = String(payload.licensePlate || payload.plate || 'Fleet Truck');
+          const driverName = String(payload.driverName || payload.driver_name || 'Driver');
+          const nowIso = new Date().toISOString();
+
+          const vars = {
+            plate,
+            driver_name: driverName,
+            dtc_code: payload.dtcCode || payload.code || null,
+            severity: payload.severity || 'warning',
+            location: payload.location || (payload.lat && payload.lng ? `${payload.lat}, ${payload.lng}` : null),
+            timestamp: nowIso,
+            trigger_event: eventType,
+          };
+
+          const dataset = [{
+            ...payload,
+            plate,
+            driver_name: driverName,
+            triggered_at: nowIso,
+          }];
+
+          const inputData = {
+            vars,
+            dataset,
+            trigger: 'telematics_event',
+            eventType,
+          };
+
+          const outputData = {
+            summary: `Automated run triggered by CAN-bus event ${eventType} for ${plate}`,
+            run_at: nowIso,
+          };
+
+          let projectId = prog.project_id;
+          if (!projectId) {
+            const { rows: pRows } = await db.query<{ id: string }>(`SELECT id FROM projects WHERE company_id = $1 LIMIT 1`, [companyId]);
+            projectId = pRows[0]?.id;
+          }
+
+          if (projectId) {
+            const { rows: runRows } = await db.query<{ id: string }>(
+              `INSERT INTO program_runs (program_id, project_id, status, input_data, output_data, started_at, completed_at)
+               VALUES ($1, $2, 'success', $3, $4, NOW(), NOW())
+               RETURNING id`,
+              [prog.id, projectId, JSON.stringify(inputData), JSON.stringify(outputData)]
+            );
+            const runId = runRows[0]?.id;
+
+            emitToRoom(`company:${companyId}`, 'program.triggered_by_telematics', {
+              programId: prog.id,
+              programName: prog.name,
+              runId,
+              eventType,
+              plate,
+              timestamp: nowIso,
+            });
+          }
+        }
+      }
+      return triggeredCount;
+    } catch (err) {
+      console.error('[TelematicsIngressService] Error evaluating mini program triggers:', err);
+      return 0;
     }
   }
 

@@ -5,16 +5,17 @@
 // registry can point renderers directly at these components without a circular
 // import. These read/write the shared runtime via useRuntime().
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect, useCallback } from 'react';
 import DOMPurify from 'dompurify';
 import {
-  UploadCloud, Loader2, RotateCcw, Download, Copy, Check, FolderOpen, FileText, Trash2, Plus,
+  UploadCloud, Loader2, RotateCcw, Download, Copy, Check, FolderOpen, FileText, Trash2, Plus, Activity,
 } from 'lucide-react';
 import type {
-  FileInputBlock, PasteInputBlock, TableBlock, ExportBlock, CopyBlock,
+  FileInputBlock, PasteInputBlock, TelematicsSourceBlock, TableBlock, ExportBlock, CopyBlock,
   DocumentBlock, TextBlock, FormBlock, RecordsBlock, TsvOutputBlock, DropdownBlock, Row,
 } from '@/lib/miniProgram/blocks';
 import { useRuntime, resolvePlaceholders } from '@/lib/miniProgram/runtime';
+import { fleetApi } from '@/lib/api/fleet.api';
 import { parseFilesToDataset, parsePaste } from '@/lib/programBuilder/parse';
 import { saveRows, type AnyFormat } from '@/lib/programBuilder/exporter';
 import { pickFolder, downloadBlob, saveBlob, supportsFolderSave, type FolderTarget } from '@/lib/miniProgram/fileSaver';
@@ -91,6 +92,124 @@ export function PasteInputView({ block }: { block: PasteInputBlock }) {
     </div>
   );
 }
+
+export function TelematicsSourceView({ block }: { block: TelematicsSourceBlock }) {
+  const rt = useRuntime();
+  const [loading, setLoading] = useState(false);
+  const [lastRefreshed, setLastRefreshed] = useState<string | null>(null);
+
+  const rows = rt.state.inputs[block.id] || rt.result.outputOf[block.id] || [];
+
+  const modeLabels: Record<string, string> = {
+    fleet_vitals_live: 'Live Fleet Vitals',
+    fuel_and_idle_history: 'Fuel & Idle History',
+    driver_safety_leaderboard: 'Driver Safety Leaderboard',
+    dtc_fault_log: 'DTC Fault Log',
+  };
+
+  const fetchTelematics = useCallback(async () => {
+    setLoading(true);
+    try {
+      let data: Row[] = [];
+      if (block.dataMode === 'fleet_vitals_live') {
+        const snap = await fleetApi.telematics();
+        data = snap.vehicles.map((v) => ({
+          vehicle_id: v.id,
+          plate: v.plate,
+          driver_name: v.driver_name,
+          speed_kmh: v.speed_kmh,
+          fuel_pct: v.fuel_pct,
+          rpm: v.rpm,
+          is_idling: v.is_idling,
+          idle_duration_min: v.idle_duration_min,
+          odometer_km: v.odometer_km,
+          tachograph_mode: v.tachograph_mode || 'available',
+        }));
+      } else if (block.dataMode === 'fuel_and_idle_history') {
+        data = (await fleetApi.getFuelAndIdleStats(block.timeRange)) as unknown as Row[];
+      } else if (block.dataMode === 'driver_safety_leaderboard') {
+        data = (await fleetApi.getSafetyLeaderboard(block.timeRange)) as unknown as Row[];
+      } else if (block.dataMode === 'dtc_fault_log') {
+        data = (await fleetApi.getDtcFaultLog(block.timeRange)) as unknown as Row[];
+      }
+
+      if (block.vehicleFilter?.trim()) {
+        const query = block.vehicleFilter.trim().toLowerCase();
+        data = data.filter((r) => String(r.plate || '').toLowerCase().includes(query));
+      }
+
+      if (block.limit && block.limit > 0) {
+        data = data.slice(0, block.limit);
+      }
+
+      rt.setInput(block.id, data);
+      setLastRefreshed(new Date().toLocaleTimeString());
+    } catch (err) {
+      console.error('[TelematicsSourceView] Error fetching telematics:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [block.dataMode, block.id, block.limit, block.timeRange, block.vehicleFilter, rt]);
+
+  // Auto-fetch on mount if not yet populated
+  useEffect(() => {
+    if (!rt.state.inputs[block.id]) {
+      void fetchTelematics();
+    }
+  }, [block.id, fetchTelematics, rt.state.inputs]);
+
+  return (
+    <div className="saas-card !p-4 border-2 border-slate-200 dark:border-slate-800 space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <Activity className="w-4 h-4" />
+          </div>
+          <div>
+            <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
+              {block.label || 'Fleet Telematics'}
+            </h4>
+            <div className="flex items-center gap-2 text-xs text-gray-500">
+              <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                {modeLabels[block.dataMode] || block.dataMode}
+              </span>
+              <span>•</span>
+              <span>Range: {block.timeRange}</span>
+              {block.vehicleFilter && (
+                <>
+                  <span>•</span>
+                  <span>Filter: {block.vehicleFilter}</span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void fetchTelematics()}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-dark-border bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-xs font-medium text-gray-700 dark:text-gray-200 transition disabled:opacity-50"
+        >
+          {loading ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-500" />
+          ) : (
+            <RotateCcw className="w-3.5 h-3.5 text-gray-500" />
+          )}
+          <span>{loading ? 'Fetching...' : 'Refresh Telematics'}</span>
+        </button>
+      </div>
+
+      <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 pt-2 border-t border-gray-100 dark:border-dark-border/40">
+        <span>
+          <strong className="text-gray-700 dark:text-gray-200">{rows.length}</strong> records ready for downstream blocks
+        </span>
+        {lastRefreshed && <span>Refreshed at {lastRefreshed}</span>}
+      </div>
+    </div>
+  );
+}
+
 
 // ── Table ─────────────────────────────────────────────────────────────────────
 

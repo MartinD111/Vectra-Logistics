@@ -16,7 +16,7 @@ import {
 } from '@/lib/workspaceEngine';
 import { DynamicBlockView } from '@/components/miniProgram/DynamicBlockView';
 import {
-  TextView, FileInputView, PasteInputView, TableView, ExportView, CopyView,
+  TextView, FileInputView, PasteInputView, TelematicsSourceView, TableView, ExportView, CopyView,
   DocumentView, FormView, RecordsView, TsvOutputView, DropdownView,
 } from '@/components/miniProgram/miniProgramBlockViews';
 
@@ -48,6 +48,7 @@ const Invisible: Renderer = () => null;
 const entries: Record<Exclude<BlockKind, 'plugin'>, WorkspaceBlockPlugin<Block, MiniProgramCtx>> = {
   'file-input': entry('file-input', ({ block }) => <FileInputView block={block as Extract<Block, { kind: 'file-input' }>} />),
   'paste-input': entry('paste-input', ({ block }) => <PasteInputView block={block as Extract<Block, { kind: 'paste-input' }>} />),
+  'telematics-source': entry('telematics-source', ({ block }) => <TelematicsSourceView block={block as Extract<Block, { kind: 'telematics-source' }>} />),
   'form': entry('form', ({ block }) => <FormView block={block as Extract<Block, { kind: 'form' }>} />),
   'dropdown': entry('dropdown', ({ block }) => <DropdownView block={block as Extract<Block, { kind: 'dropdown' }>} />),
   'columns': entry('columns', Invisible),

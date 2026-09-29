@@ -70,6 +70,18 @@ export async function evaluateAsync(blocks: Block[], state: RuntimeState, option
       switch (block.kind) {
         case 'file-input':
         case 'paste-input': current = state.inputs[block.id] ?? []; break;
+        case 'telematics-source': {
+          let rows = state.inputs[block.id] ?? [];
+          if (block.vehicleFilter?.trim()) {
+            const q = block.vehicleFilter.trim().toLowerCase();
+            rows = rows.filter((r) => String(r.plate || '').toLowerCase().includes(q));
+          }
+          if (block.limit && block.limit > 0) {
+            rows = rows.slice(0, block.limit);
+          }
+          current = rows;
+          break;
+        }
         case 'columns': current = block.columns.length ? projectColumns(input, block.columns) : input; break;
         case 'code': current = block.code.trim() ? await customCode(rowCodeSource(block.code), input) : input; break;
         case 'transform':

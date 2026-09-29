@@ -10,6 +10,8 @@ import { FilterBar } from '@/components/dashboard/FilterBar';
 import { RoadblocksBanner, RoadblockItem } from '@/components/dashboard/RoadblocksBanner';
 import { ProjectSummaryGrid, ProjectSummary } from '@/components/dashboard/ProjectSummaryGrid';
 import { InspectorDrawer } from '@/components/dashboard/InspectorDrawer';
+import { FleetHealthWidget } from '@/components/dashboard/FleetHealthWidget';
+import { FleetAiAnalytics } from '@/components/dashboard/FleetAiAnalytics';
 
 function DashboardContent() {
   const searchParams = useSearchParams();
@@ -119,12 +121,16 @@ function DashboardContent() {
         </div>
 
         {!isCustomerView && (
-          <RoadblocksBanner 
-            items={roadblocks} 
-            onApprove={(id) => handleAction(id, 'Approve')}
-            onRetry={(id) => handleAction(id, 'Retry')}
-            onResolve={(id) => handleAction(id, 'Resolve')}
-          />
+          <>
+            <FleetHealthWidget />
+            <FleetAiAnalytics />
+            <RoadblocksBanner 
+              items={roadblocks} 
+              onApprove={(id) => handleAction(id, 'Approve')}
+              onRetry={(id) => handleAction(id, 'Retry')}
+              onResolve={(id) => handleAction(id, 'Resolve')}
+            />
+          </>
         )}
 
         {isLoading ? (

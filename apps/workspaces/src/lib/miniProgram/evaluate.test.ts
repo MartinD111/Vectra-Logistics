@@ -70,3 +70,49 @@ test('plugin output and variables feed subsequent transforms', async () => {
   });
   assert.deepEqual(result.final, [{ quantity: 5, currency: 'EUR' }]);
 });
+
+test('telematics-source block produces rows and feeds downstream columns and transform blocks', async () => {
+  const telematicsBlock = {
+    id: 'telematics-1',
+    kind: 'telematics-source',
+    label: 'Fleet Telematics',
+    dataMode: 'fleet_vitals_live',
+    timeRange: 'last_24h',
+    vehicleFilter: 'TRUCK',
+    limit: 10,
+  } as Block;
+
+  const mockRows = [
+    { plate: 'LJ-TRUCK-01', speed_kmh: 82, fuel_pct: 64, is_idling: false },
+    { plate: 'ZG-VAN-99', speed_kmh: 0, fuel_pct: 12, is_idling: true },
+    { plate: 'MB-TRUCK-02', speed_kmh: 75, fuel_pct: 45, is_idling: false },
+  ];
+
+  const inputState = {
+    ...emptyRuntimeState(),
+    inputs: {
+      'telematics-1': mockRows,
+    },
+  };
+
+  const result = await evaluateAsync(
+    [
+      telematicsBlock,
+      {
+        id: 'filter-cols',
+        kind: 'columns',
+        columns: [
+          { key: 'plate', label: 'Plate', type: 'text', included: true },
+          { key: 'speed_kmh', label: 'Speed', type: 'number', included: true },
+        ],
+      } as Block,
+    ],
+    inputState
+  );
+
+  assert.equal(result.outputOf['telematics-1'].length, 2);
+  assert.equal(result.final[0].Plate, 'LJ-TRUCK-01');
+  assert.equal(result.final[0].Speed, 82);
+  assert.equal(result.final[1].Plate, 'MB-TRUCK-02');
+  assert.equal(result.final[1].Speed, 75);
+});

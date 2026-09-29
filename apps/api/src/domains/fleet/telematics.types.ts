@@ -92,22 +92,50 @@ export interface VehicleMaintenanceRow {
   service_type: 'A-Service' | 'B-Service' | 'C-Service' | string;
   target_odometer_km: number;
   status: 'upcoming' | 'due' | 'overdue' | 'completed' | string;
-  created_at: string | Date;
   updated_at: string | Date;
+}
+
+export interface FuelAndIdleStat {
+  vehicle_id: string;
+  plate: string;
+  driver_name: string;
+  total_distance_km: number;
+  fuel_consumed_liters: number;
+  idle_duration_min: number;
+  avg_consumption_l_100km: number;
+}
+
+export interface DtcFaultRecord {
+  id: string;
+  vehicle_id: string;
+  plate: string;
+  spn: number;
+  fmi: number;
+  code: string;
+  description: string;
+  severity: 'critical' | 'warning' | 'info';
+  occurred_at: string;
 }
 
 export interface DriverSafetyScorecard {
   driverId: string;
+  driver_id?: string;
   driverName?: string;
+  driver_name?: string;
   score: number;
-  tier?: 'excellent' | 'good' | 'fair' | 'high_risk';
-  eventsCount: {
+  safety_score?: number;
+  tier?: 'excellent' | 'good' | 'fair' | 'high_risk' | 'emerald' | 'blue' | 'amber' | 'red';
+  eventsCount?: {
     harshBraking: number;
     rapidAcceleration: number;
     speeding: number;
     idleProlonged: number;
   };
-  kmDriven: number;
+  harsh_braking_count?: number;
+  rapid_accel_count?: number;
+  speeding_duration_min?: number;
+  kmDriven?: number;
+  km_driven?: number;
 }
 
 export type AetrStatus = 'ok' | 'warning' | 'violation';

@@ -61,3 +61,22 @@ export const getDriverCompliance = asyncHandler(async (req: AuthRequest, res: Re
   res.status(200).json(compliance);
 });
 
+export const getFuelAndIdleStatsHandler = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const range = (req.query.range as string) || 'last_24h';
+  res.status(200).json(await telematicsService.getFuelAndIdleStats(companyId, range));
+});
+
+export const getSafetyLeaderboardHandler = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const range = (req.query.range as string) || 'last_30d';
+  res.status(200).json(await telematicsService.getSafetyLeaderboard(companyId, range));
+});
+
+export const getDtcFaultLogHandler = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const companyId = requireCompany(req);
+  const range = (req.query.range as string) || 'last_7d';
+  res.status(200).json(await telematicsService.getDtcFaultLog(companyId, range));
+});
+
+

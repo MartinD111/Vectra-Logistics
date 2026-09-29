@@ -6,7 +6,7 @@
 
 import { Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
 import type {
-  Block, FileInputBlock, PasteInputBlock, FormBlock, FormField, ColumnsBlock, TransformBlock,
+  Block, FileInputBlock, PasteInputBlock, TelematicsSourceBlock, FormBlock, FormField, ColumnsBlock, TransformBlock,
   TableBlock, ExportBlock, CopyBlock, DocumentBlock, RecordsBlock, TextBlock, FileType, ExportFormat,
   CodeBlock, TsvOutputBlock, DropdownBlock, DataSourceRef,
 } from '@/lib/miniProgram/blocks';
@@ -28,6 +28,7 @@ export function BlockSettings({ block, allBlocks, onChange }: { block: Block; al
     case 'text': return <TextSettings block={block} patch={patch} />;
     case 'file-input': return <FileInputSettings block={block} patch={patch} />;
     case 'paste-input': return <PasteSettings block={block} patch={patch} />;
+    case 'telematics-source': return <TelematicsSourceSettings block={block} patch={patch} />;
     case 'form': return <FormSettings block={block} patch={patch} />;
     case 'columns': return <div className="space-y-3">{sourcePicker}<ColumnsSettings block={block} patch={patch} sample={incoming} /></div>;
     case 'transform': return <div className="space-y-3">{sourcePicker}<TransformSettings block={block} patch={patch} columns={availableColumns} /></div>;
@@ -109,6 +110,60 @@ function PasteSettings({ block, patch }: P<PasteInputBlock>) {
         </select>
       </Field>
       <Check label="First line is a header" checked={block.hasHeader} onChange={(v) => patch({ hasHeader: v })} />
+    </div>
+  );
+}
+
+function TelematicsSourceSettings({ block, patch }: P<TelematicsSourceBlock>) {
+  return (
+    <div className="space-y-3">
+      <Field label="Label">
+        <input className="saas-input !py-2 text-sm" value={block.label} onChange={(e) => patch({ label: e.target.value })} />
+      </Field>
+      <Field label="Data Query Mode">
+        <select
+          className="saas-input !py-2 text-sm"
+          value={block.dataMode}
+          onChange={(e) => patch({ dataMode: e.target.value as TelematicsSourceBlock['dataMode'] })}
+        >
+          <option value="fleet_vitals_live">Live Fleet Vitals (Speed, Fuel, RPM, Idle)</option>
+          <option value="fuel_and_idle_history">Historical Fuel & Idle (Distance, Consumption, Idle)</option>
+          <option value="driver_safety_leaderboard">Driver Safety Scores (Braking, Accel, Score)</option>
+          <option value="dtc_fault_log">DTC Diagnostic Fault Log (Engine Codes, Severity)</option>
+        </select>
+      </Field>
+      <Field label="Time Range">
+        <select
+          className="saas-input !py-2 text-sm"
+          value={block.timeRange}
+          onChange={(e) => patch({ timeRange: e.target.value as TelematicsSourceBlock['timeRange'] })}
+        >
+          <option value="today">Today</option>
+          <option value="last_24h">Last 24 Hours</option>
+          <option value="last_7d">Last 7 Days</option>
+          <option value="last_30d">Last 30 Days</option>
+        </select>
+      </Field>
+      <Field label="Vehicle Filter (License Plate)">
+        <input
+          className="saas-input !py-2 text-sm"
+          placeholder="All vehicles, or e.g. LJ-TRUCK-01"
+          value={block.vehicleFilter ?? ''}
+          onChange={(e) => patch({ vehicleFilter: e.target.value })}
+        />
+      </Field>
+      <Field label="Row Limit">
+        <select
+          className="saas-input !py-2 text-sm"
+          value={block.limit ?? 100}
+          onChange={(e) => patch({ limit: Number(e.target.value) })}
+        >
+          <option value={50}>50 records</option>
+          <option value={100}>100 records</option>
+          <option value={250}>250 records</option>
+          <option value={500}>500 records</option>
+        </select>
+      </Field>
     </div>
   );
 }

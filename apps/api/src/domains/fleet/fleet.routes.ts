@@ -6,6 +6,7 @@ import {
 } from './fleet.controller';
 import {
   getTelematics, getDriversCompliance, getDriverCompliance,
+  getFuelAndIdleStatsHandler, getSafetyLeaderboardHandler, getDtcFaultLogHandler,
   calculateSpotQuote, listQuoteCities,
   listExceptions, createException, simulateException, resolveException,
 } from './dispatcher.controller';
@@ -51,6 +52,9 @@ router.get('/dispatch/outbox', listOutboxEventsHandler);
 router.get('/telematics', getTelematics);
 router.get('/telematics/compliance', getDriversCompliance);
 router.get('/telematics/compliance/:driverId', getDriverCompliance);
+router.get('/telematics/fuel-idle', getFuelAndIdleStatsHandler);
+router.get('/telematics/safety-leaderboard', getSafetyLeaderboardHandler);
+router.get('/telematics/dtc-faults', getDtcFaultLogHandler);
 router.get('/spot-quote/cities', listQuoteCities);
 router.post('/spot-quote', calculateSpotQuote);
 router.get('/exceptions', listExceptions);

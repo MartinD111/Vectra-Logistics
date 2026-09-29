@@ -6,6 +6,7 @@
 
 import { db } from '../../core/db';
 import { redisClient } from '../../core/db/redis';
+import { FuelAndIdleStat, DriverSafetyScorecard, DtcFaultRecord } from './telematics.types';
 
 // ── AETR / EC 561-2006 driving-hour limits (minutes) ─────────────────────────
 export const CONTINUOUS_LIMIT = 270; // 4.5 h driving → mandatory 45 min break
@@ -354,6 +355,125 @@ class TelematicsService {
         warnings,
       };
     });
+  }
+
+  async getFuelAndIdleStats(companyId: string, range = 'last_24h'): Promise<FuelAndIdleStat[]> {
+    const snapshot = await this.getSnapshot(companyId);
+    const vehicles = snapshot.vehicles;
+
+    let distanceFactor = 1;
+    if (range === 'today') distanceFactor = 0.8;
+    else if (range === 'last_7d') distanceFactor = 6.5;
+    else if (range === 'last_30d') distanceFactor = 28.0;
+
+    return vehicles.map((v, i) => {
+      const rand = mulberry32(hashString(companyId + v.id + 'fuel') + i * 997);
+      const baseDistance = 350 + Math.round(rand() * 250);
+      const distance = Math.round(baseDistance * distanceFactor);
+      const avgConsumption = 28.5 + Math.round(rand() * 60) / 10;
+      const fuelConsumed = Math.round((distance * avgConsumption) / 100);
+      const idleMin = v.is_idling
+        ? Math.max(v.idle_duration_min || 0, Math.round(15 + rand() * 45))
+        : Math.round(rand() * 30 * distanceFactor);
+
+      return {
+        vehicle_id: v.id,
+        plate: v.plate,
+        driver_name: v.driver_name,
+        total_distance_km: distance,
+        fuel_consumed_liters: fuelConsumed,
+        idle_duration_min: idleMin,
+        avg_consumption_l_100km: avgConsumption,
+      };
+    });
+  }
+
+  async getSafetyLeaderboard(companyId: string, _range = 'last_30d'): Promise<DriverSafetyScorecard[]> {
+    const { rows: drivers } = await db.query<{ id: string; name: string }>(
+      `SELECT id, name FROM drivers WHERE company_id = $1 ORDER BY name ASC`,
+      [companyId],
+    );
+
+    const driverList = drivers.length > 0
+      ? drivers
+      : DEMO_DRIVERS.map((name, i) => ({ id: `demo-driver-${i}`, name }));
+
+    return driverList.map((d, i) => {
+      const rand = mulberry32(hashString(companyId + d.id + 'safety') + i * 1337);
+      const harshBraking = Math.round(rand() * 6);
+      const rapidAccel = Math.round(rand() * 5);
+      const speedingMin = Math.round(rand() * 18);
+      const score = Math.max(45, Math.min(100, Math.round(100 - (harshBraking * 4) - (rapidAccel * 3) - (speedingMin * 1.5))));
+      
+      let tier: 'emerald' | 'blue' | 'amber' | 'red' = 'emerald';
+      if (score >= 90) tier = 'emerald';
+      else if (score >= 75) tier = 'blue';
+      else if (score >= 60) tier = 'amber';
+      else tier = 'red';
+
+      const kmDriven = Math.round(1800 + rand() * 2400);
+
+      return {
+        driverId: d.id,
+        driver_id: d.id,
+        driverName: d.name,
+        driver_name: d.name,
+        score,
+        safety_score: score,
+        tier,
+        harsh_braking_count: harshBraking,
+        rapid_accel_count: rapidAccel,
+        speeding_duration_min: speedingMin,
+        kmDriven,
+        km_driven: kmDriven,
+        eventsCount: {
+          harshBraking,
+          rapidAcceleration: rapidAccel,
+          speeding: speedingMin,
+          idleProlonged: Math.round(rand() * 4),
+        },
+      };
+    }).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  }
+
+  async getDtcFaultLog(companyId: string, _range = 'last_7d'): Promise<DtcFaultRecord[]> {
+    const snapshot = await this.getSnapshot(companyId);
+    const vehicles = snapshot.vehicles;
+
+    const sampleCodes: Array<{ spn: number; fmi: number; code: string; desc: string; severity: 'critical' | 'warning' | 'info' }> = [
+      { spn: 100, fmi: 1, code: 'SPN 100 FMI 1', desc: 'Engine Oil Pressure extremely low', severity: 'critical' },
+      { spn: 110, fmi: 0, code: 'SPN 110 FMI 0', desc: 'Engine Coolant Temperature above normal operating range', severity: 'critical' },
+      { spn: 102, fmi: 2, code: 'SPN 102 FMI 2', desc: 'Boost Pressure sensor erratic data', severity: 'warning' },
+      { spn: 3226, fmi: 3, code: 'SPN 3226 FMI 3', desc: 'Aftertreatment Outlet NOx Sensor voltage above normal', severity: 'warning' },
+      { spn: 97, fmi: 3, code: 'SPN 97 FMI 3', desc: 'Water in Fuel Indicator active', severity: 'info' },
+      { spn: 175, fmi: 16, code: 'SPN 175 FMI 16', desc: 'Engine Oil Temperature high moderately severe', severity: 'warning' },
+    ];
+
+    const records: DtcFaultRecord[] = [];
+    vehicles.forEach((v, idx) => {
+      const rand = mulberry32(hashString(companyId + v.id + 'dtc') + idx * 789);
+      if (rand() > 0.3) {
+        const numFaults = Math.round(1 + rand() * 2);
+        for (let k = 0; k < numFaults; k++) {
+          const sample = sampleCodes[Math.floor(rand() * sampleCodes.length)];
+          const hoursAgo = Math.round(rand() * 72);
+          const date = new Date(Date.now() - hoursAgo * 3600 * 1000).toISOString();
+          records.push({
+            id: `dtc-${v.id}-${k}-${sample.spn}`,
+            vehicle_id: v.id,
+            plate: v.plate,
+            spn: sample.spn,
+            fmi: sample.fmi,
+            code: sample.code,
+            description: sample.desc,
+            severity: sample.severity,
+            occurred_at: date,
+          });
+        }
+      }
+    });
+
+    return records.sort((a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime());
   }
 }
 

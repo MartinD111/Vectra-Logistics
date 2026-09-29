@@ -19,6 +19,7 @@ export type BlockKind =
   // Inputs — set the runtime dataset / vars
   | 'file-input'
   | 'paste-input'
+  | 'telematics-source'
   | 'form'
   | 'dropdown'
   // Processing — read + rewrite the dataset
@@ -57,7 +58,7 @@ export interface DataSourceRef {
 }
 
 /** Block kinds whose output is a plain dataset other blocks can point `source` at. */
-export const ROW_PRODUCING_KINDS: BlockKind[] = ['file-input', 'paste-input', 'columns', 'transform', 'code'];
+export const ROW_PRODUCING_KINDS: BlockKind[] = ['file-input', 'paste-input', 'telematics-source', 'columns', 'transform', 'code'];
 
 // ── Input blocks ──────────────────────────────────────────────────────────────
 
@@ -79,6 +80,23 @@ export interface PasteInputBlock extends BlockBase {
   /** First pasted line is a header row. */
   hasHeader: boolean;
   placeholder?: string;
+}
+
+export type TelematicsDataMode =
+  | 'fleet_vitals_live'
+  | 'fuel_and_idle_history'
+  | 'driver_safety_leaderboard'
+  | 'dtc_fault_log';
+
+export type TelematicsTimeRange = 'today' | 'last_24h' | 'last_7d' | 'last_30d';
+
+export interface TelematicsSourceBlock extends BlockBase {
+  kind: 'telematics-source';
+  label: string;
+  dataMode: TelematicsDataMode;
+  timeRange: TelematicsTimeRange;
+  vehicleFilter?: string;
+  limit: number;
 }
 
 export type FormFieldType = 'text' | 'number' | 'date' | 'select' | 'checkbox' | 'textarea';
@@ -223,6 +241,7 @@ export interface PluginBlockInstance extends BlockBase {
 export type Block =
   | FileInputBlock
   | PasteInputBlock
+  | TelematicsSourceBlock
   | FormBlock
   | DropdownBlock
   | ColumnsBlock
@@ -290,6 +309,11 @@ export const BLOCK_REGISTRY: BlockDef[] = [
     kind: 'paste-input', group: 'input', title: 'Paste data', icon: 'ClipboardPaste',
     description: 'Paste rows copied from Excel or a table.',
     create: () => ({ id: uid(), kind: 'paste-input', label: 'Paste data', delimiter: 'auto', hasHeader: true }),
+  },
+  {
+    kind: 'telematics-source', group: 'input', title: 'Fleet Telematics', icon: 'Activity',
+    description: 'Query live fleet vitals, fuel and idle logs, driver safety scores, or engine DTCs.',
+    create: () => ({ id: uid(), kind: 'telematics-source', label: 'Fleet Telematics', dataMode: 'fleet_vitals_live', timeRange: 'last_24h', limit: 100 }),
   },
   {
     kind: 'form', group: 'input', title: 'Form', icon: 'TextCursorInput',
