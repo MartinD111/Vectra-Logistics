@@ -13,22 +13,19 @@ Platforma združuje:
 
 Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjenega, uporabnega programa, katerega rezultat je merljiv. Dispečerji lahko varno upravljajo tovore ob neprebojnem finančnem varovalu (credit-risk guard) ter z algoritemsko LTL konsolidacijo maksimizirajo izkoriščenost voznega parka in dobičkonosnost prevozov.
 
-## Current State: v14.0 Direct Fleet IoT & CAN-bus Telematics
+## Current State: v15.0 Automated Load Tendering Waterfall
 
-**Goal:** Neposredna obdelava J1939 telemetričnih tokov in CAN-bus podatkov za integracijo z AI Mini Programi, dispatch mapo in AETR tahografom.
+**Goal:** Automate sequential load offerings to carriers (waterfall) to reduce manual assignment effort, seamlessly integrating with existing EDI pipelines and the Spot Market fallback.
 
 **Target features:**
-- Webhook/MQTT ingestion za IoT naprave (Teltonika/Ruptela).
-- Avtomatizacija prihodov in odhodov (Geofence + speed 0).
-- Live ETA in telemetrija na Dispatch Mapi.
-- Maintenance (DTC kodi) in Driver Safety Scorecard.
-- Izpostavitev telemetrije kot Data Source in Triggerji za Mini Program Builder.
+- Dispatcher-selectable ranking criteria for the carrier waterfall.
+- Sequential EDI 204 tendering triggered by explicit EDI 990 rejects.
+- Automated fallback to the Spot Market (Timocom/Transporeon) and dispatcher alert on sequence exhaustion.
 
-*Zgodovina: Milestone v13.0 arhiviran 2026-09-28. Milestone v12.0 arhiviran 2026-09-28. Milestone v11.0 arhiviran 2026-09-27. Milestone v10.0 arhiviran 2026-09-05.*
+*Zgodovina: Milestone v14.0 arhiviran 2026-09-29. Milestone v13.0 arhiviran 2026-09-28. Milestone v12.0 arhiviran 2026-09-28. Milestone v11.0 arhiviran 2026-09-27.*
 
-## Next Milestone Goals (v15.0 Candidates)
+## Next Milestone Goals (v16.0 Candidates)
 
-- **Automated Load Tendering Waterfall**: Samodejno ponujanje tovorov prevoznikom glede na margin in trusted carrier score (EDI waterfall).
 - **Driver Mobile App MVP**: Native ali PWA aplikacija za voznike za chat in potrjevanje dokumentov (če ne uporabljamo EDI).
 
 ## Validated Foundations
@@ -56,6 +53,7 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - Interactive Consolidation Hub & Route Preview in Dispatch: Dedicated drawer in `/dispatch`, 3-tier capacity gauges, Leaflet detour comparisons with dashed indigo polylines, and sortable stop sequence editor (Phase 77).
 - LTL End-to-End Verification, Benchmarks & Playbook: Automated E2E test suite (`ltl.e2e.test.ts`), latency benchmark script (8.88 ms detour, 158.02 ms bundling), operational playbook (`LTL-CONSOLIDATION-PLAYBOOK.md`), and in-app `LtlPlaybookDrawer.tsx` (Phase 78).
 - Dynamic Spot Market Intelligence (SPOT-01 & SPOT-02): Encrypted multi-tenant credentials for Timocom & Transporeon (Phase 83), and live rate intelligence engine with Haversine 1.28x winding factor, European tariff curve, compounding equipment multipliers, parallel exchange aggregation, dual delta margin/arbitrage, three-tier status semaphore, 4h Redis caching, Postgres snapshots, and Control Tower drawer integration (Phase 84).
+- Direct Fleet IoT & CAN-bus Telematics (Milestone v14.0): Webhook/MQTT J1939 ingestion, real-time geofence autonomous stop progression, tachograph AETR compliance, driver safety scorecards, and mini-program integration (Phases 87-92).
 
 ## Historical Milestones
 
@@ -70,6 +68,10 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - v9.0 AI Project Programs & Dashboards — archived in `.planning/milestones/v9.0-*`.
 - v10.0 Carrier EDI, Direct Telematics & Dispatching Vertical Slice — archived in `.planning/milestones/v10.0-*`.
 - v11.0 Intelligent LTL Consolidation & Algorithmic Route Optimization — archived in `.planning/milestones/v11.0-*`.
+
+- v12.0 Spot Market Connectors & Exchange — archived in `.planning/milestones/v12.0-*`.
+- v13.0 Fleet Equipment & Driver Onboarding — archived in `.planning/milestones/v13.0-*`.
+- v14.0 Direct Fleet IoT & CAN-bus Telematics — archived in `.planning/milestones/v14.0-*`.
 
 ## Key Decisions
 
