@@ -1,60 +1,49 @@
-# Milestone v14.0 Roadmap: Direct Fleet IoT & CAN-bus Telematics
+# Milestone v15.0 Roadmap: Automated Load Tendering Waterfall
 
-| Phase | Title | Goal | Requirements | Status |
-|---|---|---|---|---|
-| **Phase 87** | Telemetry Ingress & Foundation | Setup webhook/MQTT ingestion pipeline and parse raw CAN-bus payloads. | ING-01 | Completed |
-| **Phase 88** | Live Dispatch Telemetry & Vitals | Display real-time fuel, RPM, and idle states on the active dispatch map and stream them. | TELE-01, TELE-02, TELE-03, ETA-02 | Completed |
-| **Phase 89** | Geofencing & Autonomous Stop Progression | Correlate telemetry with geofences to automate load arrivals and departures. | GEO-01, GEO-02, GEO-03, GEO-04 | Completed |
-| **Phase 90** | Driver Behavior & Diagnostic Intelligence | Aggregate CAN-bus events to generate safety scorecards and read DTC engine codes. | SAFE-01, SAFE-02, SAFE-03, DIAG-01, DIAG-02, DIAG-03 | Completed |
-| **Phase 91** | Advanced Compliance & ETA Engine | Dynamically recalculate ETAs and alert on tachograph/movement violations. | ING-02, ING-03, ETA-01 | Completed |
-| **Phase 92** | Mini Program Integration & Command Center | Expose all telematics data and events to the Mini Program Builder and AI Command Center. | TELE-04, PROG-01, PROG-02, PROG-03 | Completed |
+## Overview
+This roadmap outlines the phases to build the Automated Load Tendering Waterfall, spanning database updates, state machine integration with EDI, Spot Market fallback, and Control Tower observability.
 
-## Phase Details
-
-### Phase 87: Telemetry Ingress & Foundation
-**Goal:** Setup webhook/MQTT ingestion pipeline and parse raw CAN-bus payloads.
-**Requirements:** ING-01
+## Phase 93: Tendering Schema, Ranking Config & Bridge
+**Goal:** Setup DB extensions for EDI transaction correlation and configure dispatcher ranking criteria profiles bridging to the Python Ranking API.
+**Requirements:** `RANK-01`, `RANK-02`, `CORE-02`
 **Success Criteria:**
-1. System exposes a secure endpoint capable of receiving Teltonika/Ruptela payloads via HTTP/MQTT.
-2. Raw payloads are parsed, normalized into a standard telematics schema, and securely stored.
-3. Health check endpoints confirm active ingestion without packet loss.
+1. Database migration successfully adds `edi_204_transaction_id` and `edi_990_transaction_id` to `load_tenders` and ranking criteria props to collection records.
+2. Dispatcher can select from pre-configured ranking presets (Balanced, Cost, Reliability) which successfully retrieve correctly weighted ordered candidates from the Python Matching Engine API.
+3. Outbound EDI 204 Original (`00`) generation is programmatically triggered when a new `load_tenders` record is inserted with `status = 'offered'`.
 
-### Phase 88: Live Dispatch Telemetry & Vitals
-**Goal:** Display real-time fuel, RPM, and idle states on the active dispatch map and stream them.
-**Requirements:** TELE-01, TELE-02, TELE-03, ETA-02
+## Phase 94: Closed-Loop EDI Cascade & Atomic Transitions
+**Goal:** Intercept inbound EDI 990 rejections to atomically cascade the waterfall, auto-dispatch EDI 204 cancellations, and harden concurrency controls.
+**Requirements:** `CORE-01`, `CORE-03`, `CORE-04`
 **Success Criteria:**
-1. Dispatch map overlays live fuel and RPM data dynamically over vehicle markers.
-2. Dispatcher receives a notification when a vehicle idles beyond the configured threshold.
-3. System efficiently streams real-time consumption rates via WebSockets to connected clients.
+1. Inbound EDI 990 decline (`D`) instantly aborts the active BullMQ timeout job and immediately offers the load to the next ranked carrier (triggering EDI 204).
+2. Outbound EDI 204 Cancellation (`01`) is correctly transmitted to any carrier whose tender times out or is force-cancelled.
+3. Atomic `UPDATE ... RETURNING *` guarantees block concurrent race conditions (e.g., late EDI 990 Accept vs BullMQ timeout).
 
-### Phase 89: Geofencing & Autonomous Stop Progression
-**Goal:** Correlate telemetry with geofences to automate load arrivals and departures.
-**Requirements:** GEO-01, GEO-02, GEO-03, GEO-04
+## Phase 95: Tendering Intelligence, Semaphores & Edge-cases
+**Goal:** Implement Epsilon exploration, Urgency-Adaptive timeouts, Credit-Risk invariant re-checks, and post-exhaustion rate bumping.
+**Requirements:** `RANK-03`, `RANK-04`, `FALL-03`, `FALL-04`
 **Success Criteria:**
-1. Loads are automatically transitioned to "Arrived" when entering a destination geofence and speed drops to 0.
-2. Loads transition to "Departed" upon geofence exit and route speed resumption.
-3. Dispatch is immediately alerted if movement occurs outside the planned corridor or yard geofence.
+1. `Tender Response Time (TRT)` timeout window is dynamically calculated based on proximity to scheduled pickup.
+2. Epsilon-greedy exploration ($\epsilon = 0.10$) randomly promotes lower-ranked carriers during ranking to prevent starvation.
+3. The client's Credit-Risk status is synchronously evaluated before finalizing a carrier acceptance, halting assignment and issuing an alert if deteriorated.
+4. On sequence exhaustion, target rate is escalated (e.g. +5%) and a re-tender cycle initiated prior to spot market release.
 
-### Phase 90: Driver Behavior & Diagnostic Intelligence
-**Goal:** Aggregate CAN-bus events to generate safety scorecards and read DTC engine codes.
-**Requirements:** SAFE-01, SAFE-02, SAFE-03, DIAG-01, DIAG-02, DIAG-03
+## Phase 96: Spot Market Auto-Fallback & Exhaustion Pipeline
+**Goal:** Gracefully handle waterfall exhaustion by auto-posting to the Spot Market (subject to margin semaphore) and emitting high-urgency alerts.
+**Requirements:** `FALL-01`, `FALL-02`, `FALL-05`, `UI-02`
 **Success Criteria:**
-1. System correctly parses and logs harsh braking and rapid acceleration events.
-2. Dispatchers receive high-priority system alerts for severe DTC engine warnings.
-3. A safety scorecard is generated per driver and maintenance logs are automatically tracked by odometer.
+1. Sequence exhaustion routes the load to the Timocom/Transporeon spot exchange adapters.
+2. The dynamic rate intelligence margin gate synchronously blocks publishing and flags for manual review if the current spot market pricing is unfavorable.
+3. High-priority alerts (WebSocket, audio chime, and email) are fired exclusively on exhaustion or margin violation events.
+4. Non-EDI carriers receive an interactive Microsoft Graph email dispatch packet with clickable, cryptographic Accept/Decline web buttons in lieu of EDI.
 
-### Phase 91: Advanced Compliance & ETA Engine
-**Goal:** Dynamically recalculate ETAs and alert on tachograph/movement violations.
-**Requirements:** ING-02, ING-03, ETA-01
+## Phase 97: Control Tower Waterfall Observability & Manual Overrides
+**Goal:** Provide dispatchers with real-time visual tracking of the waterfall audit trail and manual intervention controls in the UI.
+**Requirements:** `CORE-05`, `UI-01`
 **Success Criteria:**
-1. Dispatch is alerted if a truck moves without a valid driver card inserted.
-2. Dispatch is alerted if engine activity is detected during a designated "Rest" period.
-3. Live ETAs on active loads are recalculated based on actual vehicle speed and remaining AETR driving time.
+1. `TenderDetailDrawer` visually renders a chronological audit timeline of the waterfall, displaying carrier rank, response elapsed time, and EDI transmission status.
+2. Dispatchers can manually force a timeout on a lagging carrier, bumping the waterfall to the next candidate instantly.
+3. Dispatchers can manually extend a timeout window or withdraw an active tender entirely, resetting the state machine safely.
 
-### Phase 92: Mini Program Integration & Command Center
-**Goal:** Expose all telematics data and events to the Mini Program Builder and AI Command Center.
-**Requirements:** TELE-04, PROG-01, PROG-02, PROG-03
-**Success Criteria:**
-1. Users can query telemetry and driver scores via a new Mini Program Data Source Block.
-2. Users can trigger Mini Programs natively from CAN-bus events (e.g., severe DTC alert).
-3. AI Command Center features a Fleet Health Widget and can generate AI charts from fleet health datasets.
+## Completed Phases
+*(None)*

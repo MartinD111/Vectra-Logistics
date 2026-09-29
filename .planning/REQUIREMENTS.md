@@ -1,56 +1,42 @@
-# Milestone v14.0 Requirements
-**Direct Fleet IoT & CAN-bus Telematics**
+# Milestone v15.0 Requirements
 
-## 1. Telemetry & Vitals (TELE)
-- [x] **TELE-01**: System streams real-time fuel level and consumption rates.
-- [x] **TELE-02**: Dispatch map displays live engine RPM tracking.
-- [x] **TELE-03**: System triggers an alert when the engine is idling beyond a configured threshold.
-- [ ] **TELE-04**: Command Center provides a Fleet Health Widget summarizing active DTCs, low fuel, and fleet-wide idle times.
+## Active Requirements
 
-## 2. Driver Behavior & Safety (SAFE)
-- [ ] **SAFE-01**: System detects and logs harsh braking events from CAN-bus data.
-- [ ] **SAFE-02**: System detects and logs rapid acceleration events from CAN-bus data.
-- [ ] **SAFE-03**: System generates a driver safety scorecard based on aggregated CAN-bus events.
+### Core Tendering State Machine (CORE)
+- [ ] **CORE-01**: System executes atomic offer, accept, reject, and expire state transitions for load tenders, preventing double-booking race conditions.
+- [ ] **CORE-02**: System automatically transmits outbound EDI 204 Original (`00`) to the selected carrier upon entering the `offered` state.
+- [ ] **CORE-03**: System processes inbound EDI 990 Rejects (`D`) and instantly cascades to the next ranked carrier, cancelling the pending timeout job.
+- [ ] **CORE-04**: System automatically transmits an EDI 204 Cancellation (`01`) to a carrier if their tender times out, is force-timed-out, or is manually withdrawn.
+- [ ] **CORE-05**: Dispatcher can manually force a timeout, extend a timeout (+15/30 min), or withdraw an active tender via the Control Tower UI.
 
-## 3. Maintenance & Diagnostics (DIAG)
-- [ ] **DIAG-01**: System reads and decodes Diagnostic Trouble Codes (DTCs) from the engine.
-- [ ] **DIAG-02**: System triggers high-priority alerts to dispatchers for severe engine warnings.
-- [ ] **DIAG-03**: System automatically logs maintenance records based on odometer readings.
+### Dispatcher Ranking & Intelligence (RANK)
+- [ ] **RANK-01**: Dispatcher can select a ranking profile preset (Balanced, Cost, Reliability, Speed, Custom) for a load, persisting the criteria on the load record.
+- [ ] **RANK-02**: System ranks eligible carriers synchronously using the Python Matching Engine API, applying the selected ranking profile weights.
+- [ ] **RANK-03**: System applies Epsilon-greedy exploration to carrier ranking to ensure new or lower-ranked carriers receive occasional evaluation volume.
+- [ ] **RANK-04**: System automatically scales the Tender Response Time (TRT) timeout window dynamically based on the urgency of the scheduled pickup time (Adaptive TRT).
 
-## 4. Geofencing & Stop Automation (GEO)
-- [x] **GEO-01**: System triggers alerts when a vehicle enters or exits a yard geofence with the engine running.
-- [x] **GEO-02**: System alerts dispatch if CAN-bus movement is detected outside the planned route corridor.
-- [x] **GEO-03**: System automatically marks a load stop as "Arrived" when entering a destination geofence with zero speed.
-- [x] **GEO-04**: System automatically marks a load stop as "Departed" when exiting a destination geofence and resuming route speed.
+### Fallback & Protection (FALL)
+- [ ] **FALL-01**: System auto-publishes the load to spot exchanges (Timocom/Transporeon) upon waterfall sequence exhaustion, if enabled.
+- [ ] **FALL-02**: System enforces a synchronous margin semaphore gate before spot publishing, blocking the load and flagging for review if margin is unfavorable.
+- [ ] **FALL-03**: System synchronously re-evaluates the client credit-risk semaphore before accepting a tender, blocking assignment if credit has deteriorated.
+- [ ] **FALL-04**: System executes an automated post-exhaustion rate escalation (e.g., +5%) and re-tenders to Tier 1 carriers before proceeding to spot market fallback.
+- [ ] **FALL-05**: System emits high-urgency notifications (WebSocket, audio chime, and outbox) to dispatchers for margin violations or waterfall exhaustion events.
 
-## 5. Ingress & Compliance (ING)
-- [x] **ING-01**: System exposes a unified webhook/MQTT endpoint to ingest raw CAN-bus payloads from European telematics hardware.
-- [ ] **ING-02**: System alerts dispatch if vehicle movement is detected without an active tachograph driver card.
-- [ ] **ING-03**: System alerts dispatch if engine activity occurs while the tachograph is set to "Break/Rest" mode.
+### UI & Observability (UI)
+- [ ] **UI-01**: Dispatcher can view a step-by-step visual waterfall audit timeline in the Control Tower, including carrier rank, elapsed response time, and exact EDI control numbers.
+- [ ] **UI-02**: System sends an interactive Outlook email dispatch packet with cryptographically signed single-use Accept/Decline action buttons as a fallback for non-EDI carriers.
 
-## 6. Live Dispatch & ETA (ETA)
-- [ ] **ETA-01**: System dynamically recalculates load ETAs based on live CAN-bus speed and AETR remaining drive time.
-- [x] **ETA-02**: Dispatch map overlays live vehicle vitals (Fuel, RPM, Score) onto the active route view.
-
-## 7. Mini Programs & Automations (PROG)
-- [ ] **PROG-01**: Add a data source block to the Mini Program Builder to query historical telemetry, fuel usage, and driver scores.
-- [ ] **PROG-02**: Allow specific CAN-bus events (Severe DTC codes, geofence entry, tachograph violations) to act as triggers that automatically execute a Mini Program.
-- [ ] **PROG-03**: Expose fleet health and driver score datasets to the AI Command Center for custom AI-generated charts and reports.
+## Future Requirements
+*(None explicitly deferred for this milestone)*
 
 ## Out of Scope
-- Direct control over vehicle engine functions (e.g., remote engine kill switch or remote diagnostics clearing) is out of scope for safety and liability reasons.
+- **Simultaneous Broadcast to Contract Carriers**: Ruins carrier trust; broadcast is strictly reserved for the external Spot Market.
+- **Unconstrained Spot Market Dumping**: Automated spot publishing without dynamic margin validation is strictly prohibited to prevent financial losses.
+- **Black-Box Ranking UI**: Dispatchers must always be able to view explainable sub-score breakdowns (Cost, On-Time, Acceptance) for carrier selection.
 
 ## Traceability
-
-| Requirement | Phase |
-|---|---|
-| TELE-01, TELE-02, TELE-03 | Phase 88 |
-| TELE-04 | Phase 92 |
-| SAFE-01, SAFE-02, SAFE-03 | Phase 90 |
-| DIAG-01, DIAG-02, DIAG-03 | Phase 90 |
-| GEO-01, GEO-02, GEO-03, GEO-04 | Phase 89 |
-| ING-01 | Phase 87 |
-| ING-02, ING-03 | Phase 91 |
-| ETA-01 | Phase 91 |
-| ETA-02 | Phase 88 |
-| PROG-01, PROG-02, PROG-03 | Phase 92 |
+- **Phase 93**: `RANK-01`, `RANK-02`, `CORE-02`
+- **Phase 94**: `CORE-01`, `CORE-03`, `CORE-04`
+- **Phase 95**: `RANK-03`, `RANK-04`, `FALL-03`, `FALL-04`
+- **Phase 96**: `FALL-01`, `FALL-02`, `FALL-05`, `UI-02`
+- **Phase 97**: `CORE-05`, `UI-01`
