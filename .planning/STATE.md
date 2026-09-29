@@ -15,14 +15,14 @@ progress:
 # Current State
 **Milestone:** v14.0 Direct Fleet IoT & CAN-bus Telematics
 **Active Phase:** Phase 90 (Driver Behavior & Diagnostic Intelligence)
-**Status:** In Progress (Context Gathered, Ready for Planning)
+**Status:** In Progress (Phase 90 Planned)
 
 ## Context
-Phase 89 (Geofencing & Autonomous Stop Progression) completed successfully. Phase 90 (Driver Behavior & Diagnostic Intelligence) context discussion concluded with user alignment on:
-1. Normalized 0–100 driver safety scorecards with active load driver attribution (SAFE-01, SAFE-02, SAFE-03).
-2. Standard European J1939 & OBD-II diagnostic dictionary with 3-tier severity and real-time Exception Radar critical escalation (DIAG-01, DIAG-02).
-3. Automated odometer milestone maintenance logs (A, B, C-Service) with proactive warnings (DIAG-03).
-4. Multi-surface UI integration across Dispatch Map drawer, Fleet Diagnostics table, and Exception Radar.
+Phase 89 (Geofencing & Autonomous Stop Progression) completed successfully. Phase 90 (Driver Behavior & Diagnostic Intelligence) plans created. Phase 91 (Advanced Compliance & ETA Engine) context discussion concluded with user alignment on:
+1. Missing tachograph driver card detection with dwell filtering (>5 km/h for >15s) and active load driver validation (ING-02).
+2. Rest/break period protection differentiating between critical movement violations and prolonged stationary idle warnings (ING-03).
+3. Dynamic ETA recalculation engine incorporating rolling CAN-bus speed and mandatory AETR 45m / 11h rest stacking (ETA-01).
+4. Multi-surface dispatch visibility across Exception Radar, Dispatch Map drawer with tachograph pills, and Redis 15-minute alert throttling.
 
 ## Workstreams
 *None*
