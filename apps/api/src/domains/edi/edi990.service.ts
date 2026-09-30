@@ -7,6 +7,12 @@ import { Generate990Dto, Edi990ParsedDocument, EdiValidationResult } from './edi
 import { CollectionRecordRow } from '../records/records.types';
 import { carrierRankingService } from '../tendering/carrier-ranking.service';
 import { dispatchPacketService } from '../tendering/dispatch-packet.service';
+import { db } from '../../core/db';
+import { LoadTender } from '../tendering/tendering.types';
+import { waterfallTenderingService } from '../tendering/waterfall.service';
+import { cancelTenderTimeout } from '../../workers/tenderingTimeout.worker';
+import { emitToRoom } from '../../core/realtime/bus';
+
 
 export class Edi990Service {
   /**
@@ -60,37 +66,42 @@ export class Edi990Service {
     const currentLifecycleStatus = (loadProps.status as string) || 'draft';
     const nowIso = new Date().toISOString();
 
-    let newTenderStatus: 'accepted' | 'declined' = 'accepted';
+    const { rows: activeTenders } = await db.query<LoadTender>(
+      `SELECT * FROM load_tenders
+       WHERE company_id = $1 AND load_id = $2 AND (carrier_scac = $3 OR carrier_id = $4) AND status = 'offered'
+       ORDER BY rank_order DESC LIMIT 1`,
+      [companyId, load.id, carrierScac, loadProps.carrier || null]
+    );
+    let targetTender = activeTenders[0] || null;
+    let isLateResponse = false;
+
+    if (!targetTender) {
+      const { rows: historyTenders } = await db.query<LoadTender>(
+        `SELECT * FROM load_tenders
+         WHERE company_id = $1 AND load_id = $2 AND (carrier_scac = $3 OR carrier_id = $4)
+         ORDER BY rank_order DESC, created_at DESC LIMIT 1`,
+        [companyId, load.id, carrierScac, loadProps.carrier || null]
+      );
+      targetTender = historyTenders[0] || null;
+      isLateResponse = Boolean(targetTender);
+    }
+
+    let newTenderStatus: 'accepted' | 'declined' | 'counter_offered' = 'accepted';
     let updatedLifecycleStatus = currentLifecycleStatus;
 
     if (actionCode === 'A') {
       newTenderStatus = 'accepted';
-      // Advance load lifecycle to assigned if currently draft
-      if (currentLifecycleStatus === 'draft') {
-        updatedLifecycleStatus = 'assigned';
-      }
-    } else {
+    } else if (actionCode === 'D') {
       newTenderStatus = 'declined';
+    } else if (actionCode === 'C') {
+      newTenderStatus = 'counter_offered';
     }
 
-    // Update load collection record
-    const updatedLoad = await recordsRepository.updateRecord(load.id, companyId, {
-      props: {
-        ...loadProps,
-        status: updatedLifecycleStatus,
-        tender_status: newTenderStatus,
-        tender_carrier_scac: carrierScac,
-        tender_response_at: nowIso,
-        tender_rejection_reason: actionCode === 'D' ? remarks : null,
-      },
-    });
-
-    // Store in edi_transactions audit table
     const transaction = await ediRepository.createTransaction({
       company_id: companyId,
       transaction_type: '990',
       direction: 'inbound',
-      status: newTenderStatus === 'accepted' ? 'accepted' : 'declined',
+      status: actionCode === 'A' ? 'accepted' : (actionCode === 'D' ? 'declined' : 'accepted'),
       control_number: document.controlNumber,
       sender_id: document.isa.senderId,
       receiver_id: document.isa.receiverId,
@@ -102,24 +113,53 @@ export class Edi990Service {
         tender_status: newTenderStatus,
         load_number: (loadProps.load_number as string) || shipmentId,
         remarks,
+        tender_id: targetTender?.id,
+        is_late: isLateResponse,
       },
-      ack_status: newTenderStatus === 'accepted' ? 'accepted' : 'declined',
+      ack_status: actionCode === 'A' ? 'accepted' : (actionCode === 'D' ? 'declined' : 'accepted'),
     });
 
-    // Invalidate tendering carrier ranking cache (Phase 79 / D-12)
+    if (targetTender) {
+      await db.query(`UPDATE load_tenders SET edi_990_transaction_id = $1 WHERE id = $2`, [transaction.id, targetTender.id]);
+    }
+
+    if (actionCode === 'A') {
+      if (isLateResponse || !targetTender || targetTender.status !== 'offered') {
+        throw new AppError(409, 'Tender has expired or is no longer available to accept');
+      }
+      await waterfallTenderingService.acceptTender(companyId, targetTender.id);
+      if (currentLifecycleStatus === 'draft') {
+        updatedLifecycleStatus = 'assigned';
+      }
+    } else if (actionCode === 'D') {
+      if (!isLateResponse && targetTender && targetTender.status === 'offered') {
+        await waterfallTenderingService.rejectTender(companyId, targetTender.id, remarks);
+      } else {
+        console.warn(`[Edi990Service] Late or missing active tender for 990 Decline on load ${load.id}`);
+      }
+    } else if (actionCode === 'C') {
+      if (targetTender && targetTender.status === 'offered') {
+        await cancelTenderTimeout(targetTender.id);
+        await db.query(`UPDATE load_tenders SET status = 'counter_offered', error_message = $1, updated_at = NOW() WHERE id = $2`, [remarks, targetTender.id]);
+        
+        await recordsRepository.updateRecord(load.id, companyId, {
+          props: {
+            ...loadProps,
+            tender_status: 'counter_offered',
+            approval_status: 'pending_review',
+            approval_reason: 'CARRIER_COUNTER_OFFER',
+            tender_counter_remarks: remarks,
+          }
+        });
+        
+        emitToRoom(`company:${companyId}`, 'tendering:counter_offered', { loadId: load.id, tenderId: targetTender.id, carrierScac, remarks });
+      }
+    }
+
     try {
       await carrierRankingService.invalidateCarrierCache(companyId, carrierScac);
     } catch (cacheErr) {
       console.warn('[Edi990Service] Failed to invalidate carrier ranking cache:', cacheErr);
-    }
-
-    // Auto-transmit dispatch packet on carrier tender acceptance (Phase 80 / DISPATCH-01)
-    if (actionCode === 'A') {
-      try {
-        await dispatchPacketService.generateAndTransmitPacket(companyId, load.id, carrierScac);
-      } catch (packetErr) {
-        console.warn('[Edi990Service] Failed to auto-dispatch packet on carrier acceptance:', packetErr);
-      }
     }
 
     return {
