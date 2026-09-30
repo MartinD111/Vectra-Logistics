@@ -129,7 +129,7 @@ export class Edi204Service {
     );
 
     // B2A - Set Purpose
-    setSegments.push(ediSerializer.formatB2a({ purposeCode: '00', operationCode: 'LT' }));
+    setSegments.push(ediSerializer.formatB2a({ purposeCode: options.purposeCode || '00', operationCode: 'LT' }));
 
     // L11 - References
     setSegments.push(ediSerializer.formatL11({ refId: loadNumber, refQualifier: 'SI', description: 'Load Number' }));
@@ -263,14 +263,21 @@ export class Edi204Service {
     );
 
     // Update Load tender status
+    const updateProps: Record<string, unknown> = {
+      ...loadProps,
+    };
+
+    if (options.purposeCode === '01') {
+      updateProps.edi_204_cancellation_control_number = controlNum;
+    } else {
+      updateProps.tender_status = 'tendered';
+      updateProps.tender_carrier_scac = carrierScac;
+      updateProps.tendered_at = new Date().toISOString();
+      updateProps.edi_204_control_number = controlNum;
+    }
+
     await recordsRepository.updateRecord(loadId, companyId, {
-      props: {
-        ...loadProps,
-        tender_status: 'tendered',
-        tender_carrier_scac: carrierScac,
-        tendered_at: new Date().toISOString(),
-        edi_204_control_number: controlNum,
-      },
+      props: updateProps,
     });
 
     // Record in edi_transactions audit table
@@ -290,6 +297,7 @@ export class Edi204Service {
         stops_count: stopRecords.length || 2,
         total_weight: totalWeight,
         agreed_rate: agreedRate,
+        purpose_code: options.purposeCode || '00',
       },
       ack_status: 'none',
     });

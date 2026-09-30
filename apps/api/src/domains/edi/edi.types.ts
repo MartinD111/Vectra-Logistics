@@ -223,6 +223,7 @@ export interface Generate204Dto {
   receiverId?: string;
   paymentMethod?: 'CC' | 'PP' | 'TP';
   testFlag?: boolean;
+  purposeCode?: '00' | '01' | '04'; // 00=Original, 01=Cancellation, 04=Change
 }
 
 export interface Import204Dto {
