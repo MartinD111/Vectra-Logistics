@@ -54,6 +54,7 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 - LTL End-to-End Verification, Benchmarks & Playbook: Automated E2E test suite (`ltl.e2e.test.ts`), latency benchmark script (8.88 ms detour, 158.02 ms bundling), operational playbook (`LTL-CONSOLIDATION-PLAYBOOK.md`), and in-app `LtlPlaybookDrawer.tsx` (Phase 78).
 - Dynamic Spot Market Intelligence (SPOT-01 & SPOT-02): Encrypted multi-tenant credentials for Timocom & Transporeon (Phase 83), and live rate intelligence engine with Haversine 1.28x winding factor, European tariff curve, compounding equipment multipliers, parallel exchange aggregation, dual delta margin/arbitrage, three-tier status semaphore, 4h Redis caching, Postgres snapshots, and Control Tower drawer integration (Phase 84).
 - Direct Fleet IoT & CAN-bus Telematics (Milestone v14.0): Webhook/MQTT J1939 ingestion, real-time geofence autonomous stop progression, tachograph AETR compliance, driver safety scorecards, and mini-program integration (Phases 87-92).
+- Automated Tendering Schema, Ranking Bridge & Dual-Mode UI (Phase 93): Migration 021 adding EDI 204/990 correlation, weight preset normalizer (Balanced, Cost, Reliability, Speed), synchronous outbound EDI 204 generation with resilient error handling, email fallback routing, and dispatcher quick launch / configure waterfall UI.
 
 ## Historical Milestones
 
