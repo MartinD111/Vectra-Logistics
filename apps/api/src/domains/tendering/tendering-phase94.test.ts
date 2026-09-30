@@ -1,4 +1,4 @@
-import { describe, it, mock, after } from 'node:test';
+import { describe, it, mock, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../../core/db';
 import { withTransaction } from '../../core/db/transaction';
@@ -8,6 +8,7 @@ import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
 import { recordsRepository } from '../records/records.repository';
 import { spotPublishingService } from '../spot-market/spot-publishing.service';
 import { dispatchPacketService } from './dispatch-packet.service';
+import { edi204Service } from '../edi/edi204.service';
 
 describe('Phase 94: Closed-Loop EDI Cascade & Atomic Transitions', () => {
   // Mock worker
@@ -183,6 +184,149 @@ console.log(res1, res2);
         recordsRepository.updateRecord = origUpdateRecord;
         spotPublishingService.withdrawLoadFromSpot = origWithdraw;
         dispatchPacketService.generateAndTransmitPacket = origGenerate;
+      }
+    });
+  });
+
+  describe('Task 94-03: EDI 204 Cancellation Wiring', () => {
+    let ediCalls: any[] = [];
+    let origGenerate: any;
+
+    beforeEach(() => {
+      ediCalls = [];
+      origGenerate = edi204Service.generateOutbound204;
+      edi204Service.generateOutbound204 = async (companyId, loadId, options) => {
+        ediCalls.push({ companyId, loadId, options });
+        return { success: true } as any;
+      };
+    });
+
+    afterEach(() => {
+      edi204Service.generateOutbound204 = origGenerate;
+    });
+
+    it('handleTimeout sends 204 Cancel (01) if dispatch_channel is edi', async () => {
+      const mockClient = {
+        query: async (text: string) => {
+          if (text.includes('SELECT * FROM load_tenders')) {
+             return { rows: [{ id: 't1', status: 'offered', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
+          }
+          if (text.includes('UPDATE load_tenders')) {
+             return { rows: [{ id: 't1', status: 'expired', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
+          }
+          return { rows: [] };
+        },
+        release: () => {},
+      };
+      const origConnect = db.connect;
+      db.connect = async () => mockClient as any;
+      const origStart = waterfallTenderingService.startWaterfall;
+      waterfallTenderingService.startWaterfall = async () => ({ status: 'exhausted' } as any);
+
+      try {
+        await waterfallTenderingService.handleTimeout('t1', 'c1', 'l1');
+        assert.equal(ediCalls.length, 1);
+        assert.equal(ediCalls[0].options.purposeCode, '01');
+      } finally {
+        db.connect = origConnect;
+        waterfallTenderingService.startWaterfall = origStart;
+      }
+    });
+
+    it('forceTimeout sends 204 Cancel (01) if dispatch_channel is edi', async () => {
+      const mockClient = {
+        query: async (text: string) => {
+          if (text.includes('SELECT * FROM load_tenders')) {
+             return { rows: [{ id: 't1', status: 'offered', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
+          }
+          if (text.includes('UPDATE load_tenders')) {
+             return { rows: [{ id: 't1', status: 'expired', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
+          }
+          return { rows: [] };
+        },
+        release: () => {},
+      };
+      const origConnect = db.connect;
+      db.connect = async () => mockClient as any;
+      const origStart = waterfallTenderingService.startWaterfall;
+      waterfallTenderingService.startWaterfall = async () => ({ status: 'exhausted' } as any);
+
+      try {
+        await waterfallTenderingService.forceTimeout('c1', 't1');
+        assert.equal(ediCalls.length, 1);
+        assert.equal(ediCalls[0].options.purposeCode, '01');
+      } finally {
+        db.connect = origConnect;
+        waterfallTenderingService.startWaterfall = origStart;
+      }
+    });
+
+    it('withdrawTender sends 204 Cancel (01) if dispatch_channel is edi', async () => {
+      const origQuery = db.query;
+      db.query = async (text: any) => {
+        if (text.includes('UPDATE load_tenders')) {
+          return { rows: [{ id: 't1', status: 'cancelled', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] } as any;
+        }
+        return { rows: [] } as any;
+      };
+
+      const origFindRecord = recordsRepository.findRecord;
+      recordsRepository.findRecord = async () => ({ props: {} } as any);
+      const origUpdateRecord = recordsRepository.updateRecord;
+      recordsRepository.updateRecord = async () => ({ props: {} } as any);
+      
+      const origWithdraw = spotPublishingService.withdrawLoadFromSpot;
+      spotPublishingService.withdrawLoadFromSpot = async () => ({} as any);
+
+      try {
+        await waterfallTenderingService.withdrawTender('c1', 'l1');
+        assert.equal(ediCalls.length, 1);
+        assert.equal(ediCalls[0].options.purposeCode, '01');
+      } finally {
+        db.query = origQuery;
+        recordsRepository.findRecord = origFindRecord;
+        recordsRepository.updateRecord = origUpdateRecord;
+        spotPublishingService.withdrawLoadFromSpot = origWithdraw;
+      }
+    });
+    
+    it('handleTimeout gracefully catches EDI error and logs without throwing', async () => {
+      edi204Service.generateOutbound204 = async () => {
+        throw new Error('Fake EDI Error');
+      };
+      
+      const queries: string[] = [];
+      const mockClient = {
+        query: async (text: string) => {
+          if (text.includes('SELECT * FROM load_tenders')) {
+             return { rows: [{ id: 't1', status: 'offered', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
+          }
+          if (text.includes('UPDATE load_tenders SET status')) {
+             return { rows: [{ id: 't1', status: 'expired', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
+          }
+          return { rows: [] };
+        },
+        release: () => {},
+      };
+      const origConnect = db.connect;
+      db.connect = async () => mockClient as any;
+      
+      const origQuery = db.query;
+      db.query = async (text: any) => {
+        queries.push(text);
+        return { rows: [] } as any;
+      };
+
+      const origStart = waterfallTenderingService.startWaterfall;
+      waterfallTenderingService.startWaterfall = async () => ({ status: 'exhausted' } as any);
+
+      try {
+        await waterfallTenderingService.handleTimeout('t1', 'c1', 'l1');
+        assert.ok(queries.some(q => q.includes('UPDATE load_tenders SET error_message = $1')));
+      } finally {
+        db.connect = origConnect;
+        db.query = origQuery;
+        waterfallTenderingService.startWaterfall = origStart;
       }
     });
   });

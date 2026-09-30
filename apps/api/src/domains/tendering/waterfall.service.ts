@@ -331,6 +331,21 @@ export class WaterfallTenderingService {
     const resolvedCompanyId = companyId || expiredTender.company_id;
     const resolvedLoadId = loadId || expiredTender.load_id;
 
+    if (expiredTender.dispatch_channel === 'edi' && expiredTender.carrier_scac) {
+      try {
+        await edi204Service.generateOutbound204(resolvedCompanyId, resolvedLoadId, {
+          carrierScac: expiredTender.carrier_scac,
+          purposeCode: '01',
+        });
+      } catch (cancelErr) {
+        console.warn(`[WaterfallService] Failed to transmit EDI 204 Cancel for tender ${expiredTender.id}:`, cancelErr);
+        await db.query(
+          `UPDATE load_tenders SET error_message = $1 WHERE id = $2`,
+          [`EDI_204_CANCEL_FAILED: ${(cancelErr as Error).message}`, expiredTender.id]
+        );
+      }
+    }
+
     emitToRoom(`company:${resolvedCompanyId}`, 'tendering:expired', {
       tenderId,
       loadId: resolvedLoadId,
@@ -530,6 +545,21 @@ export class WaterfallTenderingService {
     // Cancel delayed BullMQ job
     await tenderingWorker.cancelTenderTimeout(tenderId);
 
+    if (expiredTender.dispatch_channel === 'edi' && expiredTender.carrier_scac) {
+      try {
+        await edi204Service.generateOutbound204(companyId, expiredTender.load_id, {
+          carrierScac: expiredTender.carrier_scac,
+          purposeCode: '01',
+        });
+      } catch (cancelErr) {
+        console.warn(`[WaterfallService] Failed to transmit EDI 204 Cancel for tender ${expiredTender.id}:`, cancelErr);
+        await db.query(
+          `UPDATE load_tenders SET error_message = $1 WHERE id = $2`,
+          [`EDI_204_CANCEL_FAILED: ${(cancelErr as Error).message}`, expiredTender.id]
+        );
+      }
+    }
+
     emitToRoom(`company:${companyId}`, 'tendering:expired', {
       tenderId,
       loadId: expiredTender.load_id,
@@ -578,7 +608,23 @@ export class WaterfallTenderingService {
     );
 
     if (rows.length > 0) {
-      await tenderingWorker.cancelTenderTimeout(rows[0].id);
+      const activeTender = rows[0];
+      await tenderingWorker.cancelTenderTimeout(activeTender.id);
+
+      if (activeTender.dispatch_channel === 'edi' && activeTender.carrier_scac) {
+        try {
+          await edi204Service.generateOutbound204(companyId, loadId, {
+            carrierScac: activeTender.carrier_scac,
+            purposeCode: '01',
+          });
+        } catch (cancelErr) {
+          console.warn(`[WaterfallService] Failed to transmit EDI 204 Cancel for tender ${activeTender.id}:`, cancelErr);
+          await db.query(
+            `UPDATE load_tenders SET error_message = $1 WHERE id = $2`,
+            [`EDI_204_CANCEL_FAILED: ${(cancelErr as Error).message}`, activeTender.id]
+          );
+        }
+      }
     }
 
     // Automated withdrawal of active spot market postings upon tender withdrawal (D-07)
