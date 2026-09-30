@@ -1,4 +1,5 @@
 import { db } from '../../core/db';
+import { withTransaction } from '../../core/db/transaction';
 import { AppError } from '../../core/errors/AppError';
 import { emitToRoom } from '../../core/realtime/bus';
 import { recordsRepository } from '../records/records.repository';
@@ -306,21 +307,27 @@ export class WaterfallTenderingService {
     companyId?: string,
     loadId?: string
   ): Promise<LoadTender | null> {
-    // Atomic state transition: only expire if currently 'offered'
-    const { rows } = await db.query<LoadTender>(
-      `UPDATE load_tenders
-       SET status = 'expired', updated_at = NOW()
-       WHERE id = $1 AND status = 'offered'
-       RETURNING *`,
-      [tenderId]
-    );
+    const expiredTender = await withTransaction(async (client) => {
+      const { rows } = await client.query<LoadTender>(
+        `SELECT * FROM load_tenders WHERE id = $1 FOR UPDATE`,
+        [tenderId]
+      );
+      if (rows.length === 0 || rows[0].status !== 'offered') {
+        return null;
+      }
+      const { rows: updated } = await client.query<LoadTender>(
+        `UPDATE load_tenders
+         SET status = 'expired', updated_at = NOW()
+         WHERE id = $1 RETURNING *`,
+        [tenderId]
+      );
+      return updated[0];
+    });
 
-    if (rows.length === 0) {
+    if (!expiredTender) {
       // Tender was already accepted, rejected, or cancelled
       return null;
     }
-
-    const expiredTender = rows[0];
     const resolvedCompanyId = companyId || expiredTender.company_id;
     const resolvedLoadId = loadId || expiredTender.load_id;
 
@@ -350,23 +357,25 @@ export class WaterfallTenderingService {
    * Cancels timeout job and triggers automated Rate Con & BOL compilation (DISPATCH-01).
    */
   async acceptTender(companyId: string, tenderId: string): Promise<LoadTender> {
-    // Atomic check-and-update
-    const { rows } = await db.query<LoadTender>(
-      `UPDATE load_tenders
-       SET status = 'accepted', responded_at = NOW(), updated_at = NOW()
-       WHERE id = $1 AND company_id = $2 AND status = 'offered'
-       RETURNING *`,
-      [tenderId, companyId]
-    );
-
-    if (rows.length === 0) {
-      throw new AppError(
-        409,
-        'Tender is no longer available to accept (it may have expired or already been responded to)'
+    const acceptedTender = await withTransaction(async (client) => {
+      const { rows } = await client.query<LoadTender>(
+        `SELECT * FROM load_tenders WHERE id = $1 AND company_id = $2 FOR UPDATE`,
+        [tenderId, companyId]
       );
-    }
-
-    const acceptedTender = rows[0];
+      if (rows.length === 0 || rows[0].status !== 'offered') {
+        throw new AppError(
+          409,
+          'Tender is no longer available to accept (it may have expired or already been responded to)'
+        );
+      }
+      const { rows: updated } = await client.query<LoadTender>(
+        `UPDATE load_tenders
+         SET status = 'accepted', responded_at = NOW(), updated_at = NOW()
+         WHERE id = $1 RETURNING *`,
+        [tenderId]
+      );
+      return updated[0];
+    });
 
     // Cancel delayed BullMQ timeout job if scheduled
     await tenderingWorker.cancelTenderTimeout(tenderId);
@@ -435,23 +444,25 @@ export class WaterfallTenderingService {
     tenderId: string,
     reason?: string
   ): Promise<LoadTender> {
-    // Atomic check-and-update
-    const { rows } = await db.query<LoadTender>(
-      `UPDATE load_tenders
-       SET status = 'rejected', responded_at = NOW(), error_message = $3, updated_at = NOW()
-       WHERE id = $1 AND company_id = $2 AND status = 'offered'
-       RETURNING *`,
-      [tenderId, companyId, reason || null]
-    );
-
-    if (rows.length === 0) {
-      throw new AppError(
-        409,
-        'Tender is no longer available to reject (it may have expired or already been responded to)'
+    const rejectedTender = await withTransaction(async (client) => {
+      const { rows } = await client.query<LoadTender>(
+        `SELECT * FROM load_tenders WHERE id = $1 AND company_id = $2 FOR UPDATE`,
+        [tenderId, companyId]
       );
-    }
-
-    const rejectedTender = rows[0];
+      if (rows.length === 0 || rows[0].status !== 'offered') {
+        throw new AppError(
+          409,
+          'Tender is no longer available to reject (it may have expired or already been responded to)'
+        );
+      }
+      const { rows: updated } = await client.query<LoadTender>(
+        `UPDATE load_tenders
+         SET status = 'rejected', responded_at = NOW(), error_message = $2, updated_at = NOW()
+         WHERE id = $1 RETURNING *`,
+        [tenderId, reason || null]
+      );
+      return updated[0];
+    });
 
     // Cancel delayed BullMQ timeout job
     await tenderingWorker.cancelTenderTimeout(tenderId);
@@ -496,23 +507,25 @@ export class WaterfallTenderingService {
     companyId: string,
     tenderId: string
   ): Promise<{ success: boolean; message: string; expired_tender_id: string }> {
-    // Atomic check-and-update to 'expired'
-    const { rows } = await db.query<LoadTender>(
-      `UPDATE load_tenders
-       SET status = 'expired', responded_at = NOW(), error_message = 'FORCE_TIMEOUT_DISPATCHER_OVERRIDE', updated_at = NOW()
-       WHERE id = $1 AND company_id = $2 AND status = 'offered'
-       RETURNING *`,
-      [tenderId, companyId]
-    );
-
-    if (rows.length === 0) {
-      throw new AppError(
-        409,
-        'Tender is no longer offered or active (it may have expired or already been responded to)'
+    const expiredTender = await withTransaction(async (client) => {
+      const { rows } = await client.query<LoadTender>(
+        `SELECT * FROM load_tenders WHERE id = $1 AND company_id = $2 FOR UPDATE`,
+        [tenderId, companyId]
       );
-    }
-
-    const expiredTender = rows[0];
+      if (rows.length === 0 || rows[0].status !== 'offered') {
+        throw new AppError(
+          409,
+          'Tender is no longer offered or active (it may have expired or already been responded to)'
+        );
+      }
+      const { rows: updated } = await client.query<LoadTender>(
+        `UPDATE load_tenders
+         SET status = 'expired', responded_at = NOW(), error_message = 'FORCE_TIMEOUT_DISPATCHER_OVERRIDE', updated_at = NOW()
+         WHERE id = $1 RETURNING *`,
+        [tenderId]
+      );
+      return updated[0];
+    });
 
     // Cancel delayed BullMQ job
     await tenderingWorker.cancelTenderTimeout(tenderId);

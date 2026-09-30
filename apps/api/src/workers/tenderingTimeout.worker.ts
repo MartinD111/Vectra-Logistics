@@ -23,7 +23,11 @@ export const startTenderingTimeoutWorker = (): Worker => {
         '../domains/tendering/waterfall.service'
       );
 
-      await waterfallTenderingService.handleTimeout(tenderId, companyId, loadId);
+      const result = await waterfallTenderingService.handleTimeout(tenderId, companyId, loadId);
+      if (result === null) {
+        console.log(`[TenderingTimeout] Tender ${tenderId} was already resolved; skipping timeout expiration.`);
+        return;
+      }
     },
     {
       connection: queueConnection,
