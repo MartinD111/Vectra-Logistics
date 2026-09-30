@@ -4,7 +4,9 @@ import { emitToRoom } from '../../core/realtime/bus';
 import { recordsRepository } from '../records/records.repository';
 import { carrierRankingService } from './carrier-ranking.service';
 import { dispatchPacketService } from './dispatch-packet.service';
-import { LoadTender } from './tendering.types';
+import { edi204Service } from '../edi/edi204.service';
+import { resolveAndNormalizeWeights } from './tendering.constants';
+import { LoadTender, RankingPreset, RankingWeights } from './tendering.types';
 import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
 import { spotPublishingService } from '../spot-market/spot-publishing.service';
 
@@ -12,6 +14,8 @@ export interface StartWaterfallOptions {
   timeoutMinutes?: number;
   equipmentRequired?: string;
   adrRequired?: boolean;
+  rankingPreset?: string;
+  rankingWeights?: Partial<RankingWeights> | { weightOnTime?: number; weightAcceptance?: number; weightCost?: number };
 }
 
 export class WaterfallTenderingService {
@@ -77,11 +81,35 @@ export class WaterfallTenderingService {
         .filter((scac): scac is string => Boolean(scac))
     );
 
+    // Resolve ranking preset and weights (D-01, D-02, D-03)
+    let rankingProfile: { preset: RankingPreset; weights: RankingWeights };
+    if (options.rankingPreset || options.rankingWeights) {
+      rankingProfile = resolveAndNormalizeWeights(options.rankingPreset, options.rankingWeights);
+      props.ranking_profile = rankingProfile;
+      await recordsRepository.updateRecord(loadId, companyId, {
+        props: {
+          ...props,
+          ranking_profile: rankingProfile,
+        },
+      });
+    } else if (props.ranking_profile?.preset) {
+      rankingProfile = resolveAndNormalizeWeights(
+        props.ranking_profile.preset,
+        props.ranking_profile.weights
+      );
+    } else {
+      rankingProfile = resolveAndNormalizeWeights('balanced');
+    }
+
     // Rank available carriers for this load corridor and equipment
     const rankingResult = await carrierRankingService.rankCarriersForLoad(companyId, {
       loadId,
       equipmentRequired: options.equipmentRequired || props.equipment_required || props.equipment_type,
       adrRequired: options.adrRequired !== undefined ? options.adrRequired : props.adr_required,
+      rankingPreset: rankingProfile.preset,
+      weightOnTime: rankingProfile.weights.weight_on_time,
+      weightAcceptance: rankingProfile.weights.weight_acceptance,
+      weightCost: rankingProfile.weights.weight_cost,
     });
 
     // Find the highest ranked carrier not yet attempted and not disqualified
@@ -139,24 +167,37 @@ export class WaterfallTenderingService {
     const nextCandidate = eligibleCarriers[0];
     const nextRank = existingTenders.length + 1;
 
-    // Resolve timeout window: check carrier profile or fallback to options or 30 min (D-02)
+    // Resolve timeout window and channel preference (D-02, D-05, D-08)
     let timeoutMinutes = options.timeoutMinutes || 30;
+    let preferredChannel = 'edi';
+    let carrierEdiEnabled = true;
+
     if (nextCandidate.carrier_id) {
       const carrierRec = await recordsRepository.findRecord(nextCandidate.carrier_id, companyId);
       const cProps = (carrierRec?.props as Record<string, any>) || {};
       if (cProps.tender_timeout_minutes) {
         timeoutMinutes = Number(cProps.tender_timeout_minutes);
       }
+      if (cProps.preferred_channel) {
+        preferredChannel = String(cProps.preferred_channel).toLowerCase();
+      }
+      if (cProps.edi_enabled !== undefined) {
+        carrierEdiEnabled = Boolean(cProps.edi_enabled);
+      }
     }
+
+    const isEdiCapable = Boolean(nextCandidate.scac) && carrierEdiEnabled && preferredChannel !== 'email';
+    const dispatchChannel = isEdiCapable ? 'edi' : 'email';
 
     const expiresAt = new Date(Date.now() + timeoutMinutes * 60 * 1000);
 
-    // Insert new tender record with status = 'offered'
+    // Insert new tender record with status = 'offered' and ranking audit columns (D-07)
     const { rows: insertedRows } = await db.query<LoadTender>(
       `INSERT INTO load_tenders (
          company_id, load_id, carrier_id, carrier_scac, rank_order,
-         status, offered_at, expires_at, timeout_minutes
-       ) VALUES ($1, $2, $3, $4, $5, 'offered', NOW(), $6, $7)
+         status, offered_at, expires_at, timeout_minutes,
+         ranking_score, ranking_sub_scores, ranking_preset, dispatch_channel
+       ) VALUES ($1, $2, $3, $4, $5, 'offered', NOW(), $6, $7, $8, $9, $10, $11)
        RETURNING *`,
       [
         companyId,
@@ -166,10 +207,48 @@ export class WaterfallTenderingService {
         nextRank,
         expiresAt.toISOString(),
         timeoutMinutes,
+        nextCandidate.composite_score ?? null,
+        nextCandidate.sub_scores ? JSON.stringify(nextCandidate.sub_scores) : null,
+        rankingProfile.preset,
+        dispatchChannel,
       ]
     );
 
     const newTender = insertedRows[0];
+
+    // Synchronous Outbound EDI 204 or Email Dispatch (D-04, D-05, D-06)
+    if (dispatchChannel === 'edi' && nextCandidate.scac) {
+      try {
+        const ediResult = await edi204Service.generateOutbound204(companyId, loadId, {
+          carrierScac: nextCandidate.scac,
+        });
+        if (ediResult?.transaction_id) {
+          await db.query(
+            `UPDATE load_tenders SET edi_204_transaction_id = $1, updated_at = NOW() WHERE id = $2`,
+            [ediResult.transaction_id, newTender.id]
+          );
+          newTender.edi_204_transaction_id = ediResult.transaction_id;
+        }
+      } catch (ediErr) {
+        console.warn(`[WaterfallService] Failed to generate Outbound EDI 204 for tender ${newTender.id}:`, ediErr);
+        const errMsg = (ediErr as Error).message || 'EDI_204_GENERATION_FAILED';
+        await db.query(
+          `UPDATE load_tenders SET error_message = $1, updated_at = NOW() WHERE id = $2`,
+          [errMsg, newTender.id]
+        );
+        newTender.error_message = errMsg;
+      }
+    } else if (dispatchChannel === 'email') {
+      try {
+        await dispatchPacketService.generateAndTransmitPacket(
+          companyId,
+          loadId,
+          nextCandidate.scac || undefined
+        );
+      } catch (packetErr) {
+        console.warn(`[WaterfallService] Failed to transmit email dispatch packet for tender ${newTender.id}:`, packetErr);
+      }
+    }
 
     // Enqueue delayed BullMQ timeout job
     try {
@@ -200,6 +279,8 @@ export class WaterfallTenderingService {
         current_carrier_id: nextCandidate.carrier_id,
         current_carrier_name: nextCandidate.carrier_name,
         current_carrier_scac: nextCandidate.scac,
+        current_dispatch_channel: dispatchChannel,
+        edi_204_transaction_id: newTender.edi_204_transaction_id || null,
       },
     });
 

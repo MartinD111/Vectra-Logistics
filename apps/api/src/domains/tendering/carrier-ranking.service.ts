@@ -2,7 +2,8 @@ import axios from 'axios';
 import { redisClient } from '../../core/db/redis';
 import { tenderingRepository } from './tendering.repository';
 import { RankCarriersDto } from './dto/rank-carriers.dto';
-import { CandidateCarrierQuote, RankCarriersResponse, RankedCarrier } from './tendering.types';
+import { CandidateCarrierQuote, RankCarriersResponse, RankedCarrier, RankingWeights } from './tendering.types';
+import { resolveAndNormalizeWeights } from './tendering.constants';
 
 const ENGINE_URL = process.env.MATCHING_ENGINE_URL || 'http://matching-engine:8000';
 const CACHE_TTL_SECONDS = 900; // 15 minutes (D-12)
@@ -23,7 +24,14 @@ export class CarrierRankingService {
     companyId: string,
     options: RankCarriersDto
   ): Promise<RankCarriersResponse> {
-    const cacheKey = `tendering:rank:${companyId}:${options.loadId}`;
+    const resolvedProfile = resolveAndNormalizeWeights(options.rankingPreset, {
+      weight_on_time: options.weightOnTime,
+      weight_acceptance: options.weightAcceptance,
+      weight_cost: options.weightCost,
+    });
+    const { weights, preset } = resolvedProfile;
+
+    const cacheKey = `tendering:rank:${companyId}:${options.loadId}:${preset}:${weights.weight_on_time}:${weights.weight_acceptance}:${weights.weight_cost}`;
 
     // 1. Check Redis / Memory Cache (D-12)
     const cached = await this.getCachedRankings(cacheKey);
@@ -120,9 +128,9 @@ export class CarrierRankingService {
           historical_metrics: c.historicalMetrics,
         })),
         historical_events: historicalEvents,
-        weight_on_time: options.weightOnTime ?? 0.40,
-        weight_acceptance: options.weightAcceptance ?? 0.35,
-        weight_cost: options.weightCost ?? 0.25,
+        weight_on_time: weights.weight_on_time,
+        weight_acceptance: weights.weight_acceptance,
+        weight_cost: weights.weight_cost,
         epsilon: options.epsilon ?? 0.10,
         seed: options.seed || options.loadId,
       };
@@ -137,7 +145,7 @@ export class CarrierRankingService {
       console.warn(
         `[CarrierRankingService] Python engine unreachable (${(err as Error).message}), executing heuristic fallback.`
       );
-      response = this.heuristicFallbackRanking(options, candidates);
+      response = this.heuristicFallbackRanking(options, candidates, weights);
     }
 
     // 6. Cache result with 15-minute TTL (D-12)
@@ -150,7 +158,12 @@ export class CarrierRankingService {
    */
   private heuristicFallbackRanking(
     options: RankCarriersDto,
-    candidates: CandidateCarrierQuote[]
+    candidates: CandidateCarrierQuote[],
+    weights: RankingWeights = {
+      weight_on_time: 0.4,
+      weight_acceptance: 0.35,
+      weight_cost: 0.25,
+    }
   ): RankCarriersResponse {
     const target = options.targetRateEur || 1000.0;
     const sorted = [...candidates].sort((a, b) => {
@@ -168,7 +181,11 @@ export class CarrierRankingService {
       else if (ratio >= 1.4) costScore = 0.0;
       else costScore = Math.max(0, 100.0 - ((ratio - 1.0) / 0.4) * 100.0);
 
-      const composite = Math.round(costScore * 0.25 + 75.0 * 0.75);
+      const composite = Math.round(
+        costScore * weights.weight_cost +
+        75.0 * weights.weight_on_time +
+        75.0 * weights.weight_acceptance
+      );
 
       return {
         carrier_id: cand.carrierId,
