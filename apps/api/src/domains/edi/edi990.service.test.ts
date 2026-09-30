@@ -1,10 +1,14 @@
-import { describe, it, mock, afterEach } from 'node:test';
+import { describe, it, mock, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { edi990Service } from './edi990.service';
 import { recordsRepository } from '../records/records.repository';
 import { ediRepository } from './edi.repository';
+import { waterfallTenderingService } from '../tendering/waterfall.service';
+import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
+import { db } from '../../core/db';
 import type { CollectionRecordRow, DataCollectionRow } from '../records/records.types';
 import type { EdiTransactionRow } from './edi.types';
+import { emitToRoom } from '../../core/realtime/bus';
 
 function createMockRecord(id: string, collectionId: string, props: Record<string, unknown> = {}): CollectionRecordRow {
   return {
@@ -22,6 +26,10 @@ function createMockRecord(id: string, collectionId: string, props: Record<string
 }
 
 describe('Edi990Service', () => {
+  beforeEach(() => {
+    (tenderingWorker as any).cancelTenderTimeout = async () => true;
+  });
+
   afterEach(() => {
     mock.restoreAll();
   });
@@ -49,8 +57,19 @@ describe('Edi990Service', () => {
     'IEA*1*000000003~',
   ].join('\n');
 
+  const sample990CounterOffer = [
+    'ISA*00*          *00*          *ZZ*CARRIER123     *ZZ*VECTRAPLATFORM *260904*1230*U*00401*000000004*0*P*:~',
+    'GS*GF*CARRIER123*VECTRAPLATFORM*20260904*1230*4*X*004010~',
+    'ST*990*0001~',
+    'B1*VECT*LD-1049*20260904*C~',
+    'K1*Counter offer: rate is 1500.~',
+    'SE*5*0001~',
+    'GE*1*4~',
+    'IEA*1*000000004~',
+  ].join('\n');
+
   describe('processInbound990', () => {
-    it('processes carrier acceptance and updates load tender state and advances draft to assigned', async () => {
+    it('processes carrier acceptance and invokes acceptTender', async () => {
       const mockLoad = createMockRecord('load-1', 'col-loads', {
         load_number: 'LD-1049',
         status: 'draft',
@@ -63,6 +82,13 @@ describe('Edi990Service', () => {
 
       mock.method(recordsRepository, 'listCollections', async () => mockCollections);
       mock.method(recordsRepository, 'listRecords', async () => [mockLoad]);
+
+      mock.method(db, 'query', async (text: string) => {
+        if (text.includes('SELECT * FROM load_tenders')) {
+          return { rows: [{ id: 't1', status: 'offered', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'VECT' }] };
+        }
+        return { rows: [] };
+      });
 
       let updatedProps: Record<string, unknown> = {};
       mock.method(recordsRepository, 'updateRecord', async (id: string, companyId: string, patch: any) => {
@@ -79,6 +105,12 @@ describe('Edi990Service', () => {
         } as EdiTransactionRow;
       });
 
+      let acceptTenderCalled = false;
+      mock.method(waterfallTenderingService, 'acceptTender', async () => {
+        acceptTenderCalled = true;
+        return {};
+      });
+
       const result = await edi990Service.processInbound990('comp-1', sample990Accept);
 
       assert.equal(result.success, true);
@@ -86,15 +118,10 @@ describe('Edi990Service', () => {
       assert.equal(result.tender_status, 'accepted');
       assert.equal(result.carrier_scac, 'VECT');
       assert.equal(result.lifecycle_status, 'assigned');
-
-      // Verify updated record props
-      assert.equal(updatedProps.tender_status, 'accepted');
-      assert.equal(updatedProps.status, 'assigned');
-      assert.equal(updatedProps.tender_carrier_scac, 'VECT');
-      assert.ok(updatedProps.tender_response_at);
+      assert.equal(acceptTenderCalled, true, 'waterfallTenderingService.acceptTender should be called');
     });
 
-    it('processes carrier decline and captures rejection reason without advancing status', async () => {
+    it('processes carrier decline and invokes rejectTender', async () => {
       const mockLoad = createMockRecord('load-1', 'col-loads', {
         load_number: 'LD-1049',
         status: 'draft',
@@ -107,6 +134,13 @@ describe('Edi990Service', () => {
 
       mock.method(recordsRepository, 'listCollections', async () => mockCollections);
       mock.method(recordsRepository, 'listRecords', async () => [mockLoad]);
+
+      mock.method(db, 'query', async (text: string) => {
+        if (text.includes('SELECT * FROM load_tenders')) {
+          return { rows: [{ id: 't1', status: 'offered', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'VECT' }] };
+        }
+        return { rows: [] };
+      });
 
       let updatedProps: Record<string, unknown> = {};
       mock.method(recordsRepository, 'updateRecord', async (id: string, companyId: string, patch: any) => {
@@ -123,18 +157,70 @@ describe('Edi990Service', () => {
         } as EdiTransactionRow;
       });
 
+      let rejectTenderCalled = false;
+      mock.method(waterfallTenderingService, 'rejectTender', async () => {
+        rejectTenderCalled = true;
+        return {};
+      });
+
       const result = await edi990Service.processInbound990('comp-1', sample990Decline);
 
       assert.equal(result.success, true);
       assert.equal(result.action, 'D');
       assert.equal(result.tender_status, 'declined');
-      assert.equal(result.lifecycle_status, 'draft');
-      assert.ok(result.remarks.includes('No available trucks'));
+      assert.equal(rejectTenderCalled, true, 'waterfallTenderingService.rejectTender should be called');
+    });
 
-      // Verify updated record props
-      assert.equal(updatedProps.tender_status, 'declined');
-      assert.equal(updatedProps.status, 'draft');
-      assert.ok(String(updatedProps.tender_rejection_reason).includes('No available trucks'));
+    it('processes carrier counter-offer (C) and pauses waterfall, routing to manual review', async () => {
+      const mockLoad = createMockRecord('load-1', 'col-loads', {
+        load_number: 'LD-1049',
+        status: 'draft',
+        tender_status: 'tendered',
+      });
+
+      mock.method(recordsRepository, 'listCollections', async () => []);
+      mock.method(recordsRepository, 'listRecords', async () => [mockLoad]);
+      mock.method(recordsRepository, 'findRecord', async () => mockLoad);
+
+      const dbQueries: string[] = [];
+      mock.method(db, 'query', async (text: string) => {
+        dbQueries.push(text);
+        if (text.includes('SELECT * FROM load_tenders')) {
+          return { rows: [{ id: 't1', status: 'offered', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'VECT' }] };
+        }
+        return { rows: [] };
+      });
+
+      let updatedProps: Record<string, unknown> = {};
+      mock.method(recordsRepository, 'updateRecord', async (id: string, companyId: string, patch: any) => {
+        updatedProps = patch.props;
+        return createMockRecord(id, 'col-loads', patch.props);
+      });
+
+      mock.method(ediRepository, 'createTransaction', async (input: any) => {
+        return { id: 'tx-303', ...input, created_at: new Date(), updated_at: new Date() } as EdiTransactionRow;
+      });
+      
+      let cancelTimeoutCalled = false;
+      (tenderingWorker as any).cancelTenderTimeout = async () => {
+        cancelTimeoutCalled = true;
+        return true;
+      };
+
+      const result = await edi990Service.processInbound990('comp-1', sample990CounterOffer);
+
+      assert.equal(result.success, true);
+      assert.equal(result.action, 'C');
+      assert.equal(result.tender_status, 'counter_offered');
+      assert.equal(cancelTimeoutCalled, true, 'cancelTenderTimeout should be called');
+      
+      assert.equal(updatedProps.tender_status, 'counter_offered');
+      assert.equal(updatedProps.approval_status, 'pending_review');
+      assert.equal(updatedProps.approval_reason, 'CARRIER_COUNTER_OFFER');
+      assert.ok(String(updatedProps.tender_counter_remarks).includes('Counter offer: rate is 1500.'));
+      
+      const updateTenderQuery = dbQueries.find(q => q.includes("SET status = 'counter_offered'"));
+      assert.ok(updateTenderQuery, 'Should update load_tenders status to counter_offered');
     });
   });
 

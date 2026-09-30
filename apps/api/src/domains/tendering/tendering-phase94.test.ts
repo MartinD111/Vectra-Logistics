@@ -336,4 +336,133 @@ console.log(res1, res2);
       process.exit(0);
     }, 50);
   });
+
+  describe('Task 94-03: End-to-End Closed-Loop Integration Suite', () => {
+    it('executes full cascade: decline -> timeout -> late accept', async () => {
+      const dbQueries: string[] = [];
+      const mockClient = {
+        query: async (text: string, params: any[]) => {
+          dbQueries.push(text.trim().replace(/\s+/g, ' '));
+          
+          if (text.includes('SELECT * FROM load_tenders')) {
+             return { rows: [{ id: 't1', status: 'offered', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR1' }] };
+          }
+          if (text.includes('UPDATE load_tenders') && text.includes('rejected')) {
+             return { rows: [{ id: 't1', status: 'rejected', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR1' }] };
+          }
+          if (text.includes('UPDATE load_tenders') && text.includes('expired')) {
+             return { rows: [{ id: 't2', status: 'expired', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR2' }] };
+          }
+          return { rows: [] };
+        },
+        release: () => {},
+      };
+      const origConnect = db.connect;
+      db.connect = async () => mockClient as any;
+
+      const origDbQuery = db.query;
+      db.query = async (text: string, params: any[]) => {
+        dbQueries.push(text.trim().replace(/\s+/g, ' '));
+        if (text.includes('INSERT INTO load_tenders')) {
+          const scac = params[3];
+          return { rows: [{ id: `t_${scac}`, status: 'offered', company_id: 'comp-1', load_id: 'load-1', carrier_scac: scac }] } as any;
+        }
+        if (text.includes('SELECT * FROM load_tenders')) {
+          if (params.includes('CARR1')) return { rows: [{ id: 't1', status: 'offered', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR1' }] } as any;
+          if (params.includes('CARR2')) return { rows: [{ id: 't2', status: 'offered', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR2' }] } as any;
+        }
+        return { rows: [] } as any;
+      };
+
+      const origFindRecord = recordsRepository.findRecord;
+      recordsRepository.findRecord = async (id) => ({ id, props: { tender_status: 'tendered', approval_status: 'approved' } } as any);
+      
+      const origUpdateRecord = recordsRepository.updateRecord;
+      recordsRepository.updateRecord = async () => ({} as any);
+
+      const { carrierRankingService } = require('./carrier-ranking.service');
+      const origRank = carrierRankingService.rankCarriersForLoad;
+      let rankCallCount = 0;
+      carrierRankingService.rankCarriersForLoad = async () => {
+        rankCallCount++;
+        if (rankCallCount === 1) return { ranked_carriers: [{ carrier_id: 'c2', scac: 'CARR2' }] };
+        if (rankCallCount === 2) return { ranked_carriers: [{ carrier_id: 'c3', scac: 'CARR3' }] };
+        return { ranked_carriers: [] };
+      };
+
+      const { edi990Service } = require('../edi/edi990.service');
+      const sample990Decline = [
+        'ISA*00*          *00*          *ZZ*CARR1          *ZZ*VECTRAPLATFORM *260904*1230*U*00401*000000001*0*P*:~',
+        'GS*GF*CARR1*VECTRAPLATFORM*20260904*1230*1*X*004010~',
+        'ST*990*0001~',
+        'B1*VECT*LD-1*20260904*D~',
+        'SE*4*0001~',
+        'GE*1*1~',
+        'IEA*1*000000001~',
+      ].join('\n');
+
+      let cancelCalled = false;
+      (tenderingWorker as any).cancelTenderTimeout = async () => { cancelCalled = true; return true; };
+
+      let edi204Calls: any[] = [];
+      const orig204 = edi204Service.generateOutbound204;
+      edi204Service.generateOutbound204 = async (cid, lid, opts) => {
+        edi204Calls.push(opts);
+        return { transaction_id: 'tx123' } as any;
+      };
+
+      try {
+        // Step 1: 990 Decline arrives for CARR1
+        const resDecline = await edi990Service.processInbound990('comp-1', sample990Decline);
+        assert.equal(resDecline.action, 'D');
+        assert.equal(cancelCalled, true);
+        
+        // This should trigger waterfall to CARR2. Let's check 204 calls
+        assert.equal(edi204Calls.length, 1);
+        assert.equal(edi204Calls[0].carrierScac, 'CARR2');
+
+        // Step 2: Timeout for CARR2
+        cancelCalled = false;
+        await waterfallTenderingService.handleTimeout('t2', 'comp-1', 'load-1');
+        
+        // This should trigger 204 Cancel for CARR2, and then cascade to CARR3 (which sends 204 Original)
+        assert.ok(edi204Calls.some(c => c.carrierScac === 'CARR2' && c.purposeCode === '01'));
+        assert.ok(edi204Calls.some(c => c.carrierScac === 'CARR3' && !c.purposeCode)); // original
+
+        // Step 3: Late 990 Accept arrives for CARR2
+        const sample990AcceptLate = [
+          'ISA*00*          *00*          *ZZ*CARR2          *ZZ*VECTRAPLATFORM *260904*1230*U*00401*000000002*0*P*:~',
+          'GS*GF*CARR2*VECTRAPLATFORM*20260904*1230*2*X*004010~',
+          'ST*990*0001~',
+          'B1*VECT*LD-1*20260904*A~',
+          'SE*4*0001~',
+          'GE*1*2~',
+          'IEA*1*000000002~',
+        ].join('\n');
+
+        // Modify db query so CARR2's active tender is NOT found (it's expired)
+        db.query = async (text: string, params: any[]) => {
+          if (text.includes('SELECT * FROM load_tenders')) {
+             if (params.includes('CARR2')) return { rows: [{ id: 't2', status: 'expired', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR2' }] } as any;
+          }
+          return { rows: [] } as any;
+        };
+
+        try {
+          await edi990Service.processInbound990('comp-1', sample990AcceptLate);
+          assert.fail('Should throw 409');
+        } catch (err: any) {
+          assert.equal(err.status, 409);
+        }
+
+      } finally {
+        db.connect = origConnect;
+        db.query = origDbQuery;
+        recordsRepository.findRecord = origFindRecord;
+        recordsRepository.updateRecord = origUpdateRecord;
+        carrierRankingService.rankCarriersForLoad = origRank;
+        edi204Service.generateOutbound204 = orig204;
+      }
+    });
+  });
 });
