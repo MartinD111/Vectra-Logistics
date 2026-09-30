@@ -36,6 +36,7 @@ import { Edi214StatusModal } from '@/components/edi/Edi214StatusModal';
 import { Edi210InvoiceModal } from '@/components/edi/Edi210InvoiceModal';
 import { LoadMilestonesTimeline } from '@/components/edi/LoadMilestonesTimeline';
 import { DispatchExceptionModal } from './DispatchExceptionModal';
+import { LoadTenderActions } from '@/components/tendering/LoadTenderActions';
 
 interface LoadBuilderDrawerProps {
   isOpen: boolean;
@@ -822,6 +823,22 @@ function LoadBuilderDrawerContent({
                 </div>
               </div>
             )}
+
+            {/* Dual-Mode Automated Waterfall Tendering (Quick Launch + Configure) */}
+            <div className="pt-2 pb-1 border-t border-border/50">
+              <label className="block text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                Automated Waterfall Tendering
+              </label>
+              <LoadTenderActions
+                loadId={load.id}
+                loadNumber={(loadProps.load_number as string) || (loadProps.reference as string) || load.id}
+                corridor={loadProps.origin && loadProps.destination ? `${loadProps.origin} → ${loadProps.destination}` : undefined}
+                equipmentRequired={loadProps.equipment_required as string}
+                adrRequired={Boolean(loadProps.adr_required)}
+                savedPreset={(loadProps.ranking_profile as any)?.preset}
+                onSuccess={() => onReloadData()}
+              />
+            </div>
 
             <div className="flex items-center gap-2 pt-1 flex-wrap">
               <button

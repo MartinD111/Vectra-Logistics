@@ -48,6 +48,38 @@ export interface ControlTowerFunnelData {
   metrics: ControlTowerMetrics;
 }
 
+export type RankingPreset = 'balanced' | 'cost' | 'reliability' | 'speed' | 'custom';
+
+export interface RankingWeights {
+  weight_on_time: number;
+  weight_acceptance: number;
+  weight_cost: number;
+}
+
+export interface RankedCandidateCarrier {
+  carrier_id: string;
+  carrier_name?: string;
+  scac?: string;
+  rank: number;
+  composite_score: number;
+  sub_scores: {
+    on_time_score: number;
+    acceptance_score: number;
+    cost_score: number;
+  };
+  is_exploration?: boolean;
+  disqualified?: boolean;
+  disqualification_reason?: string | null;
+}
+
+export interface StartWaterfallOptions {
+  rankingPreset?: RankingPreset;
+  rankingWeights?: RankingWeights;
+  timeoutMinutes?: number;
+  equipmentRequired?: string;
+  adrRequired?: boolean;
+}
+
 export interface LoadTenderRecord {
   id: string;
   company_id: string;
@@ -62,6 +94,16 @@ export interface LoadTenderRecord {
   responded_at?: string | null;
   timeout_minutes: number;
   error_message?: string | null;
+  edi_204_transaction_id?: string | null;
+  edi_990_transaction_id?: string | null;
+  dispatch_channel?: 'edi' | 'email';
+  ranking_score?: number | null;
+  ranking_sub_scores?: {
+    on_time_score: number;
+    acceptance_score: number;
+    cost_score: number;
+  } | null;
+  ranking_preset?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -123,8 +165,38 @@ export const tenderingApi = {
     return apiFetch(`/api/v1/tendering/loads/${loadId}/margin-approve`, 'POST');
   },
 
-  async startWaterfall(loadId: string): Promise<{ success: boolean }> {
-    return apiFetch(`/api/v1/tendering/loads/${loadId}/waterfall-start`, 'POST');
+  async startWaterfall(
+    loadId: string,
+    options?: StartWaterfallOptions
+  ): Promise<{ success: boolean; status?: string; tender?: LoadTenderRecord; carrier?: any; message?: string }> {
+    return apiFetch(
+      `/api/v1/tendering/loads/${loadId}/waterfall-start`,
+      'POST',
+      options
+    );
+  },
+
+  async previewRanking(
+    loadId: string,
+    preset?: RankingPreset,
+    weights?: RankingWeights
+  ): Promise<{ ranked_carriers: RankedCandidateCarrier[] }> {
+    const payload: Record<string, any> = {
+      loadId,
+      rankingPreset: preset,
+    };
+    if (weights) {
+      payload.weightOnTime = weights.weight_on_time;
+      payload.weightAcceptance = weights.weight_acceptance;
+      payload.weightCost = weights.weight_cost;
+    }
+    const res = await apiFetch<{
+      load_id: string;
+      ranked_carriers: RankedCandidateCarrier[];
+    }>('/api/v1/tendering/rank', 'POST', payload);
+    return {
+      ranked_carriers: res.ranked_carriers || [],
+    };
   },
 
   async getLoadTenders(loadId: string): Promise<LoadTenderRecord[]> {
