@@ -1,3 +1,9 @@
+export interface CarrierProps {
+  preferred_channel?: 'edi' | 'email';
+  edi_enabled?: boolean;
+  [key: string]: unknown;
+}
+
 export interface CandidateCarrierQuote {
   carrierId: string;
   carrierName?: string;
@@ -9,6 +15,9 @@ export interface CandidateCarrierQuote {
   equipmentTypes?: string[];
   adrCertified?: boolean;
   historicalMetrics?: Record<string, unknown>;
+  props?: CarrierProps;
+  preferred_channel?: 'edi' | 'email';
+  edi_enabled?: boolean;
 }
 
 export interface HistoricalCarrierEvent {
@@ -60,6 +69,20 @@ export interface RankCarriersResponse {
 
 export type TenderStatus = 'offered' | 'accepted' | 'rejected' | 'expired' | 'withdrawn' | 'cancelled';
 
+export type RankingPreset = 'balanced' | 'cost' | 'reliability' | 'speed' | 'custom';
+
+export interface RankingWeights {
+  weight_on_time: number;
+  weight_acceptance: number;
+  weight_cost: number;
+}
+
+export interface RankingProfile {
+  preset: RankingPreset;
+  weights: RankingWeights;
+  custom_label?: string;
+}
+
 export interface LoadTender {
   id: string;
   company_id: string;
@@ -73,6 +96,12 @@ export interface LoadTender {
   responded_at?: string | null;
   timeout_minutes: number;
   bullmq_job_id?: string | null;
+  edi_204_transaction_id?: string | null;
+  edi_990_transaction_id?: string | null;
+  dispatch_channel?: 'edi' | 'email';
+  ranking_score?: number | null;
+  ranking_sub_scores?: SubScores | null;
+  ranking_preset?: string | null;
   error_message?: string | null;
   created_at: string;
   updated_at: string;
