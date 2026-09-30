@@ -178,7 +178,7 @@ describe('Edi990Service', () => {
         tender_status: 'tendered',
       });
 
-      mock.method(recordsRepository, 'listCollections', async () => []);
+      mock.method(recordsRepository, 'listCollections', async () => [{ id: 'col-loads', name: 'Loads' }]);
       mock.method(recordsRepository, 'listRecords', async () => [mockLoad]);
       mock.method(recordsRepository, 'findRecord', async () => mockLoad);
 
