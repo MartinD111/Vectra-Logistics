@@ -46,4 +46,5 @@ This roadmap outlines the phases to build the Automated Load Tendering Waterfall
 3. Dispatchers can manually extend a timeout window or withdraw an active tender entirely, resetting the state machine safely.
 
 ## Completed Phases
-*(None)*
+- **Phase 93: Tendering Schema, Ranking Config & Bridge** (Completed 2026-09-29) — Added EDI 204/990 correlation columns, weight preset normalization, synchronous outbound EDI 204 trigger, resilient error handling, email fallback, and dispatcher UI components.
+
