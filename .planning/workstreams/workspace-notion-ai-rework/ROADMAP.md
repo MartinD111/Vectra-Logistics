@@ -1,0 +1,64 @@
+# Milestone v1.0 Roadmap: Notion-style Workspace & AI Mini Programs
+
+## Overview
+
+Prenova se izvaja od najnižjega tveganja proti največji uporabniški spremembi: najprej pravilnost in obstojnost, nato podatkovna/bundle zmogljivost, nato enotni canvas, AI copilot in na koncu cross-device/a11y polish. Vsaka faza pusti aplikacijo v preverljivem, uporabnem stanju.
+
+## Phase 1: Correctness, Persistence & AI Access Baseline
+
+**Goal:** Odpraviti potrjene compile/runtime regresije ter zagotoviti zanesljiv autosave in varno AI uporabo za vse pooblaščene uporabnike.
+**Requirements:** `STAB-01`, `STAB-02`, `STAB-03`, `STAB-04`, `STAB-05`
+**Success Criteria:**
+1. Workspace typecheck in ciljni web testi nimajo potrjenih Control Tower/AI generator napak; `LoadMarker` nima pogojnih hookov.
+2. Navaden prijavljen uporabnik lahko izvede AI completion, vendar ne vidi ključa ali admin-only konfiguracijskih polj.
+3. Zaporedne spremembe strani se shranijo po vrstnem redu; neuspeh ostane v dirty/error stanju in pozni response ne prepiše novejše vsebine.
+4. Cross-project parent page se zavrne, activity cache pa pravilno loči različne limite.
+
+## Phase 2: Navigation Payload & Bundle Performance
+
+**Goal:** Odstraniti globalno prekomerno nalaganje podatkov in težkega JavaScripta ter stabilizirati runtime preračunavanje.
+**Requirements:** `PERF-01`, `PERF-02`, `PERF-03`, `PERF-04`, `PERF-05`
+**Success Criteria:**
+1. Shared shell prejme le navigacijske summary podatke; page/program `config` JSON se ne prenaša na vsaki poti.
+2. Težki page/widget in mini-program rendererji nastanejo kot ločeni lazy chunks z razumljivim loading/error stanjem.
+3. Export/parser knjižnice se naložijo šele ob import/export dejanju.
+4. Runtime debounca edit spremembe, prekliče/ignorira zastarele rezultate in ne blokira tipkanja.
+
+## Phase 3: Unified Notion-style Canvas
+
+**Goal:** Zamenjati »window in window« builder z enim neposrednim, kompatibilnim in odzivnim canvasom.
+**Requirements:** `CANVAS-01`, `CANVAS-02`, `CANVAS-03`, `CANVAS-04`, `CANVAS-05`, `CANVAS-06`
+**Success Criteria:**
+1. Mini program nima ločenega builder/preview okna; ista vrstica bloka kaže konfiguracijo in rezultat glede na stanje.
+2. Bloki se dodajajo inline z `+` ali slash commandom in se urejajo brez odpiranja polnega modala.
+3. Izbor odpre kontekstualni inspector, ki se na mobile prikaže kot dostopen sheet in ne zoži glavnega canvasa.
+4. Keyboard navigacija, undo/redo in obstoječe konfiguracije delujejo brez spremembe persisted sheme.
+5. Canvas se smiselno zloži na desktop, tablet in mobile brez fiksne šest-stolpčne omejitve.
+
+## Phase 4: Inline AI Copilot & Safe Patch Workflow
+
+**Goal:** AI prestaviti iz modalnega whole-config generatorja v kontekstualen, preklicljiv in validiran copilot tok.
+**Requirements:** `AI-01`, `AI-02`, `AI-03`, `AI-04`, `AI-05`, `AI-06`
+**Success Criteria:**
+1. Uporabnik sproži AI iz canvasa in izbira namen, ne providerja/modela.
+2. AI odgovor se pretvori v tipizirane block operacije in globoko validira pred uporabo.
+3. Canvas prikaže ghost/diff predloge s per-change ali accept-all/reject-all odločitvijo in undo podporo.
+4. Cancel, timeout, modal/editor close in ponoven prompt ne dovolijo stale odgovoru spremeniti novega stanja.
+5. Capability in napake so jasne tudi za local provider, brez razkritja skrivnosti.
+
+## Phase 5: Responsive, Accessibility & Navigation Polish
+
+**Goal:** Zaključiti prenovo z dostopnimi interakcijami, poenostavljeno navigacijo in preverjeno uporabnostjo na ključnih velikostih zaslona.
+**Requirements:** `UX-01`, `UX-02`, `UX-03`, `UX-04`, `UX-05`, `UX-06`
+**Success Criteria:**
+1. Kritični dialogi/sheeti pravilno upravljajo fokus, Escape in dialog semantiko.
+2. Vsa ključna block dejanja so dosegljiva s tipkovnico in dotikom; drag-and-drop ima alternativo.
+3. Navbar ostane kompakten ne glede na število projektov, Programs/Automations pot ni podvojena in active state je jasen.
+4. Loading, saving, AI, empty in error stanja imajo konsistenten feedback brez blokiranja celotnega canvasa.
+5. Typecheck, ciljni testi in produkcijski build uspejo; UI audit nima kritičnih a11y/mobile regresij.
+
+## Execution Order
+
+`1 → 2 → 3 → 4 → 5`
+
+Faze so namenoma sekvenčne: canvas migracija uporablja optimizirane rendererje iz faze 2, AI patch workflow uporablja command/undo temelj iz faze 3, zadnji polish pa preveri celoten integriran tok.
