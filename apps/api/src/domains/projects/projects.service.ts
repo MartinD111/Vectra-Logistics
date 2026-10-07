@@ -185,6 +185,9 @@ class ProjectsService {
     await this.assertOwnedProject(projectId, companyId);
     const parsed = CreatePageSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+    if (parsed.data.parent_page_id) {
+      await this.assertPageParent(parsed.data.parent_page_id, companyId, projectId);
+    }
     const page = await projectsRepository.createPage(companyId, projectId, actorId, parsed.data);
     await recordEvent({
       tenantId: companyId, actorId, verb: 'page.created',
@@ -198,6 +201,10 @@ class ProjectsService {
     const existing = await this.assertOwnedPage(id, companyId);
     const parsed = UpdatePageSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+    if (parsed.data.parent_page_id) {
+      if (parsed.data.parent_page_id === id) throw new AppError(400, 'A page cannot be its own parent');
+      await this.assertPageParent(parsed.data.parent_page_id, companyId, existing.project_id);
+    }
     const updated = await projectsRepository.updatePage(id, existing.project_id, parsed.data);
     if (!updated) throw new AppError(404, 'Page not found');
     await recordEvent({
@@ -337,6 +344,14 @@ class ProjectsService {
     const p = await projectsRepository.findPageForCompany(id, companyId);
     if (!p) throw new AppError(404, 'Page not found');
     return p;
+  }
+
+  private async assertPageParent(id: string, companyId: string, projectId: string): Promise<void> {
+    const parent = await projectsRepository.findPageForCompany(id, companyId);
+    // Fail closed without disclosing existence in other tenants or projects.
+    if (!parent || parent.company_id !== companyId || parent.project_id !== projectId) {
+      throw new AppError(404, 'Parent page not found in this project');
+    }
   }
 
   private async assertOwnedProgram(id: string, companyId: string): Promise<Program> {
