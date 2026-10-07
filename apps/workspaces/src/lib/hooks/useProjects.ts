@@ -20,12 +20,16 @@ const qk = {
 export function useProjectActivity(id: string, limit = 20) {
   const { user } = useAuth();
   return useQuery({
-    queryKey: qk.activity(id),
+    queryKey: projectActivityQueryKey(id, limit),
     queryFn: () => projectsApi.listActivity(id, { limit }),
     enabled: !!user?.company_id && !!id,
     staleTime: 1000 * 15,
     refetchInterval: 1000 * 30,
   });
+}
+
+export function projectActivityQueryKey(id: string, limit: number) {
+  return [...qk.activity(id), limit] as const;
 }
 
 export function useProjectCalendar(id: string, opts?: { start?: string; end?: string }) {
