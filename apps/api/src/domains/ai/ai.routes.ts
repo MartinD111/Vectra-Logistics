@@ -4,8 +4,8 @@ import { getAiConfig, saveAiConfig, completeAi, translateAi } from './ai.control
 
 const router = Router();
 
-// Config is admin-only (a shared, company-wide provider + secret key).
-router.get('/config', authenticateToken, requireRole(['admin']), getAiConfig);
+// GET returns AiConfigPublic only; secret-bearing configuration writes stay admin-only.
+router.get('/config', authenticateToken, getAiConfig);
 router.post('/config', authenticateToken, requireRole(['admin']), saveAiConfig);
 
 // Completions are available to any authenticated user of the company (the
