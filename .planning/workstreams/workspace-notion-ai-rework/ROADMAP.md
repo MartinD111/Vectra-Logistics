@@ -14,6 +14,14 @@ Prenova se izvaja od najnižjega tveganja proti največji uporabniški spremembi
 3. Zaporedne spremembe strani se shranijo po vrstnem redu; neuspeh ostane v dirty/error stanju in pozni response ne prepiše novejše vsebine.
 4. Cross-project parent page se zavrne, activity cache pa pravilno loči različne limite.
 
+**Plans:** 4 plans in 1 wave.
+
+**Wave 1** *(independent; may run in parallel)*
+- `01-01-PLAN.md` — Workspace correctness, marker hook order, tender type separation, and AI action vocabulary (STAB-01, STAB-02).
+- `01-02-PLAN.md` — Sanitized AI config access and provider routing (STAB-03).
+- `01-03-PLAN.md` — Serialized page autosave and save feedback (STAB-04).
+- `01-04-PLAN.md` — Tenant-safe parent pages and activity cache limit isolation (STAB-05).
+
 ## Phase 2: Navigation Payload & Bundle Performance
 
 **Goal:** Odstraniti globalno prekomerno nalaganje podatkov in težkega JavaScripta ter stabilizirati runtime preračunavanje.

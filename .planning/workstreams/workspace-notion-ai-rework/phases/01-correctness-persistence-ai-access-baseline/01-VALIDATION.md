@@ -34,11 +34,14 @@ created: 2026-10-07
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 01-01-01 | 01 | 1 | STAB-01 | — | Tender lifecycle types remain aligned with persisted statuses | typecheck + smoke | `npm run typecheck:web`; `npm run test:web -- "ControlTower.test.ts" "aiGenerator.test.ts"` | Existing | ⬜ pending |
+| 01-01-01 | 01 | 1 | STAB-01 | — | Tender lifecycle types remain aligned with persisted statuses | typecheck + smoke | `npm run typecheck:web`; `npm run test:web -- "ControlTower.test.ts"` | Existing | ⬜ pending |
 | 01-01-02 | 01 | 1 | STAB-02 | — | Marker hooks remain unconditional on invalid-coordinate paths | lint + render-path review | `npm run lint --workspace @vectra/workspaces` | Existing lint config; add focused regression coverage only if needed | ⬜ pending |
-| 01-01-03 | 01 | 1 | STAB-03 | T-01-01 | Any authenticated same-company user can read sanitized AI config; only admins can write it | API route test | `npm run test --workspace @vectra/api -- src/domains/ai/ai.routes.test.ts` | Existing in worktree | ⬜ pending |
-| 01-01-04 | 01 | 2 | STAB-04 | T-01-02 | Save status reflects the newest acknowledged revision; failures remain dirty and retryable | unit + targeted smoke | `npm run test:web -- "saveQueue.test.ts"` | Existing in worktree | ⬜ pending |
-| 01-01-05 | 01 | 2 | STAB-05 | T-01-03 | Parent pages remain tenant/project scoped; activity results are keyed by limit | API service test + query-key check | `npm run test --workspace @vectra/api -- src/domains/projects/projects.page-parent.test.ts src/domains/projects/projects.service.test.ts` | Existing in worktree; confirm activity-key coverage | ⬜ pending |
+| 01-01-03 | 01 | 1 | STAB-01 | — | AI action vocabulary matches authoritative manifest and rejects unknown tokens | web smoke | `npm run test:web -- "aiGenerator.test.ts"` | Existing in worktree | ⬜ pending |
+| 01-02-01 | 02 | 1 | STAB-03 | T-01-02 | Any authenticated same-company user can read sanitized AI config; only admins can write it | API route test | `npm run test --workspace @vectra/api -- src/domains/ai/ai.routes.test.ts` | Existing in worktree | ⬜ pending |
+| 01-03-01 | 03 | 1 | STAB-04 | T-01-04, T-01-06 | Save queue orders revisions and retains failed data for retry | unit | `npm run test:web -- "saveQueue.test.ts"` | Existing in worktree | ⬜ pending |
+| 01-03-02 | 03 | 1 | STAB-04 | T-01-05, T-01-06 | Page UI reflects the latest revision across session changes; failed saves remain retryable and unmount flush is best-effort | unit + targeted smoke | `npm run typecheck:web`; `npm run test:web -- "saveQueue.test.ts"` | Existing in worktree | ⬜ pending |
+| 01-04-01 | 04 | 1 | STAB-05 | T-01-07 | Parent pages remain tenant/project scoped | API service test | `npm run test --workspace @vectra/api -- src/domains/projects/projects.page-parent.test.ts src/domains/projects/projects.service.test.ts` | Existing in worktree | ⬜ pending |
+| 01-04-02 | 04 | 1 | STAB-05 | T-01-08 | Activity results are keyed by limit | query-key test | `npm run test:web -- "projectActivityQueryKey.test.ts"`; `npm run typecheck:web` | Planned in 01-04-PLAN.md | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
