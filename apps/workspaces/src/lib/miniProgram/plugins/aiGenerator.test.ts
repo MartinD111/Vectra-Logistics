@@ -4,6 +4,7 @@
 
 import assert from 'node:assert';
 import { buildAuthoringSystemPrompt, parseGeneratedManifest } from './aiGenerator';
+import { IMPLEMENTED_DURABLE_ACTION_KINDS } from './manifest';
 
 // Test 1: buildAuthoringSystemPrompt([]) embeds the closed durable-action
 // vocabulary (imported from manifest.ts, never hand-typed) and nothing else
@@ -17,7 +18,7 @@ import { buildAuthoringSystemPrompt, parseGeneratedManifest } from './aiGenerato
   const uniqueTokens = new Set(actionTokens);
   assert.deepStrictEqual(
     uniqueTokens,
-    new Set(['action.notification.create', 'action.workflow.run']),
+    new Set(IMPLEMENTED_DURABLE_ACTION_KINDS),
     'Test 1 failed: prompt should not contain any hallucinated extra "action."-prefixed token'
   );
 }
