@@ -6,14 +6,20 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
+import { sessionIdentity } from '@vectra/auth';
+import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
 import { Loader2, CheckCircle2, Plus, Building2 } from 'lucide-react';
 import {
   useProjectPage, useUpdateProjectPage, useProjectPages, useCreateProjectPage, useDeleteProjectPage,
+  projectPageQueryKeys,
 } from '@/lib/hooks/useProjectPages';
+import type { ProjectPage } from '@/lib/api/projects.api';
 import { isPageConfig, emptyPageConfig, parseHeaderSettings, type PageConfig } from '@/lib/projectPage/blocks';
 import LivePageCanvas from '@/components/projectPage/LivePageCanvas';
-import { PageHeader } from '@/components/projectPage/PageHeader';
+import { PageHeader, type PageHeaderUpdate } from '@/components/projectPage/PageHeader';
+import { SaveQueue, serializeSaveGroup, waitForSaveGroup, type SaveState } from '@/lib/projectPage/saveQueue';
 import { PageTree } from '@/components/projectPage/PageTree';
 import { NewClientPageModal } from '@/components/projectPage/NewClientPageModal';
 import Breadcrumbs from '@/components/shared/Breadcrumbs';
@@ -22,7 +28,15 @@ export default function ProjectPagePage() {
   const params = useParams<{ id: string; pageId: string }>();
   const projectId = params?.id as string;
   const pageId = params?.pageId as string;
+  const { user } = useAuth();
+  const identity = sessionIdentity(user);
+  // A new identity gets a fresh draft and a queue bound to that page only.
+  return <ProjectPageSession key={`${projectId}:${pageId}:${identity}`} projectId={projectId} pageId={pageId} identity={identity} />;
+}
+
+function ProjectPageSession({ projectId, pageId, identity }: { projectId: string; pageId: string; identity: string }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const { data: page, isLoading } = useProjectPage(pageId);
   const update = useUpdateProjectPage(pageId, projectId);
@@ -44,50 +58,72 @@ export default function ProjectPagePage() {
 
   const [config, setConfig] = useState<PageConfig>(emptyPageConfig());
   const [seeded, setSeeded] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Refs mirror state so the unmount flush sees the latest values.
-  const dirtyRef = useRef(false);
-  const configRef = useRef(config);
-  const updateRef = useRef(update);
-  const seededConfigRef = useRef<PageConfig | null>(null);
-  configRef.current = config;
-  updateRef.current = update;
+  const [headerDraft, setHeaderDraft] = useState<PageHeaderUpdate>({});
+  const [saveState, setSaveState] = useState<SaveState>({ revision: 0, savedRevision: 0, status: 'idle' });
+  const mounted = useRef(true);
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  type Patch = PageHeaderUpdate & { config?: Record<string, unknown> };
+  const [queue] = useState(() => new SaveQueue<Patch>(
+    (patch) => update.mutateAsync(patch),
+    (older, newer) => ({ ...older, ...newer,
+      ...(older.header_settings || newer.header_settings ? {
+        header_settings: { ...older.header_settings, ...newer.header_settings },
+      } : {}),
+    }),
+    (state) => { if (mounted.current) setSaveState(state); },
+    (work) => serializeSaveGroup(pageId, work),
+  ));
 
-  if (!seeded && page) {
-    const initial = isPageConfig(page.config) ? page.config : emptyPageConfig();
-    seededConfigRef.current = initial;
-    setConfig(initial);
-    setSeeded(true);
+  useEffect(() => {
+    if (!page || seeded) return;
+    let cancelled = false;
+    // Revisiting a page must not seed from cache before its leaving-session
+    // flush updates that cache. Observe the newest response after the drain.
+    void waitForSaveGroup(pageId).then(() => {
+      const current = queryClient.getQueryData<ProjectPage>(projectPageQueryKeys.page(pageId, identity)) ?? pageRef.current;
+      if (cancelled || !current) return;
+      setConfig(isPageConfig(current.config) ? current.config : emptyPageConfig());
+      setSeeded(true);
+    });
+    return () => { cancelled = true; };
+  }, [page, pageId, identity, queryClient, seeded]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      // Best effort for SPA navigation; hard browser exits are not guaranteed.
+      void queue.flush();
+    };
+  }, [queue]);
+
+  useEffect(() => {
+    if (saveState.revision <= saveState.savedRevision) return;
+    const warnBeforeExit = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+      void queue.flush();
+    };
+    window.addEventListener('beforeunload', warnBeforeExit);
+    return () => window.removeEventListener('beforeunload', warnBeforeExit);
+  }, [queue, saveState.revision, saveState.savedRevision]);
+
+  function changeConfig(next: PageConfig) {
+    setConfig(next);
+    queue.enqueue({ config: next as unknown as Record<string, unknown> });
   }
 
-  useEffect(() => {
-    // Skip the effect run caused by seeding itself — only user edits save.
-    if (!seeded || config === seededConfigRef.current) return;
-    dirtyRef.current = true;
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      dirtyRef.current = false;
-      update.mutate({ config: config as unknown as Record<string, unknown> }, {
-        onSuccess: () => { setSaved(true); setTimeout(() => setSaved(false), 1500); },
-      });
-    }, 1500);
-    return () => { if (saveTimer.current) clearTimeout(saveTimer.current); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, seeded]);
+  function changeHeader(patch: PageHeaderUpdate) {
+    setHeaderDraft((previous) => ({ ...previous, ...patch,
+      ...(previous.header_settings || patch.header_settings ? {
+        header_settings: { ...previous.header_settings, ...patch.header_settings },
+      } : {}),
+    }));
+    queue.enqueue(patch, 0);
+  }
 
-  // Flush a pending save when leaving the page — with always-live editing
-  // there is no "exit edit mode" moment to rely on.
-  useEffect(() => {
-    return () => {
-      if (dirtyRef.current) {
-        dirtyRef.current = false;
-        updateRef.current.mutate({ config: configRef.current as unknown as Record<string, unknown> });
-      }
-    };
-  }, []);
-
-  if (isLoading) {
+  if (isLoading || (page && !seeded)) {
     return <div className="flex items-center gap-2 text-gray-400 py-20 justify-center"><Loader2 className="w-5 h-5 animate-spin" /> Loading page…</div>;
   }
   if (!page) {
@@ -99,16 +135,23 @@ export default function ProjectPagePage() {
     );
   }
 
-  const fullWidth = parseHeaderSettings(page.header_settings).full_width;
+  const displayPage = { ...page, ...headerDraft,
+    header_settings: { ...page.header_settings, ...headerDraft.header_settings },
+  };
+  const fullWidth = parseHeaderSettings(displayPage.header_settings).full_width;
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
+    <div className="workspace-project-page min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
       <div className={`${fullWidth ? 'max-w-none' : 'max-w-6xl'} mx-auto px-4 lg:px-8 py-8`}>
-        <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
+        <div className="workspace-page-toolbar flex items-center justify-between gap-3 mb-4 flex-wrap">
           <Breadcrumbs nodeType="project_page" id={pageId} />
           <div className="flex items-center gap-2">
-            {saved && <span className="text-sm text-primary-600 inline-flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> Saved</span>}
-            {update.isPending && !saved && <Loader2 className="w-4 h-4 animate-spin text-gray-400" />}
+            <span role="status" aria-live="polite" className="text-sm inline-flex items-center gap-1">
+              {saveState.status === 'saved' && <><CheckCircle2 className="w-4 h-4 text-primary-600" /> Saved</>}
+              {saveState.status === 'saving' && <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</>}
+              {saveState.status === 'pending' && 'Unsaved changes'}
+              {saveState.status === 'error' && <span className="text-red-600">Unsaved changes</span>}
+            </span>
             <button onClick={() => setNewClientPageOpen(true)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white text-sm font-semibold hover:bg-gray-50 disabled:opacity-60">
               <Building2 className="w-4 h-4" /> New client page
@@ -120,11 +163,11 @@ export default function ProjectPagePage() {
           </div>
         </div>
 
-        <PageHeader page={page} onUpdate={(data) => update.mutate(data)} />
+        {saveState.status === 'error' && <div role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400"><p>Changes could not be saved. Your draft is still here. Retry saving.</p><button type="button" className="mt-2 min-h-[44px] min-w-[44px] rounded px-3 font-semibold text-primary-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400" onClick={() => void queue.flush()}>Retry save</button></div>}
+        <PageHeader page={displayPage} onUpdate={changeHeader} />
 
-        {/* pl-10 leaves room for the per-block hover gutter (drag handle + insert). */}
-        <div className="pl-10">
-          <LivePageCanvas config={config} projectId={projectId} pageId={pageId} onChange={setConfig} />
+        <div className="workspace-project-content min-w-0">
+          <LivePageCanvas config={config} projectId={projectId} pageId={pageId} onChange={changeConfig} />
         </div>
 
         {(allPages ?? []).some((p) => p.parent_page_id === pageId) && (
