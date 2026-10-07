@@ -117,6 +117,7 @@ assert.ok(auditTimeout.includes('cascaded to next ranked carrier'));
 // 4. Test stage categorization and KPI calculation
 const mockFunnel: ControlTowerFunnelData = {
   stages: {
+    spot_market: [],
     pending_review: [
       {
         id: 'l-1',

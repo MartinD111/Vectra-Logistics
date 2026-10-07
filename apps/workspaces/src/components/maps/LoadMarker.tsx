@@ -54,16 +54,6 @@ export function VehicleMarker({
     odometer_km,
   } = vehicle;
 
-  if (
-    !position ||
-    typeof position.lat !== 'number' ||
-    typeof position.lng !== 'number' ||
-    isNaN(position.lat) ||
-    isNaN(position.lng)
-  ) {
-    return null;
-  }
-
   const aetrStatus: AetrStatus = aetr?.status || 'ok';
   const statusColor =
     aetrStatus === 'violation'
@@ -118,7 +108,9 @@ export function VehicleMarker({
       iconAnchor: [42, 18],
       popupAnchor: [0, -18],
     });
-  }, [plate, speed_kmh, aetrStatus, isSelected, statusColor, isMoving, ringPulse, fuel_pct, rpm, is_idling, idle_duration_min]);
+  }, [statusColor, isMoving, ringPulse, fuel_pct, rpm, is_idling, idle_duration_min]);
+
+  if (!position || !Number.isFinite(position.lat) || !Number.isFinite(position.lng)) return null;
 
   return (
     <Marker position={[position.lat, position.lng]} icon={customVehicleIcon}>
@@ -324,16 +316,6 @@ export function StopPinMarker({
   coordinates,
   isDetour = false,
 }: StopPinMarkerProps) {
-  if (
-    !coordinates ||
-    typeof coordinates[0] !== 'number' ||
-    typeof coordinates[1] !== 'number' ||
-    isNaN(coordinates[0]) ||
-    isNaN(coordinates[1])
-  ) {
-    return null;
-  }
-
   const isFinished = status === 'departed' || status === 'delivered' || status === 'completed';
   const isArrived = status === 'arrived';
   const isPickup = stopType === 'pickup';
@@ -366,6 +348,8 @@ export function StopPinMarker({
       popupAnchor: [0, -12],
     });
   }, [stopNumber, isFinished, borderClass, bgClass, ringPulse]);
+
+  if (!coordinates || !Number.isFinite(coordinates[0]) || !Number.isFinite(coordinates[1])) return null;
 
   return (
     <Marker position={coordinates} icon={stopIcon}>
