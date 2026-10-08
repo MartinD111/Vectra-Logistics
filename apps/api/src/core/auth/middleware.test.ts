@@ -20,7 +20,7 @@ function makeResponse() {
   };
 }
 
-test('authenticateToken attaches typed request context with deployment metadata and request id', async () => {
+test('authenticateToken rejects a non-UUID subject instead of trusting JWT membership claims', async () => {
   process.env.JWT_SECRET = JWT_SECRET;
   process.env.DEPLOYMENT_MODE = 'cloud';
 
@@ -36,14 +36,20 @@ test('authenticateToken attaches typed request context with deployment metadata 
   } as any;
   const res = makeResponse();
 
-  await new Promise<void>((resolve) => authenticateToken(req, res as any, (() => resolve()) as any));
+  await new Promise<void>((resolve) => {
+    const originalJson = res.json.bind(res);
+    (res as any).json = (payload: unknown) => {
+      originalJson(payload);
+      resolve();
+      return res;
+    };
+    authenticateToken(req, res as any, (() => assert.fail('next should not be called')) as any);
+  });
 
-  assert.equal(req.user.id, 'user-1');
-  assert.equal(req.context.companyId, 'company-1');
-  assert.equal(req.context.workspaceId, 'company-1');
-  assert.equal(req.context.requestId, 'req-123');
-  assert.equal(req.context.deploymentMode, 'cloud');
-  assert.equal(req.context.deploymentCapabilities.allowsSelfSignup, true);
+  assert.equal(res.statusCode, 401);
+  assert.deepEqual(res.body, { error: 'Invalid session' });
+  assert.equal(req.user, undefined);
+  assert.equal(req.context, undefined);
 });
 
 test('authenticateToken preserves 401 when the bearer token is missing', async () => {
