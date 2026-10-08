@@ -15,6 +15,10 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 
 ## Current State: v15.0 Automated Load Tendering Waterfall
 
+**Production audit 2026-10-08:** Substantial implementation, not release-ready. Global94 has three summaries and pending UAT, not final verification. Workspace Notion/AI phase01 is a separate local namespace with human autosave UAT pending. Authoritative continuation: root `ROADMAP.md`/`STATE.md`; production requirements/evidence: `PRODUCTION-REQUIREMENTS.md`, `audits/2026-10-08-PRODUCTION-READINESS.md`.
+
+**Immediate priority:** global94.1 safety, then98 persona workspaces and99–111 operational completion/pilot/GA. Dispatcher, logist, Delivery operator and driver need distinct task views and server capabilities over shared tenant data. Delivery last-mile meaning is a working assumption pending spec.
+
 **Goal:** Automate sequential load offerings to carriers (waterfall) to reduce manual assignment effort, seamlessly integrating with existing EDI pipelines and the Spot Market fallback.
 
 **Target features:**
@@ -28,7 +32,9 @@ Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjen
 
 - **Driver Mobile App MVP**: Native ali PWA aplikacija za voznike za chat in potrjevanje dokumentov (če ne uporabljamo EDI).
 
-## Validated Foundations
+## Historically Delivered Foundations — Reverify for Production
+
+The following list records prior milestone claims, not current production certification. The2026-10-08 source audit identifies conflicting/incomplete credit/tender/LTL/EDI/telematics/CRM/deployment wiring. Reuse existing modules, but require current acceptance evidence. v14 archive is absent locally and phase87–92 documents were already locally deleted before the audit; Git history remains available.
 
 - CRM dashboard, client detail pages, Excel import, Outlook sent-mail sync in credit-risk osnova.
 - Shared WorkspaceBlockRegistry za Project Pages in Mini Programs.
@@ -96,6 +102,6 @@ Ta dokument se posodablja ob prehodih faz in milestoneov.
 5. določi naslednji produktni razširitveni milestone.
 
 ---
-*Last updated: 2026-09-28 — Phase 84 Completed.*
+*Last updated: 2026-10-08 — production-readiness audit and roadmap reconciliation; implementation fixes remain open.*
 
 

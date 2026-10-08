@@ -3,15 +3,17 @@
 **Defined:** 2026-10-04
 **Core Value:** Uporabnik iz ideje ali podatkov hitro sestavi mini program na enem platnu, brez izgube sprememb in nepotrebnega čakanja.
 
+**Reconciliation 2026-10-08:** STAB-01/02/03/05 imajo dokaz v 01-VERIFICATION.md (2026-10-07), plan summaries in današnji zeleni celotni verifikaciji. STAB-04 ostaja pending zaradi browser HUMAN-UAT. Obstoječa koda za PERF/CANVAS/AI se mora še primerjati z vsemi kriteriji; ni avtomatsko označena zaključena.
+
 ## v1 Requirements
 
 ### Stabilnost in pravilnost
 
-- [ ] **STAB-01**: Razvijalec lahko požene workspace typecheck, kritični lint in web teste brez potrjenih regresijskih napak v Control Tower in AI generatorju.
-- [ ] **STAB-02**: React komponente uporabljajo hooke v stabilnem vrstnem redu pri vseh render poteh.
-- [ ] **STAB-03**: Navadni prijavljeni uporabnik lahko uporabi konfiguriran AI brez dostopa do skrivnosti ali admin nastavitev.
+- [x] **STAB-01**: Razvijalec lahko požene workspace typecheck, kritični lint in web teste brez potrjenih regresijskih napak v Control Tower in AI generatorju.
+- [x] **STAB-02**: React komponente uporabljajo hooke v stabilnem vrstnem redu pri vseh render poteh.
+- [x] **STAB-03**: Navadni prijavljeni uporabnik lahko uporabi konfiguriran AI brez dostopa do skrivnosti ali admin nastavitev.
 - [ ] **STAB-04**: Uporabnik ne izgubi sprememb strani ob hitrem zaporednem urejanju, neuspelem shranjevanju, menjavi strani ali unmountu.
-- [ ] **STAB-05**: Strežnik zavrne parent page, ki ne pripada istemu tenant/project kontekstu, activity query cache pa loči različne limite.
+- [x] **STAB-05**: Strežnik zavrne parent page, ki ne pripada istemu tenant/project kontekstu, activity query cache pa loči različne limite.
 
 ### Zmogljivost
 
@@ -74,11 +76,11 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| STAB-01 | Phase 1 | Pending |
-| STAB-02 | Phase 1 | Pending |
-| STAB-03 | Phase 1 | Pending |
-| STAB-04 | Phase 1 | Pending |
-| STAB-05 | Phase 1 | Pending |
+| STAB-01 | Phase 1 | Verified — 01-VERIFICATION + full baseline2026-10-08 |
+| STAB-02 | Phase 1 | Verified — marker hook path + lint |
+| STAB-03 | Phase 1 | Verified — role/allowlist/API/hook tests |
+| STAB-04 | Phase 1 | Human UAT pending — 01-HUMAN-UAT |
+| STAB-05 | Phase 1 | Verified — parent ownership/activity cache tests |
 | PERF-01 | Phase 2 | Pending |
 | PERF-02 | Phase 2 | Pending |
 | PERF-03 | Phase 2 | Pending |

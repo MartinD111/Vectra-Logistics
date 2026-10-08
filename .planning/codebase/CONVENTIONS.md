@@ -1,5 +1,17 @@
 # Coding Conventions
 
+## Current corrections — 2026-10-08
+
+- Authoritative constraints: no ORM; all schema work uses new idempotent numbered SQL migrations. Migration execution/ledger is implemented in `apps/api/src/scripts/migrate.ts`; filenames determine applied state.
+- Current backend has 32 domain directories and extensive Node built-in tests, not an untested initial CRM. See `TESTING.md` and `../audits/2026-10-08-VALIDATION.md`.
+- Existing singleton controller/service/repository and Zod DTO patterns remain the default. Tenant scoping must be verified across all generic/domain/legacy mutation paths; do not infer correctness from naming.
+- The old assertion below that no `any` is used is obsolete: source scan found 608 matches in non-test API TypeScript. That is a search count, not a typed-coverage measure. Prefer explicit public contracts and validate unknown input.
+- Workspaces and shared auth providers coexist. Preserve session-scoped query/mutation isolation and `crossAppUrl` link patterns; CMR IndexedDB is a separate isolation boundary needing repair.
+- Critical invariants belong in the existing backend credit/dispatch policy and transaction/outbox flow. UI mirrors the decision. Generic Records, LTL and tendering must not create alternate business rules.
+- GSD namespace/state/verification protocol: `../GSD-CONTINUITY.md`. Do not copy workstream STATE over root or mark executed phase complete before UAT.
+
+The July2026 material below is historical naming/style context; current source and corrections above take precedence.
+
 **Analysis Date:** 2026-07-04
 
 ## Naming Patterns

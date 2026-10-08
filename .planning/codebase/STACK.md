@@ -1,160 +1,66 @@
 # Technology Stack
 
-**Analysis Date:** 2026-07-04
+**Analysis date:** 2026-10-08. Verified from repository manifests/source. Versions below are declared values, not resolved transitive versions.
 
-## Languages
+## Languages and runtime
 
-**Primary:**
-- TypeScript 5.3.2 - All backend API and frontend app code (`apps/api/src`, `apps/*/src`)
-- JavaScript (TSX/JSX) - React components and Next.js pages (`apps/*/src`)
+- TypeScript/TSX: Express API, three Next.js apps, shared packages; API strict compiler configuration (`apps/api/tsconfig.json`).
+- Python: matching/insertion/bundling/carrier scoring (`services/matching-engine/`). Production image declares Python 3.11; audit tests passed on host Python 3.14.4, so image-runtime parity remains unverified.
+- SQL: PostgreSQL base/extensions/numbered migrations; no ORM.
+- Node: API Dockerfile uses `node:24-alpine`; frontend production Dockerfiles use `node:18-alpine`. Align runtimes deliberately and test shipped images.
+- npm workspaces: `apps/*`, `packages/*`, root `package-lock.json`.
 
-**Secondary:**
-- Python 3.11 - LTL matching engine microservice (`services/matching-engine/`)
-- SQL - PostgreSQL migrations and database schemas (`database/migrations/`)
-- Bash/Shell - Docker entrypoints and build scripts
+## Applications and frameworks
 
-## Runtime
+| Surface | Source | Framework / entry | Default port |
+|---|---|---|---|
+| Shared backend | `apps/api` | Express `^4.18.2`, TypeScript `^5.3.2`, `src/server.ts` | 8080 |
+| Dispatcher/logistics/delivery workspace surfaces | `apps/workspaces` | Next.js `14.0.3`, React `^18`, App Router | 3001 |
+| Marketplace | `apps/marketplace` | Next.js `14.0.3`, React `^18` | 3000 |
+| CMR | `apps/cmr` | Next.js `14.0.3`, React `^18` | 3002 |
+| Matching engine | `services/matching-engine` | FastAPI `0.104.1`, Uvicorn `0.24.0.post1`, Pydantic `2.5.2` | 8000 internal |
 
-**Environment:**
-- Node.js (version unspecified, inferred 18+ from package.json targets)
-- Python 3.11 - For matching-engine microservice
+Dispatcher/logistician/delivery separation is a product and authorization concern inside Workspaces; separate deployment artifacts do not exist for these roles.
 
-**Package Manager:**
-- npm (workspace monorepo)
-- Lockfiles: `package-lock.json` present in root and per-app; pinned Python dependencies in `requirements.txt`
+## Storage and background infrastructure
 
-## Frameworks
+- PostgreSQL 15 and Redis 7 compose images; raw SQL via `pg ^8.11.3`, Redis client `^4.6.10` and BullMQ `^5.76.0`.
+- Python requirements declare Redis `5.0.1`, but current matching algorithms run in request memory.
+- Started API workers: matching, email sync, event outbox, connector health checks, tender timeouts (`server.ts:146`). Telematics polling worker exists without a startup/scheduling caller.
+- Uploads are API-local `uploads/` files served by Express; production compose has no upload volume or implemented object storage.
+- Migrations: base `init.sql`, idempotent `extensions.sql`, 59 numbered SQL files at audit time, including excluded development admin seed; highest number 088; duplicate prefix 081. Migration numbers are distinct from GSD phases.
+- Runner uses advisory lock, transactions per migration and full-filename `schema_migrations` ledger; excludes `017_seed_admin_user.sql`.
 
-**Core Backend:**
-- Express.js 4.18.2 - REST API server (`apps/api/src/server.ts`)
-- Socket.io 4.7.2 - Real-time websocket communication for realtime features
-- TypeScript 5.3 - Backend type safety
+## Important dependencies
 
-**Frontend:**
-- Next.js 14.0.3 - Three frontend apps (Marketplace, Workspaces, CMR)
-  - Location: `apps/marketplace`, `apps/workspaces`, `apps/cmr`
-  - Output mode: standalone (for Docker)
-  - Shared workspace packages transpiled at build time
-- React 18 - UI component library
-- TailwindCSS 3.3.0 - Styling (all frontend apps)
+**API:** `jsonwebtoken ^9.0.3`, `bcrypt ^6.0.0`, `zod ^4.3.6`, `axios ^1.6.2`, `multer ^2.1.1`, `express-rate-limit ^8.5.2`, `socket.io ^4.7.2`, `pdfkit ^0.14.0`, `@google/generative-ai ^0.24.1`, `dotenv ^16.3.1`.
 
-**Microservices:**
-- FastAPI 0.104.1 - Python async HTTP framework for matching engine (`services/matching-engine/main.py`)
-- Uvicorn 0.24.0 - ASGI web server for matching engine
+**Shared frontend:** TanStack React Query `^5.99.2`, `socket.io-client ^4.7.2`, `lucide-react ^0.294.0`, `next-themes ^0.4.6`, TailwindCSS `^3.3.0`; `@vectra/api-client`, `@vectra/auth`, `@vectra/data`, `@vectra/types`, `@vectra/ui`.
 
-**State Management & Queries:**
-- TanStack React Query 5.99.2 - Server state management and caching (all frontend apps)
+**Workspaces:** dnd-kit core `^6.3.1`/sortable `^10.0.0`/modifiers `^9.0.0`, Recharts `^3.9.1`, Leaflet `^1.9.4`/React Leaflet `^4.2.1`, `xlsx ^0.18.5`, `jszip ^3.10.1`, `jspdf ^4.2.0`, `html2canvas ^1.4.1`, `dompurify ^3.3.3`, `canvg ^4.0.3`, `idb-keyval ^6.2.2`.
 
-**Validation & Serialization:**
-- Zod 4.3.6 - TypeScript-first schema validation (`apps/api/src/domains/*/dto/`)
-- Pydantic 2.5.2 - Python data validation in matching engine
+**CMR:** XLSX/PDF/ZIP/image export libraries from `apps/cmr/package.json`.
 
-## Key Dependencies
+**Python:** pinned FastAPI/Uvicorn/Pydantic/Redis, `requests==2.31.0`; development adds `pytest==8.4.2`. Six pure-algorithm test modules; HTTP-contract suite not found.
 
-**Critical:**
-- `pg` 8.11.3 - PostgreSQL client for Node.js
-- `redis` 4.6.10 - Redis client for caching and pub/sub
-- `express` 4.18.2 - HTTP server framework
-- `jsonwebtoken` 9.0.3 - JWT token signing/verification for auth
+## Configuration and build
 
-**Infrastructure & Communication:**
-- `socket.io` 4.7.2 - Real-time bidirectional communication
-- `socket.io-client` 4.7.2 - Client-side socket connection (all frontend apps)
-- `axios` 1.6.2 - HTTP client for internal service calls
-- `bullmq` 5.76.0 - Redis-based task queue for async jobs (matching engine worker)
-- `redis` 5.0.1 (Python) - Redis client for matching engine
+- API validates JWT/encryption secrets and `DEPLOYMENT_MODE` cloud/on-prem at startup; configured CORS/Socket.IO allowlist and `TRUST_PROXY_HOPS`.
+- Browser `NEXT_PUBLIC_*` values need build/runtime-public-config handling. Production compose currently supplies them only at container runtime; builders receive VERSION only, while `.dockerignore` excludes `.env*`. Real-domain build is a release blocker.
+- Frontend production images use standalone output and non-root `nextjs`. API image is single-stage and retains build tools/development dependencies; API/Python images have no non-root declaration.
+- `.dockerignore` excludes env files, uploads, generated builds, node_modules, `.git`, `.planning`, Python caches.
+- `VERSION` and `CHANGELOG.md` exist. package.json root/API 1.0.0 and frontend 0.1.0 are not progress/completion measures.
 
-**AI & Content Processing:**
-- `@google/generative-ai` 0.24.1 - Google Gemini API client for AI completions
-- `pdfkit` 0.14.0 - PDF generation for documents
-- `html2canvas` 1.4.1 - HTML-to-canvas rendering (Workspaces, CMR)
-- `jspdf` 4.2.0 - PDF export (Workspaces, CMR)
-- `dompurify` 3.3.3 - XSS sanitization (Workspaces, CMR)
+## Validation and release commands
 
-**Data Visualization & Maps:**
-- `recharts` 3.9.1 - React chart library (Workspaces only)
-- `leaflet` 1.9.4 - Map rendering library (Marketplace, Workspaces)
-- `react-leaflet` 4.2.1 - React wrapper for Leaflet (Marketplace, Workspaces)
+- Root `npm test`: `scripts/test-api.mjs`; `npm run test:web`: `scripts/test-web.mjs`.
+- `npm run typecheck`: API build plus three frontend `tsc --noEmit`; `build` runs workspace builds.
+- `npm run test:setup`: dedicated test environment helper; API includes real database integration tests.
+- Python audit: `python -m pytest -q -p no:cacheprovider`, **45 passed in 3.97s**, host Python 3.14.4.
+- `npm run migrate`; `npm run install:on-prem`.
+- No `.github` CI directory, Playwright/Cypress suite, checked-in scheduled backup automation or metrics collector found. External services may exist; repository cannot verify them.
+- Dependency advisory triage, production image tests, fresh/upgrade schema drills, restore drill and role-based browser UAT remain release gates.
 
-**UI & Interaction:**
-- `lucide-react` 0.294.0 - Icon library (all frontend apps)
-- `@dnd-kit/*` (core 6.3.1, sortable 10.0.0, modifiers 9.0.0) - Drag-and-drop (Workspaces)
-- `next-themes` 0.4.6 - Dark mode theme provider (all frontend apps)
+## Production constraints
 
-**File & Data Export:**
-- `xlsx` 0.18.5 - Excel spreadsheet generation (Workspaces, CMR)
-- `jszip` 3.10.1 - ZIP file creation (Workspaces)
-- `canvg` 4.0.3 - Canvas/SVG rendering (Workspaces)
-
-**Utilities:**
-- `multer` 2.1.1 - File upload middleware
-- `bcrypt` 6.0.0 - Password hashing
-- `uuid` 9.0.1 - UUID generation
-- `cors` 2.8.5 - CORS middleware
-- `dotenv` 16.3.1 - Environment variable loading
-
-**Client-side Storage:**
-- `idb-keyval` 6.2.2 - IndexedDB key-value store wrapper (Workspaces)
-
-**Monorepo & Workspace Packages:**
-- `@vectra/api-client` - HTTP client wrapper for API calls (shared package)
-- `@vectra/auth` - Authentication logic and hooks (shared package)
-- `@vectra/data` - Realtime socket, notifications, document components (shared package)
-- `@vectra/types` - TypeScript type definitions (shared package)
-- `@vectra/ui` - Reusable React components (shared package)
-- `@vectra/config` - Configuration exports (shared package)
-
-## Configuration
-
-**Environment:**
-- `.env.example` - Example configuration template (present)
-- Environment variables loaded via `dotenv` package
-- Configuration per service: API, Redis, PostgreSQL, JWT, cross-app URLs, AI providers, Microsoft OAuth
-
-**Build:**
-- `tsconfig.json` - TypeScript compiler config (`apps/api/tsconfig.json`)
-  - Target: ES2022, Module: CommonJS
-  - Strict mode enabled
-  - Excludes: node_modules, test files
-- `next.config.mjs` - Next.js config (`apps/workspaces/next.config.mjs`, similar in other apps)
-  - Output: standalone
-  - Transpile workspace packages at build time
-  - Trace from monorepo root for Docker bundling
-- `tailwind.config.ts` - Tailwind CSS config (all frontend apps)
-- `postcss.config.js` - PostCSS config (all frontend apps)
-- ESLint config (`.eslintrc.json` in frontend apps, minimal)
-
-**Docker:**
-- `Dockerfile` (API backend) - Node.js production build
-- `Dockerfile` (Frontend apps) - Multi-stage Next.js production builds
-- `Dockerfile.web.dev` - Development image for all frontend apps
-- `Dockerfile` (matching-engine) - Python slim base with uvicorn
-- `docker-compose.yml` - Full stack orchestration with 6 services
-
-## Platform Requirements
-
-**Development:**
-- Node.js 18+ (inferred from package.json)
-- npm workspace support
-- Docker & Docker Compose (for local database/redis/services)
-- PostgreSQL 15 (in container)
-- Redis 7 (in container)
-- Python 3.11 (for matching-engine development)
-
-**Production:**
-- Docker container orchestration (Kubernetes, Docker Swarm, or cloud platform)
-- PostgreSQL 15+ managed database
-- Redis 7+ managed cache/queue
-- Node.js 18+ runtime
-- Python 3.11 runtime (for matching-engine)
-- SSL/TLS certificate for HTTPS
-- DNS configured for three frontend subdomains (marketplace, workspaces, cmr) or single domain with path-based routing
-
-**Deployment:**
-- Containerized: All services ship as Docker images
-- Monorepo deployment: Single docker build context with multi-stage Dockerfiles
-- Cross-app SSO: Shared cookie domain (configurable via `NEXT_PUBLIC_COOKIE_DOMAIN`)
-
----
-
-*Stack analysis: 2026-07-04*
+Development/production compose and installer/migration mechanisms exist, but secure telemetry authentication, durable files/secrets, browser environment configuration, matching worker API/schema contract and truthful provider states need work. See `.planning/audits/2026-10-08-INTEGRATIONS-OPS.md` for concrete source evidence and acceptance gates.

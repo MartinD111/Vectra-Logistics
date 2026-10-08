@@ -1,6 +1,41 @@
 # Codebase Structure
 
-**Analysis Date:** 2026-07-04
+**Analysis Date:** 2026-07-04; backend source refresh 2026-10-08 (GSD quick 261008-bpf)
+
+## Source refresh: 2026-10-08
+
+The older tree is retained below; this update is authoritative for the reviewed backend areas. The project already has extensive co-located tests and an API `test` script, so the older phrase "when test suite is added" is obsolete. New routes must add their own authentication; `domains/index.ts` does not supply a parent auth guard.
+
+**All 32 current domain directories:** `actions`, `ai`, `billing`, `campaigns`, `chat`, `connectors`, `crm`, `dashboard`, `documents`, `edi`, `fleet`, `folders`, `inbox`, `intake`, `integrations`, `kpi`, `ltl`, `marketplace`, `metrics`, `notifications`, `outlook`, `plugins`, `pod`, `projects`, `records`, `spot-market`, `team`, `tendering`, `workflows`, `workspace`, `workspaces`, `yard`.
+
+| Responsibility | Current source location |
+|---|---|
+| API bootstrap/mounts/worker startup | `apps/api/src/server.ts`, `apps/api/src/domains/index.ts` |
+| REST JWT, tenant context, resource access | `apps/api/src/core/auth/{middleware,request-context,resource-access}.ts` |
+| Coarse permissions/deployment capability model | `apps/api/src/core/capabilities/index.ts`, `apps/api/src/core/config/secrets.ts` |
+| Socket room auth | `apps/api/src/core/realtime/socket.ts` |
+| Durable event claim/retry/projector registry | `apps/api/src/core/events/outbox.ts` |
+| Outbox schedule and processing | `apps/api/src/workers/eventOutbox.worker.ts` |
+| Dispatch commands/shared credit relationships | `apps/api/src/domains/fleet/{dispatch.service,dispatch-credit.service}.ts` |
+| Transactional shipment/stop planning | `apps/api/src/domains/fleet/{dispatch-planning.service,dispatch-planning.repository}.ts` |
+| Dispatch notification/email/webhook/workflow projection | `apps/api/src/domains/fleet/dispatch-events.projector.ts` |
+| LTL recommendation application/bundling | `apps/api/src/domains/ltl/ltl.service.ts` |
+| Client storage/pages/import/timeline/risk | `apps/api/src/domains/crm/{crm.service,crm.repository}.ts` |
+| Invoice and assignment policy | `apps/api/src/domains/billing/{invoicing.service,billing.repository}.ts` |
+| Credit-risk snapshot | `apps/api/src/domains/kpi/evaluators/creditRisk.evaluator.ts` |
+| Margin/waterfall/ranking/packet | `apps/api/src/domains/tendering/` |
+| Tender timeout jobs | `apps/api/src/workers/tenderingTimeout.worker.ts` |
+| Generic collection/record/view persistence | `apps/api/src/domains/records/` |
+| Fixed action handlers/idempotency/grants | `apps/api/src/domains/actions/{actions.handlers,actions.service,actions.repository}.ts` |
+| Two-node workflow runtime and run records | `apps/api/src/domains/workflows/` |
+| Legacy logistics assignment/history | `apps/api/src/domains/marketplace/marketplace.repository.ts` and `apps/api/src/routes/` |
+| Migration runner/on-prem installer | `apps/api/src/scripts/{migrate,install}.ts`; npm scripts invoke compiled `dist/scripts/` |
+| Backend production blockers with source references | `.planning/audits/2026-10-08-BACKEND.md` |
+
+**Current worker source files:** `matchingJob.ts`, `email.worker.ts`, `eventOutbox.worker.ts`, `connectorHealthCheck.worker.ts`, `tenderingTimeout.worker.ts`, `telematics.worker.ts`. Source presence does not by itself imply startup/scheduling in `server.ts`.
+
+**Placement rules:** new business policy belongs in domain service/command, SQL remains explicit and tenant-scoped, operational cross-domain writes share a passed `PoolClient`, migrations follow the established numbered idempotent SQL convention. A feature touching assignment must inspect Fleet, Records, LTL, Actions, Tendering/EDI and legacy Marketplace before considering its invariant covered.
+
 
 ## Directory Layout
 

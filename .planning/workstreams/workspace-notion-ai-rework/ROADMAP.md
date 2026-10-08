@@ -1,5 +1,9 @@
 # Milestone v1.0 Roadmap: Notion-style Workspace & AI Mini Programs
 
+**Namespace:** `workspace-notion-ai-rework / 01–05`, separate from global platform93–97 and production98–111. Root coordination: `../../GSD-CONTINUITY.md`, `../../ROADMAP.md`.
+
+**Audit2026-10-08:** Phase01 has4/4 plans executed, verification human_needed, pending autosave HUMAN-UAT. Phases02/03/04 have related code/tests/implementation documents; partially implemented, not independently verified complete. Reconcile actual source against requirements. Global94.1 safety takes precedence; global106 coordinates closure. Green build/tests alone do not close every phase.
+
 ## Overview
 
 Prenova se izvaja od najnižjega tveganja proti največji uporabniški spremembi: najprej pravilnost in obstojnost, nato podatkovna/bundle zmogljivost, nato enotni canvas, AI copilot in na koncu cross-device/a11y polish. Vsaka faza pusti aplikacijo v preverljivem, uporabnem stanju.

@@ -1,224 +1,77 @@
 # External Integrations
 
-**Analysis Date:** 2026-07-04
+**Analysis date:** 2026-10-08. Source inventory; provider credentials/contracts and production configuration were not exercised. Severity and acceptance gates: `.planning/audits/2026-10-08-INTEGRATIONS-OPS.md`.
 
-## APIs & External Services
+## APIs and external services
 
-**AI Providers (Cloud):**
-- Google Gemini (`@google/generative-ai` 0.24.1)
-  - What it's used for: Text completion, content generation, analysis
-  - Implementation: `apps/api/src/domains/ai/ai.service.ts`
-  - Provider config storage: PostgreSQL `ai_config` table
-  - API key encryption: AES-256 encryption at rest
-  - Model: Configurable (default: `gemini-1.5-pro`)
-  - Supported providers: OpenAI, Gemini, local endpoints
+| Integration | Current source behavior | Remaining verification |
+|---|---|---|
+| Outlook | `domains/outlook`: authorization-code OAuth, signed expiring state, encrypted tokens in `connections`, lock-guarded refresh, paginated sent-items sync, calendar sync, token accessor | Real tenant/consent/revoke; robust watermark; received history; throttling/calendar pagination |
+| Gmail | `domains/connectors`: real OAuth/profile probe where Google credentials configured, capability-gated demo fallback | Profile probe does not implement full mailbox business ingestion; production compose does not expose Google credentials |
+| Samsara/Geotab integrations | Encrypted credentials, connection-bound HMAC/token verification; GPS handlers log without fleet updates; REST location is fixed Ljubljana stub | Device map/persistence, selected real provider contract, duplicate route removal |
+| Samsara/Geotab connector webhooks | Public route checks signature-header presence only, trusts body tenant and changes load/stop state | **Security blocker:** cryptographic authentication and connection-derived tenant; replay/order/geofence binding |
+| Teltonika/Ruptela/generic ingress | Codecs/IMEI mapping, readings/live state/Redis, geofence/compliance/ETA | **Security blocker:** existing company UUID accepted as secret, wildcard ciphertext lookup; timestamp ordering and actual hardware fixtures |
+| TIMOCOM/Transporeon | Encrypted config, mock prices and publication; HTTP code branches for live prices/publish/withdraw | Non-mock Test Connection only delays then succeeds; status getter always published; endpoint/auth/payload contracts unverified |
+| Python matching | Implemented `/ltl-match`, `/ltl-bundle`, `/rank-carriers`; dummy `/match`, partial placeholder `/batch-match` | Started queue worker requests missing `/api/predict` and absent assignment_scores table; shipped-runtime HTTP/persistence contract |
+| OpenAI/Gemini/local AI | Company selected provider/model, encrypted cloud keys, backend cloud and browser local transport | Availability of selected provider/model/local endpoint must be tested for selected deployment |
 
-- OpenAI (`axios` for HTTP calls)
-  - Model: Configurable (default: `gpt-4o`)
-  - Implementation: Unified interface via `ai.service.ts`
-  - API key encrypted and stored per company
+Shared `connectors/oauth2.ts:42` is confidential-client authorization-code flow, **not PKCE**: no challenge/verifier. Previous map claimed PKCE incorrectly.
 
-- Local AI Models
-  - Endpoint: Company-configured local inference server
-  - Use case: Self-hosted or on-premise AI completion
-  - Implementation: Browser-side or via custom local endpoint
+## Communications/documents
 
-**Calendar & Outlook Integration (Microsoft 365):**
-- Microsoft Graph API (OAuth 2.0)
-  - What it's used for: Email reading, calendar sync, event management
-  - Implementation: `apps/api/src/domains/outlook/outlook.service.ts`
-  - SDK: Native HTTP via `axios` + JWT for OAuth state
-  - Authentication: OAuth 2.0 auth code flow with PKCE
-  - Scopes: `Mail.Read`, `Mail.Send`, `Calendars.Read`
-  - Env vars (optional):
-    - `MS_CLIENT_ID` - Entra application ID
-    - `MS_CLIENT_SECRET` - Entra application secret
-    - `MS_REDIRECT_URI` - OAuth callback URL (e.g., `http://localhost:8080/api/v1/outlook/callback`)
-    - `MS_TENANT` - Entra tenant (`common` for multi-tenant)
-  - Demo mode: When credentials are unset, Outlook connector runs in demo mode (simulated connections)
-  - Production: Set all env vars to enable real OAuth flow (no code changes required)
+- Campaigns send via Graph recipient-by-recipient; disconnected mode writes send_error; campaign audit still says email_campaign.sent (`campaigns.service.ts`).
+- Dispatch packet PDF rate confirmation/BOL uses Graph attachments; missing mailbox falls back simulated without a production mode gate. Load dispatch_packet_sent_at is stamped for simulated/failed transmission too.
+- EDI X12 204/990/214/210 parse/generate/import/audit exists. Local generation is not transport: no implemented AS2/SFTP/VAN found. EDI waterfall starts response timer after local generation. Import204 lacks transactional replay guard.
+- POD photo upload includes expiry/single-use/byte-validation coverage. Bytes are local; replacement without durable storage loses them.
 
-**Matching Engine (LTL Logistics):**
-- Internal microservice (Python FastAPI)
-  - What it's used for: LTL (Less-Than-Truckload) shipment matching and optimization
-  - URL: `MATCHING_ENGINE_URL` (default: `http://matching-engine:8000`)
-  - Communication: REST/HTTP via `axios`
-  - Database: Shared Redis (`REDIS_URL`) for inter-service communication
-  - Service location: `services/matching-engine/`
+## Storage and identity
 
-## Data Storage
+- PostgreSQL `DATABASE_URL` and tenant WHERE clauses; no assumption of schema-level RLS.
+- Redis `REDIS_URL` for cache and BullMQ. Queue URL parser supports host/port/password/TLS, omits username/database (`core/queue/index.ts`).
+- API `uploads/` served at `/uploads`, no production upload volume or object-storage implementation.
+- Shared JWT auth/SSO cookie via `@vectra/auth`; `NEXT_PUBLIC_COOKIE_DOMAIN` controls cross-domain cookie.
+- AES-256-GCM `core/crypto/secretBox` encrypts connection/provider credentials; generated internal API keys store SHA256 hashes.
+- Capability system gates some writes/demo fallback, applied inconsistently in new integration domains.
+- Hardened `integrations/webhook.service.ts` authentication coexists with insecure connector webhook and hardware-secret resolver. Tests for one route do not certify duplicate paths.
 
-**Databases:**
+## Incoming routes
 
-**PostgreSQL 15:**
-- Connection string: `DATABASE_URL` (e.g., `postgres://user:password@postgres:5432/vectra_db`)
-- Client: `pg` (node-postgres 8.11.3)
-- Driver type: Native async
-- Schemas and tables: 20+ migrations in `database/migrations/`
-- Key tables (via migrations):
-  - Core: users, companies, workspaces, presets
-  - Features: projects, programs, mini_programs, folders, team_assignments
-  - Content: project_pages, page_hierarchy, page_header
-  - Calendar: calendar_events (Outlook sync)
-  - Communications: email_campaigns
-  - Fleet: fleet_drivers, fleet_vehicles
-  - Yard: yard_management
-  - Inbox: smart_inbox
-  - Billing: billing_records, invoicing
-  - Matching: ltl_matching
-- Realtime triggers: PostgreSQL NOTIFY/LISTEN for websocket notifications
-- Data location: Docker volume `postgres_data` (development); managed database (production)
+| Prefix | Actual authentication/effect |
+|---|---|
+| `/api/v1/outlook/callback` | Public browser GET, signed state + Microsoft code exchange |
+| `/api/v1/connectors/callback` | Public browser GET, connector OAuth |
+| `/api/v1/integrations/webhooks/...` | Connection-bound signature/token; GPS processing currently log-only |
+| `/api/v1/connectors/webhooks/:provider` | Public insecure signature-presence validation and state mutation |
+| `/api/v1/telematics/ingress/:provider` | Public hardware forwarding with insecure tenant-secret resolver |
+| `/api/webhooks/*` | `server.ts` mounts yard gate routes, **not** telematics |
+| `/api/pod/*` | Public token-scoped driver photo flow |
+| `/api/v1/campaigns/track/open/:token` | Public token tracking pixel |
 
-**Redis 7:**
-- Connection string: `REDIS_URL` (default: `redis://redis:6379`)
-- Client: `redis` (4.6.10)
-- Use cases:
-  - Cache layer for API responses
-  - Session/auth token storage
-  - Pub/sub for real-time socket.io messaging
-  - Job queue (BullMQ) for async tasks
-  - Matching engine state coordination
-- Data location: Docker volume `redis_data` (development)
+Deployment doc says `/api/webhooks/*` is telematics; proxy allowlists and vendor registration must use actual inventory.
 
-**File Storage:**
-- Local filesystem (development): `apps/api/uploads/`
-- Served via Express static middleware: `/uploads` endpoint
-- Production: Should be migrated to cloud storage (S3, GCS, Azure Blob) for scalability
-- Current limitations: Single-instance deployment; needs object storage for multi-instance
+## Background work and realtime
 
-## Authentication & Identity
+- Started: matching, email-sync (15 min), event-outbox dispatcher, connector-health (60 sec) poll, tender timeout worker.
+- Telematics polling has no startup caller and generates random Ljubljana GPS, persists fresh timestamps and drives proximity status if enabled. Do not activate unchanged.
+- Outlook sweep filters connected but not enabled; generic toggle does not disable its sweep/token usage.
+- Socket.io configured origin allowlist, JWT handshake, company/user/project rooms; service bus publishes events.
+- Worker handles are discarded on startup; no explicit SIGTERM drain. `/health` checks PostgreSQL/Redis only, not queue backlog/engine/stuck jobs.
 
-**Auth Provider:**
-- Custom JWT-based authentication
-  - Implementation: `apps/api/src/routes/authRoutes`, `packages/auth/`
-  - Token format: JWT signed with `JWT_SECRET`
-  - Token expiration: Configurable (typically short-lived)
-  - Refresh mechanism: Via token refresh endpoint
-  - Env var: `JWT_SECRET` (must be 32+ chars in production)
+## Environment
 
-**OAuth 2.0 (Microsoft 365):**
-- Outlook/Calendar connector: OAuth callback at `POST /api/v1/outlook/callback`
-- State validation: JWT-based state parameter (10-minute expiration)
-- Token storage: Encrypted in PostgreSQL `outlook_connections` table
-- Token refresh: Automatic via refresh token flow
+- Core: DATABASE_URL, REDIS_URL, JWT_SECRET, ENCRYPTION_KEY, DEPLOYMENT_MODE, PORT, VERSION, TRUST_PROXY_HOPS, CORS_ALLOWED_ORIGINS.
+- Microsoft: MS_CLIENT_ID, MS_CLIENT_SECRET, MS_REDIRECT_URI, MS_TENANT, WORKSPACES_APP_URL. Scopes openid/profile/email/offline_access/Mail.Read/Mail.Send/Calendars.Read.
+- Google: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI; expose deliberately for selected production scope.
+- Engine: MATCHING_ENGINE_URL; compose internal http://matching-engine:8000.
+- Browser: NEXT_PUBLIC_API_URL, NEXT_PUBLIC_MARKETPLACE_URL, NEXT_PUBLIC_WORKSPACES_URL, NEXT_PUBLIC_CMR_URL, NEXT_PUBLIC_COOKIE_DOMAIN. Current builders do not receive these values.
+- Provider credentials in encrypted connection/config rows; legacy global webhook-secret logic must be consolidated.
 
-**Multi-tenancy:**
-- Workspace/Company-level isolation: All operations scoped to `companyId`
-- SSO cookie domain: `NEXT_PUBLIC_COOKIE_DOMAIN` (shared across three app subdomains in production)
-- User roles: team_assignments table with per-workspace role assignment
+No secrets printed or provider actions performed in audit.
 
-## Monitoring & Observability
+## Observability/deployment
 
-**Error Tracking:**
-- Not detected - App logs to console/stdout in containers
-- Recommendation: Integrate Sentry, DataDog, or New Relic for production
-
-**Logs:**
-- Console logging via `console.log`, `console.error`
-- Activity audit log: `recordEvent()` function in `apps/api/src/core/events/activityLog`
-  - Tracks: user actions, integrations connected, data changes
-  - Storage: PostgreSQL `activity_log` table
-- Docker: Logs to stdout (captured by container orchestration)
-
-**Health Checks:**
-- API health endpoint: `GET /health` (returns `{ status: "OK", message: "VECTRA backend running" }`)
-- Docker Compose health checks:
-  - PostgreSQL: `pg_isready` check (5s interval)
-  - Redis: `redis-cli ping` check (5s interval)
-
-## CI/CD & Deployment
-
-**Hosting:**
-- Docker Compose (development/testing)
-- Production: Kubernetes, Docker Swarm, or cloud platform (AWS ECS, Azure Container Instances, etc.)
-- Container registry: Assumed Docker Hub or private registry (configuration TBD)
-
-**Build & Deployment:**
-- No CI/CD pipeline detected in codebase
-- Recommendation: GitHub Actions, GitLab CI, Jenkins, or cloud-native CI/CD
-- Build artifacts: Docker images for each service
-  - API: `apps/api/Dockerfile`
-  - Marketplace: Frontend image (shared `Dockerfile.web.dev`)
-  - Workspaces: Frontend image (shared `Dockerfile.web.dev`)
-  - CMR: Frontend image (shared `Dockerfile.web.dev`)
-  - Matching Engine: `services/matching-engine/Dockerfile`
-
-**Environment Configuration:**
-- `.env` file (development): Variables loaded at runtime
-- Docker env vars: Specified in `docker-compose.yml` per service
-- Production: Environment variables via:
-  - Kubernetes secrets/configmaps
-  - Cloud platform secret management (AWS Secrets Manager, Azure Key Vault, etc.)
-  - `.env` file (less secure, not recommended)
-
-## Webhooks & Callbacks
-
-**Incoming:**
-- Outlook OAuth callback: `POST /api/v1/outlook/callback?code=...&state=...`
-  - Implementation: `apps/api/src/domains/outlook/outlook.controller.ts`
-  - Triggers: Token exchange, credentials storage, session update
-  - Redirect: Returns to `WORKSPACES_APP_URL` (default: `http://localhost:3001`)
-
-- Webhook routes (legacy): `POST /api/webhooks/*` (framework exists; specific integrations unclear)
-  - Implementation: `apps/api/src/routes/webhookRoutes`
-
-**Outgoing:**
-- Socket.io events: Real-time push to connected clients
-  - Implementation: `apps/api/src/core/realtime/socket`
-  - Events: Document changes, calendar updates, activity notifications
-  - No external HTTP webhooks detected
-
-## Environment Configuration
-
-**Required env vars (critical for functionality):**
-- `NODE_ENV` - development/production
-- `PORT` - API server port
-- `DATABASE_URL` - PostgreSQL connection string
-- `REDIS_URL` - Redis connection string
-- `JWT_SECRET` - JWT signing key (32+ chars minimum)
-- `ENCRYPTION_KEY` - AES key for encrypting sensitive data (64-char hex string)
-
-**Outlook Integration (optional):**
-- `MS_CLIENT_ID` - Leave unset for demo mode
-- `MS_CLIENT_SECRET` - Leave unset for demo mode
-- `MS_REDIRECT_URI` - OAuth callback URL
-- `MS_TENANT` - Entra tenant ID (default: `common`)
-- `WORKSPACES_APP_URL` - Where OAuth callback redirects (default: `http://localhost:3001`)
-
-**AI Configuration (optional):**
-- Set per-company via API, not environment variables
-- Storage: PostgreSQL `ai_config` table
-- API keys encrypted at rest
-
-**Microservices:**
-- `MATCHING_ENGINE_URL` - LTL matching service endpoint
-- `BACKEND_API_URL` - API server URL (for internal service calls)
-
-**Frontend Apps:**
-- `NEXT_PUBLIC_API_URL` - API endpoint (browser-accessible)
-- `NEXT_PUBLIC_MARKETPLACE_URL` - Marketplace app URL
-- `NEXT_PUBLIC_WORKSPACES_URL` - Workspaces app URL
-- `NEXT_PUBLIC_CMR_URL` - CMR app URL
-- `NEXT_PUBLIC_COOKIE_DOMAIN` - SSO cookie domain (leave unset in dev for host-only; set to `.vectra.app` in production)
-
-**Secrets location:**
-- Development: `.env` file (git-ignored, use `.env.example` as template)
-- Production: Kubernetes secrets, cloud secret manager, or CI/CD environment variables
-- Never commit actual secrets; use `.env.example` as documentation
-
-## Real-time Communication
-
-**WebSocket (Socket.io):**
-- Server: `apps/api/src/core/realtime/socket`
-- Client library: `socket.io-client` 4.7.2 (all frontend apps)
-- Features:
-  - Document synchronization (page canvas, blocks, etc.)
-  - Calendar event notifications
-  - Inbox message updates
-  - Real-time collaboration signals
-- CORS: All origins allowed (`origin: "*"` in dev; restrict in production)
-- Authentication: JWT token passed in connection handshake
-
----
-
-*Integration audit: 2026-07-04*
+- `/health` now checks SQL SELECT 1/Redis PING and returns version with 200/503. Prior constant-OK map was obsolete.
+- Activity/connector/EDI/outbox audit exists; console logging is common; no repository-configured external monitoring collector found.
+- Production compose health checks DB/cache only. Complete tested TLS/proxy topology not packaged.
+- Installer writes generated env inside disposable API container without bind mount; compose needs secrets before invocation. CI/backup/restore drill evidence absent.
+- Provider acceptance, encrypted-key/file recovery, upgrades and role-specific browser UAT still required.

@@ -1,33 +1,103 @@
 ---
 gsd_state_version: 1.0
+scope: platform
 milestone: v15.0
-milestone_name: milestone
-status: executing
-last_updated: "2026-09-30T14:58:23.609Z"
-last_activity: 2026-09-30
-progress:
-  total_phases: 5
-  completed_phases: 1
-  total_plans: 6
-  completed_plans: 6
-  percent: 100
+milestone_name: Automated Load Tendering Waterfall
+status: planning
+stopped_at: Production audit complete; next global 94.1 safety planning
+last_updated: 2026-10-08
+active_workstream: null
 ---
 
-# Current State
+# Project State
 
-**Milestone:** v15.0 Automated Load Tendering Waterfall
-**Active Phase:** Phase 94 (Ready for execution)
-**Status:** Executing Phase 94
-**Last activity:** 2026-09-30
+## Current Position
+**Status:** Production audit complete; implementation gaps remain
+**Current Phase:** global 94 — implementation summaries present, final verification missing, 6 UAT pending
+**Next Priority:** global 94.1 — Production Safety Baseline, then 98 — persona workspaces
+**Last Activity:** 2026-10-08
+**Last Activity Description:** Deep platform audit, full test/build baseline, GSD reconciliation and production roadmap 94.1/98–111
+**Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
-## Context
+## Context Separation
 
-Phase 94 (Closed-Loop EDI Cascade & Atomic Transitions) planned across 3 waves:
+- Root milestone: v15.0 Automated Load Tendering Waterfall, phases93–97. Phase93 historically verified, phase94 not closed.
+- Default GSD context restored to global using workstream.set --clear. init.plan-phase94.1 finds root paths and safety context; init.milestone-op resolves v15.0. For local work use explicit --ws workspace-notion-ai-rework; named switching in installed SDK mirrors WS STATE over root.
+- Workstream-local milestone v1.0 and phases01–05 are a separate namespace. WS-01 has4/4 plans and `human_needed`; autosave browser UAT pending. WS-02..05 have partial source work; reconcile before rebuilding.
+- Proposed global production milestone v16.0 phases98–111, with inserted safety phase94.1; all planned, not implemented.
+- Read `.planning/GSD-CONTINUITY.md`, `.planning/audits/2026-10-08-PRODUCTION-READINESS.md` and `.planning/PRODUCTION-REQUIREMENTS.md` before continuing.
 
-1. Plan 94-01: Wave 0 Test Scaffolding & Atomic State Transitions with Concurrency Locking (CORE-01)
-2. Plan 94-02: Outbound EDI 204 Cancellation (01) Automation & Non-Blocking Resilience (CORE-04)
-3. Plan 94-03: Inbound EDI 990 Correlation, Synchronous Cascade & Counter-Offer Routing (CORE-03)
+## Progress
+**Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
+**Current Plan:** Audit quick task261008-bpf complete; 94.1 scoped, awaiting detailed plan/execution
 
-## Workstreams
+## Validation Baseline
 
-*None*
+- API: 742 tests, 741 passed, 1 skipped, 0 failed; isolated vectra_test.
+- Workspaces: 161 passed; manual CMR/Marketplace suites: 6 passed; Python: 45 passed on host3.14.4.
+- API/frontend typechecks, Workspaces lint and production build for all three frontends passed. Lint warnings remain.
+- npm audit: 32 entries (2 critical, 22 high, 8 moderate); remediation/reachability open.
+- Current browser/provider/production Docker/restore validation not performed. Green tests do not close pending UAT or source defects.
+
+## Blockers / Concerns
+
+- Public connector/hardware ingress authentication, tenant admin read isolation and HTTP session revocation.
+- Quick assignment false success; inconsistent credit/overdue paths; tender/load atomicity and LTL duplicate events/relationships.
+- CMR browser data not company-scoped; personas/navigation not ready for dispatcher/logist/Delivery.
+- Financial atomicity/numbering, integration false successes and deployment durability/configuration.
+- Pre-existing dirty tree, staged021→087 migration rename and deleted87–92 documents remain user-owned. No application source/deletions were committed by this audit.
+
+## Session Continuity
+**Stopped At:** Audit/roadmap reconciled; begin global94.1 safety planning in explicit global context
+**Resume File:** .planning/phases/94.1-production-safety-baseline/94.1-CONTEXT.md
+
+### Quick Tasks Completed
+
+| # | Description | Date | Directory |
+|---|---|---|---|
+| 261008-bpf | Deep platform audit, GSD namespace reconciliation and production roadmap | 2026-10-08 | [261008-bpf-deep-platform-production-readiness-audit](./quick/261008-bpf-deep-platform-production-readiness-audit/) |
+| 261006-g0q | Compact project-page slash block picker | 2026-10-06 | [261006-g0q-compact-the-project-page-slash-block-pic](./quick/261006-g0q-compact-the-project-page-slash-block-pic/) |
+| 261006-gqh | Expose the existing Kanban board in the project-page slash command | 2026-10-06 | [261006-gqh-expose-the-existing-kanban-board-in-the-](./quick/261006-gqh-expose-the-existing-kanban-board-in-the-/) |
+| 261006-h1j | Add the missing collection overview route for workspace collection links | 2026-10-06 | [261006-h1j-add-the-missing-collection-overview-rout](./quick/261006-h1j-add-the-missing-collection-overview-rout/) |
+| 261006-h9i | Add a real destination for the planned My Fleet sidebar link | 2026-10-06 | [261006-h9i-add-a-real-destination-for-the-planned-m](./quick/261006-h9i-add-a-real-destination-for-the-planned-m/) |
+| 261006-hbq | Restore the authenticated tenant-scoped shipment history endpoint | 2026-10-06 | [261006-hbq-restore-the-authenticated-tenant-scoped-](./quick/261006-hbq-restore-the-authenticated-tenant-scoped-/) |
+| 261006-hs9 | Make Billing reflect the account's real subscription status | 2026-10-06 | [261006-hs9-make-billing-reflect-the-account-s-real-](./quick/261006-hs9-make-billing-reflect-the-account-s-real-/) |
+| 261006-i15 | Fix the Profile Fleet tab's API paths and request feedback | 2026-10-06 | [261006-i15-fix-profile-fleet-api](./quick/261006-i15-fix-profile-fleet-api/) |
+| 261006-i6t | Disable nonfunctional plan-change actions in Profile Subscription | 2026-10-06 | [261006-i6t-profile-subscription-controls](./quick/261006-i6t-profile-subscription-controls/) |
+| 261006-ibx | Replace My Fleet sample content with real vehicle inventory | 2026-10-06 | [261006-ibx-real-my-fleet-inventory](./quick/261006-ibx-real-my-fleet-inventory/) |
+| 261006-igx | Replace fake Workspaces dashboard content with real navigation and fleet data | 2026-10-06 | [261006-igx-live-workspaces-dashboard](./quick/261006-igx-live-workspaces-dashboard/) |
+| 261006-ipg | Replace mock Templates tab with real Mini Program starters | 2026-10-06 | [261006-ipg-live-mini-program-templates](./quick/261006-ipg-live-mini-program-templates/) |
+| 261006-iut | Wire Excel Automation Browse Templates to the real Templates tab | 2026-10-06 | [261006-iut-wire-browse-templates](./quick/261006-iut-wire-browse-templates/) |
+| 261006-iya | Connect the My Fleet sidebar to saved vehicle inventory | 2026-10-06 | [261006-iya-live-my-fleet-sidebar-route](./quick/261006-iya-live-my-fleet-sidebar-route/) |
+| 261006-j7c | Remove unsupported live fleet telemetry claims from Command Center | 2026-10-06 | [261006-j7c-remove-unsupported-live-fleet-telemetry-](./quick/261006-j7c-remove-unsupported-live-fleet-telemetry-/) |
+| 261006-jqe | Remove unverified system-online and all-clear states from Command Center | 2026-10-06 | [261006-jqe-remove-unverified-system-online-and-all-](./quick/261006-jqe-remove-unverified-system-online-and-all-/) |
+| 261006-k2a | Remove fabricated Fleet AI analytics | 2026-10-06 | [261006-k2a-remove-fabricated-fleet-ai-analytics](./quick/261006-k2a-remove-fabricated-fleet-ai-analytics/) |
+| 261006-k2b | Block unverified telematics from Mini Programs | 2026-10-06 | [261006-k2b-block-demo-telemetry-from-mini-programs](./quick/261006-k2b-block-demo-telemetry-from-mini-programs/) |
+| 261006-kgq | Repair the Logistics Archive 500 with its missing database schema | 2026-10-06 | [261006-kgq-repair-the-logistics-archive-500-by-addi](./quick/261006-kgq-repair-the-logistics-archive-500-by-addi/) |
+| 261006-kro | Include completed workspace Loads in Logistics Archive | 2026-10-06 | [261006-kro-include-completed-records-from-the-works](./quick/261006-kro-include-completed-records-from-the-works/) |
+| 261006-kzb | Disable My Fleet Save until vehicle details are valid | 2026-10-06 | [261006-kzb-disable-the-my-fleet-save-vehicle-action](./quick/261006-kzb-disable-the-my-fleet-save-vehicle-action/) |
+| 261006-li3 | Fix the navigation-summary test to inspect the app's mobileNavigation prop | 2026-10-06 | [261006-li3-fix-the-navigation-summary-test-to-inspe](./quick/261006-li3-fix-the-navigation-summary-test-to-inspe/) |
+| 261006-lvf | Use UUID-valid collection fixtures in the LTL credit guard test | 2026-10-06 | [261006-lvf-use-uuid-valid-collection-fixtures-in-th](./quick/261006-lvf-use-uuid-valid-collection-fixtures-in-th/) |
+| 261006-lz2 | Unblock the LTL applySuggestion success-path test | 2026-10-06 | [261006-lz2-unblock-the-ltl-applysuggestion-and-appl](./quick/261006-lz2-unblock-the-ltl-applysuggestion-and-appl/) |
+| 261006-m5x | Unblock the LTL applyBundle success-path test | 2026-10-06 | [261006-m5x-unblock-the-ltl-applybundle-success-path-test](./quick/261006-m5x-unblock-the-ltl-applybundle-success-path-test/) |
+| 261006-ma8 | Repair the failing vertical-slice API integration test | 2026-10-06 | [261006-ma8-repair-the-failing-vertical-slice-api-in](./quick/261006-ma8-repair-the-failing-vertical-slice-api-in/) |
+| 261006-mg8 | Reverify the first reported LTL end-to-end failure | 2026-10-06 | [261006-mg8-repair-the-first-failing-ltl-end-to-end-](./quick/261006-mg8-repair-the-first-failing-ltl-end-to-end-/) |
+| 261006-mhf | Diagnose API integration failures reported in the full test run | 2026-10-06 | [261006-mhf-diagnose-api-integration-failures-that-a](./quick/261006-mhf-diagnose-api-integration-failures-that-a/) |
+| 261006-mkn | Use a transactional test double for Control Tower expiry cases | 2026-10-06 | [261006-mkn-use-uuid-valid-database-fixtures-in-the-](./quick/261006-mkn-use-uuid-valid-database-fixtures-in-the-/) |
+| 261006-mmy | Align the migration contract test with the staged 087 filename | 2026-10-06 | [261006-mmy-update-the-migration-contract-test-for-t](./quick/261006-mmy-update-the-migration-contract-test-for-t/) |
+| 261006-mo0 | Isolate EDI generation in the Waterfall initial-offer test | 2026-10-06 | [261006-mo0-repair-the-waterfall-initial-offer-test-](./quick/261006-mo0-repair-the-waterfall-initial-offer-test-/) |
+| 261006-mr2 | Mock the offered-tender timeout transaction boundary | 2026-10-06 | [261006-mr2-mock-the-transaction-boundary-in-the-fir](./quick/261006-mr2-mock-the-transaction-boundary-in-the-fir/) |
+| 261006-msf | Mock the stale Waterfall timeout transaction boundary | 2026-10-06 | [261006-msf-mock-the-transaction-boundary-for-stale-](./quick/261006-msf-mock-the-transaction-boundary-for-stale-/) |
+| 261006-mty | Mock the successful Waterfall acceptance transaction | 2026-10-06 | [261006-mty-mock-the-transaction-boundary-in-waterfa](./quick/261006-mty-mock-the-transaction-boundary-in-waterfa/) |
+| 261006-mwf | Mock the stale Waterfall acceptance transaction boundary | 2026-10-06 | [261006-mwf-mock-the-transaction-boundary-for-stale-](./quick/261006-mwf-mock-the-transaction-boundary-for-stale-/) |
+| 261006-mxu | Mock the D-07 Waterfall acceptance transaction | 2026-10-06 | [261006-mxu-mock-the-transaction-boundary-in-waterfa](./quick/261006-mxu-mock-the-transaction-boundary-in-waterfa/) |
+| 261006-mz0 | Mock the Waterfall rejection transaction and cascade | 2026-10-06 | [261006-mz0-mock-the-transaction-boundary-in-waterfa](./quick/261006-mz0-mock-the-transaction-boundary-in-waterfa/) |
+| 261006-ndy | Audit Workspaces usability and fix first-record creation | 2026-10-06 | [261006-ndy-workspace-usability-audit-and-first-fix](./quick/261006-ndy-workspace-usability-audit-and-first-fix/) |
+| 261006-nla | Add visible labels and accessible naming to CRM client form | 2026-10-07 | [261006-nla-crm-add-client-field-labels](./quick/261006-nla-crm-add-client-field-labels/) |
+| 261007-a3i | Clarify the CMR operator status and setup path | 2026-10-07 | [261007-a3i-clarify-cmr-operator-status](./quick/261007-a3i-clarify-cmr-operator-status/) |
+| 261007-a80 | Remove unintended page-level scrolling from CMR | 2026-10-07 | [261007-a80-remove-cmr-page-overflow](./quick/261007-a80-remove-cmr-page-overflow/) |
+| 261007-ac3 | Add visible labels to CMR operator setup fields | 2026-10-07 | [261007-ac3-label-cmr-operator-fields](./quick/261007-ac3-label-cmr-operator-fields/) |
+| 261007-ad5 | Make the CMR workspace interface consistently Slovenian | 2026-10-07 | [261007-ad5-localize-cmr-workspace](./quick/261007-ad5-localize-cmr-workspace/) |
+| 261007-b8q | Make Marketplace freight-board empty states accurate and actionable | 2026-10-07 | [261007-b8q-marketplace-board-empty-state](./quick/261007-b8q-marketplace-board-empty-state/) |
+| 261007-c1m | Make empty mini-program players actionable | 2026-10-07 | [261007-c1m-mini-program-empty-state](./quick/261007-c1m-mini-program-empty-state/) |
+| 261007-d4p | Run final read-only route smoke across Workspaces, CMR, and Marketplace | 2026-10-07 | [261007-d4p-final-route-smoke](./quick/261007-d4p-final-route-smoke/) |

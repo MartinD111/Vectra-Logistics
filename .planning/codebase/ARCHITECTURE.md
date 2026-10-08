@@ -1,6 +1,26 @@
 # Architecture
 
-**Analysis Date:** 2026-07-04
+**Analysis Date:** 2026-07-04; backend source refresh 2026-10-08 (GSD quick 261008-bpf)
+
+## Source refresh: 2026-10-08
+
+This section supersedes the older backend overview where they differ. Historical sections below are retained as useful context, not as proof of present readiness. Detailed source evidence and acceptance gates: `.planning/audits/2026-10-08-BACKEND.md`.
+
+- The repository has four apps: one Express API plus three Next.js frontend apps (`workspaces`, `marketplace`, `cmr`). `apps/api/src/domains/index.ts` currently mounts 32 domain directories, including CRM, Records, Actions, Workflows, Plugins, Connectors, Intake, Metrics, Dashboard, EDI, Tendering and Spot Market.
+- `domains/index.ts` does **not** authenticate all children globally. Each domain router owns its auth policy. Marketplace GET listings/detail/matches are intentionally public; public token/telematics edges have their own routes. Never assume a newly mounted router inherits authentication.
+- Canonical API mount is `/api/v1`; legacy routes remain mounted under `/api/auth`, `/api/profile`, `/api/documents`, `/api/shipments`, `/api/capacity`, `/api/ratings`, `/api/companies`. `/api/fleet` mounts the whole domain router, so its effective alias paths require checking rather than guessing.
+- Auth derives a RequestContext with tenant/company, roles, request ID and deployment capabilities. REST JWT middleware trusts token role/company until expiry; socket auth additionally re-reads the user at connection and authorizes individual company/user/shipment/capacity/chat rooms. Revocation and role changes are not yet a common session contract.
+- Coarse `core/capabilities` requires tenant admin only for workspace/integration administration. Record/page/program/workflow/action/module capabilities currently allow every authenticated company member. Workspace preset/module visibility is configuration, not complete role authorization.
+- Two logistics storage families coexist: legacy normalized `shipments`, `capacity_listings`, `shipment_assignments`, `archive_logs`; and Records `data_collections`, `collection_records.props` for Loads/Shipments/Stops/Carriers. Dispatch, LTL and Tendering mostly use the latter. Stable domain kinds, relationship checks and cross-model mapping need a common contract.
+- Fleet dispatch mutations and dispatch planning use durable `event_outbox`; planning has explicit load/shipment row locks and atomic route writes. Some other dispatch/lifecycle paths read props before BEGIN and can overwrite concurrent changes. Generic Records has schema validation and a shared assignment credit call, but no complete operational lifecycle enforcement.
+- `billing/invoicing.service.assertCreditOk` is the existing assignment policy entry point; `fleet/dispatch-credit.service` resolves load/shipment client and amount relationships for it. Current policy compares receivables plus one proposed amount to client limit. KPI/CRM risk separately includes overdue invoices; these policies currently disagree. Reservation semantics must be decided explicitly.
+- Tendering includes carrier ranking, margin review, waterfall offers, timeout worker, award and dispatch packet. Offer creation and award still lack one atomic load-level invariant; tender row locks protect one offer, not one winner across all tenders for a load.
+- Outbox claim uses `FOR UPDATE SKIP LOCKED`, retry/backoff and stale lock recovery. Its projector registry covers collection.created and five dispatch events. New dispatch.load.updated and several other emitted event names have no explicit projector. LTL directly publishes a pending event after commit, which bypasses normal claim and leaves it pending for a second worker projection.
+- Workflows are a constrained runtime: exactly one manual/dispatch trigger and one notification action. Actions use a fixed TypeScript handler registry and tenant/plugin install-scoped grants. `action.record.update` remains 501; `action.load.assign` without load_id returns a payload but does not persist an assignment.
+- CRM includes client pages, timeline, per-project overrides and row-based import. Its separate email endpoint currently returns an empty array; project rate overrides are resolved only in CRM views and not in the invoicing default path.
+- POD attaches a document, atomically consumes token and commits linked delivery/outbox. Invoice auto-draft follows later as best effort. Invoice approval/payment and balance updates are separate operations; production quote-to-cash requires atomicity and durable invoice recovery.
+- Backend startup starts matching, email, event outbox, connector health and tender timeout workers, with repeat scheduling for email/outbox/connector health. PostgreSQL/Redis health probes and deployment secret/mode validation exist. Live provider readiness and operational recovery are separate acceptance gates.
+
 
 ## Pattern Overview
 
