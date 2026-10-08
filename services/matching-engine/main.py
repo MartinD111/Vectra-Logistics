@@ -1,5 +1,7 @@
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import List, Dict, Any, Optional
 from core.scorer import calculate_match_score
 from core.ltl import match_partials
@@ -9,31 +11,59 @@ from core.carrier_ranker import rank_carriers
 app = FastAPI(title="VECTRA Matching Engine")
 
 
-class RouteStop(BaseModel):
+@app.exception_handler(RequestValidationError)
+async def request_validation_error(request: Request, exc: RequestValidationError):
+    # Do not echo raw invalid values: NaN/Infinity cannot be JSON encoded in a 422 body.
+    details = [
+        {
+            "loc": error.get("loc", ()),
+            "msg": error.get("msg", "Invalid request value"),
+            "type": error.get("type", "value_error"),
+        }
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": details})
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class RoutePoint(StrictModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
+class RouteStop(RoutePoint):
     id: Optional[str] = None
-    sequence_index: int = 0
+    sequence_index: int = Field(ge=0)
     stop_type: str = "relay"
-    lat: float
-    lng: float
     location_name: Optional[str] = None
 
 
-class RouteLeg(BaseModel):
-    from_stop_idx: int
-    to_stop_idx: int
-    spare_weight_kg: float = 0.0
-    spare_pallets: float = 0.0
-    spare_volume_m3: float = 0.0
+class RouteLeg(StrictModel):
+    from_stop_idx: int = Field(ge=0)
+    to_stop_idx: int = Field(ge=1)
+    spare_weight_kg: Optional[float] = Field(default=None, ge=0)
+    spare_kg: Optional[float] = Field(default=None, ge=0)
+    spare_pallets: float = Field(ge=0)
+    spare_volume_m3: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_weight_capacity(self):
+        if self.spare_weight_kg is None and self.spare_kg is None:
+            raise ValueError("A route leg requires explicit spare weight capacity")
+        return self
 
 
-class LtlRoute(BaseModel):
+class LtlRoute(StrictModel):
     id: str
     label: Optional[str] = None
-    origin: Optional[Dict[str, float]] = None
-    destination: Optional[Dict[str, float]] = None
-    spare_kg: Optional[float] = 0.0
-    spare_pallets: Optional[float] = 999.0
-    spare_volume_m3: Optional[float] = 999.0
+    origin: Optional[RoutePoint] = None
+    destination: Optional[RoutePoint] = None
+    spare_kg: Optional[float] = Field(default=None, ge=0)
+    spare_pallets: Optional[float] = Field(default=None, ge=0)
+    spare_volume_m3: Optional[float] = Field(default=None, ge=0)
     stops: Optional[List[RouteStop]] = None
     legs: Optional[List[RouteLeg]] = None
     equipment_type: Optional[str] = "ambient_curtainsider"
@@ -42,21 +72,81 @@ class LtlRoute(BaseModel):
     adr_classes: Optional[List[str]] = None
     is_food_grade: Optional[bool] = False
 
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_legacy_route(cls, value):
+        if not isinstance(value, dict) or value.get("stops") is not None:
+            return value
+        if value.get("legs") is not None:
+            raise ValueError("A legacy origin/destination route cannot provide legs without sequenced stops")
+        required_capacity = ("spare_kg", "spare_pallets", "spare_volume_m3")
+        if any(value.get(key) is None for key in required_capacity):
+            raise ValueError(
+                "A legacy origin/destination route requires explicit spare weight, pallet, and volume capacity"
+            )
+        origin = value.get("origin")
+        destination = value.get("destination")
+        if not isinstance(origin, dict) or not isinstance(destination, dict):
+            raise ValueError("A legacy route requires origin and destination coordinates")
+        return {
+            **value,
+            "stops": [
+                {**origin, "sequence_index": 0, "stop_type": "pickup"},
+                {**destination, "sequence_index": 1, "stop_type": "delivery"},
+            ],
+            "legs": [
+                {
+                    "from_stop_idx": 0,
+                    "to_stop_idx": 1,
+                    "spare_weight_kg": value["spare_kg"],
+                    "spare_pallets": value["spare_pallets"],
+                    "spare_volume_m3": value["spare_volume_m3"],
+                }
+            ],
+        }
 
-class LtlPartial(BaseModel):
+    @model_validator(mode="after")
+    def validate_stop_leg_relationship(self):
+        if self.stops is None or len(self.stops) < 2:
+            raise ValueError("A route requires at least two ordered stops")
+        if self.legs is None or len(self.legs) != len(self.stops) - 1:
+            raise ValueError("A route requires exactly one capacity leg between each pair of stops")
+        sequence_start = self.stops[0].sequence_index
+        if sequence_start not in (0, 1):
+            raise ValueError("Route stop sequence must start at index 0 or 1")
+        for index, stop in enumerate(self.stops):
+            if stop.sequence_index != sequence_start + index:
+                raise ValueError("Route stop sequence indices must be ordered and contiguous")
+        for index, leg in enumerate(self.legs):
+            if leg.from_stop_idx != index or leg.to_stop_idx != index + 1:
+                raise ValueError("Route legs must be ordered and contiguous between adjacent stops")
+        return self
+
+
+class LtlPartial(StrictModel):
     id: str
     label: Optional[str] = None
-    weight_kg: float = 0.0
-    pallets: float = 0.0
-    volume_m3: float = 0.0
-    rate_eur: float = 0.0
-    pickup: Optional[Dict[str, float]] = None
-    dropoff: Optional[Dict[str, float]] = None
+    weight_kg: float = Field(gt=0)
+    pallets: float = Field(ge=0)
+    volume_m3: float = Field(ge=0)
+    rate_eur: float = Field(ge=0)
+    pickup: RoutePoint
+    dropoff: RoutePoint
     temp_regime: Optional[str] = "ambient"
     temp_min_c: Optional[float] = None
     temp_max_c: Optional[float] = None
     adr_class: Optional[str] = "none"
     is_food_grade: Optional[bool] = False
+
+    @model_validator(mode="after")
+    def validate_temperature_range(self):
+        if (
+            self.temp_min_c is not None
+            and self.temp_max_c is not None
+            and self.temp_min_c > self.temp_max_c
+        ):
+            raise ValueError("Partial minimum temperature cannot exceed maximum temperature")
+        return self
 
 
 class LtlSuggestion(BaseModel):
@@ -88,11 +178,11 @@ class BatchMatchRequest(BaseModel):
     capacities: List[Dict[str, Any]]
 
 
-class LtlMatchRequest(BaseModel):
-    routes: List[Dict[str, Any]]
-    partials: List[Dict[str, Any]]
-    max_detour_pct: Optional[float] = None
-    cost_per_km: Optional[float] = None
+class LtlMatchRequest(StrictModel):
+    routes: List[LtlRoute]
+    partials: List[LtlPartial]
+    max_detour_pct: Optional[float] = Field(default=None, ge=0)
+    cost_per_km: Optional[float] = Field(default=None, ge=0)
 
 
 class LtlBundleRequest(BaseModel):
@@ -192,7 +282,11 @@ async def ltl_match(request: LtlMatchRequest):
         kwargs["max_detour_pct"] = request.max_detour_pct
     if request.cost_per_km is not None:
         kwargs["cost_per_km"] = request.cost_per_km
-    suggestions = match_partials(request.routes, request.partials, **kwargs)
+    suggestions = match_partials(
+        [route.model_dump(exclude_none=True) for route in request.routes],
+        [partial.model_dump(exclude_none=True) for partial in request.partials],
+        **kwargs,
+    )
     return {"suggestions": suggestions}
 
 
