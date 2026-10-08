@@ -65,7 +65,7 @@ class WorkspacesService {
   ): Promise<WorkspaceWithPresets> {
     const ws = await workspacesRepository.getWorkspaceWithPresets(workspaceId);
     if (!ws) throw new AppError(404, 'Workspace not found');
-    if (ws.company_id !== requestingCompanyId && requestingRole !== 'admin') {
+    if (ws.company_id !== requestingCompanyId) {
       throw new AppError(403, 'Forbidden');
     }
     return ws;

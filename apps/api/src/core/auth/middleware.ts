@@ -14,17 +14,46 @@ export interface AuthRequest extends Request {
   context?: RequestContext;
 }
 
-export const authenticateToken = (req: AuthRequest, res: Response, next: NextFunction) => {
+interface AuthenticatedUserRow extends RequestUser {}
+
+const USER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const authenticateToken = (req: AuthRequest, res: Response, next: NextFunction): void => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
 
-  if (!token) return res.status(401).json({ error: 'Access token required' });
+  if (!token) {
+    res.status(401).json({ error: 'Access token required' });
+    return;
+  }
 
-  jwt.verify(token, getJwtSecret(), (err: any, user: any) => {
+  jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] }, (err, payload) => {
     if (err) return res.status(403).json({ error: 'Invalid or expired token' });
-    req.user = user as RequestUser;
-    req.context = buildRequestContext(req.user, resolveRequestId(req));
-    next();
+    if (typeof payload === 'string' || !payload || typeof payload.id !== 'string'
+      || !USER_ID_PATTERN.test(payload.id)) {
+      return res.status(401).json({ error: 'Invalid session' });
+    }
+
+    // The JWT identifies the subject only. Role, tenant, and verification are
+    // read from the current membership row so removals and role changes apply
+    // to the very next request, even while a previously issued token is valid.
+    void db.query<AuthenticatedUserRow>(
+      'SELECT id, role, company_id, is_verified FROM users WHERE id = $1',
+      [payload.id],
+    ).then(({ rows }) => {
+      const user = rows[0];
+      if (!user) {
+        res.status(401).json({ error: 'Invalid session' });
+        return;
+      }
+
+      req.user = user;
+      req.context = buildRequestContext(user, resolveRequestId(req));
+      next();
+    }).catch(() => {
+      // A membership lookup failure must never fall back to token claims.
+      res.status(503).json({ error: 'Unable to verify current membership' });
+    });
   });
 };
 
