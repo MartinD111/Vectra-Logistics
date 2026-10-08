@@ -16,6 +16,15 @@ def _safe_float(val: Any, default: float = 0.0) -> float:
         return default
 
 
+def _set_route_indexes(stops: List[Dict[str, Any]], legs: List[Dict[str, Any]]) -> None:
+    """Keep generated bundle routes valid for the strict stop/leg insertion contract."""
+    for index, stop in enumerate(stops):
+        stop["sequence_index"] = index
+    for index, leg in enumerate(legs):
+        leg["from_stop_idx"] = index
+        leg["to_stop_idx"] = index + 1
+
+
 def apply_insertion(
     stops: List[Dict[str, Any]],
     legs: List[Dict[str, Any]],
@@ -265,12 +274,15 @@ def build_bundles(
 
         legs: List[Dict[str, Any]] = [
             {
+                "from_stop_idx": 0,
+                "to_stop_idx": 1,
                 "spare_weight_kg": 24000.0 - seed_w,
                 "spare_pallets": 33.0 - seed_p,
                 "spare_volume_m3": 90.0 - seed_v,
                 "distance_km": round(seed_base_dist, 1),
             }
         ]
+        _set_route_indexes(stops, legs)
 
         adr_classes: List[str] = (
             [seed["adr_class"]]
@@ -355,6 +367,7 @@ def build_bundles(
                     pallets=cand_p,
                     volume_m3=cand_v,
                 )
+                _set_route_indexes(stops, legs)
                 shipment_ids.append(cand["id"])
                 total_revenue += cand["rate_eur"]
 

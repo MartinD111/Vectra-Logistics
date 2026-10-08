@@ -42,8 +42,14 @@ async function setup() {
   };
 }
 
+function authenticatedMembership() {
+  return { id: userId, role: 'carrier', company_id: companyId, is_verified: true };
+}
+
 test('a foreign shipment cannot be used to create or join a chat thread', async () => {
-  mock.method(db, 'query', async () => ({ rows: [] }));
+  mock.method(db, 'query', async (sql: string) => ({
+    rows: sql.includes('FROM users') ? [authenticatedMembership()] : [],
+  }));
   const find = mock.method(chatRepository, 'findThreadByShipment', async () => null);
   const create = mock.method(chatRepository, 'createThreadForShipment', async () => { throw new Error('must not create'); });
   const add = mock.method(chatRepository, 'addParticipant', async () => undefined);
@@ -57,7 +63,9 @@ test('a foreign shipment cannot be used to create or join a chat thread', async 
 });
 
 test('a previously self-enrolled user cannot read or write a foreign thread', async () => {
-  mock.method(db, 'query', async () => ({ rows: [] }));
+  mock.method(db, 'query', async (sql: string) => ({
+    rows: sql.includes('FROM users') ? [authenticatedMembership()] : [],
+  }));
   mock.method(chatRepository, 'isParticipant', async () => true);
   const list = mock.method(chatRepository, 'listMessages', async () => []);
   const write = mock.method(chatRepository, 'insertMessage', async () => { throw new Error('must not write'); });
@@ -72,7 +80,11 @@ test('a previously self-enrolled user cannot read or write a foreign thread', as
 
 test('an authorized shipment user can join the existing thread and read its messages', async () => {
   const params: unknown[][] = [];
-  mock.method(db, 'query', async (_sql: string, values: unknown[]) => { params.push(values); return { rows: [{}] }; });
+  mock.method(db, 'query', async (sql: string, values: unknown[] = []) => {
+    if (sql.includes('FROM users')) return { rows: [authenticatedMembership()] };
+    params.push(values);
+    return { rows: [{}] };
+  });
   mock.method(chatRepository, 'findThreadByShipment', async () => ({ id: threadId, shipment_id: shipmentId }));
   const add = mock.method(chatRepository, 'addParticipant', async () => undefined);
   mock.method(chatRepository, 'listMessages', async () => [{ id: 'message-1', body: 'Private dispatch note' }]);

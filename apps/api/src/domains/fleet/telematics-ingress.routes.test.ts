@@ -5,10 +5,22 @@ import jwt from 'jsonwebtoken';
 import telematicsIngressRouter from './telematics-ingress.routes';
 import { telematicsIngressService } from './telematics-ingress.service';
 import { db } from '../../core/db';
+import { errorHandler } from '../../core/errors/errorHandler';
 
 process.env.ENCRYPTION_KEY = 'a'.repeat(64);
 process.env.DEPLOYMENT_MODE = process.env.DEPLOYMENT_MODE || 'cloud';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'a'.repeat(32);
+
+const testUserId = '22222222-2222-4222-8222-222222222222';
+const testCompanyId = '11111111-1111-4111-8111-111111111111';
+
+function mockCurrentMembership() {
+  return mock.method(db, 'query', async (sql: string) => ({
+    rows: sql.includes('FROM users')
+      ? [{ id: testUserId, role: 'dispatcher', company_id: testCompanyId, is_verified: true }]
+      : [],
+  }));
+}
 
 describe('Telematics Ingress Routes HTTP Integration Tests', () => {
   afterEach(() => {
@@ -19,6 +31,7 @@ describe('Telematics Ingress Routes HTTP Integration Tests', () => {
     const app = express();
     app.use(express.json());
     app.use('/api/v1/telematics/ingress', telematicsIngressRouter);
+    app.use(errorHandler);
 
     const server = app.listen(0);
     const address = server.address();
@@ -33,35 +46,24 @@ describe('Telematics Ingress Routes HTTP Integration Tests', () => {
 
       assert.equal(res.status, 401);
       const json = await res.json();
-      assert.ok(json.error.includes('x-telematics-secret'));
+      assert.equal(json.error, 'Provider connection binding is required');
     } finally {
       server.close();
     }
   });
 
-  test('POST /:provider processes valid payload when x-telematics-secret is supplied', async () => {
-    const testCompanyId = '11111111-1111-1111-1111-111111111111';
-
-    // Mock DB company lookup
-    mock.method(db, 'query', async (queryText: string) => {
-      if (queryText.includes('companies')) {
-        return { rows: [{ id: testCompanyId }] };
-      }
-      return { rows: [] };
-    });
-
-    mock.method(telematicsIngressService, 'handleIngress', async () => {
-      return {
-        success: true,
-        recordsProcessed: 1,
-        mappedVehicles: ['veh-123'],
-        unmappedDevices: [],
-      };
-    });
+  test('a tenant-shaped legacy header cannot authorize connection-less provider ingress', async () => {
+    const handleIngress = mock.method(telematicsIngressService, 'handleIngress', async () => ({
+      success: true,
+      recordsProcessed: 1,
+      mappedVehicles: ['veh-123'],
+      unmappedDevices: [],
+    }));
 
     const app = express();
     app.use(express.json());
     app.use('/api/v1/telematics/ingress', telematicsIngressRouter);
+    app.use(errorHandler);
 
     const server = app.listen(0);
     const address = server.address();
@@ -81,18 +83,17 @@ describe('Telematics Ingress Routes HTTP Integration Tests', () => {
         }),
       });
 
-      assert.equal(res.status, 200);
+      assert.equal(res.status, 401);
       const json = await res.json();
-      assert.equal(json.success, true);
-      assert.equal(json.companyId, testCompanyId);
-      assert.equal(json.recordsProcessed, 1);
+      assert.equal(json.error, 'Provider connection binding is required');
+      assert.equal(handleIngress.mock.callCount(), 0);
     } finally {
       server.close();
     }
   });
 
   test('GET /health returns 401 without JWT and 200 with JWT', async () => {
-    const testCompanyId = '11111111-1111-1111-1111-111111111111';
+    mockCurrentMembership();
 
     mock.method(telematicsIngressService, 'getIngressHealth', async () => {
       return {
@@ -106,6 +107,7 @@ describe('Telematics Ingress Routes HTTP Integration Tests', () => {
     const app = express();
     app.use(express.json());
     app.use('/api/v1/telematics/ingress', telematicsIngressRouter);
+    app.use(errorHandler);
 
     const server = app.listen(0);
     const address = server.address();
@@ -118,7 +120,7 @@ describe('Telematics Ingress Routes HTTP Integration Tests', () => {
 
       // 2. With valid JWT
       const token = jwt.sign(
-        { id: 'user-1', email: 'dispatch@vectra.test', role: 'dispatcher', company_id: testCompanyId },
+        { id: testUserId, email: 'dispatch@vectra.test', role: 'dispatcher', company_id: testCompanyId },
         process.env.JWT_SECRET as string
       );
 
@@ -136,7 +138,7 @@ describe('Telematics Ingress Routes HTTP Integration Tests', () => {
   });
 
   test('POST /auto-approve requires JWT and triggers auto-approval sweeper', async () => {
-    const testCompanyId = '11111111-1111-1111-1111-111111111111';
+    mockCurrentMembership();
     mock.method(telematicsIngressService, 'checkAndAutoApproveStaleStops', async () => {
       return { approvedArrivals: 2, approvedDepartures: 1 };
     });
@@ -144,6 +146,7 @@ describe('Telematics Ingress Routes HTTP Integration Tests', () => {
     const app = express();
     app.use(express.json());
     app.use('/api/v1/telematics/ingress', telematicsIngressRouter);
+    app.use(errorHandler);
 
     const server = app.listen(0);
     const address = server.address();
@@ -158,7 +161,7 @@ describe('Telematics Ingress Routes HTTP Integration Tests', () => {
 
       // 2. With valid JWT
       const token = jwt.sign(
-        { id: 'user-1', email: 'dispatch@vectra.test', role: 'dispatcher', company_id: testCompanyId },
+        { id: testUserId, email: 'dispatch@vectra.test', role: 'dispatcher', company_id: testCompanyId },
         process.env.JWT_SECRET as string
       );
 

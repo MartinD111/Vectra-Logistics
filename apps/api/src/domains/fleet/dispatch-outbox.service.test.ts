@@ -5,6 +5,7 @@ import { db } from '../../core/db';
 import { dispatchService } from './dispatch.service';
 import { recordsRepository } from '../records/records.repository';
 import { invoicingService } from '../billing/invoicing.service';
+import { dispatchPlanningRepository } from './dispatch-planning.repository';
 import { CollectionRecordRow } from '../records/records.types';
 
 afterEach(() => {
@@ -28,7 +29,7 @@ test('assignEquipmentAndDriver updates load record and inserts dispatch.load.ass
     updated_at: new Date(),
   };
 
-  mock.method(recordsRepository, 'findRecord', async () => mockLoad);
+  mock.method(dispatchPlanningRepository, 'lockRecord', async () => mockLoad);
   mock.method(invoicingService, 'assertCreditOk', async () => {});
 
   let insertedEventName = '';
@@ -107,12 +108,13 @@ test('assignEquipmentAndDriver rejects over-limit client assignments with HTTP 4
     updated_at: new Date(),
   };
 
-  mock.method(recordsRepository, 'findRecord', async () => mockLoad);
+  mock.method(dispatchPlanningRepository, 'lockRecord', async () => mockLoad);
   mock.method(invoicingService, 'assertCreditOk', async () => {
     const error = new Error('Client exceeds credit limit');
     (error as any).status = 403;
     throw error;
   });
+  mock.method(db, 'connect', async () => ({ query: async () => ({ rows: [] }), release: () => {} } as any));
 
   await assert.rejects(
     async () => {
@@ -151,7 +153,7 @@ test('transitionLoadStatus to dispatched emits dispatch.load.dispatched outbox e
     updated_at: new Date(),
   };
 
-  mock.method(recordsRepository, 'findRecord', async () => mockLoad);
+  mock.method(dispatchPlanningRepository, 'lockRecord', async () => mockLoad);
 
   let insertedEventName = '';
   let insertedPayload: Record<string, unknown> = {};
@@ -211,7 +213,7 @@ test('transitionLoadStatus to completed emits dispatch.load.completed outbox eve
     updated_at: new Date(),
   };
 
-  mock.method(recordsRepository, 'findRecord', async () => mockLoad);
+  mock.method(dispatchPlanningRepository, 'lockRecord', async () => mockLoad);
 
   let insertedEventName = '';
   let insertedPayload: Record<string, unknown> = {};

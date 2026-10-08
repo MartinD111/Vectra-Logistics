@@ -5,6 +5,7 @@ import { recordsRepository } from '../records/records.repository';
 import { AppError } from '../../core/errors/AppError';
 import { db } from '../../core/db';
 import { invoicingService } from '../billing/invoicing.service';
+import { dispatchPlanningRepository } from './dispatch-planning.repository';
 import type { CollectionRecordRow } from '../records/records.types';
 
 function createMockRecord(id: string, props: Record<string, unknown> = {}): CollectionRecordRow {
@@ -119,7 +120,7 @@ describe('DispatchService', () => {
     it('allows valid lifecycle progression', async () => {
       const draftLoad = createMockRecord('load-1', { load_number: 'LD-1', status: 'draft', client: 'client-1' });
       mock.method(invoicingService, 'assertCreditOk', async () => ({}));
-      mock.method(recordsRepository, 'findRecord', async () => draftLoad);
+      mock.method(dispatchPlanningRepository, 'lockRecord', async () => draftLoad);
 
       const mockClient = {
         query: async () => ({ rows: [] }),
@@ -140,7 +141,8 @@ describe('DispatchService', () => {
 
     it('rejects illegal status transition', async () => {
       const draftLoad = createMockRecord('load-1', { load_number: 'LD-1', status: 'draft' });
-      mock.method(recordsRepository, 'findRecord', async () => draftLoad);
+      mock.method(dispatchPlanningRepository, 'lockRecord', async () => draftLoad);
+      mock.method(db, 'connect', async () => ({ query: async () => ({ rows: [] }), release: () => {} } as any));
 
       await assert.rejects(
         () => dispatchService.transitionLoadStatus('comp-1', 'load-1', 'delivered'),
@@ -150,7 +152,8 @@ describe('DispatchService', () => {
 
     it('succeeds idempotently when transition targets current status', async () => {
       const load = createMockRecord('load-1', { status: 'in_transit' });
-      mock.method(recordsRepository, 'findRecord', async () => load);
+      mock.method(dispatchPlanningRepository, 'lockRecord', async () => load);
+      mock.method(db, 'connect', async () => ({ query: async () => ({ rows: [] }), release: () => {} } as any));
 
       const result = await dispatchService.transitionLoadStatus('comp-1', 'load-1', 'in_transit');
       assert.ok(result);

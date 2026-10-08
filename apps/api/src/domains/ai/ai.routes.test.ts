@@ -4,6 +4,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import type { AddressInfo } from 'node:net';
 import { errorHandler } from '../../core/errors/errorHandler';
+import { db } from '../../core/db';
 
 test('public AI config is company-scoped, authenticated and secret-free; writes remain admin-only', async () => {
   const priorSecret = process.env.JWT_SECRET;
@@ -13,6 +14,18 @@ test('public AI config is company-scoped, authenticated and secret-free; writes 
   // Capability initialization validates deployment mode during module loading.
   const { default: router } = await import('./ai.routes');
   const { aiRepository } = await import('./ai.repository');
+  const dispatcherId = '10000000-0000-4000-8000-000000000001';
+  const adminId = '10000000-0000-4000-8000-000000000002';
+  const noCompanyId = '10000000-0000-4000-8000-000000000003';
+  const membership = mock.method(db, 'query', async (sql: string, values: unknown[] = []) => {
+    if (sql.includes('FROM users')) {
+      const id = values[0];
+      if (id === dispatcherId) return { rows: [{ id, role: 'dispatcher', company_id: 'company-a', is_verified: true }] };
+      if (id === adminId) return { rows: [{ id, role: 'admin', company_id: 'company-a', is_verified: true }] };
+      if (id === noCompanyId) return { rows: [{ id, role: 'dispatcher', company_id: null, is_verified: true }] };
+    }
+    return { rows: [] };
+  });
   const lookup = mock.method(aiRepository, 'findByCompany', async (companyId: string) => ({
     company_id: companyId, provider: 'openai' as const, model: 'configured-model',
     api_key_enc: 'encrypted-secret-must-not-leak', local_endpoint: null,
@@ -35,7 +48,7 @@ test('public AI config is company-scoped, authenticated and secret-free; writes 
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/ai/config`;
   const auth = (company_id?: string, role: 'dispatcher' | 'admin' = 'dispatcher') => ({ Authorization: `Bearer ${jwt.sign({
-    id: role, role, company_id,
+    id: company_id === undefined ? noCompanyId : role === 'admin' ? adminId : dispatcherId, role, company_id,
   }, process.env.JWT_SECRET!)}` });
   try {
     const unauthenticated = await fetch(base);
@@ -61,7 +74,7 @@ test('public AI config is company-scoped, authenticated and secret-free; writes 
     });
     assert.equal(allowed.status, 200);
     assert.deepEqual(write.mock.calls[0].arguments, [
-      'company-a', 'local', null, null, 'http://127.0.0.1:11434', null, 'admin',
+      'company-a', 'local', null, null, 'http://127.0.0.1:11434', null, adminId,
     ]);
     const saved = await allowed.json() as Record<string, unknown>;
     assert.deepEqual(Object.keys(saved).sort(), ['hasApiKey', 'localEndpoint', 'localModel', 'model', 'provider', 'updatedAt']);
@@ -70,6 +83,7 @@ test('public AI config is company-scoped, authenticated and secret-free; writes 
     await new Promise<void>((resolve) => server.close(() => resolve()));
     lookup.mock.restore();
     write.mock.restore();
+    membership.mock.restore();
     if (priorSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = priorSecret;
     if (priorMode === undefined) delete process.env.DEPLOYMENT_MODE;

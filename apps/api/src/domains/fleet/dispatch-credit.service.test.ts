@@ -4,8 +4,10 @@ import { AppError } from '../../core/errors/AppError';
 import { recordsRepository } from '../records/records.repository';
 import { recordsService } from '../records/records.service';
 import { invoicingService } from '../billing/invoicing.service';
+import { db } from '../../core/db';
 import { dispatchService } from './dispatch.service';
 import { assertLoadCredit } from './dispatch-credit.service';
+import { dispatchPlanningRepository } from './dispatch-planning.repository';
 import type { CollectionRecordRow, DataCollectionRow } from '../records/records.types';
 
 const companyId = 'tenant-1';
@@ -23,11 +25,14 @@ function collection(name: string): DataCollectionRow {
 afterEach(() => mock.restoreAll());
 
 test('status activation uses the existing credit assertion and never writes on rejection', async () => {
-  mock.method(recordsRepository, 'findRecord', async () => record({ status: 'draft', client: ['client-1'], agreed_rate: 900 }));
+  const load = record({ status: 'draft', client: ['client-1'], agreed_rate: 900 });
+  const transactionClient = { query: async () => ({ rows: [] }), release: () => {} };
+  mock.method(dispatchPlanningRepository, 'lockRecord', async () => load);
+  mock.method(db, 'connect', async () => transactionClient as any);
   const guard = mock.method(invoicingService, 'assertCreditOk', async () => { throw new AppError(403, 'Credit exceeded'); });
   const write = mock.method(recordsRepository, 'updateRecord', async () => record({}));
   await assert.rejects(dispatchService.transitionLoadStatus(companyId, 'record-1', 'assigned'), { status: 403 });
-  assert.deepEqual(guard.mock.calls[0].arguments, ['client-1', companyId, 900]);
+  assert.deepEqual(guard.mock.calls[0].arguments, ['client-1', companyId, 900, transactionClient]);
   assert.equal(write.mock.calls.length, 0);
 });
 
@@ -47,7 +52,10 @@ test('generic record create and update cannot bypass the credit guard', async ()
 test('removing the client cannot turn an assigned load into unchecked freight', async () => {
   mock.method(recordsRepository, 'findCollection', async () => collection('Loads'));
   mock.method(recordsRepository, 'findRecord', async () => record({ status: 'assigned', client: ['client-1'] }));
-  await assert.rejects(recordsService.updateRecord('record-1', companyId, { props: { status: 'assigned', client: null } }), { status: 400 });
+  await assert.rejects(
+    recordsService.updateRecord('record-1', companyId, { props: { status: 'assigned', client: null } }),
+    { status: 403, code: 'credit_data_unavailable' },
+  );
 });
 
 test('all participating clients are checked, combining charges for the same client', async () => {
@@ -57,7 +65,10 @@ test('all participating clients are checked, combining charges for the same clie
     record({ client: 'client-a', offered_rate_eur: 500 }, 'shipment-2'),
     record({ client: ['client-b'], offered_rate_eur: 600 }, 'shipment-3'),
   ] });
-  assert.deepEqual(guard.mock.calls.map((call) => call.arguments), [['client-a', companyId, 900], ['client-b', companyId, 600]]);
+  assert.deepEqual(guard.mock.calls.map((call) => call.arguments), [
+    ['client-a', companyId, 900, undefined],
+    ['client-b', companyId, 600, undefined],
+  ]);
 });
 
 test('cross-tenant related shipments fail closed', async () => {

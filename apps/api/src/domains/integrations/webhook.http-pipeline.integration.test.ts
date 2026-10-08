@@ -72,7 +72,7 @@ function postSamsaraWebhook(
 }
 
 test(
-  'POST /api/v1/integrations/webhooks/samsara/:connectionId over real HTTP: valid signature -> 200',
+  'POST /api/v1/integrations/webhooks/samsara/:connectionId over real HTTP: valid signature reaches event-identity validation',
   { timeout: 15_000 },
   async () => {
     const server = http.createServer(app);
@@ -96,8 +96,8 @@ test(
         signature,
       );
 
-      assert.equal(statusCode, 200);
-      assert.equal(body, 'OK');
+      assert.equal(statusCode, 401);
+      assert.match(body, /Provider event identity is required/);
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));

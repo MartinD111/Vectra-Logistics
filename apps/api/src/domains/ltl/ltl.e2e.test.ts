@@ -40,7 +40,7 @@ function mockRecord(
 ): CollectionRecordRow {
   return {
     id,
-    company_id: 'c-test-e2e',
+    company_id: '11111111-1111-4111-8111-111111111111',
     collection_id: collectionId,
     parent_record_id: null,
     props,
@@ -53,7 +53,8 @@ function mockRecord(
 }
 
 describe('LTL End-to-End API & Matching Engine Integration Suite', () => {
-  const companyId = 'c-test-e2e';
+  const companyId = '11111111-1111-4111-8111-111111111111';
+  const userId = '22222222-2222-4222-8222-222222222222';
   const shipmentsCollId = 'coll-e2e-shipments';
   const loadsCollId = 'coll-e2e-loads';
   const stopsCollId = 'coll-e2e-stops';
@@ -159,7 +160,7 @@ describe('LTL End-to-End API & Matching Engine Integration Suite', () => {
     // 4. Generate Admin JWT Token
     authToken = jwt.sign(
       {
-        id: 'usr-admin-e2e',
+        id: userId,
         email: 'admin@vectra.local',
         role: 'admin',
         company_id: companyId,
@@ -203,6 +204,9 @@ describe('LTL End-to-End API & Matching Engine Integration Suite', () => {
     };
     (db.query as any) = async (sql: any, params?: any[]) => {
       const sqlStr = String(sql).toLowerCase();
+      if (sqlStr.includes('from users')) {
+        return { rows: [{ id: userId, role: 'admin', company_id: companyId, is_verified: true }] };
+      }
       if (sqlStr.includes('data_collections')) {
         if (params && params[0]) {
           const found = collections.find((c) => c.id === params[0] || c.name.toLowerCase() === String(params[0]).toLowerCase());
