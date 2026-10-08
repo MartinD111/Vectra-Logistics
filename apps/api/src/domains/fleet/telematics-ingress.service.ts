@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { parseTeltonika } from '../connectors/codecs/teltonikaCodec';
 import { parseRuptela } from '../connectors/codecs/ruptelaCodec';
 import {
@@ -21,6 +22,13 @@ import {
 import { DEMO_CORRIDORS } from './telematics.service';
 import { db } from '../../core/db';
 import { recordsRepository } from '../records/records.repository';
+import { withTransaction } from '../../core/db/transaction';
+import { AppError } from '../../core/errors/AppError';
+import {
+  claimProviderEventReceipt,
+  insertProviderEventIntent,
+  VerifiedProviderConnection,
+} from '../integrations/webhook.service';
 
 // In-memory telemetry ingestion telemetry counters
 interface HealthStats {
@@ -41,6 +49,182 @@ function getOrCreateStats(companyId: string): HealthStats {
 }
 
 export class TelematicsIngressService {
+  /**
+   * Authenticated ingress persists packet receipts, telemetry, live vehicle
+   * state, and durable event intent on one transaction client. The checked-in
+   * Teltonika and Ruptela codec records expose no stable packet or record
+   * sequence, so binary writes fail closed. Generic JSON adapters must supply
+   * an explicit eventId/id/sequence per record.
+   */
+  async handleVerifiedIngress(
+    identity: VerifiedProviderConnection,
+    provider: 'teltonika' | 'ruptela' | 'generic' | 'telematics',
+    rawPayload: unknown,
+    rawBody: Buffer,
+  ): Promise<{
+    success: boolean;
+    recordsProcessed: number;
+    mappedVehicles: string[];
+  }> {
+    if (!Buffer.isBuffer(rawBody) || rawBody.length === 0) {
+      throw new AppError(401, 'Invalid webhook authentication');
+    }
+
+    const decodedPayload = Buffer.isBuffer(rawPayload) ? rawPayload : rawPayload;
+    let records: TelemetryRecord[];
+    let jsonEventIds: string[] = [];
+    if (provider === 'teltonika') {
+      const payload = (decodedPayload as { data?: unknown; payload?: unknown } | null)?.data ??
+        (decodedPayload as { payload?: unknown } | null)?.payload ?? decodedPayload;
+      if (!Buffer.isBuffer(payload) && typeof payload !== 'string') {
+        throw new AppError(400, 'Invalid Teltonika packet');
+      }
+      records = parseTeltonika(payload);
+    } else if (provider === 'ruptela') {
+      const payload = (decodedPayload as { data?: unknown; payload?: unknown } | null)?.data ??
+        (decodedPayload as { payload?: unknown } | null)?.payload ?? decodedPayload;
+      if (!Buffer.isBuffer(payload) && typeof payload !== 'string') {
+        throw new AppError(400, 'Invalid Ruptela packet');
+      }
+      records = parseRuptela(payload);
+    } else {
+      let jsonPayload = decodedPayload;
+      if (Buffer.isBuffer(jsonPayload)) {
+        try {
+          jsonPayload = JSON.parse(jsonPayload.toString('utf8')) as unknown;
+        } catch {
+          throw new AppError(400, 'Invalid telematics JSON payload');
+        }
+      }
+      const sourceItems = Array.isArray(jsonPayload)
+        ? jsonPayload
+        : Array.isArray((jsonPayload as { records?: unknown[] } | null)?.records)
+          ? (jsonPayload as { records: unknown[] }).records
+          : [jsonPayload];
+      if (sourceItems.length === 0) throw new AppError(400, 'Telematics records are required');
+      jsonEventIds = sourceItems.map((item) => {
+        const row = item as { eventId?: unknown; id?: unknown; sequence?: unknown } | null;
+        const value = row?.eventId ?? row?.id ?? row?.sequence;
+        if (typeof value !== 'string' && typeof value !== 'number') return '';
+        return String(value).trim();
+      });
+      if (jsonEventIds.some((eventId) => !eventId)) {
+        throw new AppError(401, 'Provider event identity is required');
+      }
+      if (sourceItems.some((item) => {
+        const row = item as { device_imei?: unknown; imei?: unknown } | null;
+        return typeof (row?.device_imei ?? row?.imei) !== 'string' ||
+          String(row?.device_imei ?? row?.imei).trim().length === 0;
+      })) {
+        throw new AppError(403, 'Provider device is not bound to a vehicle in this company');
+      }
+      records = this.normalizeJsonPayload(jsonPayload);
+    }
+
+    if (records.length === 0) throw new AppError(400, 'No telemetry records were decoded');
+    if (records.some((record) => !record.device_imei || record.device_imei === 'GENERIC-JSON')) {
+      throw new AppError(403, 'Provider device is not bound to a vehicle in this company');
+    }
+
+    const eventIds = jsonEventIds;
+    if (eventIds.some((eventId) => !eventId)) {
+      throw new AppError(401, 'Provider event identity is required');
+    }
+
+    const persisted = await withTransaction(async (client) => {
+      const mapped = [] as Array<{
+        record: TelemetryRecord;
+        vehicle: { id: string; license_plate: string | null; device_imei: string | null };
+        providerEventId: string;
+      }>;
+
+      // Resolve and lock every device before the first receipt or business write.
+      for (const [index, record] of records.entries()) {
+        const vehicle = await resolveImeiToVehicle(
+          identity.tenantId,
+          record.device_imei,
+          client,
+          true,
+        );
+        if (!vehicle) {
+          throw new AppError(403, 'Provider device is not bound to a vehicle in this company');
+        }
+        mapped.push({ record, vehicle, providerEventId: eventIds[index] });
+      }
+
+      // The current binary decoders have no provider packet/record sequence.
+      // A raw-body digest only recognizes byte-identical retries and is not a
+      // provider event identity, so never accept a binary write on that basis.
+      if (provider === 'teltonika' || provider === 'ruptela') {
+        throw new AppError(401, 'Stable provider event identity is required');
+      }
+
+      for (const item of mapped) {
+        await claimProviderEventReceipt(client, identity, item.providerEventId);
+      }
+
+      const results = [] as Array<{
+        record: TelemetryRecord;
+        vehicle: { id: string; license_plate: string | null; device_imei: string | null };
+        providerEventId: string;
+      }>;
+      for (const item of mapped) {
+        const enriched: TelemetryRecord = {
+          ...item.record,
+          company_id: identity.tenantId,
+          vehicle_id: item.vehicle.id,
+        };
+        const inserted = await insertTelemetryReadings(identity.tenantId, [enriched], client);
+        await updateVehicleLiveState(item.vehicle.id, identity.tenantId, enriched, undefined, client);
+        await insertProviderEventIntent(
+          client,
+          identity,
+          item.providerEventId,
+          'vehicle',
+          item.vehicle.id,
+          {
+            deviceImei: item.record.device_imei,
+            telemetryReadingId: inserted[0]?.id ?? null,
+            timestamp: enriched.timestamp instanceof Date
+              ? enriched.timestamp.toISOString()
+              : enriched.timestamp,
+          },
+        );
+        results.push({ ...item, record: enriched });
+      }
+      return results;
+    });
+
+    const stats = getOrCreateStats(identity.tenantId);
+    stats.validPackets += persisted.length;
+    for (const item of persisted) {
+      const idleDurationMin = await this.processIdleState(
+        identity.tenantId,
+        item.vehicle.id,
+        item.vehicle.license_plate,
+        Boolean(item.record.is_idling),
+      );
+      const reading = { ...item.record, idle_duration_min: idleDurationMin };
+      await this.cacheLatestVitals(identity.tenantId, item.vehicle.id, reading);
+      emitToRoom(`company:${identity.tenantId}`, 'telematics.ping.received', {
+        vehicleId: item.vehicle.id,
+        licensePlate: item.vehicle.license_plate,
+        data: reading,
+      });
+      await this.processCorridorDeviation(identity.tenantId, item.vehicle, reading);
+      await this.processGeofenceProgression(identity.tenantId, item.vehicle, reading);
+      await this.processDriverCardCompliance(identity.tenantId, item.vehicle, reading);
+      await this.processRestPeriodCompliance(identity.tenantId, item.vehicle, reading);
+      await this.processDynamicEta(identity.tenantId, item.vehicle, reading);
+    }
+
+    return {
+      success: true,
+      recordsProcessed: persisted.length,
+      mappedVehicles: [...new Set(persisted.map((item) => item.vehicle.id))],
+    };
+  }
+
   /**
    * Normalizes incoming raw payload (Teltonika, Ruptela, or JSON),
    * maps IMEI to vehicle, persists time-series readings, caches vitals in Redis,

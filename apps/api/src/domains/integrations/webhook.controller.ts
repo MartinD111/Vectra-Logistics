@@ -1,6 +1,11 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../../core/errors/asyncHandler';
-import { webhookService, verifyTrustedPublicRequest } from './webhook.service';
+import {
+  getProviderEventIds,
+  recordUnmappedProviderEvents,
+  webhookService,
+  verifyTrustedPublicRequest,
+} from './webhook.service';
 
 // NOTE: Webhook routes do NOT use JWT authenticateToken.
 // Authentication is performed here via provider-specific HMAC signature or token verification
@@ -12,11 +17,16 @@ export const handleSamsaraWebhook = asyncHandler(async (req: Request, res: Respo
   const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
   const connectionId = req.params.connectionId;
 
-  await verifyTrustedPublicRequest({
+  const identity = await verifyTrustedPublicRequest({
     edge: 'samsara',
     connectionId,
     rawBody,
     signatureHeader: req.headers['x-samsara-signature'] as string | undefined,
+  });
+
+  const eventIds = getProviderEventIds('samsara', req.body);
+  await recordUnmappedProviderEvents(identity, eventIds, {
+    eventType: String((req.body as { eventType?: unknown })?.eventType ?? ''),
   });
 
   await webhookService.processSamsaraWebhook(req.body);
@@ -28,11 +38,14 @@ export const handleSamsaraWebhook = asyncHandler(async (req: Request, res: Respo
 export const handleGeotabWebhook = asyncHandler(async (req: Request, res: Response) => {
   const connectionId = req.params.connectionId;
 
-  await verifyTrustedPublicRequest({
+  const identity = await verifyTrustedPublicRequest({
     edge: 'geotab',
     connectionId,
     authorizationHeader: req.headers['authorization'] as string | undefined,
   });
+
+  const eventIds = getProviderEventIds('geotab', req.body);
+  await recordUnmappedProviderEvents(identity, eventIds, { recordCount: eventIds.length });
 
   await webhookService.processGeotabWebhook(req.body);
 

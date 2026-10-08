@@ -1,29 +1,159 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
+import type { PoolClient } from 'pg';
 import { AppError } from '../../core/errors/AppError';
 import { getJwtSecret } from '../../core/config/secrets';
-import { connectorsRepository } from '../connectors/connectors.repository';
 import { decryptSecret } from '../../core/crypto/secretBox';
 import { SamsaraWebhookSchema, SamsaraWebhookDto } from './dto/samsara-webhook.dto';
 import { GeotabWebhookSchema, GeotabWebhookDto } from './dto/geotab-webhook.dto';
+import { db } from '../../core/db';
+import { withTransaction } from '../../core/db/transaction';
+import { createDurableEventEnvelope, insertDurableEvent } from '../../core/events';
+
+export type IngressProvider = 'samsara' | 'geotab' | 'teltonika' | 'ruptela' | 'generic' | 'telematics';
+
+export interface VerifiedProviderConnection {
+  connectionId: string;
+  connectorId: IngressProvider;
+  tenantId: string;
+}
+
+interface ProviderConnectionRow {
+  id: string;
+  tenant_id: string;
+  connector_id: string;
+  status: string;
+  enabled: boolean;
+  credentials_json: string | null;
+}
 
 // ── Signature verification ────────────────────────────────────────────────
 
-// Resolves the per-connection webhook secret (CMIG-02): Samsara/Geotab
-// webhook auth is no longer a single shared process.env secret used by
-// every tenant — the connection_id embedded in the webhook URL path
-// identifies exactly which tenant's connection (and thus which secret)
-// must be used to verify the inbound request.
-async function getConnectionWebhookSecret(
+async function getActiveProviderConnection(
   connectionId: string,
-): Promise<{ tenantId: string; secret: string } | null> {
-  const connection = await connectorsRepository.getConnectionById(connectionId);
-  if (!connection || !connection.credentials_json) return null;
+  provider: IngressProvider,
+): Promise<{ identity: VerifiedProviderConnection; secret: string }> {
+  const { rows } = await db.query<ProviderConnectionRow>(
+    `SELECT id, tenant_id, connector_id, status, enabled, credentials_json
+     FROM connections WHERE id = $1`,
+    [connectionId],
+  );
+  const connection = rows[0];
+  if (!connection) throw new AppError(404, 'No connection found for this webhook URL');
+  if (
+    connection.connector_id !== provider ||
+    connection.status !== 'connected' ||
+    connection.enabled !== true ||
+    !connection.credentials_json
+  ) {
+    throw new AppError(403, 'Provider connection is not active for this route');
+  }
 
-  const creds = JSON.parse(decryptSecret(connection.credentials_json)) as { webhook_secret?: string };
-  if (!creds.webhook_secret) return null;
+  let credentials: unknown;
+  try {
+    credentials = JSON.parse(decryptSecret(connection.credentials_json));
+  } catch {
+    throw new AppError(403, 'Provider connection credentials are unavailable');
+  }
+  const candidate = credentials as { webhook_secret?: unknown } | null;
+  if (typeof candidate?.webhook_secret !== 'string' || candidate.webhook_secret.length === 0) {
+    throw new AppError(403, 'Provider connection credentials are unavailable');
+  }
 
-  return { tenantId: connection.tenant_id, secret: creds.webhook_secret };
+  return {
+    identity: {
+      connectionId: connection.id,
+      connectorId: provider,
+      tenantId: connection.tenant_id,
+    },
+    secret: candidate.webhook_secret,
+  };
+}
+
+function constantTimeEquals(provided: string, expected: string): boolean {
+  const providedBuffer = Buffer.from(provided);
+  const expectedBuffer = Buffer.from(expected);
+  return (
+    providedBuffer.length === expectedBuffer.length &&
+    crypto.timingSafeEqual(providedBuffer, expectedBuffer)
+  );
+}
+
+function requireRawBody(rawBody: Buffer | undefined): Buffer {
+  if (!Buffer.isBuffer(rawBody) || rawBody.length === 0) {
+    throw new AppError(401, 'Invalid webhook authentication');
+  }
+  return rawBody;
+}
+
+export async function verifyProviderConnectionSignature(input: {
+  connectionId: string;
+  provider: IngressProvider;
+  rawBody: Buffer | undefined;
+  signatureHeader: string | undefined;
+}): Promise<VerifiedProviderConnection> {
+  const rawBody = requireRawBody(input.rawBody);
+  const { identity, secret } = await getActiveProviderConnection(input.connectionId, input.provider);
+  const signature = input.signatureHeader?.trim();
+  if (!signature) throw new AppError(401, 'Invalid webhook authentication');
+
+  const expected = `sha256=${crypto.createHmac('sha256', secret).update(rawBody).digest('hex')}`;
+  if (!constantTimeEquals(signature, expected)) {
+    throw new AppError(401, 'Invalid webhook authentication');
+  }
+  return identity;
+}
+
+export async function verifyProviderConnectionToken(input: {
+  connectionId: string;
+  provider: IngressProvider;
+  tokenHeader: string | undefined;
+}): Promise<VerifiedProviderConnection> {
+  const { identity, secret } = await getActiveProviderConnection(input.connectionId, input.provider);
+  const header = input.tokenHeader?.trim();
+  const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : header;
+  if (!token || !constantTimeEquals(token, secret)) {
+    throw new AppError(401, 'Invalid webhook authentication');
+  }
+  return identity;
+}
+
+export async function claimProviderEventReceipt(
+  client: PoolClient,
+  identity: VerifiedProviderConnection,
+  providerEventId: string,
+): Promise<void> {
+  const { rows } = await client.query<{ provider_event_id: string }>(
+    `INSERT INTO webhook_event_receipts (tenant_id, connection_id, provider, provider_event_id)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (tenant_id, connection_id, provider, provider_event_id) DO NOTHING
+     RETURNING provider_event_id`,
+    [identity.tenantId, identity.connectionId, identity.connectorId, providerEventId],
+  );
+  if (!rows[0]) throw new AppError(401, 'Provider event replay rejected', 'webhook_replay');
+}
+
+export async function insertProviderEventIntent(
+  client: PoolClient,
+  identity: VerifiedProviderConnection,
+  providerEventId: string,
+  objectType: string,
+  objectId: string,
+  payload: Record<string, unknown>,
+): Promise<void> {
+  await insertDurableEvent(
+    client,
+    createDurableEventEnvelope({
+      eventName: 'telematics.provider_event.accepted',
+      tenantId: identity.tenantId,
+      objectType,
+      objectId,
+      causationId: providerEventId,
+      correlationId: identity.connectionId,
+      payloadVersion: 1,
+      payload: { provider: identity.connectorId, providerEventId, ...payload },
+    }),
+  );
 }
 
 /**
@@ -38,29 +168,13 @@ export async function verifySamsaraConnectionSignature(
   rawBody: Buffer | undefined,
   signatureHeader: string | undefined,
 ): Promise<string> {
-  if (!rawBody) throw new AppError(400, 'Raw request body is missing — captureRawBody middleware must precede this route');
-
-  const resolved = await getConnectionWebhookSecret(connectionId);
-  if (!resolved) throw new AppError(404, 'No connection found for this webhook URL');
-
-  if (!signatureHeader) throw new AppError(401, 'Missing X-Samsara-Signature header');
-
-  const expected = 'sha256=' + crypto
-    .createHmac('sha256', resolved.secret)
-    .update(rawBody)
-    .digest('hex');
-
-  // Constant-time comparison to prevent timing attacks
-  const sigBuffer      = Buffer.from(signatureHeader);
-  const expectedBuffer = Buffer.from(expected);
-  if (
-    sigBuffer.length !== expectedBuffer.length ||
-    !crypto.timingSafeEqual(sigBuffer, expectedBuffer)
-  ) {
-    throw new AppError(401, 'Invalid Samsara webhook signature');
-  }
-
-  return resolved.tenantId;
+  const identity = await verifyProviderConnectionSignature({
+    connectionId,
+    provider: 'samsara',
+    rawBody,
+    signatureHeader,
+  });
+  return identity.tenantId;
 }
 
 /**
@@ -73,23 +187,12 @@ export async function verifyGeotabConnectionToken(
   connectionId: string,
   tokenHeader: string | undefined,
 ): Promise<string> {
-  const resolved = await getConnectionWebhookSecret(connectionId);
-  if (!resolved) throw new AppError(404, 'No connection found for this webhook URL');
-
-  if (!tokenHeader) throw new AppError(401, 'Missing Authorization header');
-
-  const provided = tokenHeader.startsWith('Bearer ') ? tokenHeader.slice(7) : tokenHeader;
-  const providedBuf = Buffer.from(provided);
-  const secretBuf   = Buffer.from(resolved.secret);
-
-  if (
-    providedBuf.length !== secretBuf.length ||
-    !crypto.timingSafeEqual(providedBuf, secretBuf)
-  ) {
-    throw new AppError(401, 'Invalid Geotab webhook token');
-  }
-
-  return resolved.tenantId;
+  const identity = await verifyProviderConnectionToken({
+    connectionId,
+    provider: 'geotab',
+    tokenHeader,
+  });
+  return identity.tenantId;
 }
 
 export type TrustedPublicEdge = 'gate-anpr' | 'gate-ocr' | 'samsara' | 'geotab';
@@ -131,17 +234,32 @@ function decodeTrustedGateToken(token: string | undefined): TrustedGateIdentity 
   };
 }
 
-export async function verifyTrustedPublicRequest(input: TrustedPublicRequest): Promise<TrustedGateIdentity | null> {
+export function verifyTrustedPublicRequest(
+  input: TrustedPublicRequest & { edge: 'samsara' | 'geotab' },
+): Promise<VerifiedProviderConnection>;
+export function verifyTrustedPublicRequest(
+  input: TrustedPublicRequest & { edge: 'gate-anpr' | 'gate-ocr' },
+): Promise<TrustedGateIdentity>;
+export async function verifyTrustedPublicRequest(
+  input: TrustedPublicRequest,
+): Promise<VerifiedProviderConnection | TrustedGateIdentity> {
   switch (input.edge) {
     case 'samsara': {
       if (!input.connectionId) throw new AppError(400, 'Missing connection id');
-      const tenantId = await verifySamsaraConnectionSignature(input.connectionId, input.rawBody, input.signatureHeader);
-      return { companyId: tenantId, gate: null };
+      return verifyProviderConnectionSignature({
+        connectionId: input.connectionId,
+        provider: 'samsara',
+        rawBody: input.rawBody,
+        signatureHeader: input.signatureHeader,
+      });
     }
     case 'geotab': {
       if (!input.connectionId) throw new AppError(400, 'Missing connection id');
-      const tenantId = await verifyGeotabConnectionToken(input.connectionId, input.authorizationHeader);
-      return { companyId: tenantId, gate: null };
+      return verifyProviderConnectionToken({
+        connectionId: input.connectionId,
+        provider: 'geotab',
+        tokenHeader: input.authorizationHeader,
+      });
     }
     case 'gate-anpr':
     case 'gate-ocr':
@@ -149,6 +267,36 @@ export async function verifyTrustedPublicRequest(input: TrustedPublicRequest): P
     default:
       throw new AppError(400, `Unsupported trusted edge: ${input.edge}`);
   }
+}
+
+export async function recordUnmappedProviderEvents(
+  identity: VerifiedProviderConnection,
+  eventIds: string[],
+  payload: Record<string, unknown>,
+): Promise<void> {
+  await withTransaction(async (client) => {
+    for (const eventId of eventIds) {
+      await claimProviderEventReceipt(client, identity, eventId);
+      const objectId = crypto.randomUUID();
+      await insertProviderEventIntent(client, identity, eventId, 'provider_webhook', objectId, payload);
+    }
+  });
+}
+
+export function getProviderEventIds(provider: 'samsara' | 'geotab', payload: unknown): string[] {
+  if (provider === 'samsara') {
+    const parsed = SamsaraWebhookSchema.safeParse(payload);
+    if (!parsed.success || !parsed.data.eventId.trim()) {
+      throw new AppError(401, 'Provider event identity is required');
+    }
+    return [parsed.data.eventId];
+  }
+
+  const parsed = GeotabWebhookSchema.safeParse(payload);
+  if (!parsed.success || parsed.data.results.length === 0) {
+    throw new AppError(401, 'Provider event identity is required');
+  }
+  return parsed.data.results.map((record) => record.id);
 }
 
 // ── Payload processing ────────────────────────────────────────────────────

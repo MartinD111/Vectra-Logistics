@@ -1,28 +1,51 @@
 import { Request } from 'express';
 import { NormalizedGeofenceEvent } from './samsara';
 
-export function validateAndParseGeotab(req: Request): NormalizedGeofenceEvent | null {
-  const secret = process.env.GEOTAB_WEBHOOK_SECRET;
-  if (secret) {
-    const signature = req.headers['x-geotab-signature'] || req.headers['authorization'];
-    if (!signature) {
-      return null;
-    }
-  }
-
-  const body = req.body || {};
-  const status = body.status || body.eventType || 'enter';
+function parseGeotabRecord(input: unknown): NormalizedGeofenceEvent | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const record = input as Record<string, unknown>;
+  const providerEventId = typeof record.id === 'string' ? record.id.trim() : '';
+  if (!providerEventId) return null;
+  const status = record.status || record.eventType || record.geofence_status;
+  if (typeof status !== 'string' || !status) return null;
   const geofence_status: 'entered' | 'exited' = String(status).toLowerCase().includes('exit') || String(status).toLowerCase().includes('leave') ? 'exited' : 'entered';
+  const device = record.device && typeof record.device === 'object'
+    ? record.device as Record<string, unknown>
+    : null;
+  const driver = record.driver && typeof record.driver === 'object'
+    ? record.driver as Record<string, unknown>
+    : null;
+  const latitude = record.latitude;
+  const longitude = record.longitude;
 
   return {
-    companyId: body.companyId || body.company_id,
-    vehicleId: body.deviceId || body.vehicleId || body.device?.id,
-    driverId: body.driverId || body.driver?.id,
+    providerEventId,
+    vehicleId: String(record.deviceId || record.vehicleId || device?.id || '') || undefined,
+    driverId: String(record.driverId || driver?.id || '') || undefined,
     geofence_status,
-    coordinates: body.latitude && body.longitude ? {
-      lat: Number(body.latitude),
-      lng: Number(body.longitude),
+    coordinates: latitude !== undefined && longitude !== undefined ? {
+      lat: Number(latitude),
+      lng: Number(longitude),
     } : undefined,
-    timestamp: body.dateTime || new Date().toISOString(),
+    timestamp: typeof record.dateTime === 'string' ? record.dateTime : new Date().toISOString(),
   };
+}
+
+export function validateAndParseGeotab(req: Request): NormalizedGeofenceEvent | null {
+  const body = req.body || {};
+  return parseGeotabRecord(Array.isArray(body.results) ? body.results[0] : body);
+}
+
+/** Parse every Geotab mutating record so replay protection covers the full batch. */
+export function validateAndParseGeotabBatch(req: Request): NormalizedGeofenceEvent[] | null {
+  const body = req.body || {};
+  if (!Array.isArray(body.results)) {
+    const single = validateAndParseGeotab(req);
+    return single ? [single] : null;
+  }
+  if (body.results.length === 0) return null;
+  const events = body.results.map(parseGeotabRecord);
+  return events.every((event: NormalizedGeofenceEvent | null) => event !== null)
+    ? events as NormalizedGeofenceEvent[]
+    : null;
 }

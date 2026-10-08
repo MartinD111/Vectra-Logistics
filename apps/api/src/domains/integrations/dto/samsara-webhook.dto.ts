@@ -3,7 +3,7 @@ import { z } from 'zod';
 // Samsara sends an array of events under `data`
 export const SamsaraWebhookSchema = z.object({
   eventType: z.string(),
-  eventId: z.string().optional(),
+  eventId: z.string().trim().min(1),
   data: z.object({
     object: z.object({
       id: z.string(),           // Samsara vehicle ID

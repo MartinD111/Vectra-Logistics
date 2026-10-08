@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const GeotabWebhookSchema = z.object({
   results: z.array(
     z.object({
-      id: z.string(),             // Geotab log record ID
+      id: z.string().trim().min(1), // Geotab log record ID
       device: z.object({
         id: z.string(),           // Geotab device ID → maps to our vehicle
       }),
@@ -13,7 +13,7 @@ export const GeotabWebhookSchema = z.object({
       speed: z.number().optional(),
       dateTime: z.string().optional(),
     }),
-  ).optional(),
+  ).min(1),
 });
 
 export type GeotabWebhookDto = z.infer<typeof GeotabWebhookSchema>;

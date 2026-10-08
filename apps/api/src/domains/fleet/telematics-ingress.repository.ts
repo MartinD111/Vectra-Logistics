@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { db } from '../../core/db';
 import { TelemetryRecord, UnmappedDevice } from './telematics.types';
 
@@ -12,22 +13,30 @@ export interface VehicleMapping {
  */
 export async function resolveImeiToVehicle(
   companyId: string,
-  imei: string
+  imei: string,
+  client?: PoolClient,
+  exactDeviceBinding = false,
 ): Promise<VehicleMapping | null> {
   if (!imei) return null;
 
   try {
-    const { rows } = await db.query<VehicleMapping>(
-      `SELECT id, license_plate, device_imei
-       FROM vehicles
-       WHERE company_id = $1
-         AND (device_imei = $2 OR license_plate = $2)
-       LIMIT 1`,
-      [companyId, imei]
+    const queryExecutor = client ?? db;
+    const { rows } = await queryExecutor.query<VehicleMapping>(
+      exactDeviceBinding
+        ? `SELECT id, license_plate, device_imei
+           FROM vehicles WHERE company_id = $1 AND device_imei = $2
+           LIMIT 1${client ? ' FOR SHARE' : ''}`
+        : `SELECT id, license_plate, device_imei
+           FROM vehicles
+           WHERE company_id = $1
+             AND (device_imei = $2 OR license_plate = $2)
+           LIMIT 1`,
+      [companyId, imei],
     );
 
     return rows[0] ?? null;
   } catch (err) {
+    if (client) throw err;
     console.error('[TelematicsIngressRepository] resolveImeiToVehicle error:', err);
     return null;
   }
@@ -38,7 +47,8 @@ export async function resolveImeiToVehicle(
  */
 export async function insertTelemetryReadings(
   companyId: string,
-  records: TelemetryRecord[]
+  records: TelemetryRecord[],
+  client?: PoolClient,
 ): Promise<TelemetryRecord[]> {
   if (!records || records.length === 0) return [];
 
@@ -86,7 +96,7 @@ export async function insertTelemetryReadings(
   `;
 
   try {
-    const { rows } = await db.query<TelemetryRecord>(query, values);
+    const { rows } = await (client ?? db).query<TelemetryRecord>(query, values);
     return rows;
   } catch (err) {
     console.error('[TelematicsIngressRepository] insertTelemetryReadings error:', err);
@@ -131,16 +141,18 @@ export async function updateVehicleLiveState(
   vehicleId: string,
   companyId: string,
   reading: TelemetryRecord,
-  tripStatusOverride?: string | null
+  tripStatusOverride?: string | null,
+  client?: PoolClient,
 ): Promise<void> {
+  const queryExecutor = client ?? db;
   try {
-    await db.query(
+    await queryExecutor.query(
       `UPDATE vehicles SET
         gps_lat = COALESCE($1, gps_lat),
         gps_lng = COALESCE($2, gps_lng),
         speed_kmh = COALESCE($3, speed_kmh),
         trip_status = CASE
-          WHEN $7 IS NOT NULL AND $7 <> '' THEN $7
+          WHEN $7::text IS NOT NULL AND $7::text <> '' THEN $7::text
           WHEN trip_status IN ('suggested_arrival', 'suggested_departure') THEN trip_status
           WHEN $4 = TRUE THEN 'idle'
           WHEN $3 > 0 THEN 'in_transit'
@@ -159,6 +171,7 @@ export async function updateVehicleLiveState(
       ]
     );
   } catch (err) {
+    if (client) throw err;
     console.error('[TelematicsIngressRepository] updateVehicleLiveState error:', err);
   }
 }

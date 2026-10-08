@@ -1,113 +1,44 @@
 import { Request, Response } from 'express';
 import { telematicsIngressService } from './telematics-ingress.service';
-import { db } from '../../core/db';
 import { AuthRequest } from '../../core/auth/middleware';
+import { AppError } from '../../core/errors/AppError';
+import { verifyProviderConnectionSignature } from '../integrations/webhook.service';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * Resolves companyId from secret token, webhook signature, or company UUID.
- */
-async function resolveCompanyFromSecret(secret: string | undefined): Promise<string | null> {
-  if (!secret) return null;
-  const trimmed = secret.trim();
-
-  // 1. Direct UUID match in companies table
-  if (UUID_REGEX.test(trimmed)) {
-    try {
-      const { rows } = await db.query<{ id: string }>(
-        `SELECT id FROM companies WHERE id = $1 LIMIT 1`,
-        [trimmed]
-      );
-      if (rows[0]) return rows[0].id;
-    } catch (err) {
-      console.warn('[TelematicsIngressController] Error checking company by UUID:', err);
-    }
-  }
-
-  // 2. Check connections table for stored webhook_secret
-  try {
-    const { rows } = await db.query<{ tenant_id: string }>(
-      `SELECT tenant_id FROM connections
-       WHERE connector_id IN ('teltonika', 'ruptela', 'telematics', 'samsara', 'geotab')
-         AND credentials_json ILIKE $1
-       LIMIT 1`,
-      [`%${trimmed}%`]
-    );
-    if (rows[0]?.tenant_id) return rows[0].tenant_id;
-  } catch (err) {
-    console.warn('[TelematicsIngressController] Error checking connections secret:', err);
-  }
-
-  // 3. Fallback for test/development or environment master token
-  const envSecret = process.env.TELEMATICS_WEBHOOK_SECRET;
-  if (envSecret && trimmed === envSecret) {
-    try {
-      const { rows } = await db.query<{ id: string }>(
-        `SELECT id FROM companies ORDER BY created_at ASC LIMIT 1`
-      );
-      return rows[0]?.id ?? null;
-    } catch {
-      return null;
-    }
-  }
-
-  return null;
-}
 
 /**
- * Ingress webhook receiver: handles Teltonika, Ruptela, or generic JSON payloads.
- * Validates tenant secret via `x-telematics-secret` header or `?token=` query param.
+ * Verifies a provider connection signature over the captured raw body, then
+ * derives tenant identity from that active connection before accepting ingress.
  */
 export async function receiveWebhook(req: Request, res: Response): Promise<void> {
-  const secret =
-    (req.headers['x-telematics-secret'] as string) ||
-    (req.query.token as string) ||
-    (req.headers['x-company-id'] as string) ||
-    req.body?.companyId ||
-    req.body?.company_id;
-
-  const companyId = await resolveCompanyFromSecret(secret);
-
-  if (!companyId) {
-    res.status(401).json({
-      error: 'Unauthorized: missing or invalid x-telematics-secret authentication token',
-    });
-    return;
+  const provider = req.params.provider?.toLowerCase();
+  if (provider !== 'teltonika' && provider !== 'ruptela' && provider !== 'generic' && provider !== 'telematics') {
+    throw new AppError(400, 'Unsupported telematics provider');
   }
 
-  const provider = req.params.provider || 'generic';
-  const fallbackImei =
-    (req.query.imei as string) ||
-    (req.headers['x-device-imei'] as string) ||
-    req.body?.imei ||
-    req.body?.device_imei;
+  const connectionId = req.params.connectionId;
+  if (!connectionId) throw new AppError(401, 'Invalid webhook authentication');
+  const signature = req.get(`x-${provider}-signature`) ?? req.get('x-telematics-signature');
+  const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+  const identity = await verifyProviderConnectionSignature({
+    connectionId,
+    provider,
+    rawBody,
+    signatureHeader: signature,
+  });
 
-  const payload = req.body;
+  const result = await telematicsIngressService.handleVerifiedIngress(
+    identity,
+    provider,
+    req.body,
+    rawBody as Buffer,
+  );
 
-  try {
-    const result = await telematicsIngressService.handleIngress(
-      companyId,
-      provider,
-      payload,
-      fallbackImei
-    );
-
-    res.status(200).json({
-      success: result.success,
-      provider,
-      companyId,
-      recordsProcessed: result.recordsProcessed,
-      mappedVehicles: result.mappedVehicles,
-      unmappedDevices: result.unmappedDevices,
-    });
-  } catch (err) {
-    console.error('[TelematicsIngressController] Ingress processing error:', err);
-    res.status(500).json({
-      error: 'Internal server error while processing telematics payload',
-      details: (err as Error).message,
-    });
-  }
+  res.status(200).json({
+    success: result.success,
+    provider,
+    recordsProcessed: result.recordsProcessed,
+    mappedVehicles: result.mappedVehicles,
+  });
 }
 
 /**
