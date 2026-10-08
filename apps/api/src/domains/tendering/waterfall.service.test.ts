@@ -4,14 +4,20 @@ import { waterfallTenderingService } from './waterfall.service';
 import { recordsRepository } from '../records/records.repository';
 import { carrierRankingService } from './carrier-ranking.service';
 import { dispatchPacketService } from './dispatch-packet.service';
+import { edi204Service } from '../edi/edi204.service';
 import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
 import { db } from '../../core/db';
+import * as outbox from '../../core/events/outbox';
+import { invoicingService } from '../billing/invoicing.service';
 import { CollectionRecordRow } from '../records/records.types';
 import { LoadTender } from './tendering.types';
 import { spotPublishingService } from '../spot-market/spot-publishing.service';
 
 describe('WaterfallTenderingService (TENDER-03)', () => {
   beforeEach(() => {
+    mock.method(recordsRepository, 'lockRecord', async () => mockLoad);
+    mock.method(invoicingService, 'assertCreditOk', async () => undefined);
+    mock.method(outbox, 'insertDurableEvent', async () => ({ id: 'outbox-1' } as any));
     mock.method(tenderingWorker, 'scheduleTenderTimeout', async () => ({ id: 'mock-job-1' } as any));
     mock.method(tenderingWorker, 'cancelTenderTimeout', async () => true);
   });
@@ -30,6 +36,7 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
       approval_status: 'approved',
       equipment_required: 'curtainsider',
       agreed_rate: 2500,
+      client: 'client-1',
     },
     body: { version: 1, blocks: [] },
     sort_order: 0,
@@ -37,6 +44,31 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
     created_at: new Date('2026-09-27T10:00:00Z'),
     updated_at: new Date('2026-09-27T10:00:00Z'),
   };
+
+  function mockTransactionClient(
+    query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> = async () => ({ rows: [] }),
+  ): string[] {
+    const executedQueries: string[] = [];
+    const client = {
+      query: mock.fn(async (sql: string, params?: unknown[]) => {
+        executedQueries.push(sql);
+        const result = await query(sql, params);
+        if (sql.includes('UPDATE collection_records') && result.rows.length === 0) {
+          return { rows: [mockLoad] };
+        }
+        return result;
+      }),
+      release: mock.fn(),
+    };
+    mock.method(db, 'connect', async () => client as any);
+    return executedQueries;
+  }
+
+  function mockTenderReference(): void {
+    mock.method(db, 'query', async () => ({
+      rows: [{ company_id: 'comp-1', load_id: 'load-100' }],
+    }));
+  }
 
   describe('startWaterfall', () => {
     it('blocks starting waterfall if load margin is pending_review', async () => {
@@ -94,6 +126,29 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         return { rows: [] };
       });
 
+      mockTransactionClient(async (sql, params) => {
+        if (sql.includes('SELECT * FROM load_tenders')) return { rows: [] };
+        if (sql.includes('INSERT INTO load_tenders')) {
+          const values = params as any[];
+          return {
+            rows: [{
+              id: 'tender-1',
+              company_id: values[0],
+              load_id: values[1],
+              carrier_id: values[2],
+              carrier_scac: values[3],
+              rank_order: values[4],
+              status: 'offered',
+              expires_at: values[5],
+              timeout_minutes: values[6],
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }],
+          };
+        }
+        return { rows: [] };
+      });
+
       mock.method(carrierRankingService, 'rankCarriersForLoad', async () => ({
         load_id: 'load-100',
         exploration_triggered: false,
@@ -125,6 +180,24 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         ],
       }));
 
+      let outbound204Request: { companyId: string; loadId: string; carrierScac?: string } | null = null;
+      mock.method(
+        edi204Service,
+        'generateOutbound204',
+        async (companyId: string, loadId: string, options: { carrierScac?: string } = {}) => {
+        outbound204Request = { companyId, loadId, carrierScac: options.carrierScac };
+        return {
+          success: true,
+          transaction_id: 'edi-204-1',
+          control_number: '0001',
+          raw_edi: 'EDI 204 fixture',
+          load_id: loadId,
+          load_number: 'LD-9901',
+          carrier_scac: options.carrierScac || 'ACME',
+        };
+        }
+      );
+
       const updateRecordCalls: any[] = [];
       mock.method(recordsRepository, 'updateRecord', async (_id: string, _cid: string, patch: any) => {
         updateRecordCalls.push(patch);
@@ -136,6 +209,11 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
       assert.equal(res.status, 'offered');
       assert.equal(res.carrier.carrier_id, 'carrier-1');
       assert.equal(res.tender?.timeout_minutes, 45); // Carrier custom timeout respected (D-02)
+      assert.deepEqual(outbound204Request, {
+        companyId: 'comp-1',
+        loadId: 'load-100',
+        carrierScac: 'ACME',
+      });
       assert.equal(updateRecordCalls.length, 1);
       assert.equal(updateRecordCalls[0].props.tender_status, 'tendered');
       assert.equal(updateRecordCalls[0].props.active_tender_id, 'tender-1');
@@ -165,6 +243,10 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         }
         return { rows: [] };
       });
+
+      mockTransactionClient(async (sql) =>
+        sql.includes('SELECT * FROM load_tenders') ? { rows: [existingActiveTender] } : { rows: [] },
+      );
 
       const res = await waterfallTenderingService.startWaterfall('comp-1', 'load-100');
       assert.equal(res.status, 'offered');
@@ -199,6 +281,10 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         }
         return { rows: [] };
       });
+
+      mockTransactionClient(async (sql) =>
+        sql.includes('SELECT * FROM load_tenders') ? { rows: pastTenders } : { rows: [] },
+      );
 
       // Ranking returns only carrier-1
       mock.method(carrierRankingService, 'rankCarriersForLoad', async () => ({
@@ -243,6 +329,10 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         }
         return { rows: [] };
       });
+
+      mockTransactionClient(async (sql) =>
+        sql.includes('SELECT * FROM load_tenders') ? { rows: [] } : { rows: [] },
+      );
 
       // No eligible carriers available
       mock.method(carrierRankingService, 'rankCarriersForLoad', async () => ({
@@ -290,6 +380,10 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         return { rows: [] };
       });
 
+      mockTransactionClient(async (sql) =>
+        sql.includes('SELECT * FROM load_tenders') ? { rows: [] } : { rows: [] },
+      );
+
       mock.method(carrierRankingService, 'rankCarriersForLoad', async () => ({
         load_id: 'load-100',
         exploration_triggered: false,
@@ -325,12 +419,20 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         updated_at: new Date().toISOString(),
       };
 
-      mock.method(db, 'query', async (sql: string) => {
-        if (sql.includes('UPDATE load_tenders') && sql.includes('status = \'expired\'')) {
-          return { rows: [expiredTender] };
-        }
-        return { rows: [] };
-      });
+      const offeredTender = { ...expiredTender, status: 'offered' as const };
+      const executedQueries: string[] = [];
+      const client = {
+        query: mock.fn(async (sql: string) => {
+          executedQueries.push(sql);
+          if (sql.includes('SELECT * FROM load_tenders')) return { rows: [offeredTender] };
+          if (sql.includes("SET status = 'expired'")) return { rows: [expiredTender] };
+          return { rows: [] };
+        }),
+        release: mock.fn(),
+      };
+      mockTenderReference();
+      mock.method(db, 'connect', async () => client as any);
+      mock.method(recordsRepository, 'updateRecord', async () => mockLoad);
 
       let startWaterfallCalled = false;
       mock.method(waterfallTenderingService, 'startWaterfall', async () => {
@@ -341,12 +443,34 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
       const res = await waterfallTenderingService.handleTimeout('tender-1', 'comp-1', 'load-100');
       assert.equal(res?.status, 'expired');
       assert.equal(startWaterfallCalled, true);
+      assert.ok(executedQueries.includes('BEGIN'));
+      assert.ok(executedQueries.some((sql) => sql.includes('FOR UPDATE')));
+      assert.ok(executedQueries.some((sql) => sql.includes("SET status = 'expired'")));
+      assert.ok(executedQueries.includes('COMMIT'));
     });
 
     it('returns null if tender was already answered or non-offered', async () => {
-      mock.method(db, 'query', async () => ({ rows: [] }));
+      const executedQueries: string[] = [];
+      const client = {
+        query: mock.fn(async (sql: string) => {
+          executedQueries.push(sql);
+          return { rows: [] };
+        }),
+        release: mock.fn(),
+      };
+      mockTenderReference();
+      mock.method(db, 'connect', async () => client as any);
+      const startWaterfall = mock.method(waterfallTenderingService, 'startWaterfall', async () => ({
+        status: 'offered',
+      }));
+
       const res = await waterfallTenderingService.handleTimeout('tender-already-done');
+
       assert.equal(res, null);
+      assert.ok(executedQueries.includes('BEGIN'));
+      assert.ok(executedQueries.includes('COMMIT'));
+      assert.ok(!executedQueries.includes('ROLLBACK'));
+      assert.equal(startWaterfall.mock.callCount(), 0);
     });
   });
 
@@ -367,12 +491,19 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         updated_at: new Date().toISOString(),
       };
 
-      mock.method(db, 'query', async (sql: string) => {
-        if (sql.includes('UPDATE load_tenders') && sql.includes('status = \'accepted\'')) {
-          return { rows: [acceptedTender] };
-        }
-        return { rows: [] };
-      });
+      const offeredTender = { ...acceptedTender, status: 'offered' as const };
+      const executedQueries: string[] = [];
+      const client = {
+        query: mock.fn(async (sql: string) => {
+          executedQueries.push(sql);
+          if (sql.includes('SELECT * FROM load_tenders')) return { rows: [offeredTender] };
+          if (sql.includes("SET status = 'accepted'")) return { rows: [acceptedTender] };
+          return { rows: [] };
+        }),
+        release: mock.fn(),
+      };
+      mockTenderReference();
+      mock.method(db, 'connect', async () => client as any);
 
       mock.method(recordsRepository, 'findRecord', async () => mockLoad);
       const updateCalls: any[] = [];
@@ -381,6 +512,10 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         return { ...mockLoad, props: { ...mockLoad.props, ...patch.props } };
       });
 
+      mock.method(spotPublishingService, 'withdrawLoadFromSpot', async () => ({
+        success: true,
+        withdrawnCount: 0,
+      }));
       let packetTransmitted = false;
       mock.method(dispatchPacketService, 'generateAndTransmitPacket', async () => {
         packetTransmitted = true;
@@ -393,10 +528,39 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
       assert.equal(updateCalls[0].props.tender_status, 'accepted');
       assert.equal(updateCalls[0].props.carrier, 'carrier-2');
       assert.equal(packetTransmitted, true);
+      assert.ok(executedQueries.includes('BEGIN'));
+      assert.ok(executedQueries.some((sql) => sql.includes('FOR UPDATE')));
+      assert.ok(executedQueries.some((sql) => sql.includes("SET status = 'accepted'")));
+      assert.ok(executedQueries.includes('COMMIT'));
     });
 
     it('throws 409 conflict when tender is not in offered status (D-04)', async () => {
-      mock.method(db, 'query', async () => ({ rows: [] }));
+      const expiredTender: LoadTender = {
+        id: 'tender-expired',
+        company_id: 'comp-1',
+        load_id: 'load-100',
+        carrier_id: 'carrier-2',
+        carrier_scac: 'BETA',
+        rank_order: 2,
+        status: 'expired',
+        offered_at: new Date().toISOString(),
+        expires_at: new Date().toISOString(),
+        timeout_minutes: 30,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      const executedQueries: string[] = [];
+      const client = {
+        query: mock.fn(async (sql: string) => {
+          executedQueries.push(sql);
+          return sql.includes('SELECT * FROM load_tenders')
+            ? { rows: [expiredTender] }
+            : { rows: [] };
+        }),
+        release: mock.fn(),
+      };
+      mockTenderReference();
+      mock.method(db, 'connect', async () => client as any);
 
       await assert.rejects(
         async () => {
@@ -407,6 +571,10 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
           message: 'Tender is no longer available to accept (it may have expired or already been responded to)',
         }
       );
+      assert.ok(executedQueries.includes('BEGIN'));
+      assert.ok(executedQueries.includes('ROLLBACK'));
+      assert.ok(!executedQueries.some((sql) => sql.includes('UPDATE load_tenders')));
+      assert.ok(!executedQueries.includes('COMMIT'));
     });
 
     it('automatically withdraws active spot market postings upon tender acceptance (D-07)', async () => {
@@ -424,13 +592,20 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
+      const acceptedTender: LoadTender = { ...offeredTender, status: 'accepted' };
 
-      mock.method(db, 'query', async (sql: string) => {
-        if (sql.includes('UPDATE load_tenders') && sql.includes('status = \'accepted\'')) {
-          return { rows: [offeredTender] };
-        }
-        return { rows: [] };
-      });
+      const executedQueries: string[] = [];
+      const client = {
+        query: mock.fn(async (sql: string) => {
+          executedQueries.push(sql);
+          if (sql.includes('SELECT * FROM load_tenders')) return { rows: [offeredTender] };
+          if (sql.includes("SET status = 'accepted'")) return { rows: [acceptedTender] };
+          return { rows: [] };
+        }),
+        release: mock.fn(),
+      };
+      mockTenderReference();
+      mock.method(db, 'connect', async () => client as any);
 
       mock.method(recordsRepository, 'findRecord', async () => mockLoad);
       mock.method(recordsRepository, 'updateRecord', async () => mockLoad);
@@ -448,6 +623,11 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
       const res = await waterfallTenderingService.acceptTender('comp-1', 'tender-1');
       assert.equal(res.id, 'tender-1');
       assert.equal(spotWithdrawn, true);
+      assert.equal(res.status, 'accepted');
+      assert.ok(executedQueries.includes('BEGIN'));
+      assert.ok(executedQueries.some((sql) => sql.includes('FOR UPDATE')));
+      assert.ok(executedQueries.some((sql) => sql.includes("SET status = 'accepted'")));
+      assert.ok(executedQueries.includes('COMMIT'));
     });
   });
 
@@ -467,13 +647,21 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
+      const offeredTender: LoadTender = { ...rejectedTender, status: 'offered' };
 
-      mock.method(db, 'query', async (sql: string) => {
-        if (sql.includes('UPDATE load_tenders') && sql.includes('status = \'rejected\'')) {
-          return { rows: [rejectedTender] };
-        }
-        return { rows: [] };
-      });
+      const executedQueries: string[] = [];
+      const client = {
+        query: mock.fn(async (sql: string) => {
+          executedQueries.push(sql);
+          if (sql.includes('SELECT * FROM load_tenders')) return { rows: [offeredTender] };
+          if (sql.includes("SET status = 'rejected'")) return { rows: [rejectedTender] };
+          return { rows: [] };
+        }),
+        release: mock.fn(),
+      };
+      mockTenderReference();
+      mock.method(db, 'connect', async () => client as any);
+      mock.method(recordsRepository, 'updateRecord', async () => mockLoad);
 
       let advanceCalled = false;
       mock.method(waterfallTenderingService, 'startWaterfall', async () => {
@@ -484,6 +672,10 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
       const res = await waterfallTenderingService.rejectTender('comp-1', 'tender-1', 'Carrier busy');
       assert.equal(res.status, 'rejected');
       assert.equal(advanceCalled, true);
+      assert.ok(executedQueries.includes('BEGIN'));
+      assert.ok(executedQueries.some((sql) => sql.includes('FOR UPDATE')));
+      assert.ok(executedQueries.some((sql) => sql.includes("SET status = 'rejected'")));
+      assert.ok(executedQueries.includes('COMMIT'));
     });
   });
 });

@@ -10,8 +10,6 @@ import { dispatchPacketService } from '../tendering/dispatch-packet.service';
 import { db } from '../../core/db';
 import { LoadTender } from '../tendering/tendering.types';
 import { waterfallTenderingService } from '../tendering/waterfall.service';
-import { cancelTenderTimeout } from '../../workers/tenderingTimeout.worker';
-import { emitToRoom } from '../../core/realtime/bus';
 
 
 export class Edi990Service {
@@ -119,40 +117,39 @@ export class Edi990Service {
       ack_status: actionCode === 'A' ? 'accepted' : (actionCode === 'D' ? 'declined' : 'accepted'),
     });
 
-    if (targetTender) {
-      await db.query(`UPDATE load_tenders SET edi_990_transaction_id = $1 WHERE id = $2`, [transaction.id, targetTender.id]);
-    }
-
     if (actionCode === 'A') {
       if (isLateResponse || !targetTender || targetTender.status !== 'offered') {
         throw new AppError(409, 'Tender has expired or is no longer available to accept');
       }
-      await waterfallTenderingService.acceptTender(companyId, targetTender.id);
+      await waterfallTenderingService.acceptTender(companyId, targetTender.id, {
+        ediTransactionId: transaction.id,
+      });
       if (currentLifecycleStatus === 'draft') {
         updatedLifecycleStatus = 'assigned';
       }
     } else if (actionCode === 'D') {
       if (!isLateResponse && targetTender && targetTender.status === 'offered') {
-        await waterfallTenderingService.rejectTender(companyId, targetTender.id, remarks);
+        await waterfallTenderingService.rejectTender(companyId, targetTender.id, remarks, {
+          ediTransactionId: transaction.id,
+        });
+      } else if (isLateResponse && targetTender) {
+        await waterfallTenderingService.recordLateEdiDecline(
+          companyId,
+          targetTender.id,
+          transaction.id,
+          remarks,
+        );
       } else {
         console.warn(`[Edi990Service] Late or missing active tender for 990 Decline on load ${load.id}`);
       }
     } else if (actionCode === 'C') {
       if (targetTender && targetTender.status === 'offered') {
-        await cancelTenderTimeout(targetTender.id);
-        await db.query(`UPDATE load_tenders SET status = 'counter_offered', error_message = $1, updated_at = NOW() WHERE id = $2`, [remarks, targetTender.id]);
-        
-        await recordsRepository.updateRecord(load.id, companyId, {
-          props: {
-            ...loadProps,
-            tender_status: 'counter_offered',
-            approval_status: 'pending_review',
-            approval_reason: 'CARRIER_COUNTER_OFFER',
-            tender_counter_remarks: remarks,
-          }
-        });
-        
-        emitToRoom(`company:${companyId}`, 'tendering:counter_offered', { loadId: load.id, tenderId: targetTender.id, carrierScac, remarks });
+        await waterfallTenderingService.counterOfferTender(
+          companyId,
+          targetTender.id,
+          remarks,
+          transaction.id,
+        );
       }
     }
 

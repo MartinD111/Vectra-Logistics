@@ -23,6 +23,7 @@ export const startTenderingTimeoutWorker = (): Worker => {
         '../domains/tendering/waterfall.service'
       );
 
+      // The job only requests expiration; PostgreSQL load/tender state decides whether it is stale.
       const result = await waterfallTenderingService.handleTimeout(tenderId, companyId, loadId);
       if (result === null) {
         console.log(`[TenderingTimeout] Tender ${tenderId} was already resolved; skipping timeout expiration.`);

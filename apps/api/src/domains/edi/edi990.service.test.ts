@@ -191,36 +191,27 @@ describe('Edi990Service', () => {
         return { rows: [] };
       });
 
-      let updatedProps: Record<string, unknown> = {};
-      mock.method(recordsRepository, 'updateRecord', async (id: string, companyId: string, patch: any) => {
-        updatedProps = patch.props;
-        return createMockRecord(id, 'col-loads', patch.props);
-      });
-
       mock.method(ediRepository, 'createTransaction', async (input: any) => {
         return { id: 'tx-303', ...input, created_at: new Date(), updated_at: new Date() } as EdiTransactionRow;
       });
-      
-      let cancelTimeoutCalled = false;
-      (tenderingWorker as any).cancelTenderTimeout = async () => {
-        cancelTimeoutCalled = true;
-        return true;
-      };
+
+      let counterOfferArgs: unknown[] | null = null;
+      mock.method(waterfallTenderingService, 'counterOfferTender', async (...args: unknown[]) => {
+        counterOfferArgs = args;
+        return { status: 'counter_offered' } as any;
+      });
 
       const result = await edi990Service.processInbound990('comp-1', sample990CounterOffer);
 
       assert.equal(result.success, true);
       assert.equal(result.action, 'C');
       assert.equal(result.tender_status, 'counter_offered');
-      assert.equal(cancelTimeoutCalled, true, 'cancelTenderTimeout should be called');
-      
-      assert.equal(updatedProps.tender_status, 'counter_offered');
-      assert.equal(updatedProps.approval_status, 'pending_review');
-      assert.equal(updatedProps.approval_reason, 'CARRIER_COUNTER_OFFER');
-      assert.ok(String(updatedProps.tender_counter_remarks).includes('Counter offer: rate is 1500.'));
-      
-      const updateTenderQuery = dbQueries.find(q => q.includes("SET status = 'counter_offered'"));
-      assert.ok(updateTenderQuery, 'Should update load_tenders status to counter_offered');
+      assert.deepEqual(counterOfferArgs, [
+        'comp-1',
+        't1',
+        'Counter offer: rate is 1500.',
+        'tx-303',
+      ]);
     });
   });
 

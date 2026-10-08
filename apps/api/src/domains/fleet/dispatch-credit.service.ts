@@ -11,10 +11,27 @@ export function relationIds(value: unknown): string[] {
 
 export const CREDIT_ACTIVE_STATUSES = new Set(['assigned', 'dispatched', 'in_transit']);
 
-async function relatedRecord(id: string, companyId: string, collectionName: string): Promise<CollectionRecordRow> {
-  const record = await recordsRepository.findRecord(id, companyId);
-  const collection = record ? await recordsRepository.findCollection(record.collection_id, companyId) : null;
-  if (!record || collection?.name.toLowerCase() !== collectionName) {
+async function relatedRecord(
+  id: string,
+  companyId: string,
+  collectionName: string,
+  client?: PoolClient,
+): Promise<CollectionRecordRow> {
+  let record: CollectionRecordRow | null;
+  if (client) {
+    const { rows } = await client.query<CollectionRecordRow>(
+      `SELECT r.* FROM collection_records r
+       JOIN data_collections c ON c.id = r.collection_id AND c.company_id = r.company_id
+       WHERE r.id = $1 AND r.company_id = $2 AND lower(c.name) = $3`,
+      [id, companyId, collectionName],
+    );
+    record = rows[0] ?? null;
+  } else {
+    record = await recordsRepository.findRecord(id, companyId);
+    const collection = record ? await recordsRepository.findCollection(record.collection_id, companyId) : null;
+    if (collection?.name.toLowerCase() !== collectionName) record = null;
+  }
+  if (!record) {
     throw new AppError(404, `${collectionName === 'loads' ? 'Load' : 'Shipment'} not found`);
   }
   return record;
@@ -40,7 +57,7 @@ export async function assertLoadCredit(
   const shipmentCharges = new Map<string, number>();
   const shipments = new Map((options.extraShipments ?? []).map((shipment) => [shipment.id, shipment]));
   for (const id of relationIds(props.shipments)) {
-    if (!shipments.has(id)) shipments.set(id, await relatedRecord(id, companyId, 'shipments'));
+    if (!shipments.has(id)) shipments.set(id, await relatedRecord(id, companyId, 'shipments', options.client));
   }
   for (const shipment of shipments.values()) {
     const clients = relationIds(shipment.props.client);

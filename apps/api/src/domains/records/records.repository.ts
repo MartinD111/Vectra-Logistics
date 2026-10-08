@@ -194,6 +194,22 @@ class RecordsRepository {
     return rows[0] ?? null;
   }
 
+  async lockRecord(
+    client: PoolClient,
+    id: string,
+    companyId: string,
+    collectionName: string,
+  ): Promise<CollectionRecordRow | null> {
+    const { rows } = await client.query<CollectionRecordRow>(
+      `SELECT r.* FROM collection_records r
+       JOIN data_collections c ON c.id = r.collection_id AND c.company_id = r.company_id
+       WHERE r.id = $1 AND r.company_id = $2 AND lower(c.name) = $3
+       FOR UPDATE OF r`,
+      [id, companyId, collectionName.toLowerCase()],
+    );
+    return rows[0] ?? null;
+  }
+
   async listRecords(collectionId: string, companyId: string): Promise<CollectionRecordRow[]> {
     const { rows } = await db.query<CollectionRecordRow>(
       `SELECT * FROM collection_records WHERE collection_id = $1 AND company_id = $2
