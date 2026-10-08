@@ -72,6 +72,8 @@ class ActionsRepository {
     tenantId: string,
     status: 'succeeded' | 'failed',
     errorText: string | null,
+    errorCode: string | null,
+    errorDetails: Record<string, unknown> | null,
     outputRedacted: Record<string, unknown>,
   ): Promise<ActionInvocationRow> {
     const { rows } = await client.query<ActionInvocationRow>(
@@ -80,11 +82,13 @@ class ActionsRepository {
            completed_at = CASE WHEN $3 = 'succeeded' THEN NOW() ELSE completed_at END,
            failed_at = CASE WHEN $3 = 'failed' THEN NOW() ELSE failed_at END,
            error_text = $4,
-           output_redacted = $5,
+           error_code = $5,
+           error_details = $6,
+           output_redacted = $7,
            updated_at = NOW()
        WHERE id = $1 AND tenant_id = $2
        RETURNING *`,
-      [id, tenantId, status, errorText, JSON.stringify(outputRedacted)],
+      [id, tenantId, status, errorText, errorCode, JSON.stringify(errorDetails), JSON.stringify(outputRedacted)],
     );
     return rows[0];
   }

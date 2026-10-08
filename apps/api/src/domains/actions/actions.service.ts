@@ -24,6 +24,25 @@ function validationMessage(error: unknown): string {
   return 'Invalid action payload';
 }
 
+const CREDIT_ERROR_DETAIL_KEYS = new Set([
+  'field', 'overdue_count', 'outstanding_balance', 'proposed_amount', 'credit_limit',
+]);
+
+function actionErrorFields(error: unknown): {
+  code: string | null;
+  details: Record<string, unknown> | null;
+} {
+  if (!(error instanceof AppError)) return { code: null, details: null };
+  if (!error.code?.startsWith('credit_') || !error.details || typeof error.details !== 'object') {
+    return { code: error.code ?? null, details: null };
+  }
+  const details = Object.fromEntries(Object.entries(error.details as Record<string, unknown>)
+    .filter(([key, value]) => CREDIT_ERROR_DETAIL_KEYS.has(key)
+      && ((typeof value === 'number' && Number.isFinite(value))
+        || (key === 'field' && typeof value === 'string' && value.length <= 64))));
+  return { code: error.code, details };
+}
+
 class ActionsService {
   async invoke(ctx: RequestContext, body: unknown): Promise<ActionInvocationDetail> {
     assertCapability(ctx, 'action.invoke');
@@ -132,7 +151,9 @@ class ActionsService {
             attempts: 1,
             outputRedacted,
           });
-          await actionsRepository.markComplete(client, invocation.id, tenantId, 'succeeded', null, outputRedacted);
+          await actionsRepository.markComplete(
+            client, invocation.id, tenantId, 'succeeded', null, null, null, outputRedacted,
+          );
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           await actionsRepository.insertStep(client, {
@@ -144,7 +165,17 @@ class ActionsService {
             attempts: 1,
             errorText: message.slice(0, 2000),
           });
-          await actionsRepository.markComplete(client, invocation.id, tenantId, 'failed', message.slice(0, 2000), {});
+          const structuredError = actionErrorFields(error);
+          await actionsRepository.markComplete(
+            client,
+            invocation.id,
+            tenantId,
+            'failed',
+            message.slice(0, 2000),
+            structuredError.code,
+            structuredError.details,
+            {},
+          );
           if (error instanceof AppError && error.status === 501) {
             notImplementedError = error;
           }

@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { authenticateToken } from '../../core/auth/middleware';
+import { authenticateToken, requireRole } from '../../core/auth/middleware';
 import {
   listClients, createClient, updateClient, evaluateVat,
-  listInvoices, approveInvoice, markInvoicePaid,
+  listInvoices, approveInvoice, markInvoicePaid, waiveInvoice,
 } from './billing.controller';
 
 const router = Router();
@@ -17,5 +17,6 @@ router.post('/vat/evaluate', evaluateVat);
 router.get('/invoices', listInvoices);
 router.post('/invoices/:id/approve', approveInvoice);
 router.post('/invoices/:id/pay', markInvoicePaid);
+router.post('/invoices/:id/waive', requireRole(['admin']), waiveInvoice);
 
 export default router;

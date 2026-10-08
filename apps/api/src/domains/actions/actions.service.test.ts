@@ -2,6 +2,7 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PoolClient } from 'pg';
 import { db } from '../../core/db';
+import { AppError } from '../../core/errors/AppError';
 import { RequestContext } from '../../core/auth/request-context';
 import * as activityLog from '../../core/events/activityLog';
 import * as outbox from '../../core/events/outbox';
@@ -58,6 +59,8 @@ function invocationRow(overrides: Partial<ActionInvocationRow> = {}): ActionInvo
     completed_at: null,
     failed_at: null,
     error_text: null,
+    error_code: null,
+    error_details: null,
     created_by: 'user-1',
     created_at: new Date(),
     updated_at: new Date(),
@@ -166,6 +169,30 @@ test('invoke rejects a per-kind schema violation with 400 before findGrantForInv
     (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
   );
   assert.equal(findGrantMock.mock.calls.length, 0);
+});
+
+test('invoke rejects action.load.assign without a persisted load UUID before grants or invocation side effects', async () => {
+  const findGrantMock = mock.method(actionsRepository, 'findGrantForInvocation', async () => grantRow());
+  const connectMock = mock.method(db, 'connect', async () => makeFakeClient());
+
+  await assert.rejects(
+    actionsService.invoke(ctx(), {
+      action_kind: 'action.load.assign',
+      input: { client_id: 'client-1', load_amount: 3000, load_number: 'LOAD-001' },
+    }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+
+  await assert.rejects(
+    actionsService.invoke(ctx(), {
+      action_kind: 'action.load.assign',
+      input: { load_id: 'LOAD-001', client_id: 'client-1', load_amount: 3000 },
+    }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+
+  assert.equal(findGrantMock.mock.calls.length, 0);
+  assert.equal(connectMock.mock.calls.length, 0);
 });
 
 test('invoke rejects with 403 when no grant exists even with a valid action.invoke capability (ACT-02)', async () => {
@@ -321,6 +348,53 @@ test('invoke redacts sensitive fields into both storage and the audit payload, a
   const eventArg = recordEventMock.mock.calls[0]!.arguments[0]!;
   const auditedPayload = eventArg.payload as { input_redacted: { fields: Record<string, unknown> } };
   assert.equal(auditedPayload.input_redacted.fields.api_key, '[REDACTED]');
+});
+
+test('invoke persists and returns stable minimal credit error fields for Quick Assign', async () => {
+  const creditError = new AppError(
+    403,
+    'An overdue invoice blocks assignment',
+    'credit_overdue',
+    { overdue_count: 2, invoice_id: 'must-not-be-persisted', description: 'private note' },
+  );
+  const actionKind: ActionKind = 'action.load.assign';
+  mock.method(actionsRepository, 'findGrantForInvocation', async () => grantRow({ action_kind: actionKind }));
+  mock.method(db, 'connect', async () => makeFakeClient());
+  mock.method(actionsRepository, 'createOrFindInvocation', async () => ({
+    invocation: invocationRow({ action_kind: actionKind }),
+    created: true,
+  }));
+  mock.method(actionsRepository, 'markRunning', async () => invocationRow({ action_kind: actionKind, status: 'running' }));
+  mock.method(ACTION_HANDLERS, 'action.load.assign', async () => { throw creditError; });
+  mock.method(actionsRepository, 'insertStep', async () => stepRow({ action_kind: actionKind, status: 'failed' }));
+  let completedArgs: unknown[] = [];
+  mock.method(actionsRepository, 'markComplete', async (...args: Parameters<typeof actionsRepository.markComplete>) => {
+    completedArgs = args;
+    return invocationRow({ action_kind: actionKind, status: 'failed' });
+  });
+  mock.method(actionsRepository, 'invocationDetail', async () => ({
+    invocation: invocationRow({
+      action_kind: actionKind,
+      status: 'failed',
+      error_code: 'credit_overdue',
+      error_details: { overdue_count: 2 },
+    }),
+    steps: [stepRow({ action_kind: actionKind, status: 'failed' })],
+  }));
+  mock.method(activityLog, 'recordEvent', async () => {});
+
+  const detail = await actionsService.invoke(ctx(), {
+    action_kind: actionKind,
+    input: { load_id: 'f5bbfe3a-788d-4ef8-a16e-d806ebebc293', client_id: 'client-1' },
+  });
+
+  assert.equal(completedArgs[4], 'An overdue invoice blocks assignment');
+  assert.equal(completedArgs[5], 'credit_overdue');
+  assert.deepEqual(completedArgs[6], { overdue_count: 2 });
+  assert.equal(detail.invocation.error_code, 'credit_overdue');
+  assert.deepEqual(detail.invocation.error_details, { overdue_count: 2 });
+  assert.equal(JSON.stringify(detail).includes('must-not-be-persisted'), false);
+  assert.equal(JSON.stringify(detail).includes('private note'), false);
 });
 
 test('createGrant rejects non-admin callers with 403 (workspace.admin capability)', async () => {

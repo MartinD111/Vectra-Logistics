@@ -10,9 +10,12 @@
 
 import { z } from 'zod';
 import { db } from '../../core/db';
+import type { PoolClient } from 'pg';
+import { withTransaction } from '../../core/db/transaction';
 import { AppError } from '../../core/errors/AppError';
 import { emitToRoom } from '../../core/realtime/bus';
 import { recordEvent } from '../../core/events/activityLog';
+import { createDurableEventEnvelope, insertDurableEvent } from '../../core/events/outbox';
 import { billingRepository, ClientRecord, InvoiceRecord } from './billing.repository';
 import { evaluateVat, toIso2, VatResult } from './vat.service';
 
@@ -37,6 +40,22 @@ export const EvaluateVatSchema = z.object({
 
 const DEFAULT_RATE_EUR = 850; // fallback when neither the POD nor the client carries a rate
 const DUE_DAYS = 30;
+
+export const WaiveInvoiceSchema = z.object({
+  reason: z.string().trim().min(1).max(1000),
+});
+
+const INVOICE_STATUSES = new Set(['draft', 'approved', 'disputed', 'paid', 'waived', 'void']);
+
+function finiteMoney(value: unknown): value is number | string {
+  if (typeof value === 'number') return Number.isFinite(value);
+  return typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value));
+}
+
+function creditDataUnavailable(field: string): AppError {
+  return new AppError(403, 'Assignment blocked because client credit data could not be verified.',
+    'credit_data_unavailable', { field });
+}
 
 class InvoicingService {
   // ── Clients (CRM) ──
@@ -68,15 +87,109 @@ class InvoicingService {
    * Credit-limit guardrail: throws 403 when assigning a load worth `amount`
    * would push the client past their limit. Call sites: POD/load assignment.
    */
-  async assertCreditOk(clientId: string, companyId: string, amount: number): Promise<ClientRecord> {
-    const client = await billingRepository.findClient(clientId, companyId);
-    if (!client) throw new AppError(404, 'Client not found');
-    const effectiveAmount = (amount && amount > 0) ? amount : (client.default_rate_eur ?? 0);
-    if (client.outstanding_balance + effectiveAmount > client.credit_limit) {
-      throw new AppError(403,
-        `Credit limit exceeded for ${client.name}: outstanding €${client.outstanding_balance.toFixed(2)} + €${effectiveAmount.toFixed(2)} > limit €${client.credit_limit.toFixed(2)}. Settle open invoices or raise the limit.`);
+  async assertCreditOk(
+    clientId: string,
+    companyId: string,
+    amount: number,
+    transactionClient?: PoolClient,
+  ): Promise<ClientRecord> {
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new AppError(400, 'Assignment amount must be a non-negative number');
     }
-    return client;
+    const client = await billingRepository.findCreditClient(clientId, companyId, transactionClient);
+    if (!client) throw creditDataUnavailable('client');
+    if (!finiteMoney(client.credit_limit) || Number(client.credit_limit) < 0) {
+      throw creditDataUnavailable('credit_limit');
+    }
+    if (!finiteMoney(client.outstanding_balance) || Number(client.outstanding_balance) < 0) {
+      throw creditDataUnavailable('outstanding_balance');
+    }
+    if (client.default_rate_eur !== null
+      && (!finiteMoney(client.default_rate_eur) || Number(client.default_rate_eur) < 0)) {
+      throw creditDataUnavailable('default_rate_eur');
+    }
+
+    const invoices = await billingRepository.listCreditInvoices(clientId, companyId, transactionClient);
+    let overdueCount = 0;
+    for (const invoice of invoices) {
+      if (!invoice.status || !INVOICE_STATUSES.has(invoice.status)) {
+        throw creditDataUnavailable('invoice_status');
+      }
+      if (invoice.status === 'approved' || invoice.status === 'disputed') {
+        if (invoice.due_at === null) throw creditDataUnavailable('invoice_due_at');
+        if (!finiteMoney(invoice.amount_total) || Number(invoice.amount_total) < 0) {
+          throw creditDataUnavailable('invoice_amount_total');
+        }
+        if (invoice.is_overdue === null) throw creditDataUnavailable('invoice_due_at');
+        if (invoice.is_overdue) overdueCount += 1;
+      }
+    }
+
+    if (overdueCount > 0) {
+      throw new AppError(403, 'Assignment blocked because the client has overdue invoices.',
+        'credit_overdue', { overdue_count: overdueCount });
+    }
+
+    const effectiveAmount = amount > 0 ? amount : Number(client.default_rate_eur ?? 0);
+    const outstanding = Number(client.outstanding_balance);
+    const creditLimit = Number(client.credit_limit);
+    if (!Number.isFinite(outstanding + effectiveAmount)) throw creditDataUnavailable('outstanding_balance');
+    if (outstanding + effectiveAmount > creditLimit) {
+      throw new AppError(403, 'Assignment blocked because the client credit limit would be exceeded.',
+        'credit_limit_exceeded', {
+          outstanding_balance: outstanding,
+          proposed_amount: effectiveAmount,
+          credit_limit: creditLimit,
+      });
+    }
+    const verifiedClient = await billingRepository.findClient(clientId, companyId, transactionClient);
+    if (!verifiedClient) throw creditDataUnavailable('client');
+    return verifiedClient;
+  }
+
+  async waiveInvoice(id: string, companyId: string, actorId: string | null, body: unknown): Promise<InvoiceRecord> {
+    const parsed = WaiveInvoiceSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+    if (!actorId) throw new AppError(403, 'An authenticated tenant administrator is required.');
+
+    return withTransaction(async (client) => {
+      const invoice = await billingRepository.lockInvoiceForWaiver(client, id, companyId);
+      if (!invoice) throw new AppError(404, 'Invoice not found');
+      if (invoice.status !== 'approved' && invoice.status !== 'disputed') {
+        throw new AppError(409, 'Only approved or disputed unpaid invoices can be waived.');
+      }
+      if (!invoice.client_id || !Number.isFinite(invoice.amount_total) || invoice.amount_total < 0) {
+        throw new AppError(409, 'Invoice client or balance data could not be verified.');
+      }
+
+      const clientRow = await billingRepository.lockClientForWaiver(client, invoice.client_id, companyId);
+      if (!clientRow || !finiteMoney(clientRow.outstanding_balance)) {
+        throw new AppError(409, 'Invoice client or balance data could not be verified.');
+      }
+      if (Number(clientRow.outstanding_balance) < invoice.amount_total) {
+        throw new AppError(409, 'Invoice balance does not match the client outstanding balance.');
+      }
+
+      const waived = await billingRepository.markInvoiceWaived(
+        client, id, companyId, actorId, parsed.data.reason,
+      );
+      if (!waived) throw new AppError(409, 'Invoice is no longer eligible for waiver.');
+      const balanceUpdated = await billingRepository.decrementClientBalanceForWaiver(
+        client, invoice.client_id, companyId, invoice.amount_total,
+      );
+      if (!balanceUpdated) throw new AppError(409, 'Invoice balance does not match the client outstanding balance.');
+
+      await insertDurableEvent(client, createDurableEventEnvelope({
+        eventName: 'credit.invoice.waived',
+        tenantId: companyId,
+        actorId,
+        objectType: 'invoice',
+        objectId: id,
+        payloadVersion: 1,
+        payload: { waiver_reason: parsed.data.reason },
+      }));
+      return waived;
+    });
   }
 
   // ── Smart VAT ──
@@ -161,8 +274,8 @@ class InvoicingService {
 
   /** Mark paid — releases the client's outstanding balance. */
   async markPaid(id: string, companyId: string, userId: string | null): Promise<InvoiceRecord> {
-    const invoice = await billingRepository.transition(id, companyId, 'approved', 'paid', 'paid_at');
-    if (!invoice) throw new AppError(409, 'Only approved invoices can be marked paid.');
+    const invoice = await billingRepository.settleInvoice(id, companyId);
+    if (!invoice) throw new AppError(409, 'Only approved or disputed invoices can be marked paid.');
     if (invoice.client_id) {
       await billingRepository.adjustBalance(invoice.client_id, companyId, -invoice.amount_total);
     }

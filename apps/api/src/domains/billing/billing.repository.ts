@@ -1,4 +1,22 @@
 import { db } from '../../core/db';
+import type { PoolClient } from 'pg';
+
+type QueryExecutor = Pick<PoolClient, 'query'>;
+
+export interface CreditClientFacts {
+  id: string;
+  company_id: string;
+  credit_limit: number | string | null;
+  outstanding_balance: number | string | null;
+  default_rate_eur: number | string | null;
+}
+
+export interface CreditInvoiceFacts {
+  status: string | null;
+  due_at: Date | string | null;
+  is_overdue: boolean | null;
+  amount_total: number | string | null;
+}
 
 export interface ClientRecord {
   id: string;
@@ -35,6 +53,9 @@ export interface InvoiceRecord {
   due_at: string | null;
   approved_at: Date | null;
   paid_at: Date | null;
+  waived_at?: Date | null;
+  waived_by?: string | null;
+  waiver_reason?: string | null;
   load_id?: string | null;
   edi_transaction_id?: string | null;
   freight_charge?: number;
@@ -76,10 +97,40 @@ class BillingRepository {
     return rows.map(numClient);
   }
 
-  async findClient(id: string, companyId: string): Promise<ClientRecord | null> {
-    const { rows } = await db.query<ClientRecord>(
+  async findClient(
+    id: string,
+    companyId: string,
+    executor: QueryExecutor = db,
+  ): Promise<ClientRecord | null> {
+    const { rows } = await executor.query<ClientRecord>(
       `SELECT * FROM clients WHERE id = $1 AND company_id = $2`, [id, companyId]);
     return rows[0] ? numClient(rows[0]) : null;
+  }
+
+  async findCreditClient(
+    id: string,
+    companyId: string,
+    executor: QueryExecutor = db,
+  ): Promise<CreditClientFacts | null> {
+    const { rows } = await executor.query<CreditClientFacts>(
+      `SELECT id, company_id, credit_limit, outstanding_balance, default_rate_eur
+       FROM clients WHERE id = $1 AND company_id = $2`,
+      [id, companyId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async listCreditInvoices(
+    id: string,
+    companyId: string,
+    executor: QueryExecutor = db,
+  ): Promise<CreditInvoiceFacts[]> {
+    const { rows } = await executor.query<CreditInvoiceFacts>(
+      `SELECT status, due_at, due_at < CURRENT_DATE AS is_overdue, amount_total
+       FROM invoices WHERE client_id = $1 AND company_id = $2`,
+      [id, companyId],
+    );
+    return rows;
   }
 
   async createClient(companyId: string, d: {
@@ -181,6 +232,70 @@ class BillingRepository {
        WHERE id = $1 AND company_id = $2 AND status = $3 RETURNING *`,
       [id, companyId, from, to]);
     return rows[0] ? numInvoice(rows[0]) : null;
+  }
+
+  async settleInvoice(id: string, companyId: string): Promise<InvoiceRecord | null> {
+    const { rows } = await db.query<InvoiceRecord>(
+      `UPDATE invoices SET status = 'paid', paid_at = NOW(), updated_at = NOW()
+       WHERE id = $1 AND company_id = $2 AND status IN ('approved', 'disputed')
+       RETURNING *`,
+      [id, companyId],
+    );
+    return rows[0] ? numInvoice(rows[0]) : null;
+  }
+
+  async lockInvoiceForWaiver(client: PoolClient, id: string, companyId: string): Promise<InvoiceRecord | null> {
+    const { rows } = await client.query<InvoiceRecord>(
+      `SELECT * FROM invoices WHERE id = $1 AND company_id = $2 FOR UPDATE`,
+      [id, companyId],
+    );
+    return rows[0] ? numInvoice(rows[0]) : null;
+  }
+
+  async lockClientForWaiver(
+    client: PoolClient,
+    id: string,
+    companyId: string,
+  ): Promise<{ id: string; outstanding_balance: number | string | null } | null> {
+    const { rows } = await client.query<{ id: string; outstanding_balance: number | string | null }>(
+      `SELECT id, outstanding_balance FROM clients
+       WHERE id = $1 AND company_id = $2 FOR UPDATE`,
+      [id, companyId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async markInvoiceWaived(
+    client: PoolClient,
+    id: string,
+    companyId: string,
+    actorId: string,
+    reason: string,
+  ): Promise<InvoiceRecord | null> {
+    const { rows } = await client.query<InvoiceRecord>(
+      `UPDATE invoices
+       SET status = 'waived', waived_at = NOW(), waived_by = $3, waiver_reason = $4, updated_at = NOW()
+       WHERE id = $1 AND company_id = $2 AND status IN ('approved', 'disputed')
+       RETURNING *`,
+      [id, companyId, actorId, reason],
+    );
+    return rows[0] ? numInvoice(rows[0]) : null;
+  }
+
+  async decrementClientBalanceForWaiver(
+    client: PoolClient,
+    id: string,
+    companyId: string,
+    amount: number,
+  ): Promise<boolean> {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE clients
+       SET outstanding_balance = outstanding_balance - $3, updated_at = NOW()
+       WHERE id = $1 AND company_id = $2 AND outstanding_balance >= $3
+       RETURNING id`,
+      [id, companyId, amount],
+    );
+    return rows.length === 1;
   }
 }
 

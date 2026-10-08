@@ -28,7 +28,7 @@ import { useClients } from '@/lib/hooks/useCrm';
 import { useDriversCompliance, useTelematics } from '@/lib/hooks/useFleet';
 import { useAssignEquipment } from '@/lib/hooks/useDispatchAutomations';
 import { CreditRiskSemaphore } from '@/components/projectPage/CreditRiskSemaphore';
-import { actionsApi } from '@/lib/api/actions.api';
+import { buildAssignmentErrorPresentation } from '@/components/projectPage/QuickAssignSafety';
 import { StopSequenceEditor } from './StopSequenceEditor';
 import { EdiTenderModal } from '@/components/edi/EdiTenderModal';
 import { EdiResponseModal } from '@/components/edi/EdiResponseModal';
@@ -234,11 +234,6 @@ function LoadBuilderDrawerContent({
       setErrorMessage('Please select a client before assigning this load.');
       return;
     }
-    if (isOverLimit) {
-      setErrorMessage(`Cannot assign load: Client ${selectedClient?.name || ''} exceeds credit limit.`);
-      setIsPulsing(true);
-      return;
-    }
     try {
       setIsAssigning(true);
       setErrorMessage(null);
@@ -259,9 +254,25 @@ function LoadBuilderDrawerContent({
       });
 
       onReloadData();
-    } catch (err: any) {
-      const errorText = err?.message || 'Assignment failed due to credit limit error (403).';
-      setErrorMessage(errorText);
+    } catch (err: unknown) {
+      const caught = err && typeof err === 'object' ? err as {
+        message?: unknown; code?: unknown; details?: unknown; status?: unknown;
+      } : {};
+      const errorText = typeof caught.message === 'string'
+        ? caught.message
+        : 'Assignment could not be confirmed. Refresh the load and check its status before assigning again.';
+      const presentation = buildAssignmentErrorPresentation(
+        typeof caught.code === 'string' ? caught.code : undefined,
+        caught.details,
+        errorText,
+        typeof caught.status === 'number' ? caught.status : undefined,
+      );
+      setErrorMessage([
+        presentation.title,
+        presentation.reason,
+        ...presentation.facts,
+        ...(presentation.nextStep ? [presentation.nextStep] : []),
+      ].join(' '));
       setIsPulsing(true);
     } finally {
       setIsAssigning(false);
@@ -354,7 +365,7 @@ function LoadBuilderDrawerContent({
 
         {/* Error Alert */}
         {errorMessage && (
-          <div className="mx-6 mt-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
+          <div role="alert" className="mx-6 mt-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
@@ -441,7 +452,6 @@ function LoadBuilderDrawerContent({
                 utilizationPct={utilizationPct}
                 isPulsing={isPulsing}
                 disabled={isSaving || isAssigning}
-                errorMessage={errorMessage}
                 className="my-2"
               />
             )}
@@ -741,7 +751,7 @@ function LoadBuilderDrawerContent({
               <span className="text-[11px] text-muted-foreground">
                 {isOverLimit && (
                   <span className="text-destructive font-semibold flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5" /> Over-limit client: Assignment blocked (403)
+                    <AlertCircle className="w-3.5 h-3.5" /> Projected amount is above the listed limit; server verification is required.
                   </span>
                 )}
               </span>
@@ -769,13 +779,9 @@ function LoadBuilderDrawerContent({
                 <button
                   type="button"
                   onClick={handleAssignLoad}
-                  disabled={isAssigning || isOverLimit || !clientId}
-                  title={isOverLimit ? 'Cannot assign: Client exceeds credit limit' : 'Assign equipment & driver with durable outbox event'}
-                  className={`flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-md font-semibold transition ${
-                    isOverLimit
-                      ? 'bg-destructive/15 text-destructive border border-destructive/30 cursor-not-allowed opacity-60'
-                      : 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
-                  } disabled:opacity-50`}
+                  disabled={isAssigning || !clientId}
+                  title="Assign equipment and let the server verify credit eligibility"
+                  className="flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-md font-semibold transition bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isAssigning ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />

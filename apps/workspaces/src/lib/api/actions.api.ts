@@ -32,6 +32,8 @@ export interface ActionInvocationDetail {
     id: string;
     status: 'queued' | 'running' | 'succeeded' | 'failed';
     error_text: string | null;
+    error_code: string | null;
+    error_details: Record<string, unknown> | null;
   };
   steps: Array<{
     id: string;

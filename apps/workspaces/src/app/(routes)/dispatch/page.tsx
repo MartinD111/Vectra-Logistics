@@ -1095,8 +1095,8 @@ export default function DispatchPage() {
           onClose={() => setAssigningLoad(null)}
           onAssigned={() => {
             loadsQuery.refetch();
-            setAssigningLoad(null);
           }}
+          loadId={assigningLoad.id}
           initialLoadNumber={(assigningLoad.props?.load_number as string) || ''}
           initialClientId={(assigningLoad.props?.client as string) || ''}
           initialAmount={assigningLoad.props?.agreed_rate ? Number(assigningLoad.props.agreed_rate) : undefined}

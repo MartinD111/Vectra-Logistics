@@ -1,4 +1,5 @@
 import { AppError } from '../../core/errors/AppError';
+import type { PoolClient } from 'pg';
 import { invoicingService } from '../billing/invoicing.service';
 import { recordsRepository } from '../records/records.repository';
 import type { CollectionRecordRow } from '../records/records.types';
@@ -31,7 +32,7 @@ function amount(props: Record<string, unknown>): number {
 export async function assertLoadCredit(
   companyId: string,
   props: Record<string, unknown>,
-  options: { requireClient?: boolean; extraShipments?: CollectionRecordRow[] } = {},
+  options: { requireClient?: boolean; extraShipments?: CollectionRecordRow[]; client?: PoolClient } = {},
 ): Promise<void> {
   const charges = new Map<string, number>();
   const loadClients = relationIds(props.client);
@@ -49,9 +50,12 @@ export async function assertLoadCredit(
   }
   for (const [id, charge] of shipmentCharges) charges.set(id, Math.max(charges.get(id) ?? 0, charge));
   if (options.requireClient && charges.size === 0) {
-    throw new AppError(400, 'Select a client before assigning or dispatching this load');
+    throw new AppError(403, 'Assignment blocked because client credit data could not be verified.',
+      'credit_data_unavailable', { field: 'client' });
   }
-  for (const [clientId, charge] of charges) await invoicingService.assertCreditOk(clientId, companyId, charge);
+  for (const [clientId, charge] of charges) {
+    await invoicingService.assertCreditOk(clientId, companyId, charge, options.client);
+  }
 }
 
 export async function assertRecordAssignmentCredit(

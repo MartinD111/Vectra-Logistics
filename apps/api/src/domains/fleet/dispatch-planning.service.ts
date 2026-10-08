@@ -73,7 +73,11 @@ export const dispatchPlanningService = {
       const shipments = await dispatchPlanningRepository.relatedRecords(client, companyId, loadId, relationIds(load.props.shipments), 'shipments');
       if (!shipments.some((item) => item.id === shipmentId)) shipments.push(shipment);
       const props = { ...load.props, shipments: shipments.map((item) => item.id) };
-      await assertLoadCredit(companyId, props, { extraShipments: shipments, requireClient: load.props.status === 'assigned' });
+      await assertLoadCredit(companyId, props, {
+        extraShipments: shipments,
+        requireClient: load.props.status === 'assigned',
+        client,
+      });
       await recordsRepository.updateRecord(shipmentId, companyId, { props: { ...shipment.props, load: loadId, status: 'assigned' } }, client);
       return recordsRepository.updateRecord(loadId, companyId, { props }, client);
     });

@@ -29,6 +29,8 @@ export interface ActionInvocationRow {
   completed_at: Date | null;
   failed_at: Date | null;
   error_text: string | null;
+  error_code: string | null;
+  error_details: Record<string, unknown> | null;
   created_by: string | null;
   created_at: Date;
   updated_at: Date;

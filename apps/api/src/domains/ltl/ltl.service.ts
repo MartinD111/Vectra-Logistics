@@ -731,7 +731,7 @@ class LtlService {
       },
       {
         extraShipments: shipments,
-        requireClient: false,
+        requireClient: loadStatus === 'assigned',
       }
     );
 

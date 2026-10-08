@@ -6,6 +6,7 @@ import { createDurableEventEnvelope, insertDurableEvent } from '../../core/event
 import { recordsRepository } from '../records/records.repository';
 import { invoicingService } from '../billing/invoicing.service';
 import { assertLoadCredit, relationIds, CREDIT_ACTIVE_STATUSES } from './dispatch-credit.service';
+import { dispatchPlanningRepository } from './dispatch-planning.repository';
 import {
   LoadLifecycleStatus,
   StopStatus,
@@ -103,67 +104,67 @@ export class DispatchService {
     dto: AssignEquipmentDto,
     actorId?: string | null,
   ) {
-    const load = await recordsRepository.findRecord(loadId, companyId);
-    if (!load) {
-      throw new AppError(404, `Load ${loadId} not found`);
-    }
-
-    const existingProps = (load.props as LoadRecordProps) || {};
-    if (existingProps.status && !['draft', 'assigned'].includes(existingProps.status)) {
-      throw new AppError(409, 'Only draft or assigned loads can be assigned equipment');
-    }
-    const clientId = dto.client_id || relationIds(existingProps.client)[0];
-    const agreedRate = typeof dto.agreed_rate === 'number'
-      ? dto.agreed_rate
-      : (typeof existingProps.agreed_rate === 'number' ? existingProps.agreed_rate : 0);
-
-    // Credit-risk guard assertion
-    await assertLoadCredit(companyId, { ...existingProps, client: clientId, agreed_rate: agreedRate }, { requireClient: true });
-
-    const assignedAt = new Date().toISOString();
-    const updatedProps: LoadRecordProps = {
-      ...existingProps,
-      status: 'assigned',
-      carrier: dto.carrier_name !== undefined ? (dto.carrier_name || undefined) : existingProps.carrier,
-      carrier_email: dto.carrier_email !== undefined ? (dto.carrier_email || undefined) : existingProps.carrier_email,
-      driver: dto.driver_name !== undefined ? (dto.driver_name || undefined) : existingProps.driver,
-      driver_email: dto.driver_email !== undefined ? (dto.driver_email || undefined) : existingProps.driver_email,
-      tractor_plate: dto.tractor_plate !== undefined ? (dto.tractor_plate || undefined) : existingProps.tractor_plate,
-      trailer_plate: dto.trailer_plate !== undefined ? (dto.trailer_plate || undefined) : existingProps.trailer_plate,
-      vehicle_plate: dto.tractor_plate || existingProps.tractor_plate || existingProps.vehicle_plate,
-      client: clientId ?? existingProps.client,
-      agreed_rate: agreedRate > 0 ? agreedRate : existingProps.agreed_rate,
-      assigned_at: assignedAt,
-      assigned_by: actorId ?? existingProps.assigned_by,
-      status_updated_at: assignedAt,
-    };
-
-    const envelope = createDurableEventEnvelope({
-      eventName: 'dispatch.load.assigned',
-      tenantId: companyId,
-      actorId: actorId ?? null,
-      objectType: 'load',
-      objectId: loadId,
-      payload: {
-        load_id: loadId,
-        load_number: existingProps.load_number || loadId,
-        carrier_name: updatedProps.carrier ?? null,
-        carrier_email: updatedProps.carrier_email ?? null,
-        driver_name: updatedProps.driver ?? null,
-        driver_email: updatedProps.driver_email ?? null,
-        tractor_plate: updatedProps.tractor_plate ?? null,
-        trailer_plate: updatedProps.trailer_plate ?? null,
-        client_id: clientId ?? null,
-        agreed_rate: agreedRate,
-        assigned_at: assignedAt,
-        assigned_by: actorId ?? null,
-      },
-    });
-
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+      const load = await dispatchPlanningRepository.lockRecord(client, companyId, loadId, 'loads');
+      if (!load) throw new AppError(404, 'Load not found');
+
+      const existingProps = (load.props as LoadRecordProps) || {};
+      if (existingProps.status && !['draft', 'assigned'].includes(existingProps.status)) {
+        throw new AppError(409, 'Only draft or assigned loads can be assigned equipment');
+      }
+      const clientId = dto.client_id || relationIds(existingProps.client)[0];
+      const agreedRate = typeof dto.agreed_rate === 'number'
+        ? dto.agreed_rate
+        : (typeof existingProps.agreed_rate === 'number' ? existingProps.agreed_rate : 0);
+
+      await assertLoadCredit(companyId, { ...existingProps, client: clientId, agreed_rate: agreedRate }, {
+        requireClient: true,
+        client,
+      });
+
+      const assignedAt = new Date().toISOString();
+      const updatedProps: LoadRecordProps = {
+        ...existingProps,
+        status: 'assigned',
+        carrier: dto.carrier_name !== undefined ? (dto.carrier_name || undefined) : existingProps.carrier,
+        carrier_email: dto.carrier_email !== undefined ? (dto.carrier_email || undefined) : existingProps.carrier_email,
+        driver: dto.driver_name !== undefined ? (dto.driver_name || undefined) : existingProps.driver,
+        driver_email: dto.driver_email !== undefined ? (dto.driver_email || undefined) : existingProps.driver_email,
+        tractor_plate: dto.tractor_plate !== undefined ? (dto.tractor_plate || undefined) : existingProps.tractor_plate,
+        trailer_plate: dto.trailer_plate !== undefined ? (dto.trailer_plate || undefined) : existingProps.trailer_plate,
+        vehicle_plate: dto.tractor_plate || existingProps.tractor_plate || existingProps.vehicle_plate,
+        client: clientId ?? existingProps.client,
+        agreed_rate: agreedRate > 0 ? agreedRate : existingProps.agreed_rate,
+        assigned_at: assignedAt,
+        assigned_by: actorId ?? existingProps.assigned_by,
+        status_updated_at: assignedAt,
+      };
+
       const updated = await recordsRepository.updateRecord(loadId, companyId, { props: updatedProps }, client);
+      if (!updated) throw new AppError(404, 'Load not found');
+      const envelope = createDurableEventEnvelope({
+        eventName: 'dispatch.load.assigned',
+        tenantId: companyId,
+        actorId: actorId ?? null,
+        objectType: 'load',
+        objectId: loadId,
+        payload: {
+          load_id: loadId,
+          load_number: existingProps.load_number || loadId,
+          carrier_name: updatedProps.carrier ?? null,
+          carrier_email: updatedProps.carrier_email ?? null,
+          driver_name: updatedProps.driver ?? null,
+          driver_email: updatedProps.driver_email ?? null,
+          tractor_plate: updatedProps.tractor_plate ?? null,
+          trailer_plate: updatedProps.trailer_plate ?? null,
+          client_id: clientId ?? null,
+          agreed_rate: agreedRate,
+          assigned_at: assignedAt,
+          assigned_by: actorId ?? null,
+        },
+      });
       await insertDurableEvent(client, envelope);
       await client.query('COMMIT');
       return { load: updated, event: envelope };
@@ -182,86 +183,84 @@ export class DispatchService {
     note?: string,
     actorId?: string | null,
   ) {
-    const load = await recordsRepository.findRecord(loadId, companyId);
-    if (!load) {
-      throw new AppError(404, `Load ${loadId} not found`);
-    }
-
-    const existingProps = (load.props as LoadRecordProps) || {};
-    const currentStatus: LoadLifecycleStatus = existingProps.status || 'draft';
-
-    if (currentStatus === nextStatus) {
-      return load;
-    }
-
-    const allowedNext = VALID_LOAD_TRANSITIONS[currentStatus] || [];
-    if (!allowedNext.includes(nextStatus)) {
-      throw new AppError(
-        400,
-        `Invalid status transition from '${currentStatus}' to '${nextStatus}'. Allowed transitions: ${allowedNext.join(', ') || 'none'}`,
-      );
-    }
-
-    if (CREDIT_ACTIVE_STATUSES.has(nextStatus)) {
-      await assertLoadCredit(companyId, existingProps, { requireClient: true });
-    }
-
-    const timestamp = new Date().toISOString();
-    const updatedProps: LoadRecordProps = {
-      ...existingProps,
-      status: nextStatus,
-      status_updated_at: timestamp,
-      status_note: note || existingProps.status_note,
-    };
-
-    let envelope: ReturnType<typeof createDurableEventEnvelope<Record<string, unknown>>> | null = null;
-
-    if (nextStatus === 'dispatched') {
-      updatedProps.dispatched_at = timestamp;
-      envelope = createDurableEventEnvelope({
-        eventName: 'dispatch.load.dispatched',
-        tenantId: companyId,
-        actorId: actorId ?? null,
-        objectType: 'load',
-        objectId: loadId,
-        payload: {
-          load_id: loadId,
-          load_number: existingProps.load_number || loadId,
-          carrier_name: existingProps.carrier ?? null,
-          carrier_email: existingProps.carrier_email ?? null,
-          driver_name: existingProps.driver ?? null,
-          driver_email: existingProps.driver_email ?? null,
-          tractor_plate: existingProps.tractor_plate ?? null,
-          trailer_plate: existingProps.trailer_plate ?? null,
-          dispatched_at: timestamp,
-          note: note ?? null,
-        },
-      });
-    } else if (nextStatus === 'delivered' || nextStatus === 'completed') {
-      updatedProps.completed_at = timestamp;
-      envelope = createDurableEventEnvelope({
-        eventName: 'dispatch.load.completed',
-        tenantId: companyId,
-        actorId: actorId ?? null,
-        objectType: 'load',
-        objectId: loadId,
-        payload: {
-          load_id: loadId,
-          load_number: existingProps.load_number || loadId,
-          carrier_name: existingProps.carrier ?? null,
-          driver_name: existingProps.driver ?? null,
-          completed_at: timestamp,
-          status: nextStatus,
-          note: note ?? null,
-          invoice_number: (existingProps.invoice_number as string) ?? null,
-        },
-      });
-    }
-
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+      const load = await dispatchPlanningRepository.lockRecord(client, companyId, loadId, 'loads');
+      if (!load) throw new AppError(404, 'Load not found');
+
+      const existingProps = (load.props as LoadRecordProps) || {};
+      const currentStatus: LoadLifecycleStatus = existingProps.status || 'draft';
+      if (currentStatus === nextStatus) {
+        await client.query('COMMIT');
+        return load;
+      }
+
+      const allowedNext = VALID_LOAD_TRANSITIONS[currentStatus] || [];
+      if (!allowedNext.includes(nextStatus)) {
+        throw new AppError(
+          400,
+          `Invalid status transition from '${currentStatus}' to '${nextStatus}'. Allowed transitions: ${allowedNext.join(', ') || 'none'}`,
+        );
+      }
+
+      if (CREDIT_ACTIVE_STATUSES.has(nextStatus)) {
+        await assertLoadCredit(companyId, existingProps, { requireClient: true, client });
+      }
+
+      const timestamp = new Date().toISOString();
+      const updatedProps: LoadRecordProps = {
+        ...existingProps,
+        status: nextStatus,
+        status_updated_at: timestamp,
+        status_note: note || existingProps.status_note,
+      };
+
+      let envelope: ReturnType<typeof createDurableEventEnvelope<Record<string, unknown>>> | null = null;
+      if (nextStatus === 'dispatched') {
+        updatedProps.dispatched_at = timestamp;
+        envelope = createDurableEventEnvelope({
+          eventName: 'dispatch.load.dispatched',
+          tenantId: companyId,
+          actorId: actorId ?? null,
+          objectType: 'load',
+          objectId: loadId,
+          payload: {
+            load_id: loadId,
+            load_number: existingProps.load_number || loadId,
+            carrier_name: existingProps.carrier ?? null,
+            carrier_email: existingProps.carrier_email ?? null,
+            driver_name: existingProps.driver ?? null,
+            driver_email: existingProps.driver_email ?? null,
+            tractor_plate: existingProps.tractor_plate ?? null,
+            trailer_plate: existingProps.trailer_plate ?? null,
+            dispatched_at: timestamp,
+            note: note ?? null,
+          },
+        });
+      } else if (nextStatus === 'delivered' || nextStatus === 'completed') {
+        updatedProps.completed_at = timestamp;
+        envelope = createDurableEventEnvelope({
+          eventName: 'dispatch.load.completed',
+          tenantId: companyId,
+          actorId: actorId ?? null,
+          objectType: 'load',
+          objectId: loadId,
+          payload: {
+            load_id: loadId,
+            load_number: existingProps.load_number || loadId,
+            carrier_name: existingProps.carrier ?? null,
+            driver_name: existingProps.driver ?? null,
+            completed_at: timestamp,
+            status: nextStatus,
+            note: note ?? null,
+            invoice_number: (existingProps.invoice_number as string) ?? null,
+          },
+        });
+      }
+
       const updated = await recordsRepository.updateRecord(loadId, companyId, { props: updatedProps }, client);
+      if (!updated) throw new AppError(404, 'Load not found');
       if (envelope) {
         await insertDurableEvent(client, envelope);
       }

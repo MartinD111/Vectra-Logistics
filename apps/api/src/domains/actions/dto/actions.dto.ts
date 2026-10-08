@@ -52,7 +52,7 @@ const ActionConnectorInvokeOutputSchema = z.object({
 const ActionLoadAssignInputSchema = z.object({
   client_id: z.string().optional(),
   load_amount: z.number().min(0).optional(),
-  load_id: z.string().optional(),
+  load_id: z.string().uuid(),
   load_number: z.string().optional(),
   carrier_name: z.string().optional(),
   carrier_email: z.string().optional(),

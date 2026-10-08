@@ -37,3 +37,9 @@ export const approveInvoice = asyncHandler(async (req: AuthRequest, res: Respons
 export const markInvoicePaid = asyncHandler(async (req: AuthRequest, res: Response) => {
   res.status(200).json({ invoice: await invoicingService.markPaid(req.params.id, requireCompany(req), req.user?.id ?? null) });
 });
+
+export const waiveInvoice = asyncHandler(async (req: AuthRequest, res: Response) => {
+  res.status(200).json({ invoice: await invoicingService.waiveInvoice(
+    req.params.id, requireCompany(req), req.user?.id ?? null, req.body,
+  ) });
+});

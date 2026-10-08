@@ -57,15 +57,10 @@ class PodService {
     // Credit-limit guardrail (Phase 6): assigning a load to an over-limit
     // client is blocked with 403 before any token is minted.
     if (parsed.data.client_id) {
-      const client = await invoicingService.assertCreditOk(
+      await invoicingService.assertCreditOk(
         parsed.data.client_id, companyId,
         parsed.data.agreed_rate_eur ?? 0,
       );
-      // When no explicit rate is given, re-check with the client's default so
-      // a defaulted rate can't sneak past the limit either.
-      if (parsed.data.agreed_rate_eur == null && client.default_rate_eur != null) {
-        await invoicingService.assertCreditOk(parsed.data.client_id, companyId, client.default_rate_eur);
-      }
     }
 
     const token = crypto.randomBytes(24).toString('base64url');

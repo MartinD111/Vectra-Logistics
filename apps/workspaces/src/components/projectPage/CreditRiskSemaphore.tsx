@@ -66,16 +66,16 @@ export function CreditRiskSemaphore({
     : 'bg-emerald-600 text-white';
 
   const titleText = isOverLimit
-    ? 'Credit Risk Block Active'
+    ? 'Projected Credit Above Limit'
     : isCaution
     ? 'Credit Warning / High Risk'
-    : 'Credit Limit Approved';
+    : 'Within Credit Estimate';
 
   const badgeLabel = isOverLimit
-    ? 'HARD BLOCKED (403)'
+    ? 'SERVER CHECK REQUIRED'
     : isCaution
     ? 'CAUTION / HIGH RISK'
-    : 'APPROVED';
+    : 'SERVER WILL VERIFY';
 
   return (
     <div
@@ -138,19 +138,12 @@ export function CreditRiskSemaphore({
         </div>
       </div>
 
-      {/* Warning message / Block copy */}
-      {isOverLimit && (
+      {/* Local estimate is informational; only server errors describe an authoritative block. */}
+      {(isOverLimit || errorMessage) && (
         <div className="mt-2.5 flex items-start gap-1.5 text-xs text-red-700 dark:text-red-300 font-medium">
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
           <p>
-            {errorMessage ||
-              `Dispatch assignment hard-blocked. Outstanding ${formatEur(
-                outstandingBalance
-              )} + €${loadAmount.toFixed(
-                2
-              )} exceeds credit limit ${formatEur(
-                creditLimit
-              )}. Clear pending balance or raise credit limit to proceed.`}
+            {errorMessage || 'Local estimate only; the server verifies credit status before assignment.'}
           </p>
         </div>
       )}

@@ -26,6 +26,8 @@ function invocation(overrides: Partial<ActionInvocationRow> = {}): ActionInvocat
     completed_at: null,
     failed_at: null,
     error_text: null,
+    error_code: null,
+    error_details: null,
     created_by: 'user-1',
     created_at: new Date(),
     updated_at: new Date(),
@@ -333,10 +335,14 @@ test('markComplete writes CASE WHEN succeeded/failed idiom keyed on the status b
     },
   } as unknown as PoolClient;
 
-  await actionsRepository.markComplete(fakeClient, 'invocation-1', 'tenant-1', 'succeeded', null, { notification_id: 'n1' });
+  await actionsRepository.markComplete(
+    fakeClient, 'invocation-1', 'tenant-1', 'succeeded', null, null, null, { notification_id: 'n1' },
+  );
 
   assert.match(capturedSql, /CASE WHEN \$3 = 'succeeded' THEN NOW\(\) ELSE completed_at END/);
   assert.match(capturedSql, /CASE WHEN \$3 = 'failed' THEN NOW\(\) ELSE failed_at END/);
   assert.match(capturedSql, /WHERE id = \$1 AND tenant_id = \$2/);
   assert.equal(capturedParams[2], 'succeeded');
+  assert.match(capturedSql, /error_code = \$5/);
+  assert.match(capturedSql, /error_details = \$6/);
 });

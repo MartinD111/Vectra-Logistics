@@ -3,7 +3,6 @@ import { requireUserId, requireCompanyId } from '../../core/auth/request-context
 import { notificationsService } from '../notifications/notifications.service';
 import { workflowsService } from '../workflows/workflows.service';
 import { connectorsService } from '../connectors/connectors.service';
-import { invoicingService } from '../billing/invoicing.service';
 import { dispatchService } from '../fleet/dispatch.service';
 import type { ActionHandlerFn, ActionKind } from './actions.types';
 
@@ -80,50 +79,26 @@ export const ACTION_HANDLERS: Record<ActionKind, ActionHandlerFn> = {
     const companyId = requireCompanyId(ctx);
     const userId = ctx.user?.id;
 
-    if (input.load_id) {
-      const result = await dispatchService.assignEquipmentAndDriver(
-        companyId,
-        input.load_id as string,
-        {
-          carrier_name: (input.carrier_name as string) ?? undefined,
-          carrier_email: (input.carrier_email as string) ?? undefined,
-          driver_name: (input.driver_name as string) ?? undefined,
-          driver_email: (input.driver_email as string) ?? undefined,
-          tractor_plate: (input.tractor_plate as string) ?? undefined,
-          trailer_plate: (input.trailer_plate as string) ?? undefined,
-          client_id: clientId,
-          agreed_rate: loadAmount,
-        },
-        userId,
-      );
-      return {
-        status: 'success',
-        client_id: clientId ?? null,
-        event_name: 'dispatch.load.assigned',
-        payload: result.event.payload as Record<string, unknown>,
-      };
-    }
-
-    if (clientId) {
-      await invoicingService.assertCreditOk(clientId, companyId, loadAmount);
-    }
-    const loadPayload = {
-      load_id: null,
-      load_number: (input.load_number as string) ?? null,
-      carrier_name: (input.carrier_name as string) ?? null,
-      carrier_email: (input.carrier_email as string) ?? null,
-      driver_name: (input.driver_name as string) ?? null,
-      driver_email: (input.driver_email as string) ?? null,
-      tractor_plate: (input.tractor_plate as string) ?? null,
-      trailer_plate: (input.trailer_plate as string) ?? null,
-      assigned_at: new Date().toISOString(),
-    };
-
+    const result = await dispatchService.assignEquipmentAndDriver(
+      companyId,
+      input.load_id as string,
+      {
+        carrier_name: (input.carrier_name as string) ?? undefined,
+        carrier_email: (input.carrier_email as string) ?? undefined,
+        driver_name: (input.driver_name as string) ?? undefined,
+        driver_email: (input.driver_email as string) ?? undefined,
+        tractor_plate: (input.tractor_plate as string) ?? undefined,
+        trailer_plate: (input.trailer_plate as string) ?? undefined,
+        client_id: clientId,
+        agreed_rate: loadAmount,
+      },
+      userId,
+    );
     return {
       status: 'success',
       client_id: clientId ?? null,
       event_name: 'dispatch.load.assigned',
-      payload: loadPayload,
+      payload: result.event.payload as Record<string, unknown>,
     };
   },
 };
