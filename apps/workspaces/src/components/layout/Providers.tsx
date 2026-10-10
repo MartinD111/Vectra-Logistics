@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { VxI18nProvider } from '@vectra/ui';
 import { AuthProvider } from '@/context/AuthContext';
 import { PlatformProvider } from '@/context/PlatformContext';
 
@@ -28,7 +29,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <PlatformProvider>
-            {children}
+            <VxI18nProvider locale="en">{children}</VxI18nProvider>
           </PlatformProvider>
         </AuthProvider>
       </QueryClientProvider>

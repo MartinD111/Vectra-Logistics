@@ -3,6 +3,7 @@
 import { ReactNode, useState } from 'react';
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { VxI18nProvider } from './i18n/VxI18nProvider';
 
 function makeQueryClient() {
   return new QueryClient({
@@ -27,7 +28,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   return (
     <NextThemesProvider attribute="class" defaultTheme="light" enableSystem>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <VxI18nProvider locale="en">{children}</VxI18nProvider>
+      </QueryClientProvider>
     </NextThemesProvider>
   );
 }

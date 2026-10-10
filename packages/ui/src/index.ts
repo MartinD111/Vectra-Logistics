@@ -11,3 +11,6 @@ export { AppProviders } from './AppProviders';
 export { AppSwitcher } from './AppSwitcher';
 export { appUrls, crossAppUrl } from './appUrls';
 export type { VectraApp } from './appUrls';
+export { VxI18nProvider, useT } from './i18n/VxI18nProvider';
+export { translate, translatePlural, resolveLocale, formatNumber, formatDate, formatCurrency } from './i18n/translate';
+export type { VxLocale, TranslationKey, PlainKey, PluralKey, TranslateVars } from './i18n/translate';
