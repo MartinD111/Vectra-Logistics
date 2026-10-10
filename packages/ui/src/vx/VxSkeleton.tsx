@@ -7,7 +7,7 @@ import { SR_ONLY } from './styles';
 
 export type VxSkeletonShape = 'line' | 'block' | 'circle';
 
-export interface VxSkeletonProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
+export interface VxSkeletonProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'> {
   shape?: VxSkeletonShape;
   width?: string | number;
   height?: string | number;
@@ -16,9 +16,9 @@ export interface VxSkeletonProps extends Omit<HTMLAttributes<HTMLDivElement>, 'c
 }
 
 const SHAPE_CLASS: Record<VxSkeletonShape, string> = {
-  line: 'h-3 w-full rounded-vx-sm',
-  block: 'h-16 w-full rounded-vx-md',
-  circle: 'h-8 w-8 rounded-vx-full',
+  line: 'block h-3 w-full rounded-vx-sm',
+  block: 'block h-16 w-full rounded-vx-md',
+  circle: 'block h-8 w-8 rounded-vx-full',
 };
 
 const SHIMMER =
@@ -28,7 +28,7 @@ function dimension(value: string | number): string {
   return typeof value === 'number' ? `${value}px` : value;
 }
 
-export const VxSkeleton = forwardRef<HTMLDivElement, VxSkeletonProps>(function VxSkeleton(
+export const VxSkeleton = forwardRef<HTMLSpanElement, VxSkeletonProps>(function VxSkeleton(
   { shape = 'line', width, height, announce, className, style, ...rest },
   ref,
 ) {
@@ -38,7 +38,7 @@ export const VxSkeleton = forwardRef<HTMLDivElement, VxSkeletonProps>(function V
   if (height !== undefined) sizing.height = dimension(height);
   return (
     <>
-      <div
+      <span
         ref={ref}
         {...rest}
         aria-hidden="true"
