@@ -1,0 +1,21 @@
+// Common copy. Deliberately no bare Cancel/Save/Confirm/OK/Yes/No/Submit/Continue/Done/Close/Retry/Clear,
+// and no common.empty.* or common.dialog.* entries: callers supply specific text.
+export const common = {
+  'common.action.saveChanges': 'Save changes',
+  'common.action.discardChanges': 'Discard changes',
+  'common.action.keepEditing': 'Keep editing',
+  'common.action.closePanel': 'Close panel',
+  'common.action.closeDialog': 'Close dialog',
+  'common.action.tryAgain': 'Try again',
+  'common.action.clearSearch': 'Clear search',
+  'common.search.placeholder': 'Search…',
+  'common.loading.label': 'Loading…',
+  'common.roadmap.badge': 'Roadmap',
+  'common.roadmap.title': 'On the roadmap',
+  'common.roadmap.body': 'This part of Vectra isn’t available yet. It’s planned for a later release.',
+  'common.error.title': 'Something went wrong',
+  'common.error.body': 'We couldn’t load this. Check your connection and try again.',
+  'common.items.count_one': '{count} item',
+  'common.items.count_other': '{count} items',
+  'common.pagination.showing': 'Showing {count} of {total}',
+} as const;
