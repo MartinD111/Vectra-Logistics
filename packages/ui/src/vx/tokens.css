@@ -190,4 +190,96 @@
 }
 
 /* BEGIN GENERATED FALLBACK (scripts/gen-vx-fallbacks.mjs) - do not edit by hand */
+@supports not (color: oklch(0 0 0)) {
+  :root {
+    --vx-ink-2: #575E6B;
+    --vx-ink-3: #818690;
+    --vx-line: #DBDDE1;
+    --vx-line-strong: #C6C9CE;
+    --vx-danger: #D73337;
+    --vx-accent: #0074B7;
+    --vx-accent-soft: rgba(0, 116, 183, 0.12);
+    --vx-st-open-fg: #586474;
+    --vx-st-open-dot: #7A8798;
+    --vx-st-open-bg: rgba(122, 135, 152, 0.14);
+    --vx-st-assigned-fg: #0068A5;
+    --vx-st-assigned-dot: #168DD9;
+    --vx-st-assigned-bg: rgba(22, 141, 217, 0.14);
+    --vx-st-transit-fg: #117555;
+    --vx-st-transit-dot: #249C74;
+    --vx-st-transit-bg: rgba(36, 156, 116, 0.14);
+    --vx-st-exception-fg: #A24100;
+    --vx-st-exception-dot: #D55C13;
+    --vx-st-exception-bg: rgba(213, 92, 19, 0.14);
+    --vx-st-delivered-fg: #197037;
+    --vx-st-delivered-dot: #319751;
+    --vx-st-delivered-bg: rgba(49, 151, 81, 0.14);
+    --vx-risk-g-fg: #21763C;
+    --vx-risk-g-dot: #399D57;
+    --vx-risk-g-bg: rgba(57, 157, 87, 0.14);
+    --vx-risk-a-fg: #825B00;
+    --vx-risk-a-dot: #C58D00;
+    --vx-risk-a-bg: rgba(197, 141, 0, 0.14);
+    --vx-risk-r-fg: #B02A2D;
+    --vx-risk-r-dot: #DE3B3D;
+    --vx-risk-r-bg: rgba(222, 59, 61, 0.14);
+  }
+  .dark {
+    --vx-ink-2: #A3A7AF;
+    --vx-ink-3: #777D88;
+    --vx-line: #252D3C;
+    --vx-line-strong: #39414F;
+    --vx-danger: #FC5855;
+    --vx-accent: #0099F0;
+    --vx-accent-soft: rgba(0, 153, 240, 0.18);
+    --vx-st-open-fg: #B1BFD1;
+    --vx-st-open-dot: #92A0B1;
+    --vx-st-open-bg: rgba(146, 160, 177, 0.22);
+    --vx-st-assigned-fg: #80C5FF;
+    --vx-st-assigned-dot: #3BA6F5;
+    --vx-st-assigned-bg: rgba(59, 166, 245, 0.22);
+    --vx-st-transit-fg: #7CD2AE;
+    --vx-st-transit-dot: #46B68C;
+    --vx-st-transit-bg: rgba(70, 182, 140, 0.22);
+    --vx-st-exception-fg: #FFA47A;
+    --vx-st-exception-dot: #F27636;
+    --vx-st-exception-bg: rgba(242, 118, 54, 0.22);
+    --vx-st-delivered-fg: #83D494;
+    --vx-st-delivered-dot: #4EB068;
+    --vx-st-delivered-bg: rgba(78, 176, 104, 0.22);
+    --vx-risk-g-fg: #83D494;
+    --vx-risk-g-dot: #54B66E;
+    --vx-risk-g-bg: rgba(84, 182, 110, 0.22);
+    --vx-risk-a-fg: #E3B667;
+    --vx-risk-a-dot: #E2A520;
+    --vx-risk-a-bg: rgba(226, 165, 32, 0.22);
+    --vx-risk-r-fg: #FFA098;
+    --vx-risk-r-dot: #FC5855;
+    --vx-risk-r-bg: rgba(252, 88, 85, 0.22);
+  }
+  [data-ws="dispatcher"] {
+    --vx-accent: #0074B7;
+    --vx-accent-soft: rgba(0, 116, 183, 0.12);
+  }
+  [data-ws="spedition"] {
+    --vx-accent: #7F57D1;
+    --vx-accent-soft: rgba(127, 87, 209, 0.12);
+  }
+  [data-ws="delivery"] {
+    --vx-accent: #BE4A1B;
+    --vx-accent-soft: rgba(190, 74, 27, 0.12);
+  }
+  .dark [data-ws="dispatcher"], .dark[data-ws="dispatcher"] {
+    --vx-accent: #0099F0;
+    --vx-accent-soft: rgba(0, 153, 240, 0.18);
+  }
+  .dark [data-ws="spedition"], .dark[data-ws="spedition"] {
+    --vx-accent: #9F79F6;
+    --vx-accent-soft: rgba(159, 121, 246, 0.18);
+  }
+  .dark [data-ws="delivery"], .dark[data-ws="delivery"] {
+    --vx-accent: #FD8358;
+    --vx-accent-soft: rgba(253, 131, 88, 0.18);
+  }
+}
 /* END GENERATED FALLBACK */
