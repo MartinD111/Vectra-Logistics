@@ -12,7 +12,7 @@ const nextConfig = {
   experimental: {
     outputFileTracingRoot: repoRoot,
   },
-  transpilePackages: ['@vectra/ui', '@vectra/auth', '@vectra/api-client', '@vectra/types', '@vectra/data'],
+  transpilePackages: ['@vectra/ui', '@vectra/auth', '@vectra/api-client', '@vectra/types', '@vectra/data', 'geist'],
   eslint: {
     ignoreDuringBuilds: true,
   },

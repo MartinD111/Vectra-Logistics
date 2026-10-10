@@ -13,7 +13,7 @@ const nextConfig = {
     outputFileTracingRoot: repoRoot,
   },
   // Shared workspace packages ship raw TS/TSX source; Next must transpile them.
-  transpilePackages: ['@vectra/ui', '@vectra/auth', '@vectra/api-client', '@vectra/types', '@vectra/data'],
+  transpilePackages: ['@vectra/ui', '@vectra/auth', '@vectra/api-client', '@vectra/types', '@vectra/data', 'geist'],
   eslint: {
     ignoreDuringBuilds: true,
   },
