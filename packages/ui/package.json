@@ -16,5 +16,8 @@
     "@vectra/auth": "*",
     "@vectra/types": "*",
     "lucide-react": "^0.294.0"
+  },
+  "devDependencies": {
+    "culori": "4.0.2"
   }
 }

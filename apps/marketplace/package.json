@@ -15,6 +15,7 @@
     "@vectra/data": "*",
     "@vectra/types": "*",
     "@vectra/ui": "*",
+    "geist": "1.7.2",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.294.0",
     "next": "14.0.3",
