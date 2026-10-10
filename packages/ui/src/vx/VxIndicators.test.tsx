@@ -23,8 +23,8 @@ test('VxBadge neutral renders label typography and rounded token classes', () =>
 });
 
 test('VxBadge variants map to literal token classes', () => {
-  assert.match(render(h(VxBadge, { variant: 'accent' }, 'x')), /bg-vx-accent-soft text-vx-ink/);
-  assert.match(render(h(VxBadge, { variant: 'count' }, '3')), /bg-vx-accent text-vx-accent-fg font-mono tabular-nums/);
+  assert.match(render(h(VxBadge, { variant: 'accent', children: 'x' })), /bg-vx-accent-soft text-vx-ink/);
+  assert.match(render(h(VxBadge, { variant: 'count', children: '3' })), /bg-vx-accent text-vx-accent-fg font-mono tabular-nums/);
 });
 
 test('VxBadge appends consumer className after base classes and spreads DOM props', () => {
