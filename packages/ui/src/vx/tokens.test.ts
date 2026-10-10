@@ -130,7 +130,7 @@ test('every required token except the radii is also declared in a .dark rule', (
 
 test('only --vx- custom properties are declared so legacy tokens are never redefined', () => {
   const { rules } = analyze(loadCss());
-  const foreign = [...declaredNames(rules)].filter((n) => !n.startsWith('--vx-'));
+  const foreign = [...declaredNames(rules)].filter((n) => n.startsWith('--') && !n.startsWith('--vx-'));
   assert.deepEqual(foreign, []);
 });
 

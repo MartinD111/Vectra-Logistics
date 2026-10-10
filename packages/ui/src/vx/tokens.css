@@ -1,0 +1,193 @@
+/*
+ * Vectra vx design tokens (phase 97.1).
+ *
+ * Plain CSS only: this file is imported into each app's global stylesheet, so it must not use
+ * Tailwind at-rules or the theme() helper. Full colour strings only (no rgb triplets).
+ *
+ * Block order matters: light first, dark after, keyframes, media blocks, generated fallback last.
+ * LOCKED values (ink and canvas) come from the design brief. Every other visual value is PROPOSED
+ * until the prototype is supplied; the token audit may change values, never names or structure.
+ * Tuning rule: contrast tests may adjust only the L channel of an oklch value (never hue,
+ * chroma or the token name).
+ */
+
+/* ---------- Light: neutrals, radii, shadows ---------- */
+:root {
+  --vx-canvas: #F5F6F8; /* LOCKED */
+  --vx-surface: #FFFFFF; /* PROPOSED - verify vs prototype */
+  --vx-surface-2: #EFF1F4; /* PROPOSED - verify vs prototype */
+  --vx-ink: #0E1726; /* LOCKED */
+  --vx-ink-2: color-mix(in oklch, var(--vx-ink) 64%, var(--vx-canvas)); /* PROPOSED - verify vs prototype */
+  --vx-ink-3: color-mix(in oklch, var(--vx-ink) 46%, var(--vx-canvas)); /* PROPOSED - non-essential text only */
+  --vx-line: color-mix(in oklch, var(--vx-ink) 10%, var(--vx-canvas)); /* PROPOSED - verify vs prototype */
+  --vx-line-strong: color-mix(in oklch, var(--vx-ink) 18%, var(--vx-canvas)); /* PROPOSED - verify vs prototype */
+  --vx-danger: oklch(0.58 0.20 25); /* PROPOSED - verify vs prototype */
+  --vx-danger-fg: #FFFFFF;
+  --vx-scrim: rgb(14 23 38 / 40%); /* PROPOSED - verify vs prototype */
+
+  /* Radii are theme-independent, so they are not repeated under .dark. */
+  --vx-r-sm: 6px; /* PROPOSED - verify vs prototype */
+  --vx-r-md: 10px; /* PROPOSED - verify vs prototype */
+  --vx-r-lg: 14px; /* PROPOSED - verify vs prototype */
+  --vx-r-full: 9999px;
+  --vx-sh-1: 0 1px 2px rgb(14 23 38 / 6%); /* PROPOSED - verify vs prototype */
+  --vx-sh-2: 0 12px 32px rgb(14 23 38 / 14%); /* PROPOSED - verify vs prototype */
+}
+
+/* ---------- Light: workspace accents (hue locked, L and C PROPOSED) ---------- */
+/* Lightness is research-adjusted so accent text clears 4.5:1 on the canvas. */
+:root, [data-ws="dispatcher"] {
+  --vx-accent: oklch(0.54 0.17 245); /* PROPOSED - verify vs prototype */
+  --vx-accent-fg: #FFFFFF;
+}
+[data-ws="spedition"] {
+  --vx-accent: oklch(0.56 0.18 295); /* PROPOSED - verify vs prototype */
+  --vx-accent-fg: #FFFFFF;
+}
+[data-ws="delivery"] {
+  --vx-accent: oklch(0.56 0.16 40); /* PROPOSED - verify vs prototype */
+  --vx-accent-fg: #FFFFFF;
+}
+/* Derived tokens must be declared in a [data-ws]-inclusive selector so they re-resolve per workspace. */
+:root, [data-ws] {
+  --vx-accent-soft: color-mix(in oklch, var(--vx-accent) 12%, transparent);
+}
+
+/* ---------- Light: status (ST) and risk semaphore ---------- */
+:root {
+  --vx-st-open-fg: oklch(0.50 0.03 255); /* PROPOSED - verify vs prototype */
+  --vx-st-open-dot: oklch(0.62 0.03 255); /* PROPOSED - verify vs prototype */
+  --vx-st-open-bg: color-mix(in oklch, var(--vx-st-open-dot) 14%, transparent);
+  --vx-st-assigned-fg: oklch(0.50 0.14 245); /* PROPOSED - verify vs prototype */
+  --vx-st-assigned-dot: oklch(0.62 0.15 245); /* PROPOSED - verify vs prototype */
+  --vx-st-assigned-bg: color-mix(in oklch, var(--vx-st-assigned-dot) 14%, transparent);
+  --vx-st-transit-fg: oklch(0.50 0.10 165); /* PROPOSED - verify vs prototype */
+  --vx-st-transit-dot: oklch(0.62 0.12 165); /* PROPOSED - verify vs prototype */
+  --vx-st-transit-bg: color-mix(in oklch, var(--vx-st-transit-dot) 14%, transparent);
+  --vx-st-exception-fg: oklch(0.50 0.15 45); /* PROPOSED - verify vs prototype */
+  --vx-st-exception-dot: oklch(0.62 0.17 45); /* PROPOSED - verify vs prototype */
+  --vx-st-exception-bg: color-mix(in oklch, var(--vx-st-exception-dot) 14%, transparent);
+  --vx-st-delivered-fg: oklch(0.48 0.12 150); /* PROPOSED - verify vs prototype */
+  --vx-st-delivered-dot: oklch(0.60 0.14 150); /* PROPOSED - verify vs prototype */
+  --vx-st-delivered-bg: color-mix(in oklch, var(--vx-st-delivered-dot) 14%, transparent);
+
+  --vx-risk-g-fg: oklch(0.50 0.12 150); /* PROPOSED - verify vs prototype */
+  --vx-risk-g-dot: oklch(0.62 0.14 150); /* PROPOSED - verify vs prototype */
+  --vx-risk-g-bg: color-mix(in oklch, var(--vx-risk-g-dot) 14%, transparent);
+  --vx-risk-a-fg: oklch(0.50 0.11 80); /* PROPOSED - verify vs prototype */
+  --vx-risk-a-dot: oklch(0.68 0.15 80); /* PROPOSED - verify vs prototype */
+  --vx-risk-a-bg: color-mix(in oklch, var(--vx-risk-a-dot) 14%, transparent);
+  --vx-risk-r-fg: oklch(0.50 0.17 25); /* PROPOSED - verify vs prototype */
+  --vx-risk-r-dot: oklch(0.60 0.20 25); /* PROPOSED - verify vs prototype */
+  --vx-risk-r-bg: color-mix(in oklch, var(--vx-risk-r-dot) 14%, transparent);
+}
+
+/* ---------- Dark: neutrals (declared after every light block) ---------- */
+.dark {
+  --vx-canvas: #0E1726; /* LOCKED (swap of light ink) */
+  --vx-surface: #172030; /* PROPOSED - verify vs prototype */
+  --vx-surface-2: #1E2838; /* PROPOSED - verify vs prototype */
+  --vx-ink: #F5F6F8; /* LOCKED (swap of light canvas) */
+  --vx-ink-2: color-mix(in oklch, var(--vx-ink) 68%, var(--vx-canvas)); /* PROPOSED - verify vs prototype */
+  --vx-ink-3: color-mix(in oklch, var(--vx-ink) 50%, var(--vx-canvas)); /* PROPOSED - verify vs prototype */
+  --vx-line: color-mix(in oklch, var(--vx-ink) 12%, var(--vx-canvas)); /* PROPOSED - verify vs prototype */
+  --vx-line-strong: color-mix(in oklch, var(--vx-ink) 22%, var(--vx-canvas)); /* PROPOSED - verify vs prototype */
+  --vx-danger: oklch(0.68 0.20 25); /* PROPOSED - verify vs prototype */
+  --vx-danger-fg: #0E1726;
+  --vx-scrim: rgb(0 0 0 / 60%); /* PROPOSED - verify vs prototype */
+  --vx-sh-1: none;
+  --vx-sh-2: 0 8px 24px rgb(0 0 0 / 40%); /* PROPOSED - verify vs prototype */
+}
+
+/* ---------- Dark: status (ST) and risk: fg L 0.80, dot L +0.08, bg 22% ---------- */
+.dark {
+  --vx-st-open-fg: oklch(0.80 0.03 255); /* PROPOSED - verify vs prototype */
+  --vx-st-open-dot: oklch(0.70 0.03 255); /* PROPOSED - verify vs prototype */
+  --vx-st-open-bg: color-mix(in oklch, var(--vx-st-open-dot) 22%, transparent);
+  --vx-st-assigned-fg: oklch(0.80 0.14 245); /* PROPOSED - verify vs prototype */
+  --vx-st-assigned-dot: oklch(0.70 0.15 245); /* PROPOSED - verify vs prototype */
+  --vx-st-assigned-bg: color-mix(in oklch, var(--vx-st-assigned-dot) 22%, transparent);
+  --vx-st-transit-fg: oklch(0.80 0.10 165); /* PROPOSED - verify vs prototype */
+  --vx-st-transit-dot: oklch(0.70 0.12 165); /* PROPOSED - verify vs prototype */
+  --vx-st-transit-bg: color-mix(in oklch, var(--vx-st-transit-dot) 22%, transparent);
+  --vx-st-exception-fg: oklch(0.80 0.15 45); /* PROPOSED - verify vs prototype */
+  --vx-st-exception-dot: oklch(0.70 0.17 45); /* PROPOSED - verify vs prototype */
+  --vx-st-exception-bg: color-mix(in oklch, var(--vx-st-exception-dot) 22%, transparent);
+  --vx-st-delivered-fg: oklch(0.80 0.12 150); /* PROPOSED - verify vs prototype */
+  --vx-st-delivered-dot: oklch(0.68 0.14 150); /* PROPOSED - verify vs prototype */
+  --vx-st-delivered-bg: color-mix(in oklch, var(--vx-st-delivered-dot) 22%, transparent);
+
+  --vx-risk-g-fg: oklch(0.80 0.12 150); /* PROPOSED - verify vs prototype */
+  --vx-risk-g-dot: oklch(0.70 0.14 150); /* PROPOSED - verify vs prototype */
+  --vx-risk-g-bg: color-mix(in oklch, var(--vx-risk-g-dot) 22%, transparent);
+  --vx-risk-a-fg: oklch(0.80 0.11 80); /* PROPOSED - verify vs prototype */
+  --vx-risk-a-dot: oklch(0.76 0.15 80); /* PROPOSED - verify vs prototype */
+  --vx-risk-a-bg: color-mix(in oklch, var(--vx-risk-a-dot) 22%, transparent);
+  --vx-risk-r-fg: oklch(0.80 0.17 25); /* PROPOSED - verify vs prototype */
+  --vx-risk-r-dot: oklch(0.68 0.20 25); /* PROPOSED - verify vs prototype */
+  --vx-risk-r-bg: color-mix(in oklch, var(--vx-risk-r-dot) 22%, transparent);
+}
+
+/* ---------- Dark: workspace accents (accent-fg is ink because white fails on the lifted accents) ---------- */
+.dark, .dark [data-ws="dispatcher"], .dark[data-ws="dispatcher"] {
+  --vx-accent: oklch(0.66 0.17 245); /* PROPOSED - verify vs prototype */
+  --vx-accent-fg: #0E1726;
+}
+.dark [data-ws="spedition"], .dark[data-ws="spedition"] {
+  --vx-accent: oklch(0.67 0.18 295); /* PROPOSED - verify vs prototype */
+  --vx-accent-fg: #0E1726;
+}
+.dark [data-ws="delivery"], .dark[data-ws="delivery"] {
+  --vx-accent: oklch(0.74 0.16 40); /* PROPOSED - verify vs prototype */
+  --vx-accent-fg: #0E1726;
+}
+.dark, .dark [data-ws], .dark[data-ws] {
+  --vx-accent-soft: color-mix(in oklch, var(--vx-accent) 18%, transparent);
+}
+
+/* ---------- Keyframes (durations and easing live in the preset animation map) ---------- */
+@keyframes vxFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes vxSlideUp {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes vxSlideInRight {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes vxScaleIn {
+  from { transform: scale(0.98); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes vxPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
+}
+@keyframes vxShimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@keyframes vxSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ---------- Reduced motion and touch targets ---------- */
+@media (prefers-reduced-motion: reduce) {
+  [class*="animate-vx-"] {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+@media (pointer: coarse), (max-width: 639px) {
+  .vx-touch {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* BEGIN GENERATED FALLBACK (scripts/gen-vx-fallbacks.mjs) - do not edit by hand */
+/* END GENERATED FALLBACK */
