@@ -1,3 +1,4 @@
+import type { VxDialogProps } from '@vectra/ui'
 import { CONTRAST_ROWS, type VxContrastRow } from '@vectra/ui/src/vx/contrast.generated'
 
 // Pure data for the dev gallery. Token names are the tailwind preset colors.vx keys.
@@ -77,3 +78,8 @@ export function deliveryVsWhite(): { light: number; dark: number } {
   return { light: find('light'), dark: find('dark') }
 }
 
+
+/** Gallery dialogs only close; this keeps the demo handlers out of the JSX. */
+export function dialogHandlers(close: () => void): Pick<VxDialogProps, 'onConfirm' | 'onDismiss'> {
+  return { onConfirm: close, onDismiss: close }
+}
