@@ -9,11 +9,18 @@ const apiRequire = createRequire(path.join(root, 'apps/api/package.json'));
 function findTests(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const target = path.join(directory, entry.name);
-    return entry.isDirectory() ? findTests(target) : entry.name.endsWith('.test.ts') ? [target] : [];
+    return entry.isDirectory() ? findTests(target) : entry.name.endsWith('.test.ts') || entry.name.endsWith('.test.tsx') ? [target] : [];
   });
 }
+const testRoots = ['apps/workspaces/src', 'packages/ui/src'];
 const filters = process.argv.slice(2);
-const tests = findTests(path.join(root, 'apps/workspaces/src')).sort().filter((file) => !filters.length || filters.some((filter) => file.includes(filter)));
+const tests = testRoots
+  .flatMap((dir) => findTests(path.join(root, dir)))
+  .sort()
+  .filter((file) => {
+    const normalized = file.split(path.sep).join('/');
+    return !filters.length || filters.some((filter) => normalized.includes(filter));
+  });
 if (!tests.length) throw new Error('No matching frontend tests.');
 const result = spawnSync(process.execPath, ['--require', apiRequire.resolve('ts-node/register'), '--test', '--test-concurrency=4', ...tests], {
   cwd: root,
