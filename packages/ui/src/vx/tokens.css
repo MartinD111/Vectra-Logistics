@@ -75,7 +75,7 @@
   --vx-risk-g-dot: oklch(0.62 0.14 150); /* PROPOSED - verify vs prototype */
   --vx-risk-g-bg: color-mix(in oklch, var(--vx-risk-g-dot) 14%, transparent);
   --vx-risk-a-fg: oklch(0.50 0.11 80); /* PROPOSED - verify vs prototype */
-  --vx-risk-a-dot: oklch(0.68 0.15 80); /* PROPOSED - verify vs prototype */
+  --vx-risk-a-dot: oklch(0.67 0.15 80); /* PROPOSED - verify vs prototype; L 0.68 to 0.67 for AA */
   --vx-risk-a-bg: color-mix(in oklch, var(--vx-risk-a-dot) 14%, transparent);
   --vx-risk-r-fg: oklch(0.50 0.17 25); /* PROPOSED - verify vs prototype */
   --vx-risk-r-dot: oklch(0.60 0.20 25); /* PROPOSED - verify vs prototype */
@@ -218,8 +218,8 @@
     --vx-risk-g-dot: #399D57;
     --vx-risk-g-bg: rgba(57, 157, 87, 0.14);
     --vx-risk-a-fg: #825B00;
-    --vx-risk-a-dot: #C58D00;
-    --vx-risk-a-bg: rgba(197, 141, 0, 0.14);
+    --vx-risk-a-dot: #C18A00;
+    --vx-risk-a-bg: rgba(193, 138, 0, 0.14);
     --vx-risk-r-fg: #B02A2D;
     --vx-risk-r-dot: #DE3B3D;
     --vx-risk-r-bg: rgba(222, 59, 61, 0.14);
