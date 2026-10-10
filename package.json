@@ -19,6 +19,7 @@
     "build:api": "npm run build --workspace @vectra/api",
     "typecheck": "npm run build:api && npm run typecheck:web",
     "typecheck:web": "tsc --noEmit --incremental false -p apps/workspaces/tsconfig.json && tsc --noEmit --incremental false -p apps/marketplace/tsconfig.json && tsc --noEmit --incremental false -p apps/cmr/tsconfig.json",
+    "typecheck:ui": "node scripts/typecheck-ui-vx.mjs",
     "test:setup": "node scripts/test-environment.mjs setup",
     "test": "node scripts/test-api.mjs",
     "test:web": "node scripts/test-web.mjs",
