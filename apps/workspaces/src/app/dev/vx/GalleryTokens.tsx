@@ -1,0 +1,165 @@
+'use client'
+
+import { useState } from 'react'
+import { Check, X } from 'lucide-react'
+import { VxButton } from '@vectra/ui'
+import { CONTRAST_ROWS } from '@vectra/ui/src/vx/contrast.generated'
+import { KEYFRAMES, SWATCH_GROUPS, TYPE_SCALE, deliveryVsWhite, groupContrast } from './galleryData'
+
+export function SectionHeading({ title, note }: { title: string; note?: string }) {
+  return (
+    <div className="mb-4">
+      <h2 className="text-vx-heading font-semibold text-vx-ink">{title}</h2>
+      {note ? <p className="text-vx-body text-vx-ink-2">{note}</p> : null}
+    </div>
+  )
+}
+
+export function TokenSwatches() {
+  return (
+    <section aria-labelledby="gallery-swatches" className="mb-10">
+      <h2 id="gallery-swatches" className="sr-only">
+        Colour tokens
+      </h2>
+      <SectionHeading title="Colour tokens" note="Swatches read the live CSS variables, so they follow the page theme and the data-ws accent." />
+      <div className="grid gap-6">
+        {SWATCH_GROUPS.map((group) => (
+          <div key={group.title}>
+            <h3 className="mb-2 text-vx-label font-semibold text-vx-ink-2">{group.title}</h3>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              {group.tokens.map((token) => (
+                <div key={token} className="rounded-vx-lg border border-vx-line bg-vx-surface p-2">
+                  <div
+                    className="flex h-12 items-center justify-center rounded-vx-md border border-vx-line"
+                    style={{ backgroundColor: 'var(--vx-' + token + ')' }}
+                  >
+                    {group.title === 'Ink' ? (
+                      <span className="text-vx-body font-semibold" style={{ color: 'var(--vx-' + token + ')', backgroundColor: 'var(--vx-surface)', padding: '0 6px' }}>
+                        Aa
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-2 break-all font-mono text-vx-label text-vx-ink">{token}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+export function TypeScaleSection() {
+  return (
+    <section className="mb-10">
+      <SectionHeading title="Type scale" note="Four sizes, two weights (400 and 600). Geist for text, Geist Mono for identifiers and numbers." />
+      <div className="grid gap-4">
+        {TYPE_SCALE.map((entry) => (
+          <div key={entry.key} className="rounded-vx-lg border border-vx-line bg-vx-surface p-4">
+            <p className="mb-2 font-mono text-vx-label text-vx-ink-2">
+              {entry.key} / {entry.px}px / weight {entry.weight}
+            </p>
+            <p className={'font-sans text-vx-ink ' + entry.className} style={{ fontWeight: entry.weight }}>
+              {entry.sample}
+            </p>
+            <p className={'font-mono text-vx-ink ' + entry.className} style={{ fontWeight: entry.weight }}>
+              {entry.sample}
+            </p>
+          </div>
+        ))}
+        <div className="rounded-vx-lg border border-vx-line bg-vx-surface p-4">
+          <p className="mb-2 font-mono text-vx-label text-vx-ink-2">tabular numerals (Geist Mono)</p>
+          <p className="font-mono text-vx-body tabular-nums text-vx-ink">1,234.56</p>
+          <p className="font-mono text-vx-body tabular-nums text-vx-ink">9,876.54</p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function KeyframesSection() {
+  const [run, setRun] = useState(0)
+  return (
+    <section className="mb-10">
+      <SectionHeading title="Keyframes" note="Seven vx animations. Pulse, shimmer and spin loop; the rest play once." />
+      <div className="mb-3">
+        <VxButton variant="secondary" onClick={() => setRun((value) => value + 1)}>
+          Replay animations
+        </VxButton>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {KEYFRAMES.map((item) => (
+          <div key={item.name + '-' + run} className="rounded-vx-lg border border-vx-line bg-vx-surface p-3">
+            <div
+              className={'mb-2 h-10 rounded-vx-md bg-vx-accent-soft border border-vx-accent ' + item.className}
+              style={item.name === 'vxShimmer' ? { backgroundImage: 'linear-gradient(90deg, var(--vx-surface-2), var(--vx-line-strong), var(--vx-surface-2))', backgroundSize: '200% 100%' } : undefined}
+            />
+            <p className="font-mono text-vx-label text-vx-ink">{item.name}</p>
+            <p className="font-mono text-vx-label text-vx-ink-2">{item.className}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-vx-label text-vx-ink-2">Under prefers-reduced-motion durations collapse to 1ms, so every box is static.</p>
+    </section>
+  )
+}
+
+export function ContrastSection() {
+  const groups = groupContrast(CONTRAST_ROWS)
+  const { light, dark } = deliveryVsWhite()
+  return (
+    <section className="mb-10">
+      <SectionHeading title="Contrast table" note="Generated by scripts/gen-vx-fallbacks.mjs from the resolved tokens (WCAG 2.x)." />
+      <details open className="rounded-vx-lg border border-vx-line bg-vx-surface p-4">
+        <summary className="cursor-pointer text-vx-body font-semibold text-vx-ink">Measured contrast pairs ({CONTRAST_ROWS.length})</summary>
+        <p className="my-3 rounded-vx-md border border-vx-accent bg-vx-accent-soft p-3 text-vx-body text-vx-ink">
+          Delivery accent vs white text: {light.toFixed(2)}:1 light, {dark.toFixed(2)}:1 dark (informational; the accent-fg token decides the real pairing)
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] border-collapse text-left text-vx-label">
+            <thead>
+              <tr className="border-b border-vx-line text-vx-ink-2">
+                <th className="p-2 font-semibold">Theme</th>
+                <th className="p-2 font-semibold">Workspace</th>
+                <th className="p-2 font-semibold">Pair id</th>
+                <th className="p-2 font-semibold">Foreground</th>
+                <th className="p-2 font-semibold">Background</th>
+                <th className="p-2 font-semibold">Ratio</th>
+                <th className="p-2 font-semibold">Minimum</th>
+                <th className="p-2 font-semibold">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.flatMap((group) =>
+                group.rows.map((row) => {
+                  const highlight = row.id === 'accent-vs-white' && row.ws === 'delivery'
+                  return (
+                    <tr
+                      key={row.theme + '-' + row.ws + '-' + row.id}
+                      className={highlight ? 'border-2 border-vx-accent bg-vx-accent-soft' : 'border-b border-vx-line'}
+                    >
+                      <td className="p-2 text-vx-ink">{row.theme}</td>
+                      <td className="p-2 text-vx-ink">{row.ws}</td>
+                      <td className="p-2 font-mono text-vx-ink">{row.id}</td>
+                      <td className="p-2 font-mono text-vx-ink-2">{row.fg}</td>
+                      <td className="p-2 font-mono text-vx-ink-2">{row.bg}</td>
+                      <td className="p-2 font-mono tabular-nums text-vx-ink">{row.ratio.toFixed(2)}</td>
+                      <td className="p-2 font-mono tabular-nums text-vx-ink">{row.min === null ? 'n/a' : row.min}</td>
+                      <td className="p-2 text-vx-ink">
+                        <span className="inline-flex items-center gap-1">
+                          {row.pass ? <Check className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" /> : <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
+                          {row.pass ? 'Pass' : 'Fail'}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                }),
+              )}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  )
+}
