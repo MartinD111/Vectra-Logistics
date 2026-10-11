@@ -1,1 +1,101 @@
-/* Phase 97.2 shell styles: header, glass, skip link, shell root. Owner: plan 06. */
+/* Phase 97.2 shell styles: header, glass, skip link, shell root. Owner: plan 06. Tokens only. */
+.vx-shell,
+.shell-glass {
+  --vx-shell-glass: color-mix(in oklch, var(--vx-surface) 82%, transparent);
+}
+
+.vx-shell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--vx-canvas);
+  color: var(--vx-ink);
+}
+
+.shell-glass {
+  background: var(--vx-shell-glass);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--vx-line);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .shell-glass {
+    background: var(--vx-surface);
+  }
+}
+
+.shell-header {
+  height: 56px;
+  flex: none;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+}
+
+@media (min-width: 768px) {
+  .shell-header {
+    height: 60px;
+  }
+}
+
+.shell-wordmark {
+  height: 28px;
+  width: auto;
+  display: block;
+}
+
+/* Interim dark wordmark: the asset is dark ink on transparent. */
+.dark .shell-wordmark {
+  filter: brightness(0) invert(1);
+}
+
+.shell-skip {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 60;
+  padding: 8px 12px;
+  border-radius: var(--vx-radius-md, 8px);
+  background: var(--vx-surface);
+  color: var(--vx-ink);
+  border: 1px solid var(--vx-line-strong);
+  transform: translateY(-200%);
+}
+
+.shell-skip:focus {
+  transform: translateY(0);
+}
+
+.shell-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--vx-radius-md, 8px);
+  background: var(--vx-surface-2);
+  color: var(--vx-ink-2);
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+
+.shell-search:hover {
+  background: color-mix(in oklch, var(--vx-surface-2) 92%, var(--vx-ink));
+}
+
+.shell-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-search {
+    transition: none;
+  }
+}
