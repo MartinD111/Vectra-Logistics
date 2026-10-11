@@ -12,6 +12,7 @@ export interface AvatarMenuProps {
   slug: string | null;
   isDark: boolean;
   compact?: boolean;
+  triggerVariant?: 'avatar' | 'pill';
   defaultOpen?: boolean;
   onToggleTheme: () => void;
   onSignOut: () => void;
@@ -27,6 +28,7 @@ export function AvatarMenu({
   slug,
   isDark,
   compact,
+  triggerVariant = 'avatar',
   defaultOpen,
   onToggleTheme,
   onSignOut,
@@ -110,13 +112,24 @@ export function AvatarMenu({
   return (
     <VxMenu
       trigger={
-        <button
-          type="button"
-          aria-label={t('shell.header.account')}
-          className={compact ? 'vx-touch inline-flex h-11 w-11 items-center justify-center rounded-vx-full' : 'inline-flex h-10 w-10 items-center justify-center rounded-vx-full'}
-        >
-          <VxAvatar name={name} size={32} decorative />
-        </button>
+        triggerVariant === 'pill' ? (
+          <button
+            type="button"
+            aria-label={t('shell.header.account')}
+            className="launch-pill inline-flex h-10 items-center gap-2 rounded-vx-full border border-vx-line-strong py-1 pl-4 pr-1"
+          >
+            <span className="max-w-[160px] truncate text-vx-body text-vx-ink">{name}</span>
+            <VxAvatar name={name} size={32} decorative />
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={t('shell.header.account')}
+            className={compact ? 'vx-touch inline-flex h-11 w-11 items-center justify-center rounded-vx-full' : 'inline-flex h-10 w-10 items-center justify-center rounded-vx-full'}
+          >
+            <VxAvatar name={name} size={32} decorative />
+          </button>
+        )
       }
       label={t('shell.header.account')}
       header={header}

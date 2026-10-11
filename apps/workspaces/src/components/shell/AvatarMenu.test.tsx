@@ -58,3 +58,11 @@ test('without a slug the workspace-scoped links are omitted', () => {
   assert.match(html, /Dark theme/);
   assert.match(html, /Sign out/);
 });
+
+test('pill trigger shows the name beside the avatar and keeps the account semantics', () => {
+  const html = renderToStaticMarkup(<AvatarMenu {...base} defaultOpen={false} triggerVariant="pill" />);
+  assert.match(html, /aria-label="Account menu"/);
+  assert.match(html, /aria-haspopup="menu"/);
+  assert.match(html, /launch-pill/);
+  assert.match(html, />Ana Horvat</);
+});
