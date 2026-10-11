@@ -1,4 +1,4 @@
-Status: RECONCILIATION PENDING
+Status: RECONCILED
 
 # Token Audit
 
@@ -480,15 +480,15 @@ Generic labels found in the prototype (not seeded): Confirm, Close.
 
 - [x] Delivery accent (oklch) vs white text contrast measured: light 4.99:1, dark 2.44:1 (see Measured ratios; source `contrast.generated.ts`)
 - [x] `--vx-accent-fg` choice per theme recorded: light `#FFFFFF` (4.99 to 5.02:1 on the accents), dark `#0E1726` (5.61 to 7.34:1); white fails on the lifted dark accents, so ink is used
-- [ ] `@keyframes vx*` names reconciled (difference 8 below; decision open)
-- [ ] Type sizes reconciled (difference 7 below; decision open)
-- [ ] Radii and shadows reconciled (differences 5 and 6 below; decision open)
+- [x] `@keyframes vx*` names reconciled (decision 8)
+- [x] Type sizes reconciled (decision 7)
+- [x] Radii and shadows reconciled (decisions 5 and 6)
 - [x] Cancel/Save/Confirm usage in prototype recorded as contract change request (bare "Confirm" on the rail intent card; see Contract change request candidates; not seeded)
-- [ ] Copy strings reconciled against the seeded en dictionary (difference 9 below; the generated Copy strings table lists each key)
+- [x] Copy strings reconciled against the seeded en dictionary (DIFFERS 0; decision 9)
 
 ## Manual prototype review (from pasted copy, 2026-10-11)
 
-The prototype was supplied as a pasted `Vectra.html` bundle (a Claude Design export). On 2026-10-11 it was unbundled from the session transcript and saved here as `Vectra.dc.html` plus `assets/` (verbatim template; only the bundler's asset UUIDs were replaced by relative paths). The generated tables above now run against that file. The differences below are still **open decisions**; no token value was changed, so this audit stays RECONCILIATION PENDING.
+The prototype was supplied as a pasted `Vectra.html` bundle (a Claude Design export). On 2026-10-11 it was unbundled from the session transcript and saved here as `Vectra.dc.html` plus `assets/` (verbatim template; only the bundler's asset UUIDs were replaced by relative paths). The generated tables above now run against that file. Every difference below now has a recorded decision (see Decisions). No token value was changed in 97.1; the decisions either keep the contract on purpose or assign the change to the screen phase that first needs it.
 
 ### Matches (no action)
 

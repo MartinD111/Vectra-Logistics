@@ -14,7 +14,7 @@ Read `Vectra.dc.html` as text: it is the `<x-dc>` template (`sc-if`, `sc-for`, `
 
 - `Vectra.dc.html` is the unbundled export: text is verbatim, only the bundler's asset UUIDs were replaced by relative paths.
 - `assets/` holds what the export embeds: `truck-hero.jpg`, `vectra-wordmark.png`, `support.js` (DC runtime), `leaflet/` (Leaflet 1.9.4 and its three images), `fonts/` (Geist and Geist Mono variable woff2 subsets) and `icons/` (lucide-static v0.294.0 SVGs, the same version as the repo's lucide-react). The icon file names are the exact lucide names the prototype uses.
-- `TOKEN-AUDIT.md` reconciles the proposed token contract with the prototype values (RECONCILIATION PENDING; open decisions are listed there).
+- `TOKEN-AUDIT.md` reconciles the proposed token contract with the prototype values (RECONCILED; see its Decisions table).
 
 ## Rules
 
