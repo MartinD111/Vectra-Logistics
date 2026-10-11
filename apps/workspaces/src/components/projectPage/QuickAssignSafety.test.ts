@@ -9,7 +9,7 @@ import {
 } from './QuickAssignSafety';
 
 const modalSource = readFileSync(join(__dirname, 'LoadAssignmentModal.tsx'), 'utf8');
-const dispatchSource = readFileSync(join(__dirname, '../../app/(routes)/dispatch/page.tsx'), 'utf8');
+const dispatchSource = readFileSync(join(__dirname, '../../app/w/[slug]/(routes)/dispatch/page.tsx'), 'utf8');
 
 test('Quick Assign sends the selected persisted load UUID, never its display reference', () => {
   const input = buildQuickAssignInput({
