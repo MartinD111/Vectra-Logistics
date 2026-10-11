@@ -127,7 +127,7 @@ Plans:
 **Goal:** Nov AppShell s tremi layouti po `workspace.kind` (Dispatcher rail / Spedition topbar / Delivery dock), header (ws switcher, search, bell, avatar), Launch, Auth split-screen, Cmd-K palette in bližnjice. Backend: `workspaces.kind`, per-workspace modules, `GET /workspaces`.
 **Requirements**: SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06, SHELL-07, SHELL-08, SHELL-09, SHELL-10
 **Depends on:** Phase 97.1
-**Plans:** 8/13 plans executed
+**Plans:** 9/13 plans executed
 
 Plans:
 - [x] 97.2-01-PLAN.md — Backend: migration 092 (workspaces.kind + enabled_modules), workspaces domain, GET/POST /workspaces
@@ -138,7 +138,7 @@ Plans:
 - [x] 97.2-06-PLAN.md — Shared shell header (workspace switcher, search trigger, bell, avatar menu)
 - [x] 97.2-07-PLAN.md — Dispatcher rail, Spedition topbar, Delivery dock and mobile bottom dock
 - [x] 97.2-08-PLAN.md — Auth split-screen over the existing login/signup flows
-- [ ] 97.2-09-PLAN.md — Kind-driven AppShell, PublicFrame and removal of the legacy chrome
+- [x] 97.2-09-PLAN.md — Kind-driven AppShell, PublicFrame and removal of the legacy chrome
 - [ ] 97.2-10-PLAN.md — Launch screen at / with three kind tiles and create-on-open
 - [ ] 97.2-11-PLAN.md — Cmd-K palette container, NewProjectDialog and global shortcuts wiring
 - [ ] 97.2-12-PLAN.md — /w/[slug] route tree, slug resolution, Roadmap placeholders and flat-path redirects
