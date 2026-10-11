@@ -1,4 +1,4 @@
-Status: BLOCKED - prototype Vectra.dc.html not supplied
+Status: RECONCILIATION PENDING
 
 # Token Audit
 
@@ -37,149 +37,458 @@ Contrast rows parsed: 76; failing rows: 0.
 
 | Token | Contract value | Prototype value | Status |
 |-------|----------------|-----------------|--------|
-| `--vx-canvas` [:root] | `#F5F6F8` (LOCKED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-surface` [:root] | `#FFFFFF` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-surface-2` [:root] | `#EFF1F4` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-ink` [:root] | `#0E1726` (LOCKED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-ink-2` [:root] | `color-mix(in oklch, var(--vx-ink) 64%, var(--vx-canvas))` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-ink-3` [:root] | `color-mix(in oklch, var(--vx-ink) 46%, var(--vx-canvas))` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-line` [:root] | `color-mix(in oklch, var(--vx-ink) 10%, var(--vx-canvas))` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-line-strong` [:root] | `color-mix(in oklch, var(--vx-ink) 18%, var(--vx-canvas))` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-danger` [:root] | `oklch(0.58 0.20 25)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-danger-fg` [:root] | `#FFFFFF` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-scrim` [:root] | `rgb(14 23 38 / 40%)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-r-sm` [:root] | `6px` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-r-md` [:root] | `10px` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-r-lg` [:root] | `14px` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-r-full` [:root] | `9999px` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-sh-1` [:root] | `0 1px 2px rgb(14 23 38 / 6%)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-sh-2` [:root] | `0 12px 32px rgb(14 23 38 / 14%)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent` [:root, [data-ws="dispatcher"]] | `oklch(0.54 0.17 245)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent-fg` [:root, [data-ws="dispatcher"]] | `#FFFFFF` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent` [[data-ws="spedition"]] | `oklch(0.56 0.18 295)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent-fg` [[data-ws="spedition"]] | `#FFFFFF` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent` [[data-ws="delivery"]] | `oklch(0.56 0.16 40)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent-fg` [[data-ws="delivery"]] | `#FFFFFF` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent-soft` [:root, [data-ws]] | `color-mix(in oklch, var(--vx-accent) 12%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-open-fg` [:root] | `oklch(0.50 0.03 255)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-open-dot` [:root] | `oklch(0.62 0.03 255)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-open-bg` [:root] | `color-mix(in oklch, var(--vx-st-open-dot) 14%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-assigned-fg` [:root] | `oklch(0.50 0.14 245)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-assigned-dot` [:root] | `oklch(0.62 0.15 245)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-assigned-bg` [:root] | `color-mix(in oklch, var(--vx-st-assigned-dot) 14%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-transit-fg` [:root] | `oklch(0.50 0.10 165)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-transit-dot` [:root] | `oklch(0.62 0.12 165)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-transit-bg` [:root] | `color-mix(in oklch, var(--vx-st-transit-dot) 14%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-exception-fg` [:root] | `oklch(0.50 0.15 45)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-exception-dot` [:root] | `oklch(0.62 0.17 45)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-exception-bg` [:root] | `color-mix(in oklch, var(--vx-st-exception-dot) 14%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-delivered-fg` [:root] | `oklch(0.48 0.12 150)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-delivered-dot` [:root] | `oklch(0.60 0.14 150)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-delivered-bg` [:root] | `color-mix(in oklch, var(--vx-st-delivered-dot) 14%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-g-fg` [:root] | `oklch(0.50 0.12 150)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-g-dot` [:root] | `oklch(0.62 0.14 150)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-g-bg` [:root] | `color-mix(in oklch, var(--vx-risk-g-dot) 14%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-a-fg` [:root] | `oklch(0.50 0.11 80)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-a-dot` [:root] | `oklch(0.67 0.15 80)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-a-bg` [:root] | `color-mix(in oklch, var(--vx-risk-a-dot) 14%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-r-fg` [:root] | `oklch(0.50 0.17 25)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-r-dot` [:root] | `oklch(0.60 0.20 25)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-r-bg` [:root] | `color-mix(in oklch, var(--vx-risk-r-dot) 14%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-canvas` [.dark] | `#0E1726` (LOCKED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-surface` [.dark] | `#172030` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-surface-2` [.dark] | `#1E2838` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-ink` [.dark] | `#F5F6F8` (LOCKED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-ink-2` [.dark] | `color-mix(in oklch, var(--vx-ink) 68%, var(--vx-canvas))` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-ink-3` [.dark] | `color-mix(in oklch, var(--vx-ink) 50%, var(--vx-canvas))` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-line` [.dark] | `color-mix(in oklch, var(--vx-ink) 12%, var(--vx-canvas))` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-line-strong` [.dark] | `color-mix(in oklch, var(--vx-ink) 22%, var(--vx-canvas))` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-danger` [.dark] | `oklch(0.68 0.20 25)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-danger-fg` [.dark] | `#0E1726` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-scrim` [.dark] | `rgb(0 0 0 / 60%)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-sh-1` [.dark] | `none` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-sh-2` [.dark] | `0 8px 24px rgb(0 0 0 / 40%)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-open-fg` [.dark] | `oklch(0.80 0.03 255)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-open-dot` [.dark] | `oklch(0.70 0.03 255)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-open-bg` [.dark] | `color-mix(in oklch, var(--vx-st-open-dot) 22%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-assigned-fg` [.dark] | `oklch(0.80 0.14 245)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-assigned-dot` [.dark] | `oklch(0.70 0.15 245)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-assigned-bg` [.dark] | `color-mix(in oklch, var(--vx-st-assigned-dot) 22%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-transit-fg` [.dark] | `oklch(0.80 0.10 165)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-transit-dot` [.dark] | `oklch(0.70 0.12 165)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-transit-bg` [.dark] | `color-mix(in oklch, var(--vx-st-transit-dot) 22%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-exception-fg` [.dark] | `oklch(0.80 0.15 45)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-exception-dot` [.dark] | `oklch(0.70 0.17 45)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-exception-bg` [.dark] | `color-mix(in oklch, var(--vx-st-exception-dot) 22%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-delivered-fg` [.dark] | `oklch(0.80 0.12 150)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-delivered-dot` [.dark] | `oklch(0.68 0.14 150)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-st-delivered-bg` [.dark] | `color-mix(in oklch, var(--vx-st-delivered-dot) 22%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-g-fg` [.dark] | `oklch(0.80 0.12 150)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-g-dot` [.dark] | `oklch(0.70 0.14 150)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-g-bg` [.dark] | `color-mix(in oklch, var(--vx-risk-g-dot) 22%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-a-fg` [.dark] | `oklch(0.80 0.11 80)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-a-dot` [.dark] | `oklch(0.76 0.15 80)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-a-bg` [.dark] | `color-mix(in oklch, var(--vx-risk-a-dot) 22%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-r-fg` [.dark] | `oklch(0.80 0.17 25)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-r-dot` [.dark] | `oklch(0.68 0.20 25)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-risk-r-bg` [.dark] | `color-mix(in oklch, var(--vx-risk-r-dot) 22%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent` [.dark, .dark [data-ws="dispatcher"], .dark[data-ws="dispatcher"]] | `oklch(0.66 0.17 245)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent-fg` [.dark, .dark [data-ws="dispatcher"], .dark[data-ws="dispatcher"]] | `#0E1726` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent` [.dark [data-ws="spedition"], .dark[data-ws="spedition"]] | `oklch(0.67 0.18 295)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent-fg` [.dark [data-ws="spedition"], .dark[data-ws="spedition"]] | `#0E1726` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent` [.dark [data-ws="delivery"], .dark[data-ws="delivery"]] | `oklch(0.74 0.16 40)` (PROPOSED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent-fg` [.dark [data-ws="delivery"], .dark[data-ws="delivery"]] | `#0E1726` (DERIVED) | n/a - prototype not supplied | BLOCKED |
-| `--vx-accent-soft` [.dark, .dark [data-ws], .dark[data-ws]] | `color-mix(in oklch, var(--vx-accent) 18%, transparent)` (DERIVED) | n/a - prototype not supplied | BLOCKED |
+| `--vx-canvas` [:root] | `#F5F6F8` (LOCKED) | see Prototype extraction | UNCHECKED |
+| `--vx-surface` [:root] | `#FFFFFF` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-surface-2` [:root] | `#EFF1F4` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-ink` [:root] | `#0E1726` (LOCKED) | see Prototype extraction | UNCHECKED |
+| `--vx-ink-2` [:root] | `color-mix(in oklch, var(--vx-ink) 64%, var(--vx-canvas))` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-ink-3` [:root] | `color-mix(in oklch, var(--vx-ink) 46%, var(--vx-canvas))` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-line` [:root] | `color-mix(in oklch, var(--vx-ink) 10%, var(--vx-canvas))` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-line-strong` [:root] | `color-mix(in oklch, var(--vx-ink) 18%, var(--vx-canvas))` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-danger` [:root] | `oklch(0.58 0.20 25)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-danger-fg` [:root] | `#FFFFFF` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-scrim` [:root] | `rgb(14 23 38 / 40%)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-r-sm` [:root] | `6px` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-r-md` [:root] | `10px` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-r-lg` [:root] | `14px` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-r-full` [:root] | `9999px` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-sh-1` [:root] | `0 1px 2px rgb(14 23 38 / 6%)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-sh-2` [:root] | `0 12px 32px rgb(14 23 38 / 14%)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent` [:root, [data-ws="dispatcher"]] | `oklch(0.54 0.17 245)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent-fg` [:root, [data-ws="dispatcher"]] | `#FFFFFF` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent` [[data-ws="spedition"]] | `oklch(0.56 0.18 295)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent-fg` [[data-ws="spedition"]] | `#FFFFFF` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent` [[data-ws="delivery"]] | `oklch(0.56 0.16 40)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent-fg` [[data-ws="delivery"]] | `#FFFFFF` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent-soft` [:root, [data-ws]] | `color-mix(in oklch, var(--vx-accent) 12%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-open-fg` [:root] | `oklch(0.50 0.03 255)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-open-dot` [:root] | `oklch(0.62 0.03 255)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-open-bg` [:root] | `color-mix(in oklch, var(--vx-st-open-dot) 14%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-assigned-fg` [:root] | `oklch(0.50 0.14 245)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-assigned-dot` [:root] | `oklch(0.62 0.15 245)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-assigned-bg` [:root] | `color-mix(in oklch, var(--vx-st-assigned-dot) 14%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-transit-fg` [:root] | `oklch(0.50 0.10 165)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-transit-dot` [:root] | `oklch(0.62 0.12 165)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-transit-bg` [:root] | `color-mix(in oklch, var(--vx-st-transit-dot) 14%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-exception-fg` [:root] | `oklch(0.50 0.15 45)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-exception-dot` [:root] | `oklch(0.62 0.17 45)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-exception-bg` [:root] | `color-mix(in oklch, var(--vx-st-exception-dot) 14%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-delivered-fg` [:root] | `oklch(0.48 0.12 150)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-delivered-dot` [:root] | `oklch(0.60 0.14 150)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-delivered-bg` [:root] | `color-mix(in oklch, var(--vx-st-delivered-dot) 14%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-g-fg` [:root] | `oklch(0.50 0.12 150)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-g-dot` [:root] | `oklch(0.62 0.14 150)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-g-bg` [:root] | `color-mix(in oklch, var(--vx-risk-g-dot) 14%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-a-fg` [:root] | `oklch(0.50 0.11 80)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-a-dot` [:root] | `oklch(0.67 0.15 80)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-a-bg` [:root] | `color-mix(in oklch, var(--vx-risk-a-dot) 14%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-r-fg` [:root] | `oklch(0.50 0.17 25)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-r-dot` [:root] | `oklch(0.60 0.20 25)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-r-bg` [:root] | `color-mix(in oklch, var(--vx-risk-r-dot) 14%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-canvas` [.dark] | `#0E1726` (LOCKED) | see Prototype extraction | UNCHECKED |
+| `--vx-surface` [.dark] | `#172030` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-surface-2` [.dark] | `#1E2838` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-ink` [.dark] | `#F5F6F8` (LOCKED) | see Prototype extraction | UNCHECKED |
+| `--vx-ink-2` [.dark] | `color-mix(in oklch, var(--vx-ink) 68%, var(--vx-canvas))` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-ink-3` [.dark] | `color-mix(in oklch, var(--vx-ink) 50%, var(--vx-canvas))` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-line` [.dark] | `color-mix(in oklch, var(--vx-ink) 12%, var(--vx-canvas))` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-line-strong` [.dark] | `color-mix(in oklch, var(--vx-ink) 22%, var(--vx-canvas))` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-danger` [.dark] | `oklch(0.68 0.20 25)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-danger-fg` [.dark] | `#0E1726` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-scrim` [.dark] | `rgb(0 0 0 / 60%)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-sh-1` [.dark] | `none` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-sh-2` [.dark] | `0 8px 24px rgb(0 0 0 / 40%)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-open-fg` [.dark] | `oklch(0.80 0.03 255)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-open-dot` [.dark] | `oklch(0.70 0.03 255)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-open-bg` [.dark] | `color-mix(in oklch, var(--vx-st-open-dot) 22%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-assigned-fg` [.dark] | `oklch(0.80 0.14 245)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-assigned-dot` [.dark] | `oklch(0.70 0.15 245)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-assigned-bg` [.dark] | `color-mix(in oklch, var(--vx-st-assigned-dot) 22%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-transit-fg` [.dark] | `oklch(0.80 0.10 165)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-transit-dot` [.dark] | `oklch(0.70 0.12 165)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-transit-bg` [.dark] | `color-mix(in oklch, var(--vx-st-transit-dot) 22%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-exception-fg` [.dark] | `oklch(0.80 0.15 45)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-exception-dot` [.dark] | `oklch(0.70 0.17 45)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-exception-bg` [.dark] | `color-mix(in oklch, var(--vx-st-exception-dot) 22%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-delivered-fg` [.dark] | `oklch(0.80 0.12 150)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-delivered-dot` [.dark] | `oklch(0.68 0.14 150)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-st-delivered-bg` [.dark] | `color-mix(in oklch, var(--vx-st-delivered-dot) 22%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-g-fg` [.dark] | `oklch(0.80 0.12 150)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-g-dot` [.dark] | `oklch(0.70 0.14 150)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-g-bg` [.dark] | `color-mix(in oklch, var(--vx-risk-g-dot) 22%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-a-fg` [.dark] | `oklch(0.80 0.11 80)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-a-dot` [.dark] | `oklch(0.76 0.15 80)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-a-bg` [.dark] | `color-mix(in oklch, var(--vx-risk-a-dot) 22%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-r-fg` [.dark] | `oklch(0.80 0.17 25)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-r-dot` [.dark] | `oklch(0.68 0.20 25)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-risk-r-bg` [.dark] | `color-mix(in oklch, var(--vx-risk-r-dot) 22%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent` [.dark, .dark [data-ws="dispatcher"], .dark[data-ws="dispatcher"]] | `oklch(0.66 0.17 245)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent-fg` [.dark, .dark [data-ws="dispatcher"], .dark[data-ws="dispatcher"]] | `#0E1726` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent` [.dark [data-ws="spedition"], .dark[data-ws="spedition"]] | `oklch(0.67 0.18 295)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent-fg` [.dark [data-ws="spedition"], .dark[data-ws="spedition"]] | `#0E1726` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent` [.dark [data-ws="delivery"], .dark[data-ws="delivery"]] | `oklch(0.74 0.16 40)` (PROPOSED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent-fg` [.dark [data-ws="delivery"], .dark[data-ws="delivery"]] | `#0E1726` (DERIVED) | see Prototype extraction | UNCHECKED |
+| `--vx-accent-soft` [.dark, .dark [data-ws], .dark[data-ws]] | `color-mix(in oklch, var(--vx-accent) 18%, transparent)` (DERIVED) | see Prototype extraction | UNCHECKED |
+
+### Prototype extraction
+
+Regex scan of Vectra.dc.html read as text only (never executed).
+
+#### Colours (#RRGGBB) (45 distinct)
+
+- `#6B7685` x154
+- `#0E1726` x92
+- `#4B5565` x62
+- `#E1E5EA` x40
+- `#EEF0F3` x32
+- `#8A94A3` x24
+- `#F5F6F8` x21
+- `#F3F5F7` x18
+- `#D3D8DE` x17
+- `#F0F2F5` x15
+- `#2B3544` x14
+- `#FAFBFC` x12
+- `#E6E9ED` x11
+- `#C9CFD7` x10
+- `#EFF1F4` x10
+- `#F1F3F6` x10
+- `#F2F4F6` x8
+- `#F7F8FA` x7
+- `#1E2A3D` x6
+- `#D9DEE5` x4
+- `#DDE1E6` x3
+- `#F4F5F7` x3
+- `#5B6675` x2
+- `#B8C0CA` x2
+- `#E8EBEF` x2
+- `#E9ECF0` x2
+- `#f4f4f4` x2
+- `#F6F7F9` x2
+- `#F7F9FB` x2
+- `#0078A8` x1
+- `#1B2536` x1
+- `#585858` x1
+- `#757575` x1
+- `#7A8494` x1
+- `#D5DAE0` x1
+- `#DCD6EE` x1
+- `#ECEEF2` x1
+- `#ECEFF2` x1
+- `#ECEFF3` x1
+- `#EDEFF3` x1
+- `#EEF1F4` x1
+- `#F3F4F7` x1
+- `#F5F7FA` x1
+- `#F8F9FA` x1
+- `#FFFDF6` x1
+
+#### oklch values (74 distinct)
+
+- `oklch(0.58 0.17 295)` x18
+- `oklch(0.6 0.16 245)` x18
+- `oklch(0.6 0.2 25)` x13
+- `oklch(0.62 0.15 150)` x13
+- `oklch(0.75 0.15 75)` x7
+- `oklch(0.45 0.16 245)` x6
+- `oklch(0.64 0.16 40)` x6
+- `oklch(0.955 0.025 295)` x6
+- `oklch(0.965 0.04 85)` x6
+- `oklch(0.48 0.16 245)` x5
+- `oklch(0.5 0.12 65)` x5
+- `oklch(0.955 0.025 245)` x5
+- `oklch(0.96 0.03 150)` x5
+- `oklch(0.45 0.17 295)` x4
+- `oklch(0.965 0.025 25)` x4
+- `oklch(0.45 0.12 150)` x3
+- `oklch(0.47 0.17 295)` x3
+- `oklch(0.5 0.15 40)` x3
+- `oklch(0.5 0.18 25)` x3
+- `oklch(0.955 0.025 40)` x3
+- `oklch(0.42 0.12 150)` x2
+- `oklch(0.42 0.16 25)` x2
+- `oklch(0.48 0.18 25)` x2
+- `oklch(0.6 0.16 245 / .14)` x2
+- `oklch(0.6 0.16 245 / .15)` x2
+- `oklch(0.6 0.16 245 / .35)` x2
+- `oklch(0.64 0.16 40 / .2)` x2
+- `oklch(0.72 0.17 55)` x2
+- `oklch(0.75 0.15 75 / .6)` x2
+- `oklch(0.85 0.06 245)` x2
+- `oklch(0.96 0.025 245)` x2
+- `oklch(0.96 0.03 25)` x2
+- `oklch(0.97 0.02 245)` x2
+- `oklch(${l} ${c} ${h})` x1
+- `oklch(0.4 0.12 150)` x1
+- `oklch(0.4 0.15 25)` x1
+- `oklch(0.45 0.16 25)` x1
+- `oklch(0.48 0.12 65)` x1
+- `oklch(0.52 0.16 245)` x1
+- `oklch(0.55 0.13 150)` x1
+- `oklch(0.55 0.13 75)` x1
+- `oklch(0.55 0.15 275)` x1
+- `oklch(0.55 0.16 245)` x1
+- `oklch(0.55 0.18 25)` x1
+- `oklch(0.58 0.17 295 / .14)` x1
+- `oklch(0.58 0.17 295 / .2)` x1
+- `oklch(0.58 0.17 295 / .5)` x1
+- `oklch(0.6 0.16 245 / .2)` x1
+- `oklch(0.6 0.16 245 / .6)` x1
+- `oklch(0.6 0.16 245 / .8)` x1
+- `oklch(0.6 0.2 25 / .3)` x1
+- `oklch(0.6 0.2 25 / .5)` x1
+- `oklch(0.6 0.2 25 / 0)` x1
+- `oklch(0.66 0.16 150)` x1
+- `oklch(0.78 0.15 80)` x1
+- `oklch(0.85 0.06 150)` x1
+- `oklch(0.85 0.08 240 / .55)` x1
+- `oklch(0.88 0.05 150)` x1
+- `oklch(0.88 0.05 200)` x1
+- `oklch(0.88 0.05 245)` x1
+- ... 14 more
+
+#### font-size declarations (29 distinct)
+
+- `12px` x79
+- `13px` x73
+- `12.5px` x58
+- `13.5px` x48
+- `14px` x47
+- `14.5px` x22
+- `11.5px` x19
+- `15px` x18
+- `16px` x18
+- `11px` x14
+- `10.5px` x7
+- `18px` x7
+- `10px` x6
+- `24px` x5
+- `30px` x5
+- `17px` x4
+- `19px` x3
+- `21px` x3
+- `1.08333em` x2
+- `15.5px` x2
+- `22px` x2
+- `32px` x2
+- `40px` x2
+- `44px` x2
+- `0.75rem` x1
+- `16.5px` x1
+- `26px` x1
+- `28px` x1
+- `9px` x1
+
+#### border-radius values (24 distinct)
+
+- `50%` x62
+- `8px` x39
+- `11px` x34
+- `10px` x33
+- `12px` x26
+- `5px` x24
+- `14px` x22
+- `6px` x20
+- `999px` x19
+- `9px` x19
+- `16px` x18
+- `20px` x17
+- `18px` x10
+- `22px` x9
+- `7px` x9
+- `3px` x8
+- `4px` x7
+- `2px` x6
+- `24px` x3
+- `17px` x2
+- `12px 18px 6px 6px` x1
+- `13px` x1
+- `18px 18px 6px 18px` x1
+- `28px` x1
+
+#### box-shadow values (54 distinct)
+
+- `0 1px 2px rgba(14,23,38,.04)` x16
+- `{{ t.sh` x3
+- `0 0 0 1px rgba(14,23,38,.06),0 20px 50px -16px rgba(14,23,38,.3)` x2
+- `0 0 0 4px oklch(0.6 0.16 245 / .14)` x2
+- `0 0 0 4px oklch(0.6 0.16 245 / .15)` x2
+- `0 2px 4px rgba(14,23,38,.2)` x2
+- `0 8px 20px -8px rgba(14,23,38,.12)` x2
+- `{{ dv.sh` x1
+- `{{ f.sh` x1
+- `{{ lt.sh` x1
+- `{{ md.sh` x1
+- `{{ p.sh` x1
+- `{{ r.rowSh` x1
+- `{{ st.ring` x1
+- `{{ tr.sh` x1
+- `{{ wf.sh` x1
+- `{{ wg.ring` x1
+- `0 0 0 0 oklch(0.6 0.2 25 / .5)` x1
+- `0 0 0 1px rgba(14,23,38,.05)` x1
+- `0 0 0 1px rgba(14,23,38,.05),0 24px 60px -28px rgba(14,23,38,.35)` x1
+- `0 0 0 1px rgba(14,23,38,.06),0 18px 44px -10px rgba(14,23,38,.25)` x1
+- `0 0 0 1px rgba(14,23,38,.06),0 24px 60px -12px rgba(14,23,38,.25)` x1
+- `0 0 0 1px rgba(14,23,38,.06),0 24px 60px -24px rgba(14,23,38,.25)` x1
+- `0 0 0 1px rgba(14,23,38,.06),0 30px 70px -20px rgba(14,23,38,.35)` x1
+- `0 0 0 1px rgba(14,23,38,.06),0 30px 80px -20px rgba(14,23,38,.4)` x1
+- `0 0 0 1px rgba(14,23,38,.06),0 40px 100px -20px rgba(14,23,38,.45)` x1
+- `0 0 0 1px rgba(14,23,38,.06),0 8px 24px -8px rgba(14,23,38,.25)` x1
+- `0 0 0 1px rgba(14,23,38,.07),0 20px 50px -14px rgba(14,23,38,.3)` x1
+- `0 0 0 2px {{ w.acc` x1
+- `0 0 0 3px {{ r.stBg` x1
+- `0 0 0 4px oklch(0.58 0.17 295 / .14)` x1
+- `0 0 0 6px {{ w.ring` x1
+- `0 0 0 9px oklch(0.6 0.2 25 / 0)` x1
+- `0 0 6px {{ r.rc` x1
+- `0 12px 24px -10px rgba(14,23,38,.2)` x1
+- `0 12px 28px -12px rgba(14,23,38,.18)` x1
+- `0 16px 32px -14px rgba(14,23,38,.22)` x1
+- `0 16px 34px -16px rgba(14,23,38,.22)` x1
+- `0 18px 40px -18px oklch(0.6 0.16 245 / .8)` x1
+- `0 1px 1px rgba(14,23,38,.06)` x1
+- `0 1px 2px rgba(14,23,38,.06)` x1
+- `0 1px 3px rgba(0,0,0,0.4)` x1
+- `0 1px 5px rgba(0,0,0,0.4)` x1
+- `0 1px 5px rgba(0,0,0,0.65)` x1
+- `0 22px 50px -12px rgba(14,23,38,.18)` x1
+- `0 3px 14px rgba(0,0,0,0.4)` x1
+- `0 40px 100px -20px rgba(14,23,38,.45)` x1
+- `0 4px 12px rgba(14,23,38,.28)` x1
+- `0 6px 16px rgba(14,23,38,.06)` x1
+- `0 6px 18px -10px rgba(14,23,38,.2)` x1
+- `0 8px 18px -6px oklch(0.6 0.16 245 / .6)` x1
+- `0 8px 20px rgba(14,23,38,.18)` x1
+- `inset 0 0 0 1px #D3D8DE` x1
+- `none` x1
+
+#### @keyframes names (11 distinct)
+
+- `vxBar` x1
+- `vxBlink` x1
+- `vxFade` x1
+- `vxGlow` x1
+- `vxIn` x1
+- `vxLogo` x1
+- `vxPop` x1
+- `vxPulse` x1
+- `vxSlide` x1
+- `vxSpin` x1
+- `vxSweep` x1
+
+#### font-family values (6 distinct)
+
+- `'Geist Mono',monospace` x38
+- `'Geist'` x20
+- `'Geist Mono'` x18
+- `` x1
+- `'Geist',system-ui,-apple-system,sans-serif` x1
+- `'Geist',system-ui,sans-serif` x1
+
 
 ### Copy strings
 
 29 seeded en dictionary entries (packages/ui/src/i18n/en/*.ts).
 
+Prototype copy located by: text-nodes (2459 strings).
+
 | Key | Seeded value | Prototype value | Status |
 |-----|--------------|-----------------|--------|
-| `a11y.meter.valueText` | {label}: {value} of {max} | n/a - prototype not supplied | BLOCKED |
-| `a11y.kbd.ctrl` | Ctrl | n/a - prototype not supplied | BLOCKED |
-| `a11y.kbd.cmd` | ⌘ | n/a - prototype not supplied | BLOCKED |
-| `common.action.saveChanges` | Save changes | n/a - prototype not supplied | BLOCKED |
-| `common.action.discardChanges` | Discard changes | n/a - prototype not supplied | BLOCKED |
-| `common.action.keepEditing` | Keep editing | n/a - prototype not supplied | BLOCKED |
-| `common.action.closePanel` | Close panel | n/a - prototype not supplied | BLOCKED |
-| `common.action.closeDialog` | Close dialog | n/a - prototype not supplied | BLOCKED |
-| `common.action.tryAgain` | Try again | n/a - prototype not supplied | BLOCKED |
-| `common.action.clearSearch` | Clear search | n/a - prototype not supplied | BLOCKED |
-| `common.search.placeholder` | Search… | n/a - prototype not supplied | BLOCKED |
-| `common.loading.label` | Loading… | n/a - prototype not supplied | BLOCKED |
-| `common.roadmap.badge` | Roadmap | n/a - prototype not supplied | BLOCKED |
-| `common.roadmap.title` | On the roadmap | n/a - prototype not supplied | BLOCKED |
-| `common.roadmap.body` | This part of Vectra isn’t available yet. It’s planned for a later release. | n/a - prototype not supplied | BLOCKED |
-| `common.error.title` | Something went wrong | n/a - prototype not supplied | BLOCKED |
-| `common.error.body` | We couldn’t load this. Check your connection and try again. | n/a - prototype not supplied | BLOCKED |
-| `common.items.count_one` | {count} item | n/a - prototype not supplied | BLOCKED |
-| `common.items.count_other` | {count} items | n/a - prototype not supplied | BLOCKED |
-| `common.pagination.showing` | Showing {count} of {total} | n/a - prototype not supplied | BLOCKED |
-| `risk.g.label` | Low | n/a - prototype not supplied | BLOCKED |
-| `risk.a.label` | Elevated | n/a - prototype not supplied | BLOCKED |
-| `risk.r.label` | Blocked | n/a - prototype not supplied | BLOCKED |
-| `risk.r.hint` | Over credit limit or payment history is poor. Dispatch is blocked. | n/a - prototype not supplied | BLOCKED |
-| `status.open` | Open | n/a - prototype not supplied | BLOCKED |
-| `status.assigned` | Assigned | n/a - prototype not supplied | BLOCKED |
-| `status.transit` | In transit | n/a - prototype not supplied | BLOCKED |
-| `status.exception` | Exception | n/a - prototype not supplied | BLOCKED |
-| `status.delivered` | Delivered | n/a - prototype not supplied | BLOCKED |
+| `a11y.meter.valueText` | {label}: {value} of {max} | - | MISSING IN PROTOTYPE |
+| `a11y.kbd.ctrl` | Ctrl | - | MISSING IN PROTOTYPE |
+| `a11y.kbd.cmd` | ⌘ | - | MISSING IN PROTOTYPE |
+| `common.action.saveChanges` | Save changes | - | MISSING IN PROTOTYPE |
+| `common.action.discardChanges` | Discard changes | - | MISSING IN PROTOTYPE |
+| `common.action.keepEditing` | Keep editing | - | MISSING IN PROTOTYPE |
+| `common.action.closePanel` | Close panel | - | MISSING IN PROTOTYPE |
+| `common.action.closeDialog` | Close dialog | - | MISSING IN PROTOTYPE |
+| `common.action.tryAgain` | Try again | - | MISSING IN PROTOTYPE |
+| `common.action.clearSearch` | Clear search | - | MISSING IN PROTOTYPE |
+| `common.search.placeholder` | Search… | - | MISSING IN PROTOTYPE |
+| `common.loading.label` | Loading… | - | MISSING IN PROTOTYPE |
+| `common.roadmap.badge` | Roadmap | Roadmap | MATCH |
+| `common.roadmap.title` | On the roadmap | On the roadmap | MATCH |
+| `common.roadmap.body` | This part of Vectra isn’t available yet. It’s planned for a later release. | - | MISSING IN PROTOTYPE |
+| `common.error.title` | Something went wrong | - | MISSING IN PROTOTYPE |
+| `common.error.body` | We couldn’t load this. Check your connection and try again. | - | MISSING IN PROTOTYPE |
+| `common.items.count_one` | {count} item | - | MISSING IN PROTOTYPE |
+| `common.items.count_other` | {count} items | - | MISSING IN PROTOTYPE |
+| `common.pagination.showing` | Showing {count} of {total} | - | MISSING IN PROTOTYPE |
+| `risk.g.label` | Low | - | MISSING IN PROTOTYPE |
+| `risk.a.label` | Elevated | - | MISSING IN PROTOTYPE |
+| `risk.r.label` | Blocked | Blocked | MATCH |
+| `risk.r.hint` | Over credit limit or payment history is poor. Dispatch is blocked. | - | MISSING IN PROTOTYPE |
+| `status.open` | Open | Open | MATCH |
+| `status.assigned` | Assigned | Assigned | MATCH |
+| `status.transit` | In transit | In transit | MATCH |
+| `status.exception` | Exception | Exception | MATCH |
+| `status.delivered` | Delivered | Delivered | MATCH |
+
+Counts: MATCH 8, DIFFERS 0, MISSING IN PROTOTYPE 21.
+
+#### Prototype-only strings (2451; consumer-phase work for 97.2+ namespaces, not seeded here)
+
+- Vectra
+- Fill every truck.
+- Move every load.
+- One platform for dispatchers, forwarders and delivery teams — built around unused capacity.
+- Marketplace
+- CMR Manager
+- Sign in
+- Welcome back. Pick up where your team left off.
+- Continue with Microsoft SSO
+- or with email
+- Work email
+- Password
+- Forgot?
+- Marketplace and CMR Manager work without an account. Sign in to book loads and keep history.
+- Carpatrans SRL · 4 workspaces
+- Search
+- Daniel Marin
+- Good morning, Daniel.
+- Where are we working today?
+- Press
+- Also in Vectra
+- Browse freight and free capacity on the network
+- Create and manage e-CMR consignment notes
+- Switch workspace
+- All workspaces
+- Roadmap preview
+- Search loads, clients, programs or run a command
+- Settings
+- New shipment
+- Saturday, 10 October · Dispatcher on duty: Laura Weber
+- Today
+- Commands
+- New load
+- Load queue
+- move
+- assign
+- open on map
+- Load
+- Lane
+- Client
+- ... 2411 more
+
+#### Contract change requests candidates
+
+Generic labels found in the prototype (not seeded): Confirm, Close.
+
 <!-- END GENERATED -->
 
 ## Checklist
 
 - [x] Delivery accent (oklch) vs white text contrast measured: light 4.99:1, dark 2.44:1 (see Measured ratios; source `contrast.generated.ts`)
 - [x] `--vx-accent-fg` choice per theme recorded: light `#FFFFFF` (4.99 to 5.02:1 on the accents), dark `#0E1726` (5.61 to 7.34:1); white fails on the lifted dark accents, so ink is used
-- [ ] `@keyframes vx*` names reconciled (BLOCKED: prototype not supplied)
-- [ ] Type sizes reconciled (BLOCKED: prototype not supplied)
-- [ ] Radii and shadows reconciled (BLOCKED: prototype not supplied)
-- [ ] Cancel/Save/Confirm usage in prototype recorded as contract change request (BLOCKED: prototype not supplied; do not seed)
-- [ ] Copy strings reconciled against the seeded en dictionary (BLOCKED: prototype not supplied)
+- [ ] `@keyframes vx*` names reconciled (difference 8 below; decision open)
+- [ ] Type sizes reconciled (difference 7 below; decision open)
+- [ ] Radii and shadows reconciled (differences 5 and 6 below; decision open)
+- [x] Cancel/Save/Confirm usage in prototype recorded as contract change request (bare "Confirm" on the rail intent card; see Contract change request candidates; not seeded)
+- [ ] Copy strings reconciled against the seeded en dictionary (difference 9 below; the generated Copy strings table lists each key)
 
 ## Manual prototype review (from pasted copy, 2026-10-11)
 
-The prototype was supplied as a pasted `Vectra.html` bundle (a Claude Design export: readable template plus base64 images and fonts). It is **not saved in this folder**: the bundle is mostly base64 and cannot be written from a chat paste. This review was done by hand against the pasted text. Until the file is saved as `Vectra.dc.html` here, the generated tables above stay BLOCKED and no token value has been changed. Save the export and rerun `node scripts/token-audit.mjs` for the measured pass.
+The prototype was supplied as a pasted `Vectra.html` bundle (a Claude Design export). On 2026-10-11 it was unbundled from the session transcript and saved here as `Vectra.dc.html` plus `assets/` (verbatim template; only the bundler's asset UUIDs were replaced by relative paths). The generated tables above now run against that file. The differences below are still **open decisions**; no token value was changed, so this audit stays RECONCILIATION PENDING.
 
 ### Matches (no action)
 

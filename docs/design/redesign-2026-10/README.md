@@ -3,18 +3,18 @@
 ## Source
 
 - Prototype: "Complete program redesign brief"
-- File: `Vectra.dc.html`
-- Date received: pending - not yet supplied (replace this line with the receive date in YYYY-MM-DD form)
+- File: `Vectra.dc.html` (Claude Design project f5eb8a3b-989b-4ed0-ab2d-5004ac5ffae2)
+- Date received: 2026-10-11
 
 ## How to open
 
-Open the `.html` file in a browser. It is a static reference, not part of any app build.
+Read `Vectra.dc.html` as text: it is the `<x-dc>` template (`sc-if`, `sc-for`, `sc-camel-on-*`, `style-hover`) plus the `Component` script with the mock data. Opening it in a browser needs `assets/support.js` (the DC runtime) and loads React from unpkg. It is a static reference, not part of any app build.
 
 ## Status of this folder
 
-- `Vectra.dc.html` is missing until the user supplies it.
-- `assets/` holds logos, illustrations, non-lucide icons and per-screen 1440px light/dark screenshots.
-- `TOKEN-AUDIT.md` reconciles the proposed token contract with the prototype values (currently BLOCKED).
+- `Vectra.dc.html` is the unbundled export: text is verbatim, only the bundler's asset UUIDs were replaced by relative paths.
+- `assets/` holds what the export embeds: `truck-hero.jpg`, `vectra-wordmark.png`, `support.js` (DC runtime), `leaflet/` (Leaflet 1.9.4 and its three images), `fonts/` (Geist and Geist Mono variable woff2 subsets) and `icons/` (lucide-static v0.294.0 SVGs, the same version as the repo's lucide-react). The icon file names are the exact lucide names the prototype uses.
+- `TOKEN-AUDIT.md` reconciles the proposed token contract with the prototype values (RECONCILIATION PENDING; open decisions are listed there).
 
 ## Rules
 
