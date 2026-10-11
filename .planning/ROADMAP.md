@@ -127,11 +127,11 @@ Plans:
 **Goal:** Nov AppShell s tremi layouti po `workspace.kind` (Dispatcher rail / Spedition topbar / Delivery dock), header (ws switcher, search, bell, avatar), Launch, Auth split-screen, Cmd-K palette in bližnjice. Backend: `workspaces.kind`, per-workspace modules, `GET /workspaces`.
 **Requirements**: SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06, SHELL-07, SHELL-08, SHELL-09, SHELL-10
 **Depends on:** Phase 97.1
-**Plans:** 1/13 plans executed
+**Plans:** 2/13 plans executed
 
 Plans:
 - [x] 97.2-01-PLAN.md — Backend: migration 092 (workspaces.kind + enabled_modules), workspaces domain, GET/POST /workspaces
-- [ ] 97.2-02-PLAN.md — Token deltas, Alt glyph in VxKbd, VxSheet bottom-sheet primitive, brand assets
+- [x] 97.2-02-PLAN.md — Token deltas, Alt glyph in VxKbd, VxSheet bottom-sheet primitive, brand assets
 - [ ] 97.2-03-PLAN.md — shell / launch / auth dictionaries and dictionary-key + hard-coded-English guards
 - [ ] 97.2-04-PLAN.md — VxMenu and VxCommandPalette primitives
 - [ ] 97.2-05-PLAN.md — Nav model, /w/[slug] URL helpers, shortcut resolver, Launch logic and workspace hooks
