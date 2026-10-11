@@ -4,7 +4,8 @@
 // apps on the same host for SSO), server-side session validation via /auth/me,
 // and route guards.
 
-export { AuthProvider, useAuth } from './AuthContext';
+export { AuthProvider, AuthError, useAuth } from './AuthContext';
+export { createSessionCacheBoundary, createSessionGuard, sessionIdentity } from './sessionCache';
 export type { AuthProviderProps } from './AuthContext';
 export { RequireAuth, RequireRole, RequireWorkspace } from './guards';
 export type {

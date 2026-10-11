@@ -20,6 +20,17 @@ interface AuthContextValue {
   logout: () => void;
 }
 
+/** Error thrown by login/signup. `message` is the API text (unchanged); `status` is the HTTP status. */
+export class AuthError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'AuthError';
+    this.status = status;
+  }
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const API_BASE =
@@ -71,6 +82,7 @@ export function AuthProvider({ children, onSession, onLogout }: AuthProviderProp
           clearSession();
           setUser(null);
           setToken(null);
+          onLogout?.();
         }
       } catch {
         // Network error — keep the optimistic session; don't log the user out.
@@ -93,8 +105,8 @@ export function AuthProvider({ children, onSession, onLogout }: AuthProviderProp
         body: JSON.stringify({ email, password }),
       });
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Login failed');
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new AuthError(err.error || 'Login failed', res.status);
       }
       const data = await res.json();
       setToken(data.token);
@@ -112,8 +124,8 @@ export function AuthProvider({ children, onSession, onLogout }: AuthProviderProp
       body: JSON.stringify(formData),
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Signup failed');
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new AuthError(err.error || 'Signup failed', res.status);
     }
   }, []);
 
