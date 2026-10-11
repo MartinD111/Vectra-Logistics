@@ -5,6 +5,7 @@ import { useTheme } from 'next-themes'
 import { VxButton, VxCard, VxKpiTile, VxMeter, VxRiskBadge, VxStatusPill, VxSwitch, VxTabs } from '@vectra/ui'
 import { WORKSPACES, type Ws } from './galleryData'
 import { PrimitivesShowcase } from './GalleryPrimitives'
+import { ShellPrimitivesSection } from './GalleryShell'
 import { ContrastSection, KeyframesSection, SectionHeading, TokenSwatches, TypeScaleSection } from './GalleryTokens'
 
 const MATRIX_PANELS = WORKSPACES.flatMap((ws) => [
@@ -93,6 +94,7 @@ export function Gallery() {
         <KeyframesSection />
         <ContrastSection />
         <PrimitivesShowcase />
+        <ShellPrimitivesSection />
         <MatrixSection />
       </main>
     </div>
