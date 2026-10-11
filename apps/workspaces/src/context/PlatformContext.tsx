@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
+import { parseWsPath } from '../lib/shell/wsPath';
 
 export type Platform = 'marketplace' | 'fleet' | 'routes' | 'workspace';
 
@@ -21,9 +22,10 @@ const PATHNAME_TO_PLATFORM: Record<string, Platform> = {
   '/workspaces':  'workspace',
 };
 
-function resolvePlatform(pathname: string): Platform | null {
+export function resolvePlatform(pathname: string): Platform | null {
+  const path = parseWsPath(pathname)?.rest ?? pathname;
   for (const [prefix, platform] of Object.entries(PATHNAME_TO_PLATFORM)) {
-    if (pathname === prefix || pathname.startsWith(`${prefix}/`)) return platform;
+    if (path === prefix || path.startsWith(`${prefix}/`)) return platform;
   }
   return null;
 }

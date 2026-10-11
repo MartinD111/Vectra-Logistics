@@ -7,9 +7,6 @@ import { FLAT_PREFIXES, STAY_FLAT } from './wsPath';
 const APP_DIR = path.resolve(__dirname, '..', '..', 'app');
 const WS_DIR = path.join(APP_DIR, 'w', '[slug]');
 
-/** Placeholder routes added by Task 2; exempt from the "must exist" direction in Task 1 only. */
-const PLACEHOLDERS_PENDING: readonly string[] = ['tower', 'pipeline', 'today'];
-
 const NON_ROUTE_LEFTOVERS = ['canvas-review-local', 'copilot-review-local', 'page-canvas-review-local', 'components'];
 
 const isGroup = (name: string) => /^\(.+\)$/.test(name);
@@ -32,7 +29,7 @@ test('route tree under w/[slug] matches FLAT_PREFIXES', () => {
   const segments = new Set(urlSegments(WS_DIR));
   const missingFromAllowlist = [...segments].filter((s) => !FLAT_PREFIXES.includes(s));
   assert.deepEqual(missingFromAllowlist, []);
-  const missingFromTree = FLAT_PREFIXES.filter((p) => !segments.has(p) && !PLACEHOLDERS_PENDING.includes(p));
+  const missingFromTree = FLAT_PREFIXES.filter((p) => !segments.has(p));
   assert.deepEqual(missingFromTree, []);
 });
 
@@ -44,9 +41,8 @@ test('no former flat route directory keeps a page or route handler', () => {
   }
 });
 
-test('placeholder pages exist once added', () => {
-  for (const name of PLACEHOLDERS_PENDING) {
-    const page = path.join(WS_DIR, name, 'page.tsx');
-    if (existsSync(path.join(WS_DIR, name))) assert.ok(existsSync(page), name);
+test('placeholder pages exist', () => {
+  for (const name of ['tower', 'pipeline', 'today']) {
+    assert.ok(existsSync(path.join(WS_DIR, name, 'page.tsx')), name);
   }
 });
