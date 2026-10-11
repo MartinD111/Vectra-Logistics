@@ -10,13 +10,13 @@ Ta dokument ohrani v15 faze 93–97 in doda produkcijsko pripravo v16 faze 98–
 |---|---|---|
 | global 93 | Izvedeno; zgodovinski verification passed | Aktualna ponovna verifikacija provider transporta/ranking pogodbe in migracijskega ledgerja |
 | global 94 | Implementirano delno; NI verified complete | Končni verification manjka; 6/6 UAT pending; audit razkrije vrzeli pri start/accept/invariant |
-| global 94.1 | Načrtovano; naslednja prioriteta | Tenant/webhook/credit/assignment varnostna osnova |
+| global 94.1 | Implementacija prisotna; končna verifikacija čaka človeške UAT/provider dokaze | Tenant/webhook/credit/assignment varnostna osnova; Marketplace ponudbeni tok je po odločitvi uporabnika prestavljen v fazo 100 |
 | global 95–97 | Ohranjeno; deloma že prisotna koda, brez fazne verifikacije | Reconcile pred implementacijo; napredna avtomatizacija ni predpogoj ročnemu operativnemu GA |
 | WS-01 | 4/4 planov izvedenih; human_needed | Autosave browser HUMAN-UAT |
 | WS-02..05 | Deloma implementirano; odprta fazna verifikacija | Primerjati obstoječo kodo in artefakte; ne ponavljati že izvedenega |
 | global 98–111 | Načrtovano | Persona operativni tokovi, integracije, UX, release dokazi |
 
-**Izvajanje:** `94.1 → 98 → 99 → 100 → 102 → 101 → 103 → 104 → 105 → 106 → 107 → 108 → 109 → 110 → 111`.
+**Izvajanje:** `94.1 → 97.1 → 97.2 → 97.3 → 97.4 → 97.5 → 97.6 → 97.7 → 97.8 → 97.9 → 97.10 → 97.11 → 97.12 → 97.13 → 98 → 99 → 100 → 102 → 101 → 103 → 104 → 105 → 106 → 107 → 108 → 109 → 110 → 111`.
 
 Faza102 pripravi trajni POD/document contract pred zaključkom Delivery faze101; številke ostanejo stabilne, odvisnosti določajo izvajanje.
 
@@ -54,12 +54,12 @@ This roadmap outlines the phases to build the Automated Load Tendering Waterfall
 **Success Criteria:**
 1. Tenant admin ne prebere tujega workspace; demoted/deleted uporabnik izgubi veljavne pravice tudi z obstoječim tokenom.
 2. Neveljaven/prazen/replayed podpis in company UUID na vseh telematics/webhook vstopih vrneta 401/403 brez DB poslovnih sprememb; tenant se določi iz preverjene connection/device vezi.
-3. Quick Assign posodobi točno izbrani persisted load; manjkajoči load ID ne vrne lažnega uspeha. Vse assignment/accept poti uporabijo isti backend credit guard, tudi overdue politiko.
+3. Quick Assign posodobi točno izbrani persisted load; manjkajoči load ID ne vrne lažnega uspeha. Vse CRM-povezane assignment/accept poti uporabijo isti backend credit guard, vključno s politiko za overdue račune.
 4. Dva sočasna waterfall starta ter accept/timeout/crash ne podvojijo aktivne ponudbe/award; load, tender in event so atomarni.
 5. CMR company switch/logout ne razkrije starih lokalnih podatkov ali PDFjev; obstoječi lokalni podatki imajo varno migracijsko politiko.
 6. Negativni testi z dvema pravima tenantoma in realen PostgreSQL concurrency test dokažejo zgornje kriterije. Source-string/mock testi so dopolnilo.
 7. Missing/invalid capacity leg ne dovoli pretežke pošiljke ali veljavne avtomatske dodelitve; regression pokrije reproducirani Python50t primer.
-8. Legacy marketplace assignment preveri tenant ownership izbranega vozila in atomarno zapiše assignment/vehicle vez; tuje vozilo ali vmesna napaka ne pustita napol dodeljenega tovora.
+8. Legacy Marketplace assignment preveri ownership vozila/voznika in atomarno zapiše assignment/event; cross-company dostop zahteva točno potrjeno bookings vrstico. Obstoječi `/book` je fail-closed brez sprejete ponudbe; quote/acceptance ter cenovni in provizijski snapshot se izvedejo v fazi 100.
 **Entry point:** [94.1 context](phases/94.1-production-safety-baseline/94.1-CONTEXT.md).
 
 ## Phase 95: Tendering Intelligence, Semaphores & Edge-cases
@@ -94,6 +94,166 @@ This roadmap outlines the phases to build the Automated Load Tendering Waterfall
 ## Completed Phases
 - **Phase 93: Tendering Schema, Ranking Config & Bridge** (Completed 2026-09-29) — Added EDI 204/990 correlation columns, weight preset normalization, synchronous outbound EDI 204 trigger, resilient error handling, email fallback, and dispatcher UI components.
 
+## UI Redesign (vstavljen pred fazo 98)
+
+Vir resnice za videz: `docs/design/redesign-2026-10/Vectra.dc.html` (prototip "Complete program redesign brief"). Odločitve: light 1:1 + dark iz tokenov; angleška besedila prek i18n; CRM drawer + "Open full page"; zasloni brez backenda najprej UI z Roadmap/empty-state. Po zaključku je treba revidirati `98-UI-SPEC.md` in WS-01 `01-UI-SPEC.md` na novi dizajn.
+
+### Phase 97.1: UI Redesign: Design foundation (tokens, Geist, @vectra/ui vx primitives, i18n layer, prototype reference) (INSERTED)
+
+**Goal:** Tokeni iz prototipa (ink #0E1726, canvas #F5F6F8, ws akcenti oklch 245/295/40, status ST, risk g/a/r), Geist + Geist Mono, keyframes vx*, primitivi v `packages/ui/src/vx/`, i18n sloj (`en` 1:1), assets in referenca prototipa v repo; dark varianta iz tokenov.
+**Requirements**: VX-TOK, VX-TW, VX-FONT, VX-MOTION, VX-PRIM, VX-I18N, VX-A11Y, VX-DARK, VX-REF, VX-GAL, VX-GUARD (working IDs from 97.1-RESEARCH.md)
+**Depends on:** Phase 94.1
+**Plans:** 14/15 plans executed
+
+Plans:
+- [x] 97.1-01-PLAN.md — Prototype hand-off checkpoint, package legitimacy gate, install geist and culori (exact pins)
+- [x] 97.1-02-PLAN.md — Test runner extended to packages/ui and .test.tsx, vx/cn and vx/styles, docs/design reference scaffold
+- [x] 97.1-03-PLAN.md — tokens.css (light, dark, three data-ws accents, ST, risk, keyframes, reduced motion) with structural test
+- [x] 97.1-04-PLAN.md — Typed i18n layer, label-specificity guards, VxI18nProvider mounted in both provider trees
+- [x] 97.1-05-PLAN.md — Pure a11y logic (roving tabindex, focus-trap math, risk tier, scroll lock, Kbd platform)
+- [x] 97.1-06-PLAN.md — Geist Sans and Mono replace Inter in the three root layouts, transpilePackages, three-app build gate
+- [x] 97.1-07-PLAN.md — culori token resolver, generated sRGB fallback block and contrast data, bounded WCAG AA tuning
+- [x] 97.1-08-PLAN.md — Shared Tailwind preset (vx colours, fonts, sizes, radii, shadows, keyframes), workspaces switched to preset
+- [x] 97.1-09-PLAN.md — tokens.css imported first in all three globals.css, font smoothing, three-app build gate with bundle check
+- [x] 97.1-10-PLAN.md — Display primitives: VxBadge, VxStatusPill, VxRiskBadge, VxMeter, VxKbd, VxAvatar, VxSkeleton, VxCard, VxKpiTile
+- [x] 97.1-11-PLAN.md — Control primitives: VxTooltip, VxButton, VxIconButton, VxInput, VxSearchInput, VxSelect, VxSwitch, VxTabs
+- [x] 97.1-12-PLAN.md — Overlays and wiring: VxDrawer, VxDialog (required labels), VxEmptyState, vx barrel and @vectra/ui re-export
+- [x] 97.1-13-PLAN.md — Guards: dictionary-key and hard-coded-English AST scans, source hygiene rules, @ts-expect-error contracts, typecheck:ui
+- [x] 97.1-14-PLAN.md — Dev gallery /dev/vx (production 404 gate, swatches, type scale, keyframes, contrast table, primitives, theme x accent matrix)
+- [ ] 97.1-15-PLAN.md — TOKEN-AUDIT reconciliation (may end BLOCKED), VX-REF smoke, final gates incl. production /dev/vx 404, human review
+
+### Phase 97.2: UI Redesign: App shell, Auth, Launch and Cmd-K palette (workspace kind + list API) (INSERTED)
+
+**Goal:** Nov AppShell s tremi layouti po `workspace.kind` (Dispatcher rail / Spedition topbar / Delivery dock), header (ws switcher, search, bell, avatar), Launch, Auth split-screen, Cmd-K palette in bližnjice. Backend: `workspaces.kind`, per-workspace modules, `GET /workspaces`.
+**Requirements**: SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06, SHELL-07, SHELL-08, SHELL-09, SHELL-10
+**Depends on:** Phase 97.1
+**Plans:** 13 plans
+
+Plans:
+- [ ] 97.2-01-PLAN.md — Backend: migration 092 (workspaces.kind + enabled_modules), workspaces domain, GET/POST /workspaces
+- [ ] 97.2-02-PLAN.md — Token deltas, Alt glyph in VxKbd, VxSheet bottom-sheet primitive, brand assets
+- [ ] 97.2-03-PLAN.md — shell / launch / auth dictionaries and dictionary-key + hard-coded-English guards
+- [ ] 97.2-04-PLAN.md — VxMenu and VxCommandPalette primitives
+- [ ] 97.2-05-PLAN.md — Nav model, /w/[slug] URL helpers, shortcut resolver, Launch logic and workspace hooks
+- [ ] 97.2-06-PLAN.md — Shared shell header (workspace switcher, search trigger, bell, avatar menu)
+- [ ] 97.2-07-PLAN.md — Dispatcher rail, Spedition topbar, Delivery dock and mobile bottom dock
+- [ ] 97.2-08-PLAN.md — Auth split-screen over the existing login/signup flows
+- [ ] 97.2-09-PLAN.md — Kind-driven AppShell, PublicFrame and removal of the legacy chrome
+- [ ] 97.2-10-PLAN.md — Launch screen at / with three kind tiles and create-on-open
+- [ ] 97.2-11-PLAN.md — Cmd-K palette container, NewProjectDialog and global shortcuts wiring
+- [ ] 97.2-12-PLAN.md — /w/[slug] route tree, slug resolution, Roadmap placeholders and flat-path redirects
+- [ ] 97.2-13-PLAN.md — Requirements/validation docs, dev gallery, full automated gate and manual UAT
+
+### Phase 97.3: UI Redesign: Dispatch Today (KPIs, load queue, needs attention, LTL card, tender funnel) (INSERTED)
+
+**Goal:** Today zaslon 1:1: KPI tiles, Load queue (J/K/A/Enter), Needs attention, LTL kartica, Tender funnel. Backend: agregacija `GET /fleet/dispatch/today`, status mapping open/assigned/transit/exception, ldm/weight/fill na loadu.
+**Requirements**: TBD
+**Depends on:** Phase 97.2
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.3 to break down)
+
+### Phase 97.4: UI Redesign: Control tower map (live loads, load detail, credit block, LTL match) (INSERTED)
+
+**Goal:** Control tower z Leaflet mapo, Live loads panel s filtri, load detail (timeline, capacity, LTL match, credit block, exception akcije). Credit block le prikazuje obstoječi 403 — brez druge enforcement poti.
+**Requirements**: TBD
+**Depends on:** Phase 97.3
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.4 to break down)
+
+### Phase 97.5: UI Redesign: CRM clients list and risk drawer (DSO, last email, open loads, emails fix) (INSERTED)
+
+**Goal:** CRM seznam + statistike + filtri + drawer s semaforjem (Overview/Emails/Loads) + "Open full page" (`/clients/[id]`, nov zavihek); Excel import reuse. Backend: DSO, last_email_at, open_loads, risk_tier g/a/r, popravek emails stub-a, client loads endpoint.
+**Requirements**: TBD
+**Depends on:** Phase 97.2
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.5 to break down)
+
+### Phase 97.6: UI Redesign: Fleet vehicles and drivers (telematics merge, health) (INSERTED)
+
+**Goal:** My Fleet: Vehicles (fuel/health/DTC/service) in Drivers (drive time, score) iz merge `/fleet/vehicles` + telematike; izpeljan health %.
+**Requirements**: TBD
+**Depends on:** Phase 97.2
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.6 to break down)
+
+### Phase 97.7: UI Redesign: Settings (General, Modules, Team invites and roles, Integrations) (INSERTED)
+
+**Goal:** Settings tabs General/Modules/Team/Integrations. Backend: locale/currency, per-workspace module toggle, email invite flow; vloge usklajene s fazo 98 permissions.
+**Requirements**: TBD
+**Depends on:** Phase 97.2
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.7 to break down)
+
+### Phase 97.8: UI Redesign: Programs AI chat builder (INSERTED)
+
+**Goal:** Programs start + chat build view (preview/code, desktop/mobile, izbira bloka) nad obstoječim MiniProgramBuilder runtime + aiPatch.
+**Requirements**: TBD
+**Depends on:** Phase 97.2
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.8 to break down)
+
+### Phase 97.9: UI Redesign: Automations step builder (extended triggers, logic, actions, on-off) (INSERTED)
+
+**Goal:** Automations vertikalni step builder + palette + test run + on/off. Backend: triggers schedule/EDI 214, logic filter/delay/paths, actions outlook.send/record.update/cmr.create/spot.publish/program.run, status toggle.
+**Requirements**: TBD
+**Depends on:** Phase 97.2
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.9 to break down)
+
+### Phase 97.10: UI Redesign: Projects and pages restyle (INSERTED)
+
+**Goal:** Restyle projektnih strani (tree, todo, Table/Board view, slash meni z Vectra bloki) v prototipov videz.
+**Requirements**: TBD
+**Depends on:** Phase 97.2
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.10 to break down)
+
+### Phase 97.11: UI Redesign: Spedition pipeline (modes, stages, required documents) (INSERTED)
+
+**Goal:** Spedition pipeline po modih (Container/Car/Animal/Air) s stolpci Inquiry→Delivered in obveznimi dokumenti. Backend: shipment mode/stage + matrika obveznih dokumentov.
+**Requirements**: TBD
+**Depends on:** Phase 97.2
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.11 to break down)
+
+### Phase 97.12: UI Redesign: Rail terminal (trains, wagons, AI intent, rules, CIM-CUV docs) (INSERTED)
+
+**Goal:** Rail terminal: vlaki, consist vagonov, AI intent + potrditev, rules (learned/draft), CIM/CUV/CIT obrazci. Backend: rail_trains, razširjeni rail_wagons, rail_rules, PDF dokumenti.
+**Requirements**: TBD
+**Depends on:** Phase 97.11
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.12 to break down)
+
+### Phase 97.13: UI Redesign: Delivery roadmap preview, Microsoft SSO login and global search (INSERTED)
+
+**Goal:** Delivery day planner kot "Roadmap preview" (lanes, stops, POD), Microsoft SSO prijava (Entra OIDC), `GET /search` za Cmd-K.
+**Requirements**: TBD
+**Depends on:** Phase 97.2
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.13 to break down)
+
 ## Produkcijska priprava v16.0 (predlagan milestone, še ni izveden)
 
 Vse faze spodaj imajo status **planned**. Pred vsakim execute nastanejo spec/context, načrt z nalogami in fazni verification kriteriji. Audit ne pomeni implementacije.
@@ -106,6 +266,19 @@ Vse faze spodaj imajo status **planned**. Pred vsakim execute nastanejo spec/con
 **Deliverables:** persona/capability matrika; shranjena izbira pogleda; pravilni preseti/zbirke; server enforcement; primeren home in navigacija za vsako vlogo; cross-app linki.
 **Success Criteria:** Svež tenant pride do Dispatch; driver vidi le svoje naloge; finance lahko odobri dovoljene račune, viewer ne more mutirati; direct URL/API ne obide pravic; mobile ponudi vse dovoljene ključne module. Izbira pogleda ne ustvari podvojene baze/workspace za isto podjetje.
 Verify/reset mail je dejansko dostavljen prek konfiguriranega providerja; enkratni token je porabljen atomarno, password reset prekliče stare pravice in ne razkrije obstoja tujih računov.
+Plans:
+**Wave 1**
+
+- [ ] 98-01-PLAN.md — Dodeljene vloge in strežniška matrika pravic
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 98-02-PLAN.md — Tip podjetja, preseti in začetna nastavitev
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 98-03-PLAN.md — Shranjeni dovoljeni pogled in skupna navigacija
+- [ ] 98-04-PLAN.md — Dostava verifikacijske in ponastavitvene pošte
 
 ## Phase 99: Dispatcher Operational Vertical Slice
 
@@ -120,8 +293,8 @@ Verify/reset mail je dejansko dostavljen prek konfiguriranega providerja; enkrat
 **Goal:** Logist iz naročila in prilog pripravi preverjeno pošiljko ter jo preda dispečerju.
 **Requirements:** `LOG-01`, `CRM-01`.
 **Depends on:** 98, osnovni load contract iz 99.
-**Deliverables:** order/intake queue; stranke/ponudbe/cene; uvoz z row feedback/duplicate politiko; timeline/email list; dokumenti in jasen handoff.
-**Success Criteria:** API za email history vrne shranjene email zapise; failed sync se razlikuje od »ni emailov«; napaka uvoza ne prikrije uspešnih vrstic; stranka/projekt/kredit so pravilni; logist opravi tok brez sestavljanja mini programa kot predpogoja.
+**Deliverables:** order/intake queue; stranke/ponudbe/cene; uvoz z row feedback/duplicate politiko; timeline/email list; dokumenti in jasen handoff; Marketplace quote/acceptance flow, ki ob sprejemu zapiše `agreed_price` iz ponudbe in `commission_fee` iz vidnega centralno nastavljenega pravila kot booking snapshot.
+**Success Criteria:** API za email history vrne shranjene email zapise; failed sync se razlikuje od »ni emailov«; napaka uvoza ne prikrije uspešnih vrstic; stranka/projekt/kredit so pravilni; logist opravi tok brez sestavljanja mini programa kot predpogoja; sprejeta ponudba ustvari eno trajno booking vrstico s preglednimi cenovnimi/provizijskimi vrednostmi, ki omogoča preverjeno cross-company dodelitev.
 
 ## Phase 101: Vectra Delivery & Driver Mobile MVP
 
