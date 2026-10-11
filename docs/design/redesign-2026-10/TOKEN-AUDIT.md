@@ -521,6 +521,11 @@ The prototype was supplied as a pasted `Vectra.html` bundle (a Claude Design exp
    - Open status: prototype "Unassigned"; seeded "Open".
    - Risk-block hint: prototype "New loads can't be assigned. Dispatchers see this client as blocked until finance raises the limit or invoices are paid."; seeded `risk.r.hint` is different wording.
 
+### Decisions (phase 97.2)
+
+- **Difference 5 (radii):** resolved by adding `--vx-r-xl: 20px` (theme-independent, `rounded-vx-xl`), introduced by phase 97.2 (UI-SPEC Open Item 5). `--vx-r-lg` stays 14px.
+- **Keyframes:** phase 97.2 adds `vxSheetUp` (`animate-vx-sheet-up`, 240ms) for the mobile bottom sheet. The launch-screen keyframes `vxLogo`, `vxSweep`, `vxGlow` live in the page-scoped `launch.css`, not in the contract tokens.
+
 ### Contract change request candidates
 
 - "Confirm" is used as a bare button label on the rail intent card (next to "Change"). Per the label-specificity guard it should become "Confirm dispatch" (or similar) when that card is built.

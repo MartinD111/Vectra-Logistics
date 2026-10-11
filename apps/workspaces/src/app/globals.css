@@ -1,4 +1,8 @@
 @import '@vectra/ui/src/vx/tokens.css';
+@import '../components/shell/shell.css';
+@import '../components/shell/shellNav.css';
+@import '../components/launch/launch.css';
+@import '../components/auth/auth.css';
 
 @tailwind base;
 @tailwind components;

@@ -21,8 +21,8 @@ const BEGIN_MARKER = 'BEGIN GENERATED FALLBACK';
 const END_MARKER = 'END GENERATED FALLBACK';
 
 // Radii are theme-independent, so they are declared once (light context) and not repeated under .dark.
-// This exemption must not grow silently: the test below pins it to exactly these four names.
-const LIGHT_ONLY_TOKENS = ['r-sm', 'r-md', 'r-lg', 'r-full'];
+// This exemption must not grow silently: the test below pins it to exactly these five names.
+const LIGHT_ONLY_TOKENS = ['r-sm', 'r-md', 'r-lg', 'r-xl', 'r-full'];
 
 const STATUS_KEYS = ['open', 'assigned', 'transit', 'exception', 'delivered'];
 const RISK_KEYS = ['g', 'a', 'r'];
@@ -30,12 +30,12 @@ const RISK_KEYS = ['g', 'a', 'r'];
 const REQUIRED_TOKENS: string[] = [
   'canvas', 'surface', 'surface-2', 'ink', 'ink-2', 'ink-3', 'line', 'line-strong',
   'danger', 'danger-fg', 'scrim', 'accent', 'accent-fg', 'accent-soft',
-  'r-sm', 'r-md', 'r-lg', 'r-full', 'sh-1', 'sh-2',
+  'r-sm', 'r-md', 'r-lg', 'r-xl', 'r-full', 'sh-1', 'sh-2',
   ...STATUS_KEYS.flatMap((k) => [`st-${k}-fg`, `st-${k}-bg`, `st-${k}-dot`]),
   ...RISK_KEYS.flatMap((k) => [`risk-${k}-fg`, `risk-${k}-bg`, `risk-${k}-dot`]),
 ];
 
-const EXPECTED_KEYFRAMES = ['vxFadeIn', 'vxSlideUp', 'vxSlideInRight', 'vxScaleIn', 'vxPulse', 'vxShimmer', 'vxSpin'];
+const EXPECTED_KEYFRAMES = ['vxFadeIn', 'vxSlideUp', 'vxSlideInRight', 'vxScaleIn', 'vxPulse', 'vxShimmer', 'vxSpin', 'vxSheetUp'];
 
 function loadCss(): string {
   return readFileSync(path.join(__dirname, 'tokens.css'), 'utf8');
@@ -112,8 +112,8 @@ const declaredNames = (rules: Rule[]): Set<string> =>
 const valueOf = (rules: Rule[], name: string): string | undefined =>
   rules.flatMap((r) => declarations(r)).find((d) => d.name === name)?.value;
 
-test('the light-only exemption list contains exactly the four radius tokens', () => {
-  assert.deepEqual([...LIGHT_ONLY_TOKENS].sort(), ['r-full', 'r-lg', 'r-md', 'r-sm']);
+test('the light-only exemption list contains exactly the five radius tokens', () => {
+  assert.deepEqual([...LIGHT_ONLY_TOKENS].sort(), ['r-full', 'r-lg', 'r-md', 'r-sm', 'r-xl']);
 });
 
 test('every required token is declared in the light context', () => {
@@ -179,7 +179,7 @@ test('the file contains no @layer, @apply, @tailwind or theme( usage outside com
   }
 });
 
-test('the set of keyframes is exactly the seven vx animations', () => {
+test('the set of keyframes is exactly the eight vx animations', () => {
   const names = [...stripComments(loadCss()).matchAll(/@keyframes\s+(\w+)/g)].map((m) => m[1]);
   assert.deepEqual([...names].sort(), [...EXPECTED_KEYFRAMES].sort());
 });

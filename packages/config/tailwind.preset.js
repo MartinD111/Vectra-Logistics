@@ -64,6 +64,7 @@ module.exports = {
         'vx-sm': 'var(--vx-r-sm)',
         'vx-md': 'var(--vx-r-md)',
         'vx-lg': 'var(--vx-r-lg)',
+        'vx-xl': 'var(--vx-r-xl)',
         'vx-full': 'var(--vx-r-full)',
       },
       boxShadow: {
@@ -79,6 +80,7 @@ module.exports = {
         'vx-slide-up': 'vxSlideUp 200ms ' + VX_EASE + ' both',
         'vx-slide-in-right': 'vxSlideInRight 240ms ' + VX_EASE + ' both',
         'vx-scale-in': 'vxScaleIn 180ms ' + VX_EASE + ' both',
+        'vx-sheet-up': 'vxSheetUp 240ms ' + VX_EASE + ' both',
         'vx-pulse': 'vxPulse 1.6s ease-in-out infinite',
         'vx-shimmer': 'vxShimmer 1.4s linear infinite',
         'vx-spin': 'vxSpin 0.8s linear infinite',
@@ -115,6 +117,10 @@ module.exports = {
         vxShimmer: {
           '0%': { backgroundPosition: '200% 0' },
           '100%': { backgroundPosition: '-200% 0' },
+        },
+        vxSheetUp: {
+          '0%': { transform: 'translateY(100%)' },
+          '100%': { transform: 'translateY(0)' },
         },
         vxSpin: {
           '0%': { transform: 'rotate(0deg)' },

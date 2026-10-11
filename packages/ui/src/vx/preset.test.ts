@@ -97,6 +97,7 @@ test('borderRadius and boxShadow map the vx radius and shadow tokens.', () => {
   assert.strictEqual(ext.borderRadius['vx-sm'], 'var(--vx-r-sm)');
   assert.strictEqual(ext.borderRadius['vx-md'], 'var(--vx-r-md)');
   assert.strictEqual(ext.borderRadius['vx-lg'], 'var(--vx-r-lg)');
+  assert.strictEqual(ext.borderRadius['vx-xl'], 'var(--vx-r-xl)');
   assert.strictEqual(ext.borderRadius['vx-full'], 'var(--vx-r-full)');
   assert.strictEqual(ext.boxShadow['vx-1'], 'var(--vx-sh-1)');
   assert.strictEqual(ext.boxShadow['vx-2'], 'var(--vx-sh-2)');
@@ -105,11 +106,11 @@ test('borderRadius and boxShadow map the vx radius and shadow tokens.', () => {
 test('vx keyframe names in the preset equal the @keyframes names in tokens.css.', () => {
   const presetNames = Object.keys(preset.theme.extend.keyframes).filter((n) => n.startsWith('vx')).sort();
   const cssNames = [...tokensCss.matchAll(/@keyframes\s+(vx[A-Za-z0-9]+)/g)].map((m) => m[1]).sort();
-  assert.equal(cssNames.length, 7);
+  assert.equal(cssNames.length, 8);
   assert.deepStrictEqual(presetNames, cssNames);
 });
 
-test('the animation map has seven animate-vx utilities with the UI-SPEC durations.', () => {
+test('the animation map has eight animate-vx utilities with the UI-SPEC durations.', () => {
   const anim = preset.theme.extend.animation;
   const keyframes = preset.theme.extend.keyframes;
   const expected: Record<string, string> = {
@@ -120,6 +121,7 @@ test('the animation map has seven animate-vx utilities with the UI-SPEC duration
     'vx-pulse': 'vxPulse 1.6s ease-in-out infinite',
     'vx-shimmer': 'vxShimmer 1.4s linear infinite',
     'vx-spin': 'vxSpin 0.8s linear infinite',
+    'vx-sheet-up': 'vxSheetUp 240ms ' + ease + ' both',
   };
   const vxKeys = Object.keys(anim).filter((k) => k.startsWith('vx-')).sort();
   assert.deepStrictEqual(vxKeys, Object.keys(expected).sort());

@@ -29,6 +29,7 @@
   --vx-r-sm: 6px; /* PROPOSED - verify vs prototype */
   --vx-r-md: 10px; /* PROPOSED - verify vs prototype */
   --vx-r-lg: 14px; /* PROPOSED - verify vs prototype */
+  --vx-r-xl: 20px; /* phase 97.2: sheet and modal radius */
   --vx-r-full: 9999px;
   --vx-sh-1: 0 1px 2px rgb(14 23 38 / 6%); /* PROPOSED - verify vs prototype */
   --vx-sh-2: 0 12px 32px rgb(14 23 38 / 14%); /* PROPOSED - verify vs prototype */
@@ -169,6 +170,10 @@
 @keyframes vxShimmer {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
+}
+@keyframes vxSheetUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
 }
 @keyframes vxSpin {
   from { transform: rotate(0deg); }

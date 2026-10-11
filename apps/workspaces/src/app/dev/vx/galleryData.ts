@@ -45,6 +45,7 @@ export const KEYFRAMES: { name: string; className: string }[] = [
   { name: 'vxPulse', className: 'animate-vx-pulse' },
   { name: 'vxShimmer', className: 'animate-vx-shimmer' },
   { name: 'vxSpin', className: 'animate-vx-spin' },
+  { name: 'vxSheetUp', className: 'animate-vx-sheet-up' },
 ]
 
 export const WORKSPACES = ['dispatcher', 'spedition', 'delivery'] as const
