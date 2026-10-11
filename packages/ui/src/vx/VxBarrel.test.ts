@@ -10,10 +10,11 @@ const INVENTORY = [
   'VxButton', 'VxIconButton', 'VxInput', 'VxSearchInput', 'VxSelect', 'VxSwitch', 'VxTabs',
   'VxBadge', 'VxStatusPill', 'VxRiskBadge', 'VxMeter', 'VxCard', 'VxKpiTile', 'VxDrawer',
   'VxDialog', 'VxTooltip', 'VxKbd', 'VxAvatar', 'VxEmptyState', 'VxSkeleton', 'VxSheet',
+  'VxMenu', 'VxCommandPalette',
 ];
 
-test('the vx barrel exports all 21 inventory components', () => {
-  assert.equal(INVENTORY.length, 21);
+test('the vx barrel exports all 23 inventory components', () => {
+  assert.equal(INVENTORY.length, 23);
   for (const name of INVENTORY) {
     const kind = typeof barrel[name];
     assert.ok(kind === 'function' || kind === 'object', `${name} is ${kind}`);
