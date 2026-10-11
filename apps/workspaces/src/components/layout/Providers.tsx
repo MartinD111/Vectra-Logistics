@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { VxI18nProvider } from '@vectra/ui';
 import { AuthProvider } from '@/context/AuthContext';
 import { PlatformProvider } from '@/context/PlatformContext';
+import { ShellOverlaysProvider } from '@/lib/shell/ShellOverlaysContext';
+import { ShellPalette } from '@/components/shell/ShellPalette';
 
 function makeQueryClient() {
   return new QueryClient({
@@ -29,7 +31,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <PlatformProvider>
-            <VxI18nProvider locale="en">{children}</VxI18nProvider>
+            <VxI18nProvider locale="en">
+              <ShellOverlaysProvider>
+                {children}
+                <ShellPalette />
+              </ShellOverlaysProvider>
+            </VxI18nProvider>
           </PlatformProvider>
         </AuthProvider>
       </QueryClientProvider>
