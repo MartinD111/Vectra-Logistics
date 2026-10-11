@@ -41,7 +41,10 @@ export function useUpdateBranding(workspaceId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (patch: BrandingUpdate) => tenantWorkspaceApi.updateBranding(workspaceId, patch),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.current }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.current });
+      qc.invalidateQueries({ queryKey: ['workspaces'] });
+    },
   });
 }
 
@@ -49,7 +52,10 @@ export function useApplyPresets(workspaceId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (presetIds: string[]) => tenantWorkspaceApi.applyPresets(workspaceId, presetIds),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.current }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.current });
+      qc.invalidateQueries({ queryKey: ['workspaces'] });
+    },
   });
 }
 
@@ -57,6 +63,9 @@ export function useRemovePreset(workspaceId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (presetId: string) => tenantWorkspaceApi.removePreset(workspaceId, presetId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.current }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.current });
+      qc.invalidateQueries({ queryKey: ['workspaces'] });
+    },
   });
 }

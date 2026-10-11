@@ -13,6 +13,8 @@ export interface WorkspacePreset {
   is_system_seed: boolean;
 }
 
+export type WorkspaceKind = 'dispatcher' | 'spedition' | 'delivery';
+
 export interface Workspace {
   id: string;
   company_id: string;
@@ -23,11 +25,26 @@ export interface Workspace {
   accent_color: string | null;
   header_title: string | null;
   theme: Record<string, unknown>;
+  kind: WorkspaceKind;
+  enabled_modules: string[];
 }
 
 export interface WorkspaceWithPresets extends Workspace {
   presets: WorkspacePreset[];
+}
+
+/** Row returned by GET /api/v1/workspaces (one per kind per company). */
+export interface WorkspaceListItem {
+  id: string;
+  slug: string;
+  name: string;
+  kind: WorkspaceKind;
   enabled_modules: string[];
+  logo_url: string | null;
+  primary_color: string | null;
+  accent_color: string | null;
+  header_title: string | null;
+  created_at: string;
 }
 
 export interface BrandingUpdate {
@@ -42,6 +59,12 @@ export interface BrandingUpdate {
 const BASE = '/api/v1/workspaces';
 
 export const tenantWorkspaceApi = {
+  list: () =>
+    apiFetch<{ workspaces: WorkspaceListItem[] }>(BASE).then((r) => r.workspaces),
+
+  createKind: (kind: WorkspaceKind) =>
+    apiFetch<{ workspace: WorkspaceListItem; created: boolean }>(BASE, 'POST', { kind }),
+
   listPresets: () =>
     apiFetch<{ presets: WorkspacePreset[] }>(`${BASE}/presets`).then((r) => r.presets),
 
