@@ -1,87 +1,290 @@
 'use client';
 
-import { Briefcase, Store, FileText, ArrowRight } from 'lucide-react';
-import { crossAppUrl } from '@vectra/ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useTheme } from 'next-themes';
+import { ArrowUpRight, FileText, Search, Store } from 'lucide-react';
+import {
+  VxButton,
+  VxDialog,
+  VxEmptyState,
+  VxKbd,
+  VxSkeleton,
+  crossAppUrl,
+  useT,
+} from '@vectra/ui';
+import { AvatarMenu } from '../components/shell/AvatarMenu';
+import { LaunchTile } from '../components/launch/LaunchTile';
+import { useAuth } from '../context/AuthContext';
+import type { WorkspaceKind } from '../lib/api/tenantWorkspace.api';
+import { useCreateWorkspaceKind, useWorkspaceBySlug } from '../lib/hooks/useWorkspaces';
+import { dayPart, firstNameFor, greetingKey } from '../lib/shell/greeting';
+import {
+  clearLastSlug,
+  pickLastUsed,
+  readLastSlug,
+  resolveLandingSlug,
+  writeLastSlug,
+} from '../lib/shell/lastWorkspace';
+import { companyNameFrom, deriveTiles, tileAction, type Tile } from '../lib/shell/launch';
+import { landingPath } from '../lib/shell/navModel';
+import { useShellOverlays } from '../lib/shell/ShellOverlaysContext';
+import { buildWsHref } from '../lib/shell/wsPath';
 
-// The home page is a launcher: pick a Vectra application. Each opens in a new
-// tab. Marketplace and CMR are usable without signing in (Marketplace is
-// view-only until you sign in to book; CMR is fully usable signed out).
-const apps = [
-  {
-    key: 'workspace',
-    name: 'Workspace',
-    description:
-      'Your company cockpit — programs, fleet, automations, KPIs, and CMR history. Sign in required.',
-    icon: Briefcase,
-    href: '/dashboard',
-    sameTab: true,
-    accent: 'from-primary-500 to-primary-700',
-  },
-  {
-    key: 'marketplace',
-    name: 'Marketplace',
-    description:
-      'Browse available freight and capacity on the Vectra network. View as a guest; sign in to book.',
-    icon: Store,
-    href: crossAppUrl('marketplace', '/board'),
-    sameTab: false,
-    accent: 'from-blue-500 to-blue-700',
-  },
-  {
-    key: 'cmr',
-    name: 'CMR Manager',
-    description:
-      'Create and manage e-CMR consignment notes. No account needed — sign in to keep a history.',
-    icon: FileText,
-    href: crossAppUrl('cmr', '/'),
-    sameTab: false,
-    accent: 'from-amber-500 to-amber-700',
-  },
-];
+const INTRO_KEY = 'vx.launch.intro';
 
-export default function HomeLauncher() {
+function localStore(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+type IntroMode = 'pending' | 'play' | 'done';
+
+/** Launch screen: always shown to a signed-in user, never auto-enters a workspace. */
+export default function LaunchPage() {
+  const { t, tn } = useT();
+  const router = useRouter();
+  const { user, isLoading, logout } = useAuth();
+  const { resolvedTheme, setTheme } = useTheme();
+  const { openPalette, setLaunchPickHandler } = useShellOverlays();
+  const { workspaces, state, refetch } = useWorkspaceBySlug(null);
+  const createKind = useCreateWorkspaceKind();
+
+  const [storedSlug, setStoredSlug] = useState<string | null>(null);
+  const [intro, setIntro] = useState<IntroMode>('pending');
+  const [creatingKind, setCreatingKind] = useState<WorkspaceKind | null>(null);
+  const [createError, setCreateError] = useState<WorkspaceKind | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  useEffect(() => {
+    setStoredSlug(readLastSlug(localStore()));
+    let mode: IntroMode = 'done';
+    try {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduced && !window.sessionStorage.getItem(INTRO_KEY)) {
+        window.sessionStorage.setItem(INTRO_KEY, '1');
+        mode = 'play';
+      }
+    } catch {
+      mode = 'done';
+    }
+    setIntro(mode);
+  }, []);
+
+  useEffect(() => {
+    if (!isLoading && !user) router.replace('/auth');
+  }, [isLoading, user, router]);
+
+  const isAdmin = user?.role === 'admin';
+  const lastUsedSlug = pickLastUsed(workspaces, storedSlug);
+  const tiles = deriveTiles(workspaces, { isAdmin, creatingKind, lastUsedSlug });
+  const ready = state === 'ready';
+
+  const enter = useCallback(
+    (slug: string, kind: WorkspaceKind, modules: readonly string[]) => {
+      writeLastSlug(localStore(), slug);
+      router.push(buildWsHref(slug, landingPath(kind, modules)));
+    },
+    [router],
+  );
+
+  const create = useCallback(
+    async (kind: WorkspaceKind) => {
+      setCreateError(null);
+      setCreatingKind(kind);
+      try {
+        const result = await createKind.mutateAsync(kind);
+        enter(result.workspace.slug, result.workspace.kind, result.workspace.enabled_modules);
+      } catch {
+        setCreateError(kind);
+      } finally {
+        setCreatingKind(null);
+      }
+    },
+    [createKind, enter],
+  );
+
+  const activate = useCallback(
+    (tile: Tile | undefined) => {
+      if (!tile) return;
+      const action = tileAction(tile);
+      switch (action.type) {
+        case 'enter':
+          if (tile.workspace) enter(action.slug, tile.workspace.kind, tile.workspace.enabled_modules);
+          break;
+        case 'create':
+          void create(action.kind);
+          break;
+        case 'setup-wizard':
+          router.push('/setup');
+          break;
+        case 'roadmap-dialog':
+          setDialogOpen(true);
+          break;
+        default:
+          break;
+      }
+    },
+    [create, enter, router],
+  );
+
+  const activateRef = useRef(activate);
+  const tilesRef = useRef(tiles);
+  activateRef.current = activate;
+  tilesRef.current = tiles;
+
+  const pickEnabled = ready && !creatingKind && !dialogOpen;
+  useEffect(() => {
+    setLaunchPickHandler(pickEnabled ? (index) => activateRef.current(tilesRef.current[index]) : null);
+    return () => setLaunchPickHandler(null);
+  }, [pickEnabled, setLaunchPickHandler]);
+
+  if (isLoading || !user) return null;
+
+  const isDark = resolvedTheme === 'dark';
+  const name = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email;
+  const company = companyNameFrom(workspaces);
+
+  const openDispatcher = () => {
+    setDialogOpen(false);
+    activate(tiles[0]);
+  };
+
   return (
-    <div className="bg-white dark:bg-dark-bg transition-colors min-h-[calc(100vh-64px)]">
-      <section className="mx-auto max-w-5xl px-6 lg:px-8 py-20 sm:py-28">
-        <div className="text-center mb-14">
-          <h1 className="text-4xl font-black tracking-tight text-slate-900 dark:text-white sm:text-5xl">
-            Welcome to Vectra
-          </h1>
-          <p className="mt-4 text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
-            Choose an application to get started.
-          </p>
+    <div className="launch-root" data-intro={intro === 'pending' ? 'done' : intro} data-ws="dispatcher">
+      <div className="launch-glow" aria-hidden="true" />
+      <header className="launch-topbar">
+        <span className="text-vx-body text-vx-ink-2">
+          {ready ? tn('launch.topbar.workspaceCount', workspaces.length, { company }) : ''}
+        </span>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={openPalette}
+            className="launch-pill inline-flex h-10 items-center gap-2 rounded-vx-full border border-vx-line-strong px-4 text-vx-body text-vx-ink-2"
+          >
+            <Search size={16} aria-hidden="true" />
+            {t('launch.search')}
+            <VxKbd keys="Mod+K" />
+          </button>
+          <AvatarMenu
+            triggerVariant="pill"
+            name={name}
+            email={user.email}
+            companyName={company}
+            slug={resolveLandingSlug(workspaces, readLastSlug(localStore()))}
+            isDark={isDark}
+            onToggleTheme={() => setTheme(isDark ? 'light' : 'dark')}
+            onSignOut={() => {
+              clearLastSlug(localStore());
+              logout();
+              router.replace('/auth');
+            }}
+            onNavigate={(href) => router.push(href)}
+          />
+        </div>
+      </header>
+
+      <main className="relative mx-auto flex max-w-[1080px] flex-col items-center gap-10 px-6 pb-16 pt-6">
+        <div className="launch-wordmark-wrap">
+          <img src="/brand/vectra-wordmark.png" alt={t('auth.wordmark.alt')} className="launch-wordmark" />
+          <span className="launch-sweep" aria-hidden="true" />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-          {apps.map((app) => {
-            const Icon = app.icon;
-            return (
-              <a
-                key={app.key}
-                href={app.href}
-                target={app.sameTab ? undefined : '_blank'}
-                rel={app.sameTab ? undefined : 'noopener noreferrer'}
-                className="group saas-card flex flex-col items-start hover:-translate-y-1 hover:shadow-xl transition-all"
-              >
-                <div
-                  className={`inline-flex items-center justify-center h-14 w-14 rounded-2xl bg-gradient-to-br ${app.accent} mb-5 shadow-lg`}
-                >
-                  <Icon className="h-7 w-7 text-white" />
-                </div>
-                <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
-                  {app.name}
-                </h2>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed flex-1">
-                  {app.description}
-                </p>
-                <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-primary-600 dark:text-primary-400 group-hover:gap-2.5 transition-all">
-                  Open {app.name} <ArrowRight className="h-4 w-4" />
-                </span>
-              </a>
-            );
-          })}
+        <div className="launch-greeting flex flex-col items-center gap-1 text-center">
+          <h1 className="text-vx-display font-semibold text-vx-ink">
+            {t(greetingKey(dayPart(new Date())), { name: firstNameFor(user) })}
+          </h1>
+          <p className="text-vx-heading text-vx-ink-2">{t('launch.prompt')}</p>
         </div>
-      </section>
+
+        {createError ? (
+          <div
+            role="alert"
+            className="flex w-full items-center justify-between gap-4 rounded-vx-md border border-vx-line-strong bg-vx-surface px-4 py-3 text-vx-body text-vx-ink"
+          >
+            <span>{t('launch.createError.body', { kind: t(`shell.kind.name.${createError}`) })}</span>
+            <VxButton variant="ghost" onClick={() => void create(createError)}>
+              {t('common.action.tryAgain')}
+            </VxButton>
+          </div>
+        ) : null}
+
+        {state === 'loading' ? (
+          <div className="launch-grid w-full" aria-busy="true">
+            <span className="sr-only">{t('launch.loading')}</span>
+            {[0, 1, 2].map((i) => (
+              <VxSkeleton key={i} shape="block" height={340} />
+            ))}
+          </div>
+        ) : state === 'error' ? (
+          <VxEmptyState variant="error" onRetry={refetch} className="w-full" />
+        ) : (
+          <div className="launch-grid w-full">
+            {tiles.map((tile) => (
+              <div key={tile.kind} className="launch-item">
+                <LaunchTile tile={tile} onActivate={() => activate(tile)} />
+              </div>
+            ))}
+          </div>
+        )}
+
+        <section className="launch-also w-full">
+          <h2 className="mb-3 text-vx-heading font-semibold text-vx-ink">{t('launch.also.title')}</h2>
+          <div className="launch-also-grid">
+            <a
+              href={crossAppUrl('marketplace', '/board')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-3 rounded-vx-lg border border-vx-line bg-vx-surface p-4"
+            >
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-vx-md bg-vx-surface-2 text-vx-ink-2" aria-hidden="true">
+                <Store size={20} strokeWidth={1.75} />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-vx-body font-semibold text-vx-ink">
+                  {t('launch.also.marketplace.title')}
+                  <span className="sr-only"> {t('shell.nav.newTab')}</span>
+                </span>
+                <span className="text-vx-label text-vx-ink-2">{t('launch.also.marketplace.body')}</span>
+              </span>
+              <ArrowUpRight size={14} aria-hidden="true" className="text-vx-ink-2" />
+            </a>
+            <a
+              href={crossAppUrl('cmr', '/')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-3 rounded-vx-lg border border-vx-line bg-vx-surface p-4"
+            >
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-vx-md bg-vx-surface-2 text-vx-ink-2" aria-hidden="true">
+                <FileText size={20} strokeWidth={1.75} />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-vx-body font-semibold text-vx-ink">
+                  {t('launch.also.cmr.title')}
+                  <span className="sr-only"> {t('shell.nav.newTab')}</span>
+                </span>
+                <span className="text-vx-label text-vx-ink-2">{t('launch.also.cmr.body')}</span>
+              </span>
+              <ArrowUpRight size={14} aria-hidden="true" className="text-vx-ink-2" />
+            </a>
+          </div>
+        </section>
+      </main>
+
+      <VxDialog
+        open={dialogOpen}
+        title={t('launch.delivery.title')}
+        confirmLabel={t('launch.delivery.confirm')}
+        dismissLabel={t('launch.delivery.dismiss')}
+        onConfirm={openDispatcher}
+        onDismiss={() => setDialogOpen(false)}
+      >
+        <p className="text-vx-body text-vx-ink-2">{t('launch.delivery.body')}</p>
+      </VxDialog>
     </div>
   );
 }
