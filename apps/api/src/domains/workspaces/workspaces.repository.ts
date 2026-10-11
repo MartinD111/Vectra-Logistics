@@ -1,12 +1,16 @@
+import { PoolClient } from 'pg';
 import { db } from '../../core/db';
 import {
   Workspace,
+  WorkspaceKind,
+  WorkspaceListItem,
   WorkspacePreset,
   WorkspaceWithPresets,
   WorkspaceBrandingUpdate,
+  KIND_SEED_MODULES,
 } from './workspaces.types';
 
-function unionModules(presets: WorkspacePreset[]): string[] {
+export function unionModules(presets: WorkspacePreset[]): string[] {
   const set = new Set<string>();
   for (const p of presets) for (const m of p.enabled_modules) set.add(m);
   return [...set];
@@ -43,8 +47,84 @@ class WorkspacesRepository {
 
   async findWorkspaceByCompany(companyId: string): Promise<Workspace | null> {
     const { rows } = await db.query<Workspace>(
-      `SELECT * FROM workspaces WHERE company_id = $1 ORDER BY created_at ASC LIMIT 1`,
+      `SELECT * FROM workspaces WHERE company_id = $1 ORDER BY (kind = 'dispatcher') DESC, created_at ASC LIMIT 1`,
       [companyId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async findWorkspaceOfKind(companyId: string, kind: WorkspaceKind): Promise<Workspace | null> {
+    const { rows } = await db.query<Workspace>(
+      `SELECT * FROM workspaces WHERE company_id = $1 AND kind = $2 ORDER BY created_at ASC LIMIT 1`,
+      [companyId, kind],
+    );
+    return rows[0] ?? null;
+  }
+
+  async findWorkspacesByCompany(companyId: string): Promise<WorkspaceListItem[]> {
+    const { rows } = await db.query<WorkspaceListItem>(
+      `SELECT id, slug, name, kind, enabled_modules, logo_url, primary_color, accent_color,
+              header_title, created_at
+       FROM workspaces WHERE company_id = $1 ORDER BY created_at ASC`,
+      [companyId],
+    );
+    return rows;
+  }
+
+  async setEnabledModules(workspaceId: string, modules: string[]): Promise<void> {
+    await db.query(
+      `UPDATE workspaces SET enabled_modules = $2::jsonb, updated_at = NOW() WHERE id = $1`,
+      [workspaceId, JSON.stringify(modules)],
+    );
+  }
+
+  async findWorkspaceOfKindTx(
+    client: PoolClient,
+    companyId: string,
+    kind: WorkspaceKind,
+  ): Promise<WorkspaceListItem | null> {
+    const { rows } = await client.query<WorkspaceListItem>(
+      `SELECT id, slug, name, kind, enabled_modules, logo_url, primary_color, accent_color,
+              header_title, created_at
+       FROM workspaces WHERE company_id = $1 AND kind = $2 ORDER BY created_at ASC LIMIT 1`,
+      [companyId, kind],
+    );
+    return rows[0] ?? null;
+  }
+
+  async findCompanyNameTx(client: PoolClient, companyId: string): Promise<string | null> {
+    const { rows } = await client.query<{ name: string }>(
+      `SELECT name FROM companies WHERE id = $1`,
+      [companyId],
+    );
+    return rows[0]?.name ?? null;
+  }
+
+  async insertWorkspaceOfKindTx(
+    client: PoolClient,
+    input: {
+      companyId: string;
+      name: string;
+      slug: string;
+      headerTitle: string;
+      kind: WorkspaceKind;
+      enabledModules: string[];
+    },
+  ): Promise<WorkspaceListItem | null> {
+    const { rows } = await client.query<WorkspaceListItem>(
+      `INSERT INTO workspaces (company_id, name, slug, header_title, kind, enabled_modules)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+       ON CONFLICT (slug) DO NOTHING
+       RETURNING id, slug, name, kind, enabled_modules, logo_url, primary_color, accent_color,
+                 header_title, created_at`,
+      [
+        input.companyId,
+        input.name,
+        input.slug,
+        input.headerTitle,
+        input.kind,
+        JSON.stringify(input.enabledModules),
+      ],
     );
     return rows[0] ?? null;
   }
@@ -64,7 +144,7 @@ class WorkspacesRepository {
     const ws = await this.findWorkspaceById(workspaceId);
     if (!ws) return null;
     const presets = await this.findAppliedPresets(workspaceId);
-    return { ...ws, presets, enabled_modules: unionModules(presets) };
+    return { ...ws, presets };
   }
 
   async createWorkspace(
@@ -74,9 +154,9 @@ class WorkspacesRepository {
     headerTitle: string,
   ): Promise<Workspace> {
     const { rows } = await db.query<Workspace>(
-      `INSERT INTO workspaces (company_id, name, slug, header_title)
-       VALUES ($1, $2, $3, $4) RETURNING *`,
-      [companyId, name, slug, headerTitle],
+      `INSERT INTO workspaces (company_id, name, slug, header_title, kind, enabled_modules)
+       VALUES ($1, $2, $3, $4, 'dispatcher', $5::jsonb) RETURNING *`,
+      [companyId, name, slug, headerTitle, JSON.stringify(KIND_SEED_MODULES.dispatcher)],
     );
     return rows[0];
   }

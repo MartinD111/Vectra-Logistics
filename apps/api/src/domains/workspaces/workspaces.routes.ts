@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { authenticateToken } from '../../core/auth/middleware';
 import {
+  listWorkspaces,
+  createWorkspace,
   listPresets,
   getCurrentWorkspace,
   getWorkspace,
@@ -13,6 +15,10 @@ const router = Router();
 
 // All workspace routes require an authenticated user.
 router.use(authenticateToken);
+
+// Company workspace list + create-on-open (before /:id).
+router.get('/', listWorkspaces);
+router.post('/', createWorkspace);
 
 // Presets (the selectable workspace "types"). Registered before /:id so the
 // literal "presets" segment is never matched as a workspace :id.

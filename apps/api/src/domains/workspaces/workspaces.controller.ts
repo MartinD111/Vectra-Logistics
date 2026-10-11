@@ -20,6 +20,23 @@ export const listPresets = asyncHandler(async (req: AuthRequest, res: Response) 
 
 // ── Workspace ─────────────────────────────────────────────────────────────────
 
+// GET /workspaces — all workspaces of the caller's company.
+export const listWorkspaces = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const workspaces = await workspacesService.listForCompany(requireCompany(req));
+  res.status(200).json({ workspaces });
+});
+
+// POST /workspaces — idempotent create-on-open for a kind (admin only).
+export const createWorkspace = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const result = await workspacesService.createForKind(
+    requireCompany(req),
+    req.user?.role ?? '',
+    req.user?.id ?? null,
+    req.body,
+  );
+  res.status(result.created ? 201 : 200).json(result);
+});
+
 // GET /workspaces/current — the caller company's workspace (with applied presets).
 export const getCurrentWorkspace = asyncHandler(async (req: AuthRequest, res: Response) => {
   const companyId = requireCompany(req);

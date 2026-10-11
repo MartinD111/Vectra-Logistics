@@ -1,7 +1,17 @@
 import { AppError } from '../../core/errors/AppError';
 import { recordEvent } from '../../core/events/activityLog';
 import { workspacesRepository } from './workspaces.repository';
-import { Workspace, WorkspacePreset, WorkspaceWithPresets } from './workspaces.types';
+import { withTransaction } from '../../core/db/transaction';
+import { unionModules } from './workspaces.repository';
+import {
+  KIND_SEED_MODULES,
+  Workspace,
+  WorkspaceKind,
+  WorkspaceListItem,
+  WorkspacePreset,
+  WorkspaceWithPresets,
+} from './workspaces.types';
+import { CreateWorkspaceSchema } from './dto/create-workspace.dto';
 import { UpdateBrandingSchema } from './dto/update-branding.dto';
 import { ApplyPresetsSchema } from './dto/apply-presets.dto';
 
@@ -13,6 +23,12 @@ function slugify(input: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40) || 'workspace';
 }
+
+const KIND_LABEL: Record<WorkspaceKind, string> = {
+  dispatcher: 'Dispatcher',
+  spedition: 'Spedition',
+  delivery: 'Delivery',
+};
 
 class WorkspacesService {
   // ── Presets (workspace "types") ──────────────────────────────────────────────
@@ -33,7 +49,7 @@ class WorkspacesService {
     companyName: string,
     actorId: string | null,
   ): Promise<Workspace> {
-    const existing = await workspacesRepository.findWorkspaceByCompany(companyId);
+    const existing = await workspacesRepository.findWorkspaceOfKind(companyId, 'dispatcher');
     if (existing) return existing;
 
     const name = companyName?.trim() || 'My Workspace';
@@ -50,6 +66,66 @@ class WorkspacesService {
       payload: { name: ws.name, slug: ws.slug },
     });
     return ws;
+  }
+
+  async listForCompany(companyId: string): Promise<WorkspaceListItem[]> {
+    return workspacesRepository.findWorkspacesByCompany(companyId);
+  }
+
+  /**
+   * Create-on-open for a workspace kind. Admin-only and idempotent per
+   * (company, kind): a transaction-scoped advisory lock serialises concurrent
+   * calls so exactly one row is ever inserted.
+   */
+  async createForKind(
+    companyId: string,
+    requestingRole: string,
+    actorId: string | null,
+    body: unknown,
+  ): Promise<{ workspace: WorkspaceListItem; created: boolean }> {
+    if (requestingRole !== 'admin') {
+      throw new AppError(403, 'Only an admin can create a workspace');
+    }
+    const parsed = CreateWorkspaceSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+    const { kind } = parsed.data;
+    if (kind === 'delivery') {
+      throw new AppError(400, 'Delivery workspaces are not available yet');
+    }
+
+    const result = await withTransaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`workspace:${companyId}:${kind}`]);
+
+      const existing = await workspacesRepository.findWorkspaceOfKindTx(client, companyId, kind);
+      if (existing) return { workspace: existing, created: false };
+
+      const companyName =
+        (await workspacesRepository.findCompanyNameTx(client, companyId))?.trim() || 'My Company';
+      const name = `${companyName} ${KIND_LABEL[kind]}`;
+      const slug = `${slugify(companyName)}-${kind}-${companyId.slice(0, 8)}`;
+      const inserted = await workspacesRepository.insertWorkspaceOfKindTx(client, {
+        companyId,
+        name,
+        slug,
+        headerTitle: name,
+        kind,
+        enabledModules: KIND_SEED_MODULES[kind],
+      });
+      if (!inserted) throw new AppError(409, 'Workspace slug already in use');
+      return { workspace: inserted, created: true };
+    });
+
+    if (result.created) {
+      await recordEvent({
+        tenantId: companyId,
+        actorId,
+        verb: 'workspace.created',
+        objectType: 'workspace',
+        objectId: result.workspace.id,
+        payload: { name: result.workspace.name, slug: result.workspace.slug, kind },
+      });
+    }
+    return result;
   }
 
   async getWorkspaceForCompany(companyId: string): Promise<WorkspaceWithPresets | null> {
@@ -131,7 +207,7 @@ class WorkspacesService {
       });
     }
 
-    return (await workspacesRepository.getWorkspaceWithPresets(workspaceId))!;
+    return this.syncEnabledModules(ws);
   }
 
   async removePreset(
@@ -151,10 +227,22 @@ class WorkspacesService {
       objectId: presetId,
       payload: { workspace_id: workspaceId },
     });
-    return (await workspacesRepository.getWorkspaceWithPresets(workspaceId))!;
+    return this.syncEnabledModules(ws);
   }
 
   // ── Internal ──────────────────────────────────────────────────────────────────
+
+  // Persist the union of applied presets as the stored enabled_modules; fall
+  // back to the kind seed when no preset remains.
+  private async syncEnabledModules(ws: Workspace): Promise<WorkspaceWithPresets> {
+    const applied = await workspacesRepository.findAppliedPresets(ws.id);
+    const union = unionModules(applied);
+    await workspacesRepository.setEnabledModules(
+      ws.id,
+      union.length ? union : KIND_SEED_MODULES[ws.kind],
+    );
+    return (await workspacesRepository.getWorkspaceWithPresets(ws.id))!;
+  }
 
   // Mutations to a workspace (branding, types) are company-config actions and
   // require an admin of the OWNING company.
