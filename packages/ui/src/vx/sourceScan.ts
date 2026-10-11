@@ -1,6 +1,6 @@
 // Source scanning helpers for the permanent vx guards (dictionary keys, hard-coded English).
 // Parsing only: nothing from the scanned files is executed. Not exported from the vx barrel.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
 
@@ -44,6 +44,32 @@ export function listVxSources(): ScannedSource[] {
   return files.sort().map((file) => ({ file: path.relative(path.resolve(__dirname, '..'), file).split(path.sep).join('/'), text: readFileSync(file, 'utf8') }));
 }
 
+const APP_SRC_DIR = path.resolve(__dirname, '..', '..', '..', '..', 'apps', 'workspaces', 'src');
+const APP_SHELL_DIRS = ['components/shell', 'components/launch', 'components/auth'];
+
+function toApp(file: string): ScannedSource {
+  return {
+    file: `apps/workspaces/src/${path.relative(APP_SRC_DIR, file).split(path.sep).join('/')}`,
+    text: readFileSync(file, 'utf8'),
+  };
+}
+
+/** Non-test sources under apps/workspaces components/{shell,launch,auth}; missing directories are skipped. */
+export function listAppShellSources(): ScannedSource[] {
+  return APP_SHELL_DIRS.flatMap((dir) => {
+    const target = path.join(APP_SRC_DIR, dir);
+    return existsSync(target) ? collect(target, true) : [];
+  })
+    .sort()
+    .map(toApp);
+}
+
+/** One file relative to apps/workspaces/src, or null when it does not exist. */
+export function readAppSource(relativePath: string): ScannedSource | null {
+  const target = path.join(APP_SRC_DIR, relativePath);
+  return existsSync(target) && statSync(target).isFile() ? toApp(target) : null;
+}
+
 function parse(text: string, fileName: string): ts.SourceFile {
   const kind = fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   return ts.createSourceFile(fileName, text, ts.ScriptTarget.ES2022, true, kind);
@@ -54,7 +80,7 @@ function visit(node: ts.Node, callback: (node: ts.Node) => void): void {
   ts.forEachChild(node, (child) => visit(child, callback));
 }
 
-const KEY_PATTERN = /^(common|status|risk|a11y)\.[A-Za-z0-9_.]+$/;
+const KEY_PATTERN = /^(common|status|risk|a11y|shell|auth|launch)\.[A-Za-z0-9_.]+$/;
 
 function isStringLike(node: ts.Node): node is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral {
   return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
