@@ -13,11 +13,13 @@ export interface AuthFieldProps {
   required?: boolean;
   placeholder?: string;
   error?: string;
+  /** Marks the field invalid without a per-field message (e.g. a form-level credentials error). */
+  invalid?: boolean;
   labelAction?: ReactNode;
   trailing?: ReactNode;
 }
 
-export function AuthField({ id, label, type = 'text', value, onChange, autoComplete, required, placeholder, error, labelAction, trailing }: AuthFieldProps) {
+export function AuthField({ id, label, type = 'text', value, onChange, autoComplete, required, placeholder, error, invalid, labelAction, trailing }: AuthFieldProps) {
   const errorId = `${id}-error`;
   return (
     <div>
@@ -36,7 +38,7 @@ export function AuthField({ id, label, type = 'text', value, onChange, autoCompl
           autoComplete={autoComplete}
           required={required}
           placeholder={placeholder}
-          aria-invalid={error ? true : undefined}
+          aria-invalid={error || invalid ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           className={trailing ? 'auth-input text-vx-body pr-10' : 'auth-input text-vx-body'}
         />
