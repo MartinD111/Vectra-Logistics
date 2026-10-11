@@ -177,6 +177,45 @@ Contrast rows parsed: 76; failing rows: 0.
 - [ ] Cancel/Save/Confirm usage in prototype recorded as contract change request (BLOCKED: prototype not supplied; do not seed)
 - [ ] Copy strings reconciled against the seeded en dictionary (BLOCKED: prototype not supplied)
 
+## Manual prototype review (from pasted copy, 2026-10-11)
+
+The prototype was supplied as a pasted `Vectra.html` bundle (a Claude Design export: readable template plus base64 images and fonts). It is **not saved in this folder**: the bundle is mostly base64 and cannot be written from a chat paste. This review was done by hand against the pasted text. Until the file is saved as `Vectra.dc.html` here, the generated tables above stay BLOCKED and no token value has been changed. Save the export and rerun `node scripts/token-audit.mjs` for the measured pass.
+
+### Matches (no action)
+
+- LOCKED values: ink `#0E1726`, canvas `#F5F6F8`.
+- Surface `#FFFFFF`; surface-2 `#EFF1F4` (search pill, segmented control).
+- Fonts: Geist and Geist Mono, weights 400 to 700.
+- Risk red `oklch(0.6 0.2 25)` equals `--vx-risk-r-dot`.
+- Seeded copy that matches: Roadmap, On the roadmap, Assigned, In transit, Exception, Delivered, Blocked.
+
+### Differences that need a decision
+
+1. **Accent lightness (contrast).** The prototype accents fail AA for white text; the contract darkened them on purpose. Prototype uses white on them (New load, New shipment, Send revised ETA).
+
+   | Workspace | Prototype | White on it | Contract | White on it |
+   |-----------|-----------|-------------|----------|-------------|
+   | Dispatcher | `oklch(0.6 0.16 245)` | 3.91:1 | `oklch(0.54 0.17 245)` | 5.04:1 |
+   | Spedition | `oklch(0.58 0.17 295)` | 4.59:1 | `oklch(0.56 0.18 295)` | 5.03:1 |
+   | Delivery | `oklch(0.64 0.16 40)` | 3.59:1 | `oklch(0.56 0.16 40)` | 4.99:1 |
+
+   Recommendation: keep the contract (AA). The accents look slightly deeper than the prototype.
+2. **Amber.** Prototype `oklch(0.75 0.15 75)` (2.27:1 on white) vs contract dot `oklch(0.67 0.15 80)` (3.05:1, lowered for the 3:1 non-text minimum). Recommendation: keep the contract.
+3. **Greys.** Prototype text uses four steps (`#2B3544`, `#4B5565`, `#6B7685`, `#8A94A3`). The contract has two (ink-2 about `#575E6B`, ink-3 about `#818690`). Prototype `#8A94A3` is close to ink-3; `#4B5565` and `#6B7685` straddle ink-2. Decision: add an ink step or accept the two-step scale.
+4. **Lines.** Prototype borders `#E1E5EA`, `#E6E9ED`, `#EEF0F3` and `rgba(14,23,38,.06-.07)`; contract `--vx-line` (10% ink) is about `#DEE0E3`. Within one step.
+5. **Radii.** Prototype uses 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28 and pills; contract has 6, 10, 14. Cards and panels in the prototype are 18 to 24, so `--vx-r-lg` 14 reads tighter. Decision: add `--vx-r-xl` (about 20) or keep 14.
+6. **Shadows.** Prototype card `0 1px 2px rgba(14,23,38,.04)` (contract 6%); floating panels `0 20px 50px -16px ... .3` (contract `0 12px 32px ... 14%`).
+7. **Type sizes.** Prototype uses half-pixel sizes (10.5, 11.5, 12.5, 13.5, 14.5) between 10.5 and 44. Not mapped to a scale yet.
+8. **Keyframes.** Prototype: `vxIn, vxFade, vxPop, vxSlide, vxLogo, vxSweep, vxGlow, vxSpin, vxPulse, vxBlink, vxBar`. Contract: `vxFadeIn, vxSlideUp, vxSlideInRight, vxScaleIn, vxPulse, vxShimmer, vxSpin`. Only `vxPulse` and `vxSpin` share a name; `vxIn`~`vxSlideUp`, `vxFade`~`vxFadeIn`, `vxPop`~`vxScaleIn`, `vxSlide`~`vxSlideInRight`. Bar/blink/glow/sweep/logo are launch-screen or progress animations not in the contract.
+9. **Copy.**
+   - Risk labels: prototype "Good standing / Watch / Blocked"; seeded "Low / Elevated / Blocked".
+   - Open status: prototype "Unassigned"; seeded "Open".
+   - Risk-block hint: prototype "New loads can't be assigned. Dispatchers see this client as blocked until finance raises the limit or invoices are paid."; seeded `risk.r.hint` is different wording.
+
+### Contract change request candidates
+
+- "Confirm" is used as a bare button label on the rail intent card (next to "Change"). Per the label-specificity guard it should become "Confirm dispatch" (or similar) when that card is built.
+
 ## Contract change requests
 
 None recorded. If the prototype uses Cancel, Save or Confirm labels, record them here as a change request; do not seed them in the dictionary.
