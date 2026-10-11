@@ -99,3 +99,10 @@
     transition: none;
   }
 }
+
+/* Condensed header (< md): 56px with 44px hit areas. */
+.shell-header-compact {
+  height: 56px;
+  gap: 4px;
+  padding: 0 8px;
+}

@@ -39,7 +39,7 @@ test('lists workspaces as radio rows with the current one checked', () => {
 
 test('delivery row is a disabled roadmap row and All workspaces is last', () => {
   const html = renderToStaticMarkup(<WorkspaceSwitcher {...base} />);
-  assert.match(html, /aria-disabled="true"[^>]*>.*?Delivery.*?Roadmap/s);
+  assert.match(html, /aria-disabled="true"[^>]*>[\s\S]*?Delivery[\s\S]*?Roadmap/);
   assert.ok(html.lastIndexOf('All workspaces') > html.indexOf('Roadmap'));
   assert.match(html, /role="separator"/);
 });
@@ -51,7 +51,7 @@ test('missing spedition: admin sees Set up, non-admin sees disabled Ask your adm
   const member = renderToStaticMarkup(<WorkspaceSwitcher {...base} workspaces={only} isAdmin={false} />);
   assert.match(member, /Ask your admin to set up Spedition/);
   assert.doesNotMatch(member, /Set up Spedition/);
-  assert.match(member, /aria-disabled="true"[^>]*>.*?Ask your admin/s);
+  assert.match(member, /aria-disabled="true"[^>]*>[\s\S]*?Ask your admin/);
 });
 
 test('error and loading states', () => {

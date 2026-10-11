@@ -42,7 +42,7 @@ test('dark theme is a checkbox item reflecting isDark', () => {
 
 test('CMR Manager opens in a new tab safely with hidden text', () => {
   const html = renderToStaticMarkup(<AvatarMenu {...base} />);
-  const anchor = /<a [^>]*>.*?<\/a>/s.exec(html)?.[0] ?? '';
+  const anchor = /<a [^>]*>[\s\S]*?<\/a>/.exec(html)?.[0] ?? '';
   assert.match(anchor, /target="_blank"/);
   assert.match(anchor, /rel="noopener noreferrer"/);
   assert.match(anchor, /CMR Manager/);
