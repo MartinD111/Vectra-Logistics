@@ -9,11 +9,11 @@ const barrel = require('./index') as Record<string, unknown>;
 const INVENTORY = [
   'VxButton', 'VxIconButton', 'VxInput', 'VxSearchInput', 'VxSelect', 'VxSwitch', 'VxTabs',
   'VxBadge', 'VxStatusPill', 'VxRiskBadge', 'VxMeter', 'VxCard', 'VxKpiTile', 'VxDrawer',
-  'VxDialog', 'VxTooltip', 'VxKbd', 'VxAvatar', 'VxEmptyState', 'VxSkeleton',
+  'VxDialog', 'VxTooltip', 'VxKbd', 'VxAvatar', 'VxEmptyState', 'VxSkeleton', 'VxSheet',
 ];
 
-test('the vx barrel exports all 20 inventory components', () => {
-  assert.equal(INVENTORY.length, 20);
+test('the vx barrel exports all 21 inventory components', () => {
+  assert.equal(INVENTORY.length, 21);
   for (const name of INVENTORY) {
     const kind = typeof barrel[name];
     assert.ok(kind === 'function' || kind === 'object', `${name} is ${kind}`);
