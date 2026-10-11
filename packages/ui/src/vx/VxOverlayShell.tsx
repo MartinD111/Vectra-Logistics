@@ -4,6 +4,8 @@ import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from './cn';
 
+export type VxWorkspaceKind = 'dispatcher' | 'spedition' | 'delivery';
+
 export interface VxOverlayShellProps {
   open: boolean;
   onClose: () => void;
@@ -14,6 +16,8 @@ export interface VxOverlayShellProps {
   /** Test and gallery seam: renders in place, without the portal or the mounted gate. */
   renderInline?: boolean;
   scrimClassName?: string;
+  /** Carried as data-ws on the portal wrapper so the workspace accent applies outside the shell root. */
+  workspaceKind?: VxWorkspaceKind;
   children: ReactNode;
 }
 
@@ -22,7 +26,7 @@ export interface VxOverlayShellProps {
  * render agree (hydration-safe). Behavior (focus, Escape, scroll lock, inert) lives in
  * useOverlayBehavior, called from the panel component rendered as children.
  */
-export function VxOverlayShell({ open, onClose, scrimDismiss = true, renderInline = false, scrimClassName, children }: VxOverlayShellProps) {
+export function VxOverlayShell({ open, onClose, scrimDismiss = true, renderInline = false, scrimClassName, workspaceKind, children }: VxOverlayShellProps) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
@@ -32,7 +36,7 @@ export function VxOverlayShell({ open, onClose, scrimDismiss = true, renderInlin
   if (!renderInline && !mounted) return null;
 
   const content = (
-    <div className="fixed inset-0 z-50">
+    <div className="fixed inset-0 z-50" data-ws={workspaceKind}>
       <div
         aria-hidden="true"
         className={cn('fixed inset-0 bg-vx-scrim animate-vx-fade-in', scrimClassName)}

@@ -6,6 +6,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { VxDialog, initialFocusTarget } from './VxDialog';
 import { VxDrawer } from './VxDrawer';
+import { VxOverlayShell } from './VxOverlayShell';
 
 const h = React.createElement;
 const render = (el: React.ReactElement): string => renderToStaticMarkup(el);
@@ -155,4 +156,11 @@ test('VxDialog props require title, confirmLabel and dismissLabel without defaul
   assert.ok(text.includes('confirmLabel: string;'));
   assert.ok(text.includes('dismissLabel: string;'));
   for (const literal of ["'Cancel'", "'Confirm'", "'OK'", "'Save'"]) assert.ok(!text.includes(literal), literal);
+});
+
+test('VxOverlayShell carries data-ws on the wrapper only when workspaceKind is given', () => {
+  const shell = (props: Record<string, unknown>): string =>
+    render(h(VxOverlayShell, { open: true, onClose: noop, renderInline: true, children: h('p', null, 'x'), ...props } as never));
+  assert.match(shell({ workspaceKind: 'spedition' }), /<div class="fixed inset-0 z-50" data-ws="spedition">/);
+  assert.equal(/data-ws/.test(shell({})), false);
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isApplePlatform, splitCombo } from './kbd';
+import { isApplePlatform, kbdPartKey, splitCombo } from './kbd';
 
 test('Apple platform strings are detected', () => {
   assert.equal(isApplePlatform('MacIntel'), true);
@@ -25,4 +25,12 @@ test('splitCombo keeps a single key as one part', () => {
 
 test('splitCombo handles multiple modifiers', () => {
   assert.deepEqual(splitCombo('Mod+Shift+P'), ['Mod', 'Shift', 'P']);
+});
+
+test('kbdPartKey maps modifier parts by platform and ignores plain keys', () => {
+  assert.equal(kbdPartKey('Mod', false), 'a11y.kbd.ctrl');
+  assert.equal(kbdPartKey('Mod', true), 'a11y.kbd.cmd');
+  assert.equal(kbdPartKey('Alt', false), 'a11y.kbd.alt');
+  assert.equal(kbdPartKey('Alt', true), 'a11y.kbd.opt');
+  assert.equal(kbdPartKey('K', false), null);
 });

@@ -112,3 +112,10 @@ test('atom sources use no dark variants or hard-coded Loading text', () => {
     assert.doesNotMatch(src, /-vx-[a-z0-9-]+\/\d/, file);
   }
 });
+
+test('VxKbd renders Alt as the non-Apple label on first paint', () => {
+  const html = render(h(VxKbd, { keys: 'Alt+2' }));
+  assert.match(html, />Alt</);
+  assert.match(html, />2</);
+  assert.doesNotMatch(html, /⌥/);
+});
