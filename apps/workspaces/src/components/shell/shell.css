@@ -106,3 +106,23 @@
   gap: 4px;
   padding: 0 8px;
 }
+
+/* Shell body layout and legacy-compat overrides (97.2-09, D-08): unredesigned pages
+   render unchanged inside the new chrome. The 60px legacy header now sits outside the
+   scroll container, so sticky offsets and min-heights tied to it are neutralised. */
+.vx-shell > .shell-body {
+  position: relative;
+}
+
+.vx-shell .workspace-main {
+  min-height: 0;
+  overflow: auto;
+}
+
+.vx-shell .workspace-program-toolbar {
+  top: 0;
+}
+
+.vx-shell .workspace-program-editor {
+  min-height: 0;
+}
