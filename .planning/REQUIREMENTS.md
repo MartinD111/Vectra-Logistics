@@ -29,16 +29,16 @@
 - [ ] **UI-02**: System sends an interactive Outlook email dispatch packet with cryptographically signed single-use Accept/Decline action buttons as a fallback for non-EDI carriers.
 
 ## UI Redesign: App shell (Phase 97.2)
-- [ ] **SHELL-01**: `workspaces.kind` column with backfill to `dispatcher` (D-01, D-02).
-- [ ] **SHELL-02**: `workspaces.enabled_modules` column seeded per kind, backfilled from the applied-preset union, and read by navigation (D-05).
-- [ ] **SHELL-03**: `GET /workspaces` list plus idempotent admin-only create-on-open for Spedition; `delivery` creation is rejected (D-02, D-04).
-- [ ] **SHELL-04**: AppShell with Dispatcher rail, Spedition topbar and Delivery dock, mobile dock with More sheet, shared header and `data-ws` accent (D-06, D-07, D-10).
-- [ ] **SHELL-05**: `/w/[slug]` route tree, slug resolution and flat-path redirects preserving deep links and query (D-03, D-09).
-- [ ] **SHELL-06**: Launch screen at `/` (D-12, D-02, D-03).
-- [ ] **SHELL-07**: Auth split-screen over the existing flows with disabled SSO (D-11).
-- [ ] **SHELL-08**: Cmd-K palette: navigation, switch workspace, actions and a reserved entity slot (D-13).
-- [ ] **SHELL-09**: Shortcuts Mod+K, Alt+1..n, 1/2/3 on Launch and Esc; typing-safe (D-14).
-- [ ] **SHELL-10**: shell/auth/launch i18n namespaces, brand assets, and token/primitive deltas from UI-SPEC.
+- [x] **SHELL-01**: `workspaces.kind` column with backfill to `dispatcher` (D-01, D-02).
+- [x] **SHELL-02**: `workspaces.enabled_modules` column seeded per kind, backfilled from the applied-preset union, and read by navigation (D-05).
+- [x] **SHELL-03**: `GET /workspaces` list plus idempotent admin-only create-on-open for Spedition; `delivery` creation is rejected (D-02, D-04).
+- [x] **SHELL-04**: AppShell with Dispatcher rail, Spedition topbar and Delivery dock, mobile dock with More sheet, shared header and `data-ws` accent (D-06, D-07, D-10).
+- [x] **SHELL-05**: `/w/[slug]` route tree, slug resolution and flat-path redirects preserving deep links and query (D-03, D-09).
+- [x] **SHELL-06**: Launch screen at `/` (D-12, D-02, D-03).
+- [x] **SHELL-07**: Auth split-screen over the existing flows with disabled SSO (D-11).
+- [x] **SHELL-08**: Cmd-K palette: navigation, switch workspace, actions and a reserved entity slot (D-13).
+- [x] **SHELL-09**: Shortcuts Mod+K, Alt+1..n, 1/2/3 on Launch and Esc; typing-safe (D-14).
+- [x] **SHELL-10**: shell/auth/launch i18n namespaces, brand assets, and token/primitive deltas from UI-SPEC.
 
 ## Future Requirements
 *(None explicitly deferred for this milestone)*
