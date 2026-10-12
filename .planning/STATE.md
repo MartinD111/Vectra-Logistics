@@ -5,8 +5,8 @@ milestone_name: Automated Load Tendering Waterfall
 current_phase: 97.2
 current_plan: 1
 status: executing
-stopped_at: Phase 97.2 UI-SPEC approved
-last_updated: "2026-10-11T20:22:46.215Z"
+stopped_at: Phase 97.2 plan 13 task 3 — manual UAT pending (tasks 1-2 done, gate run)
+last_updated: "2026-10-12T05:55:07.717Z"
 last_activity: 2026-10-11
 progress:
   total_phases: 19
@@ -26,7 +26,7 @@ Plan: 13 of 13
 **Current Phase:** 97.2
 **Next Priority:** global 94.1 — Production Safety Baseline (UAT), then 97.1–97.13 UI Redesign, then 98 — persona workspaces (UI-SPEC revision needed)
 **Last Activity:** 2026-10-11
-**Last Activity Description:** Phase 97.2 execution started
+**Last Activity Description:** Phase 97.2 plans 01-12 done, plan 13 awaiting UAT sign-off (commits c4d6a5e, ab85a39, 161182a)
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -51,6 +51,9 @@ Plan: 13 of 13
 - Current browser/provider/production Docker/restore validation not performed. Green tests do not close pending UAT or source defects.
 
 ## Blockers / Concerns
+
+- 97.2-13 UAT incomplete: user quick-glance only (auth, Launch, Dispatcher rail, Ctrl+K OK). Unchecked: Alt+1..7, Spedition tabs, Delivery dock, mobile <768px, legacy redirects, light theme, /dev/vx, wrong password, ?next=//evil.com. Auth hero wordmark is dark-on-dark. Handoff: .planning/phases/97.2-*/.continue-here.md
+- Dev DB has migrations 089/090/091 unapplied (091 is user-owned untracked); 092 applied manually 2026-10-12.
 
 - Public connector/hardware ingress authentication, tenant admin read isolation and HTTP session revocation.
 - Quick assignment false success; inconsistent credit/overdue paths; tender/load atomicity and LTL duplicate events/relationships.

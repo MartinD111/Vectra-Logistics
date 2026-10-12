@@ -168,3 +168,11 @@ every sibling mutator had) and a cross-tenant version-collision risk in
 `getVersion()` before the phase was marked complete — see
 `.planning/phases/39-marketplace-publish-review-gate/39-REVIEW.md` for full
 detail.
+
+## 10. Dev stack gotchas hit while UAT-ing Phase 97.2 (2026-10-12)
+
+- **The `vectra_api` container runs `dist/` baked into its image** (`docker-compose.yml` api service: `build` + `command: npm run dev`, no source mount). New backend routes 404 until `docker compose up -d --build api`. Symptom was the Launch screen's "Something went wrong"; confirmed by `curl /api/v1/workspaces` → 404 before the rebuild, 200 after.
+- **API CORS allow-list is `CORS_ALLOWED_ORIGINS=http://localhost:3000,3001,3002`** (`.env:23`). A dev server on any other port (e.g. 3010) gets a 500 on preflight and the auth page shows "We couldn't reach Vectra". Run the workspaces dev server on 3001 (stop `vectra_workspaces` first).
+- **`npm run migrate` applies EVERY pending file** (`apps/api/src/scripts/migrate.ts:34-37`), including the user's untracked `091_*.sql`. When the tree is dirty, apply a single migration by hand in a transaction and insert its row into `schema_migrations`, as done for 092.
+- **On Windows, `git mv` of a directory that contains subdirectories fails with "Permission denied"** (97.2-12); move file by file.
+- **Committing one hunk of a file with unrelated user edits:** build a temporary index (HEAD version + your lines) and commit that (used for `globals.css` in 893fadc and `layout.tsx` in 76460f3).
