@@ -58,9 +58,9 @@ export function DispatchToday({ slug }: { slug: string }) {
   const selectedLoad = loads[selectedIndex];
   const selectedClient = selectedLoad ? matchingClient(selectedLoad, clients) : undefined;
   const openTower = (loadId?: string) => {
-    const query = new URLSearchParams({ tab: 'control-tower' });
+    const query = new URLSearchParams();
     if (loadId) query.set('load', loadId);
-    router.push(`/w/${encodeURIComponent(slug)}/dispatch?${query}`);
+    router.push(`/w/${encodeURIComponent(slug)}/tower${query.size ? `?${query}` : ''}`);
   };
 
   useEffect(() => {
