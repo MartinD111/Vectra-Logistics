@@ -78,7 +78,30 @@ export interface DispatchOutboxEvent {
   published_at?: string | null;
 }
 
+export type DispatchTodayStatus = 'open' | 'assigned' | 'transit' | 'exception';
+
+export interface DispatchTodayLoad {
+  id: string;
+  load_number: string;
+  status: DispatchTodayStatus;
+  lifecycle_status: string;
+  client: string | null;
+  driver: string | null;
+  vehicle_plate: string | null;
+  capacity: { weight_kg: number; pallets: number; volume_m3: number };
+  created_at: string;
+}
+
+export interface DispatchToday {
+  summary: Record<DispatchTodayStatus, number> & { total: number };
+  loads: DispatchTodayLoad[];
+  generated_at: string;
+}
+
 export const dispatchApi = {
+  getToday(): Promise<DispatchToday> {
+    return apiFetch<DispatchToday>('/api/v1/fleet/dispatch/today', 'GET');
+  },
   async attachShipment(loadId: string, shipmentId: string): Promise<{ load: CollectionRecord }> {
     return apiFetch(`/api/v1/fleet/loads/${loadId}/shipments/${shipmentId}`, 'POST');
   },
