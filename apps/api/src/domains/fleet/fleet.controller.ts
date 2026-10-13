@@ -10,6 +10,10 @@ const requireCompany = (req: AuthRequest): string => {
   return companyId;
 };
 
+export const getDispatchToday = asyncHandler(async (req: AuthRequest, res: Response) => {
+  res.status(200).json(await fleetService.getDispatchToday(requireCompany(req)));
+});
+
 // ── Drivers ───────────────────────────────────────────────────────────────
 
 export const getDrivers = asyncHandler(async (req: AuthRequest, res: Response) => {

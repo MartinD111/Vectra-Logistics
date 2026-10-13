@@ -1,12 +1,26 @@
 import { AppError } from '../../core/errors/AppError';
 import { fleetRepository } from './fleet.repository';
-import { Driver, Vehicle } from './fleet.types';
+import {
+  DispatchToday,
+  DispatchTodayCapacity,
+  DispatchTodayLoad,
+  DispatchTodayRow,
+  DispatchTodayStatus,
+  Driver,
+  Vehicle,
+} from './fleet.types';
+import { deriveVolumeM3 } from '../ltl/capacity';
 import { CreateDriverSchema, CreateDriverDto } from './dto/create-driver.dto';
 import { UpdateDriverSchema, UpdateDriverDto } from './dto/update-driver.dto';
 import { CreateVehicleSchema, CreateVehicleDto } from './dto/create-vehicle.dto';
 import { UpdateVehicleSchema, UpdateVehicleDto } from './dto/update-vehicle.dto';
 
 class FleetService {
+  async getDispatchToday(companyId: string): Promise<DispatchToday> {
+    const rows = await fleetRepository.findDispatchTodayRows(companyId);
+    return buildDispatchToday(rows);
+  }
+
   // ── Drivers ──────────────────────────────────────────────────────────────
 
   async getDrivers(companyId: string): Promise<Driver[]> {
@@ -85,3 +99,55 @@ class FleetService {
 }
 
 export const fleetService = new FleetService();
+
+function numberValue(value: unknown): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function statusFor(props: Record<string, unknown>, hasActiveException: boolean): DispatchTodayStatus | null {
+  const lifecycle = String(props.status ?? 'draft');
+  if (lifecycle === 'delivered' || lifecycle === 'completed' || lifecycle === 'cancelled') return null;
+  if (hasActiveException || props.exception_flag === true) return 'exception';
+  if (lifecycle === 'assigned') return 'assigned';
+  if (lifecycle === 'dispatched' || lifecycle === 'in_transit') return 'transit';
+  return 'open';
+}
+
+/** Maps flexible collection props into the stable, read-only Today contract. */
+export function buildDispatchToday(rows: DispatchTodayRow[]): DispatchToday {
+  const loads = new Map<string, DispatchTodayLoad>();
+  const summary: DispatchToday['summary'] = { open: 0, assigned: 0, transit: 0, exception: 0, total: 0 };
+
+  for (const row of rows) {
+    let load = loads.get(row.load_id);
+    if (!load) {
+      const status = statusFor(row.load_props, row.has_active_exception);
+      if (!status) continue;
+      load = {
+        id: row.load_id,
+        load_number: String(row.load_props.load_number ?? row.load_id),
+        status,
+        lifecycle_status: String(row.load_props.status ?? 'draft'),
+        client: typeof row.load_props.client === 'string' ? row.load_props.client : null,
+        driver: typeof row.load_props.driver === 'string' ? row.load_props.driver : null,
+        vehicle_plate: typeof row.load_props.vehicle_plate === 'string' ? row.load_props.vehicle_plate : null,
+        capacity: { weight_kg: 0, pallets: 0, volume_m3: 0 },
+        created_at: row.load_created_at,
+      };
+      loads.set(row.load_id, load);
+      summary[status] += 1;
+      summary.total += 1;
+    }
+
+    if (row.shipment_props) addShipmentCapacity(load.capacity, row.shipment_props);
+  }
+
+  return { summary, loads: [...loads.values()], generated_at: new Date().toISOString() };
+}
+
+function addShipmentCapacity(capacity: DispatchTodayCapacity, props: Record<string, unknown>): void {
+  capacity.weight_kg += numberValue(props.weight ?? props.weight_kg);
+  capacity.pallets += numberValue(props.pallets);
+  capacity.volume_m3 = Math.round((capacity.volume_m3 + deriveVolumeM3(props)) * 10) / 10;
+}

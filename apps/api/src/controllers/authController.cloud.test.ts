@@ -7,6 +7,7 @@ import type { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import { db } from '../core/db';
 import { login, signup } from './authController';
+import { KIND_SEED_MODULES } from '../domains/workspaces/workspaces.types';
 
 afterEach(() => mock.restoreAll());
 
@@ -59,7 +60,9 @@ test('valid public signup creates the company owner in one transaction and norma
   const userInsert = queries.find((entry) => entry.sql.includes('INSERT INTO users'))!;
   assert.equal(userInsert.params?.[4], 'admin');
   assert.equal(userInsert.params?.[6], '10000000-0000-4000-8000-000000000001');
-  assert.ok(queries.some((entry) => entry.sql.includes('INSERT INTO workspaces')));
+  const workspaceInsert = queries.find((entry) => entry.sql.includes('INSERT INTO workspaces'))!;
+  assert.match(workspaceInsert.sql, /kind, enabled_modules/);
+  assert.deepEqual(workspaceInsert.params?.at(-1), JSON.stringify(KIND_SEED_MODULES.dispatcher));
   assert.equal(queries.filter((entry) => entry.sql === 'COMMIT').length, 1);
   assert.equal(queries.some((entry) => entry.sql === 'ROLLBACK'), false);
   assert.equal(client.release.mock.callCount(), 1);

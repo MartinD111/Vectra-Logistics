@@ -1,11 +1,47 @@
 import { db } from '../../core/db';
-import { Driver, Vehicle } from './fleet.types';
+import { DispatchTodayRow, Driver, Vehicle } from './fleet.types';
 import { CreateDriverDto } from './dto/create-driver.dto';
 import { UpdateDriverDto } from './dto/update-driver.dto';
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 
 class FleetRepository {
+  /**
+   * Returns active load rows plus their real linked shipment props. The
+   * company predicate is applied to every collection and record join so a
+   * dispatcher can never see another tenant's queue.
+   */
+  async findDispatchTodayRows(companyId: string): Promise<DispatchTodayRow[]> {
+    const { rows } = await db.query<DispatchTodayRow>(
+      `SELECT l.id AS load_id,
+              l.props AS load_props,
+              l.created_at AS load_created_at,
+              EXISTS (
+                SELECT 1 FROM fleet_exceptions e
+                WHERE e.company_id = $1
+                  AND e.status = 'active'
+                  AND e.detail->>'load_id' = l.id::text
+              ) AS has_active_exception,
+              s.props AS shipment_props
+       FROM data_collections lc
+       JOIN collection_records l
+         ON l.collection_id = lc.id AND l.company_id = $1
+       LEFT JOIN data_collections sc
+         ON sc.company_id = $1 AND lower(sc.name) = 'shipments'
+       LEFT JOIN collection_records s
+         ON s.collection_id = sc.id AND s.company_id = $1
+        AND (
+          s.props->>'load' = l.id::text
+          OR s.props->'load' @> to_jsonb(ARRAY[l.id::text])
+          OR l.props->'shipments' @> to_jsonb(ARRAY[s.id::text])
+        )
+       WHERE lc.company_id = $1 AND lower(lc.name) = 'loads'
+       ORDER BY l.created_at DESC, s.id ASC`,
+      [companyId],
+    );
+    return rows;
+  }
+
   // ── Drivers ──────────────────────────────────────────────────────────────
 
   async findDriversByCompany(companyId: string): Promise<Driver[]> {

@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { recordEvent } from '../core/events/activityLog';
 import { getJwtSecret, getDeploymentMode } from '../core/config/secrets';
+import { KIND_SEED_MODULES } from '../domains/workspaces/workspaces.types';
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
 
@@ -73,18 +74,17 @@ export const signup = async (req: Request, res: Response) => {
       );
       companyId = companyResult.rows[0].id;
 
-      // Create the company's default Workspace in the same transaction. The
-      // workspace type(s) are chosen afterward in the setup wizard, not here —
-      // there is no hardcoded vertical at signup (see CLAUDE.md §1). The old
-      // `company_type` request field is intentionally ignored.
+      // Create a usable dispatcher workspace in the same transaction. Further
+      // workspace types can still be added in setup, but a new owner must not
+      // land in a navigation shell with no enabled modules.
       const baseSlug = (company_name as string)
         .toLowerCase().normalize('NFKD')
         .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'workspace';
       const workspaceSlug = `${baseSlug}-${(companyId as string).slice(0, 8)}`;
       await client.query(
-        `INSERT INTO workspaces (company_id, name, slug, header_title)
-         VALUES ($1, $2, $3, $2)`,
-        [companyId, company_name, workspaceSlug]
+        `INSERT INTO workspaces (company_id, name, slug, header_title, kind, enabled_modules)
+         VALUES ($1, $2, $3, $2, 'dispatcher', $4::jsonb)`,
+        [companyId, company_name, workspaceSlug, JSON.stringify(KIND_SEED_MODULES.dispatcher)]
       );
     }
 
