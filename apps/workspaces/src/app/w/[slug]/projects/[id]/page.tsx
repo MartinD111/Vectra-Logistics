@@ -64,13 +64,22 @@ export default function ProjectDetailPage() {
 
   const { isCustomerView } = useCustomerView();
   const filters = useMemo(() => ({ projects: [id] }), [id]);
-  const { data: summaryData } = useDashboardSummary(filters);
+  const {
+    data: summaryData,
+    isLoading: summaryLoading,
+    isError: summaryError,
+    isSuccess: summarySuccess,
+    refetch: refetchSummary,
+  } = useDashboardSummary(filters);
+  const summaryState = summaryLoading
+    ? 'loading'
+    : summaryError || !summarySuccess || !Array.isArray(summaryData) ? 'error' : 'success';
 
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorData, setInspectorData] = useState<any>({ entityName: '' });
 
   const roadblocks = useMemo(() => {
-    if (!summaryData) return [];
+    if (!Array.isArray(summaryData)) return [];
     const items: RoadblockItem[] = [];
     summaryData.forEach(p => {
       p.blockages?.forEach(b => {
@@ -94,7 +103,7 @@ export default function ProjectDetailPage() {
   }, [summaryData]);
 
   const dashboardMetrics = useMemo<DashboardMetric[]>(() => {
-    if (!summaryData || summaryData.length === 0) return [];
+    if (!Array.isArray(summaryData) || summaryData.length === 0) return [];
     const p = summaryData[0];
     return p.latestMetrics?.map(m => ({
       id: m.metricId || (m as any).id,
@@ -219,7 +228,9 @@ export default function ProjectDetailPage() {
             
             {!isCustomerView && (
               <RoadblocksBanner 
-                items={roadblocks} 
+                items={roadblocks}
+                summaryState={summaryState}
+                onRefresh={() => { void refetchSummary(); }}
                 onApprove={(actionId) => handleAction(actionId, 'Approve')}
                 onRetry={(actionId) => handleAction(actionId, 'Retry')}
                 onResolve={(actionId) => handleAction(actionId, 'Resolve')}

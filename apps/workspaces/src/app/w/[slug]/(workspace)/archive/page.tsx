@@ -32,6 +32,7 @@ function parseCity(address: string | undefined): string {
 }
 
 function driverName(log: ArchiveLog): string {
+  if (log.driver_name) return log.driver_name;
   const parts = [log.driver_first_name, log.driver_last_name].filter(Boolean);
   return parts.length ? parts.join(' ') : '—';
 }
@@ -112,7 +113,9 @@ function DetailDrawer({ log, onClose }: { log: ArchiveLog | null; onClose: () =>
                 <h2 className="text-base font-semibold text-white">
                   {parseCity(log.pickup_address)} → {parseCity(log.delivery_address)}
                 </h2>
-                <p className="text-xs text-white/35 mt-0.5 font-mono">{log.shipment_id.slice(0, 8)}…</p>
+                <p className="text-xs text-white/35 mt-0.5 font-mono">
+                  {log.load_number ? `Load ${log.load_number}` : `${log.shipment_id.slice(0, 8)}…`}
+                </p>
               </div>
               <button
                 onClick={onClose}
@@ -265,7 +268,8 @@ export default function ArchivePage() {
       list = list.filter(l =>
         l.pickup_address?.toLowerCase().includes(q) ||
         l.delivery_address?.toLowerCase().includes(q) ||
-        l.cargo_type?.toLowerCase().includes(q),
+        l.cargo_type?.toLowerCase().includes(q) ||
+        l.load_number?.toLowerCase().includes(q),
       );
     }
     if (fromDate) list = list.filter(l => l.archived_at >= fromDate);
@@ -315,7 +319,7 @@ export default function ArchivePage() {
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search cities, cargo type…"
+              placeholder="Search cities, cargo type, load number…"
               className="w-full pl-9 pr-4 py-2 rounded-lg bg-white/5 border border-white/8 text-sm text-white placeholder-white/25 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 transition-colors"
             />
           </div>

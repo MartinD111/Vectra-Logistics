@@ -1,7 +1,5 @@
 // File parsing (Excel/CSV via SheetJS) + intelligent column type inference.
 
-import * as xlsx from 'xlsx';
-import JSZip from 'jszip';
 import type { ColumnType, ColumnDef, Row } from './types';
 
 export interface ParsedFile {
@@ -11,7 +9,7 @@ export interface ParsedFile {
 }
 
 export async function parseFile(file: File): Promise<ParsedFile> {
-  const buf = await file.arrayBuffer();
+  const [xlsx, buf] = await Promise.all([import('xlsx'), file.arrayBuffer()]);
   const wb = xlsx.read(new Uint8Array(buf), { type: 'array' });
 
   return {
@@ -86,9 +84,10 @@ const SPREADSHEET_RE = /\.(xlsx|xls|csv)$/i;
 
 /** Recursively extract spreadsheet entries from a ZIP into File objects. */
 export async function extractZip(file: File): Promise<File[]> {
-  const zip = await JSZip.loadAsync(file);
+  const [{ default: JSZip }, buf] = await Promise.all([import('jszip'), file.arrayBuffer()]);
+  const zip = await JSZip.loadAsync(buf);
   const out: File[] = [];
-  const entries = Object.values(zip.files) as JSZip.JSZipObject[];
+  const entries = Object.values(zip.files);
   for (const entry of entries) {
     if (entry.dir) continue;
     if (entry.name.startsWith('__MACOSX')) continue;
@@ -131,7 +130,7 @@ export function matrixToRows(matrix: unknown[][], headerRow: number): { headers:
 
 /** Parse one spreadsheet File (first sheet) into rows, with optional header scan. */
 export async function parseSpreadsheet(file: File, headerAutoDetect = true): Promise<{ headers: string[]; rows: Row[] }> {
-  const buf = await file.arrayBuffer();
+  const [xlsx, buf] = await Promise.all([import('xlsx'), file.arrayBuffer()]);
   const wb = xlsx.read(new Uint8Array(buf), { type: 'array' });
   const first = wb.SheetNames[0];
   if (!first) return { headers: [], rows: [] };

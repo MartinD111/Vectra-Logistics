@@ -1,17 +1,17 @@
 'use client';
 
-// Shared nested mini-canvas for toggle children / column lanes (Phase 21).
-// Deliberately does NOT reuse LivePageCanvas.tsx's drag-sort library — a second
-// sortable context nested inside the page's own top-level one risks drop-target
-// collisions (RESEARCH.md Pitfall 3). Instead: an ordered list with an
-// "+ Add block" insert-only affordance (reusing InsertBlockMenu, pre-filtered
-// to nestable items) plus optional up/down move buttons — no drag-and-drop.
+// Nested lists deliberately avoid a second sortable context. Each operation
+// stays inside its sibling array, so a child cannot accidentally reorder or
+// replace a top-level block.
 
-import { useState } from 'react';
-import { Plus, X, ChevronUp, ChevronDown } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { X, ChevronUp, ChevronDown } from 'lucide-react';
 import type { PageBlock } from '@/lib/projectPage/blocks';
-import type { SlashMenuItem } from '@/lib/projectPage/slashMenu';
-import { InsertBlockMenu } from './SlashMenu';
+import { slashChangeBlocks } from '@/lib/projectPage/canvasCommands';
+import { isContentItem, type SlashMenuItem } from '@/lib/projectPage/slashMenu';
+import type { SlashSelectContext } from './EditableRichText';
+import { InlineInsertBlockMenu } from './SlashMenu';
+import { SlashInsertTrigger } from '@/components/common/SlashInsertTrigger';
 
 function arraySwap<T>(arr: T[], from: number, to: number): T[] {
   const next = [...arr];
@@ -19,73 +19,76 @@ function arraySwap<T>(arr: T[], from: number, to: number): T[] {
   return next;
 }
 
+const action = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-35 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200';
+
 export function NestedBlockList({
   blocks, onChange, renderChild, nestableItems,
 }: {
   blocks: PageBlock[];
   onChange: (blocks: PageBlock[]) => void;
-  renderChild: (block: PageBlock, onUpdate: (b: PageBlock) => void) => React.ReactNode;
+  renderChild: (block: PageBlock, onUpdate: (b: PageBlock) => void, onSlashSelect?: (item: SlashMenuItem, context: SlashSelectContext) => void) => React.ReactNode;
   nestableItems: SlashMenuItem[];
 }) {
-  const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [insertOpen, setInsertOpen] = useState(false);
+  const [removeId, setRemoveId] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const actionTargets = useRef(new Map<string, HTMLButtonElement>());
+  const addTrigger = useRef<HTMLInputElement>(null);
 
-  const remove = (id: string) => onChange(blocks.filter((b) => b.id !== id));
-  const move = (id: string, dir: -1 | 1) => {
-    const from = blocks.findIndex((b) => b.id === id);
-    const to = from + dir;
+  useEffect(() => {
+    if (!focusId) return;
+    const frame = requestAnimationFrame(() => {
+      actionTargets.current.get(focusId)?.focus();
+      setFocusId(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [blocks, focusId]);
+
+  const requestRemove = (id: string) => setRemoveId(id);
+  const confirmRemove = () => {
+    if (!removeId) return;
+    const index = blocks.findIndex((block) => block.id === removeId);
+    const next = blocks.filter((block) => block.id !== removeId);
+    onChange(next);
+    setFocusId(next[index]?.id ?? next[index - 1]?.id ?? null);
+    setRemoveId(null);
+  };
+  const move = (id: string, direction: -1 | 1) => {
+    const from = blocks.findIndex((block) => block.id === id);
+    const to = from + direction;
     if (from < 0 || to < 0 || to >= blocks.length) return;
     onChange(arraySwap(blocks, from, to));
+    setFocusId(id);
+  };
+  const handleSlashSelect = (id: string, item: SlashMenuItem, context: SlashSelectContext) => {
+    const index = blocks.findIndex((block) => block.id === id);
+    if (index < 0) return;
+    const result = slashChangeBlocks(blocks, index, item.create(), context, isContentItem(item));
+    onChange(result.blocks);
+    setFocusId(result.focusId);
+  };
+  const closeInsert = () => {
+    setInsertOpen(false);
+    requestAnimationFrame(() => addTrigger.current?.focus());
   };
 
   return (
-    <div className="pl-5 border-l border-gray-100 dark:border-slate-800 space-y-2">
-      {blocks.map((block, i) => (
-        <div key={block.id} className="relative group/nested">
-          <div className="absolute -right-1 -top-1 z-10 flex items-center gap-0.5 opacity-0 group-hover/nested:opacity-100 transition-opacity bg-white dark:bg-slate-900 rounded-md">
-            <button
-              onClick={() => move(block.id, -1)}
-              disabled={i === 0}
-              className="p-0.5 text-gray-300 hover:text-gray-500 disabled:opacity-30 disabled:hover:text-gray-300"
-              title="Move up"
-            >
-              <ChevronUp className="w-3 h-3" />
-            </button>
-            <button
-              onClick={() => move(block.id, 1)}
-              disabled={i === blocks.length - 1}
-              className="p-0.5 text-gray-300 hover:text-gray-500 disabled:opacity-30 disabled:hover:text-gray-300"
-              title="Move down"
-            >
-              <ChevronDown className="w-3 h-3" />
-            </button>
-            <button
-              onClick={() => remove(block.id)}
-              className="p-0.5 text-gray-300 hover:text-red-500"
-              title="Remove block"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+    <div className="border-l border-slate-200 pl-3 dark:border-slate-700">
+      <div className="space-y-2">
+        {blocks.map((block, index) => (
+          <div key={block.id} className="group/nested relative min-w-0">
+            <div className="flex flex-wrap items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover/nested:opacity-100 sm:group-focus-within/nested:opacity-100">
+              <button type="button" ref={(node) => { if (node) actionTargets.current.set(block.id, node); else actionTargets.current.delete(block.id); }} className={action} onClick={() => move(block.id, -1)} disabled={index === 0} aria-label="Move nested block up"><ChevronUp className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" className={action} onClick={() => move(block.id, 1)} disabled={index === blocks.length - 1} aria-label="Move nested block down"><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" className={`${action} text-red-700 dark:text-red-400`} onClick={() => requestRemove(block.id)} aria-label="Remove nested block"><X className="h-4 w-4" aria-hidden="true" /></button>
+            </div>
+            {removeId === block.id && <div role="status" className="my-2 flex flex-wrap items-center gap-2 rounded border border-red-200 bg-red-50 p-2 text-sm dark:border-red-900 dark:bg-red-950/30"><span>Remove this nested block? This change is saved with the page and is not covered by canvas Undo.</span><button type="button" className={action} onClick={confirmRemove}>Remove block</button><button type="button" className={action} onClick={() => setRemoveId(null)}>Cancel</button></div>}
+            <div className="min-w-0">{renderChild(block, (updated) => onChange(blocks.map((sibling) => sibling.id === updated.id ? updated : sibling)), (item, context) => handleSlashSelect(block.id, item, context))}</div>
           </div>
-          {renderChild(block, (updated) => onChange(blocks.map((b) => (b.id === updated.id ? updated : b))))}
-        </div>
-      ))}
-      <button
-        onClick={(e) => {
-          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          setMenuAnchor({ x: rect.left, y: rect.bottom });
-        }}
-        className="w-full flex items-center gap-1.5 px-1.5 py-1.5 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-md hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors"
-      >
-        <Plus className="w-3.5 h-3.5" /> Add block
-      </button>
-      {menuAnchor && (
-        <InsertBlockMenu
-          anchor={menuAnchor}
-          items={nestableItems}
-          onSelect={(item) => { onChange([...blocks, item.create()]); setMenuAnchor(null); }}
-          onClose={() => setMenuAnchor(null)}
-        />
-      )}
+        ))}
+      </div>
+      <SlashInsertTrigger ref={addTrigger} label="Type slash to add a nested block" expanded={insertOpen} onSlash={() => setInsertOpen(true)} onClose={closeInsert} />
+      {insertOpen && <div className="mt-2"><InlineInsertBlockMenu items={nestableItems} onSelect={(item) => { const created = item.create(); onChange([...blocks, created]); setFocusId(created.id); closeInsert(); }} onClose={closeInsert} /></div>}
     </div>
   );
 }

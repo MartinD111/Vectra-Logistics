@@ -24,13 +24,16 @@ function DashboardContent() {
     timePeriod: searchParams.get('period') || undefined,
   }), [searchParams]);
 
-  const { data: summaryData, isLoading } = useDashboardSummary(filters);
+  const { data: summaryData, isLoading, isError, isSuccess, refetch } = useDashboardSummary(filters);
+  const summaryState = isLoading
+    ? 'loading'
+    : isError || !isSuccess || !Array.isArray(summaryData) ? 'error' : 'success';
 
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorData, setInspectorData] = useState<any>({ entityName: '' });
 
   const roadblocks = useMemo(() => {
-    if (!summaryData) return [];
+    if (!Array.isArray(summaryData)) return [];
     const items: RoadblockItem[] = [];
     summaryData.forEach(p => {
       p.blockages?.forEach(b => {
@@ -56,7 +59,7 @@ function DashboardContent() {
   }, [summaryData]);
 
   const projectSummaries = useMemo<ProjectSummary[]>(() => {
-    if (!summaryData) return [];
+    if (!Array.isArray(summaryData)) return [];
     return summaryData.map(p => {
       const hasStaleOrMissing = p.latestMetrics?.some(m => m.qualityStatus === 'stale' || (m as any).quality_status === 'stale' || m.qualityStatus === 'missing' || (m as any).quality_status === 'missing');
       
@@ -105,17 +108,10 @@ function DashboardContent() {
               Command Center
             </h1>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Live overview of your operations.
+              Operations and project status at a glance.
             </p>
           </div>
           <div className="flex items-center gap-4">
-            <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-xs font-medium text-gray-600 dark:text-gray-300">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-              </span>
-              System Online
-            </span>
             <CustomerViewToggle />
           </div>
         </div>
@@ -124,8 +120,10 @@ function DashboardContent() {
           <>
             <FleetHealthWidget />
             <FleetAiAnalytics />
-            <RoadblocksBanner 
-              items={roadblocks} 
+            <RoadblocksBanner
+              items={roadblocks}
+              summaryState={summaryState}
+              onRefresh={() => { void refetch(); }}
               onApprove={(id) => handleAction(id, 'Approve')}
               onRetry={(id) => handleAction(id, 'Retry')}
               onResolve={(id) => handleAction(id, 'Resolve')}
@@ -162,7 +160,7 @@ function DashboardContent() {
 
 export default function DashboardPage() {
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
+    <div className="workspace-dashboard min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
       <Suspense fallback={<div className="p-8">Loading dashboard...</div>}>
         <DashboardContent />
       </Suspense>

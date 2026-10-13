@@ -146,9 +146,57 @@ export interface FleetException {
   resolved_at: string | null;
 }
 
+export interface FleetDriver {
+  id: string;
+  company_id: string;
+  first_name: string;
+  last_name: string;
+  phone: string | null;
+  email: string | null;
+  license_number: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateFleetDriverInput {
+  first_name: string;
+  last_name: string;
+  phone?: string;
+  email?: string;
+  license_number?: string;
+}
+
+export interface FleetVehicle {
+  id: string;
+  company_id: string;
+  license_plate: string;
+  vehicle_type: string;
+  max_weight_kg: number;
+  max_volume_m3: number;
+  max_pallets: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateFleetVehicleInput {
+  license_plate: string;
+  vehicle_type: string;
+  max_weight_kg: number;
+  max_volume_m3: number;
+  max_pallets: number;
+}
+
 const BASE = '/api/v1/fleet';
 
 export const fleetApi = {
+  listDrivers: () => apiFetch<FleetDriver[]>(`${BASE}/drivers`),
+  createDriver: (data: CreateFleetDriverInput) => apiFetch<FleetDriver>(`${BASE}/drivers`, 'POST', data),
+  deleteDriver: (id: string) => apiFetch<void>(`${BASE}/drivers/${id}`, 'DELETE'),
+  listVehicles: () => apiFetch<FleetVehicle[]>(`${BASE}/vehicles`),
+  createVehicle: (data: CreateFleetVehicleInput) => apiFetch<FleetVehicle>(`${BASE}/vehicles`, 'POST', data),
+  deleteVehicle: (id: string) => apiFetch<void>(`${BASE}/vehicles/${id}`, 'DELETE'),
+
   telematics: () => apiFetch<TelematicsSnapshot>(`${BASE}/telematics`),
   getDriversCompliance: () => apiFetch<DriverCompliance[]>(`${BASE}/telematics/compliance`),
   getDriverCompliance: (driverId: string) => apiFetch<DriverCompliance>(`${BASE}/telematics/compliance/${driverId}`),

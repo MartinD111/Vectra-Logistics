@@ -6,6 +6,7 @@ import { marketplaceApi, Shipment } from '@vectra/data';
 import { useAuth } from '@vectra/auth';
 import { crossAppUrl } from '@vectra/ui';
 import { useAssignmentNotifier } from '@/app/hooks/useAssignmentNotifier';
+import { getFreightBoardEmptyState } from './emptyState';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -240,7 +241,7 @@ function DetailDrawer({ shipment, onClose, onBook, booked, isBooking, bookError 
                       Booking…
                     </>
                   ) : shipment.status === 'pending' ? (
-                    'Book Load / Submit Bid'
+                    'Confirm Booking'
                   ) : (
                     'Not Available'
                   )}
@@ -251,7 +252,7 @@ function DetailDrawer({ shipment, onClose, onBook, booked, isBooking, bookError 
               )}
               {!bookError && (
                 <p className="text-center text-[11px] text-white/25 mt-2">
-                  {shipment.status === 'pending' ? 'Booking confirms immediately • Cancellation window: 2 h' : 'This shipment is no longer accepting bids'}
+                  {shipment.status === 'pending' ? 'An accepted offer must already exist. Offers cannot be submitted from this screen.' : 'This shipment is no longer accepting bids'}
                 </p>
               )}
             </div>
@@ -448,6 +449,9 @@ export default function FreightBoardPage() {
     return list;
   }, [data, activeTab, cargoFilter, dateFilter, search, booked]);
 
+  const hasActiveFilters = Boolean(search || cargoFilter !== 'All Types' || dateFilter);
+  const emptyState = getFreightBoardEmptyState(activeTab, hasActiveFilters);
+
   // ── Handlers ──────────────────────────────────────────────────────────────
 
   function handleBook(shipment: Shipment) {
@@ -464,6 +468,12 @@ export default function FreightBoardPage() {
     bookMutation.mutate(shipment.id);
   }
 
+  function clearFilters() {
+    setSearch('');
+    setCargoFilter('All Types');
+    setDateFilter('');
+  }
+
   // ── Tab config ────────────────────────────────────────────────────────────
 
   const tabs: { key: Tab; label: string }[] = [
@@ -473,7 +483,7 @@ export default function FreightBoardPage() {
   ];
 
   return (
-    <div className="flex flex-col min-h-full bg-[#080a10] text-white">
+    <div className="flex flex-col min-h-[calc(100dvh-4rem)] bg-[#080a10] text-white">
 
       {/* ── Page header ───────────────────────────────────────────────────── */}
       <div className="px-6 pt-8 pb-6 border-b border-white/6"
@@ -532,9 +542,9 @@ export default function FreightBoardPage() {
             className="px-3 py-2 rounded-lg bg-white/5 border border-white/8 text-sm text-white/70 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 transition-colors [color-scheme:dark]"
           />
 
-          {(search || cargoFilter !== 'All Types' || dateFilter) && (
+          {hasActiveFilters && (
             <button
-              onClick={() => { setSearch(''); setCargoFilter('All Types'); setDateFilter(''); }}
+              onClick={clearFilters}
               className="px-3 py-2 rounded-lg bg-white/5 border border-white/8 text-xs text-white/50 hover:text-white hover:bg-white/10 transition-colors"
             >
               Clear filters
@@ -609,8 +619,24 @@ export default function FreightBoardPage() {
                           <path d="M3 12h18M3 6h18M3 18h18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                         </svg>
                       </div>
-                      <p className="text-sm font-medium text-white/40">No loads found</p>
-                      <p className="text-xs text-white/20">Try adjusting your filters</p>
+                      <p className="text-sm font-medium text-white/60">{emptyState.title}</p>
+                      <p className="text-xs text-white/35">{emptyState.description}</p>
+                      {emptyState.action === 'clear-filters' && (
+                        <button
+                          onClick={clearFilters}
+                          className="mt-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+                        >
+                          Clear filters
+                        </button>
+                      )}
+                      {emptyState.action === 'browse-available' && (
+                        <button
+                          onClick={() => setActiveTab('available')}
+                          className="mt-1 px-3 py-2 rounded-lg bg-indigo-500/15 border border-indigo-400/20 text-xs font-medium text-indigo-200 hover:bg-indigo-500/25 transition-colors"
+                        >
+                          Browse available loads
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

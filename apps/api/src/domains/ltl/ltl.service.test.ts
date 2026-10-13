@@ -789,6 +789,7 @@ describe('LTL Service Integration Tests', () => {
     it('enforces credit check and rejects with 403 if credit exceeded', async () => {
       const originalFindSuggestion = ltlRepository.findSuggestion;
       const originalFindRecord = recordsRepository.findRecord;
+      const originalFindCollection = recordsRepository.findCollection;
       const originalAssertCredit = invoicingService.assertCreditOk;
 
       ltlRepository.findSuggestion = async () => ({
@@ -825,6 +826,8 @@ describe('LTL Service Integration Tests', () => {
         }
         return null;
       };
+      recordsRepository.findCollection = async (id: string) =>
+        collections.find((collection) => collection.id === id) ?? null;
 
       invoicingService.assertCreditOk = async (clientId: string) => {
         throw new AppError(403, `Credit limit exceeded for ${clientId}`);
@@ -838,6 +841,7 @@ describe('LTL Service Integration Tests', () => {
       } finally {
         ltlRepository.findSuggestion = originalFindSuggestion;
         recordsRepository.findRecord = originalFindRecord;
+        recordsRepository.findCollection = originalFindCollection;
         invoicingService.assertCreditOk = originalAssertCredit;
       }
     });
@@ -845,6 +849,7 @@ describe('LTL Service Integration Tests', () => {
     it('mutates load, sequences stops, emits outbox event, and marks accepted', async () => {
       const originalFindSuggestion = ltlRepository.findSuggestion;
       const originalFindRecord = recordsRepository.findRecord;
+      const originalFindCollection = recordsRepository.findCollection;
       const originalListCollections = recordsRepository.listCollections;
       const originalListRecords = recordsRepository.listRecords;
       const originalCreateRecord = recordsRepository.createRecord;
@@ -852,6 +857,7 @@ describe('LTL Service Integration Tests', () => {
       const originalSetStatus = ltlRepository.setSuggestionStatus;
       const originalAssertCredit = invoicingService.assertCreditOk;
       const originalDbConnect = db.connect;
+      const originalDbQuery = db.query;
 
       invoicingService.assertCreditOk = async () => ({} as any);
 
@@ -899,12 +905,15 @@ describe('LTL Service Integration Tests', () => {
         if (id === 'ld-1') {
           return mockRecord('ld-1', loadsCollId, {
             status: 'assigned',
+            client: 'cl-1',
             stops: ['st-orig-1', 'st-orig-2'],
             shipments: ['sh-base'],
           });
         }
         return null;
       };
+      recordsRepository.findCollection = async (id: string) =>
+        collections.find((collection) => collection.id === id) ?? null;
 
       recordsRepository.listCollections = async () => collections;
       recordsRepository.listRecords = async (cid: string) => {
@@ -956,6 +965,7 @@ describe('LTL Service Integration Tests', () => {
         release: () => {},
       };
       db.connect = async () => mockClient as any;
+      db.query = (async () => ({ rows: [] })) as unknown as typeof db.query;
 
       try {
         const res = await ltlService.applySuggestion('sugg-success', companyId, 'user-1');
@@ -972,6 +982,7 @@ describe('LTL Service Integration Tests', () => {
       } finally {
         ltlRepository.findSuggestion = originalFindSuggestion;
         recordsRepository.findRecord = originalFindRecord;
+        recordsRepository.findCollection = originalFindCollection;
         recordsRepository.listCollections = originalListCollections;
         recordsRepository.listRecords = originalListRecords;
         recordsRepository.createRecord = originalCreateRecord;
@@ -979,6 +990,7 @@ describe('LTL Service Integration Tests', () => {
         ltlRepository.setSuggestionStatus = originalSetStatus;
         invoicingService.assertCreditOk = originalAssertCredit;
         db.connect = originalDbConnect;
+        db.query = originalDbQuery;
       }
     });
   });
@@ -991,6 +1003,7 @@ describe('LTL Service Integration Tests', () => {
       const originalUpdateRecord = recordsRepository.updateRecord;
       const originalAssertCredit = invoicingService.assertCreditOk;
       const originalDbConnect = db.connect;
+      const originalDbQuery = db.query;
 
       invoicingService.assertCreditOk = async () => ({} as any);
 
@@ -1050,6 +1063,7 @@ describe('LTL Service Integration Tests', () => {
         release: () => {},
       };
       db.connect = async () => mockClient as any;
+      db.query = (async () => ({ rows: [] })) as unknown as typeof db.query;
 
       try {
         const res = await ltlService.applyBundle(
@@ -1068,6 +1082,15 @@ describe('LTL Service Integration Tests', () => {
         assert.ok(res.load);
         assert.equal(res.shipment_ids.length, 2);
         assert.equal(res.stop_ids.length, 4);
+        assert.ok(executedQueries.includes('BEGIN'));
+        assert.ok(executedQueries.includes('COMMIT'));
+
+        const updatedShipments = updatedRecords.filter(({ id }) => ['sh-1', 'sh-2'].includes(id));
+        assert.equal(updatedShipments.length, 2);
+        for (const { id, patch } of updatedShipments) {
+          assert.equal(patch.props.status, 'assigned');
+          assert.equal(patch.props.load, res.load.id);
+        }
 
         assert.ok(outboxPayload);
         assert.deepEqual(outboxPayload.shipment_ids, ['sh-1', 'sh-2']);
@@ -1084,6 +1107,7 @@ describe('LTL Service Integration Tests', () => {
         recordsRepository.updateRecord = originalUpdateRecord;
         invoicingService.assertCreditOk = originalAssertCredit;
         db.connect = originalDbConnect;
+        db.query = originalDbQuery;
       }
     });
   });

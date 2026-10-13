@@ -17,8 +17,6 @@ const tabs = [
 export default function WorkspacesPage() {
   const [activeTab, setActiveTab] = useState('dashboard');
 
-  const ActiveComponent = tabs.find(t => t.id === activeTab)?.component || DashboardTab;
-
   return (
     <div className="min-h-[calc(100vh-80px)] bg-gray-50/50 dark:bg-dark-bg text-gray-900 dark:text-gray-100">
       <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
@@ -60,7 +58,15 @@ export default function WorkspacesPage() {
 
         {/* Main Content Area */}
         <div className="min-h-[500px]">
-          <ActiveComponent />
+          {activeTab === 'dashboard' ? (
+            <DashboardTab onNavigateToTab={setActiveTab} />
+          ) : activeTab === 'templates' ? (
+            <TemplatesTab />
+          ) : activeTab === 'excel-tool' ? (
+            <ExcelAutomationTool onBrowseTemplates={() => setActiveTab('templates')} />
+          ) : (
+            <MyFleetTab />
+          )}
         </div>
 
       </div>

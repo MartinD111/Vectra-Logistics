@@ -3,6 +3,9 @@ import { getToken, clearSession } from '@vectra/auth';
 const API_BASE =
   (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_URL) ||
   'http://localhost:8080';
+const WORKSPACES_BASE =
+  (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_WORKSPACES_URL) ||
+  'http://localhost:3001';
 
 // ── Error class ────────────────────────────────────────────────────────────
 
@@ -31,6 +34,7 @@ export async function apiFetch<T>(
   path: string,
   method: HttpMethod = 'GET',
   body?: unknown,
+  options: { signal?: AbortSignal } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
 
@@ -51,17 +55,23 @@ export async function apiFetch<T>(
     method,
     headers,
     body: resolvedBody,
+    signal: options.signal,
   });
 
   if (!res.ok) {
     if (res.status === 401) {
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && getToken() === token) {
         clearSession();
-        // Only redirect if we're not already on the auth page — otherwise a
-        // 401 from a component that renders ON /auth (e.g. a shared Navbar)
-        // would redirect to /auth and reload forever.
-        if (!window.location.pathname.startsWith('/auth')) {
-          window.location.href = '/auth';
+        // Sign-in lives in Workspaces. Keep Workspaces redirects relative, but
+        // send Marketplace and CMR to the shared auth route instead of their
+        // nonexistent local /auth paths.
+        const workspacesOrigin = new URL(WORKSPACES_BASE).origin;
+        const currentOrigin = window.location.origin;
+        const isWorkspacesApp = !currentOrigin || currentOrigin === workspacesOrigin;
+        if (!(isWorkspacesApp && window.location.pathname.startsWith('/auth'))) {
+          window.location.href = isWorkspacesApp
+            ? '/auth'
+            : `${WORKSPACES_BASE.replace(/\/$/, '')}/auth`;
         }
       }
       // Throw so async callers that await this still get an error boundary

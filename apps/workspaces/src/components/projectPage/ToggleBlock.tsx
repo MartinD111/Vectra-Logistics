@@ -9,11 +9,12 @@
 import { ChevronRight } from 'lucide-react';
 import type { ToggleBlock as ToggleBlockType, PageBlock } from '@/lib/projectPage/blocks';
 import type { SlashMenuItem } from '@/lib/projectPage/slashMenu';
+import type { SlashSelectContext } from './EditableRichText';
 import { NestedBlockList } from './NestedBlockList';
 
 export interface PageCtxLike {
   nestableSlashItems?: SlashMenuItem[];
-  renderChild: (block: PageBlock, onUpdate: (b: PageBlock) => void) => React.ReactNode;
+  renderChild: (block: PageBlock, onUpdate: (b: PageBlock) => void, onSlashSelect?: (item: SlashMenuItem, context: SlashSelectContext) => void) => React.ReactNode;
 }
 
 function ToggleBody({
@@ -32,8 +33,8 @@ function ToggleBody({
       <div className="flex items-center gap-1.5">
         <button
           onClick={toggle}
-          className="p-0.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 flex-shrink-0"
-          title={block.collapsed ? 'Expand' : 'Collapse'}
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-gray-400 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:hover:text-gray-200"
+          aria-label={block.collapsed ? 'Expand toggle' : 'Collapse toggle'}
         >
           <ChevronRight className={`w-3.5 h-3.5 transition-transform ${!block.collapsed ? 'rotate-90' : ''}`} />
         </button>

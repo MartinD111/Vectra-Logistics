@@ -51,7 +51,8 @@ export const aiApi = {
   getConfig:  ()                       => apiFetch<AiConfigPublic>(`${BASE}/config`),
   saveConfig: (dto: SaveAiConfigDto)   => apiFetch<AiConfigPublic>(`${BASE}/config`, 'POST', dto),
   /** Cloud completion proxied through the backend (key stays server-side). */
-  complete:   (req: AiCompleteRequest) => apiFetch<AiCompletion>(`${BASE}/complete`, 'POST', req),
+  complete:   (req: AiCompleteRequest, options: { signal?: AbortSignal } = {}) =>
+    apiFetch<AiCompletion>(`${BASE}/complete`, 'POST', req, options),
   /** Chat auto-translate; demo-marked fallback when no cloud provider is set. */
   translate:  (text: string, targetLang: string) =>
     apiFetch<AiTranslation>(`${BASE}/translate`, 'POST', { text, target_lang: targetLang }),
@@ -68,6 +69,7 @@ export async function completeLocal(
   endpoint: string,
   model: string,
   req: AiCompleteRequest,
+  options: { signal?: AbortSignal } = {},
 ): Promise<AiCompletion> {
   const base = endpoint.replace(/\/+$/, '');
   const messages: { role: string; content: string }[] = [];
@@ -77,6 +79,7 @@ export async function completeLocal(
   const res = await fetch(`${base}/v1/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal: options.signal,
     body: JSON.stringify({
       model,
       messages,

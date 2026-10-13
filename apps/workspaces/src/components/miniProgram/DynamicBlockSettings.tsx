@@ -50,7 +50,7 @@ export function DynamicBlockSettings({
               <div key={f.key}>
                 <span className="label-xs">{f.label}</span>
                 <select className="saas-input !py-2 text-sm mt-1" value={String(val)} onChange={(e) => set(f.key, e.target.value)}>
-                  <option value="">{columns.length ? 'Choose column…' : 'Drop a sample file in the preview'}</option>
+                  <option value="">{columns.length ? 'Choose column…' : 'Add sample data to an input block'}</option>
                   {columns.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>

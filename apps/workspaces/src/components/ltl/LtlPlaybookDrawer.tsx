@@ -307,7 +307,7 @@ export function LtlPlaybookDrawer({ isOpen, onClose }: LtlPlaybookDrawerProps) {
                     <div className="w-6 h-6 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center shrink-0">1</div>
                     <div className="space-y-1">
                       <div className="font-semibold text-foreground">Launch Consolidation Hub</div>
-                      <p className="text-muted-foreground">Click the "LTL Consolidation Hub" button in the dispatch top navigation to open opportunities drawer.</p>
+                      <p className="text-muted-foreground">Click the &quot;LTL Consolidation Hub&quot; button in the dispatch top navigation to open opportunities drawer.</p>
                     </div>
                   </div>
 
@@ -315,7 +315,7 @@ export function LtlPlaybookDrawer({ isOpen, onClose }: LtlPlaybookDrawerProps) {
                     <div className="w-6 h-6 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center shrink-0">2</div>
                     <div className="space-y-1">
                       <div className="font-semibold text-foreground">Scan Freight Corridors</div>
-                      <p className="text-muted-foreground">Click "Scan Corridor" or "Generate Bundles" to initiate the matching engine algorithm run.</p>
+                      <p className="text-muted-foreground">Click &quot;Scan Corridor&quot; or &quot;Generate Bundles&quot; to initiate the matching engine algorithm run.</p>
                     </div>
                   </div>
 
@@ -323,7 +323,7 @@ export function LtlPlaybookDrawer({ isOpen, onClose }: LtlPlaybookDrawerProps) {
                     <div className="w-6 h-6 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center shrink-0">3</div>
                     <div className="space-y-1">
                       <div className="font-semibold text-foreground">Inspect Route Detour & Margins</div>
-                      <p className="text-muted-foreground">Click "Preview on Map". Inspect the purple consolidated route detour waypoints, added kilometers, and profit margin contribution.</p>
+                      <p className="text-muted-foreground">Click &quot;Preview on Map&quot;. Inspect the purple consolidated route detour waypoints, added kilometers, and profit margin contribution.</p>
                     </div>
                   </div>
 
@@ -339,7 +339,7 @@ export function LtlPlaybookDrawer({ isOpen, onClose }: LtlPlaybookDrawerProps) {
                     <div className="w-6 h-6 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center shrink-0">5</div>
                     <div className="space-y-1">
                       <div className="font-semibold text-foreground">1-Click Commit to Dispatch</div>
-                      <p className="text-muted-foreground">Click "Commit to Dispatch Queue". The system validates credit limits, mutates Load and Stops records, links Shipments, and publishes durable outbox events.</p>
+                      <p className="text-muted-foreground">Click &quot;Commit to Dispatch Queue&quot;. The system validates credit limits, mutates Load and Stops records, links Shipments, and publishes durable outbox events.</p>
                     </div>
                   </div>
                 </div>

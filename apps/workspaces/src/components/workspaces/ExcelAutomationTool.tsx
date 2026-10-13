@@ -23,7 +23,7 @@ import {
 
 type Step = 'initial' | 'upload' | 'structure' | 'transform' | 'output';
 
-export default function ExcelAutomationTool() {
+export default function ExcelAutomationTool({ onBrowseTemplates }: { onBrowseTemplates: () => void }) {
   const [step, setStep] = useState<Step>('initial');
   const [file, setFile] = useState<File | null>(null);
   const [workbook, setWorkbook] = useState<xlsx.WorkBook | null>(null);
@@ -143,7 +143,7 @@ export default function ExcelAutomationTool() {
                <button className="px-6 py-3 bg-gray-900 text-white dark:bg-white dark:text-gray-900 rounded-xl font-bold hover:opacity-90 transition shadow-sm" onClick={() => setStep('upload')}>
                  Start Blank
                </button>
-               <button className="px-6 py-3 bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white rounded-xl font-bold hover:bg-gray-50 dark:hover:bg-slate-800 transition shadow-sm">
+               <button onClick={onBrowseTemplates} className="px-6 py-3 bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white rounded-xl font-bold hover:bg-gray-50 dark:hover:bg-slate-800 transition shadow-sm">
                  Browse Templates
                </button>
             </div>

@@ -171,7 +171,7 @@ export function MiniProgramEmbedView({ block }: { block: MiniProgramBlock }) {
           Open <ExternalLink className="w-3 h-3" />
         </Link>
       </div>
-      <MiniProgramPlayer config={program.config} compact />
+      <MiniProgramPlayer config={program.config} compact editHref={`/programs/${program.id}`} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-// Items for the "/" slash-command menu (and the + insert menu). Derived from
+// Items for the "/" slash-command menu. Derived from
 // PAGE_BLOCK_REGISTRY — the registry is one-entry-per-kind, so variants like
 // Heading 1/2/3 and Bulleted/Numbered list are expanded here with their own
 // create() closures. Keywords power fuzzy-ish filtering (case-insensitive
@@ -26,7 +26,7 @@ export interface SlashMenuItem {
 const EXTRA_KEYWORDS: Partial<Record<PageBlockKind, string[]>> = {
   'rich-text': ['text', 'paragraph', 'note', 'write'],
   'kanban': ['board', 'columns', 'cards', 'tasks'],
-  'collection-view': ['board', 'columns', 'cards', 'view', 'database'],
+  'collection-view': ['board', 'kanban', 'columns', 'cards', 'view', 'database', 'tasks'],
   'mini-program': ['program', 'embed', 'app', 'tool'],
   'kpi-grid': ['kpi', 'live', 'metrics', 'targets'],
   'stat-cards': ['stats', 'counters', 'numbers'],
@@ -115,7 +115,7 @@ export function filterSlashMenuItems(items: SlashMenuItem[], query: string): Sla
   const q = query.trim().toLowerCase();
   if (!q) return items;
   return items.filter((it) =>
-    it.title.toLowerCase().includes(q) || it.keywords.some((k) => k.includes(q)));
+    it.title.toLowerCase().includes(q) || it.description.toLowerCase().includes(q) || it.keywords.some((k) => k.includes(q)));
 }
 
 /** Content kinds may transform the current (empty) text block in place; widgets always insert below. */

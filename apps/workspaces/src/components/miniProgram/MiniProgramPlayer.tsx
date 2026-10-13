@@ -9,8 +9,9 @@ import { RuntimeProvider, useRuntime } from '@/lib/miniProgram/runtime';
 import { BlockView } from './BlockView';
 import PluginTransformRunner from './PluginTransformRunner';
 import { BlockIcon } from './icon';
+import { MiniProgramEmptyState } from './MiniProgramEmptyState';
 
-export default function MiniProgramPlayer({ config, compact = false }: { config: MiniProgramConfig; compact?: boolean }) {
+export default function MiniProgramPlayer({ config, compact = false, editHref }: { config: MiniProgramConfig; compact?: boolean; editHref: string }) {
   return (
     <RuntimeProvider config={config}>
       <PluginTransformRunner blocks={config.blocks} />
@@ -21,7 +22,7 @@ export default function MiniProgramPlayer({ config, compact = false }: { config:
             <div key={b.id}><BlockView block={b} /></div>
           ))}
           {config.blocks.length === 0 && (
-            <div className="saas-card py-16 text-center text-sm text-gray-400">This program has no blocks yet.</div>
+            <MiniProgramEmptyState editHref={editHref} compact={compact} />
           )}
         </div>
       </div>

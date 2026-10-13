@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CheckCircle2, AlertCircle, Play, Check, Wrench } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Loader2, Play, Check, Wrench } from 'lucide-react';
 
 export interface RoadblockItem {
   id: string;
@@ -13,13 +13,46 @@ export interface RoadblockItem {
 
 export interface RoadblocksBannerProps {
   items: RoadblockItem[];
+  summaryState: 'loading' | 'error' | 'success';
+  onRefresh: () => void;
   onApprove?: (id: string) => void;
   onRetry?: (id: string) => void;
   onResolve?: (id: string) => void;
 }
 
-export function RoadblocksBanner({ items, onApprove, onRetry, onResolve }: RoadblocksBannerProps) {
+export function RoadblocksBanner({ items, summaryState, onRefresh, onRetry, onApprove, onResolve }: RoadblocksBannerProps) {
   const [confirmRetryId, setConfirmRetryId] = useState<string | null>(null);
+
+  if (summaryState === 'loading') {
+    return (
+      <div role="status" aria-live="polite" className="flex items-center gap-3 p-4 bg-gray-50 dark:bg-slate-900/40 border border-gray-200 dark:border-slate-800 rounded-xl">
+        <Loader2 className="w-5 h-5 text-gray-400 animate-spin" />
+        <span className="text-sm font-medium text-gray-600 dark:text-gray-300">
+          Checking for blockers and pending approvals…
+        </span>
+      </div>
+    );
+  }
+
+  if (summaryState === 'error') {
+    return (
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900 rounded-xl">
+        <div className="flex items-center gap-3">
+          <AlertCircle className="w-5 h-5 text-red-500" />
+          <span className="text-sm font-medium text-red-800 dark:text-red-300">
+            Action items couldn’t be loaded.
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 rounded-md text-xs font-semibold hover:bg-red-100 dark:hover:bg-red-950/40 transition-colors"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (

@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeFleetHealthVitals } from './FleetHealthWidget';
+import {
+  computeFleetHealthVitals,
+  getExceptionsDisplayState,
+  getTelematicsDisplayState,
+} from './FleetHealthWidget';
 import type { TelematicsVehicle } from '@/lib/api/fleet.api';
 
 test('computeFleetHealthVitals accurately aggregates fleet health vitals', () => {
@@ -14,6 +18,7 @@ test('computeFleetHealthVitals accurately aggregates fleet health vitals', () =>
       position: { lat: 46.0, lng: 14.5 },
       speed_kmh: 80,
       fuel_pct: 12, // Low fuel (<15%)
+      safetyScore: 80,
       fuel_rate_lh: 28.0,
       rpm: 1400,
       coolant_temp_c: 88,
@@ -40,6 +45,7 @@ test('computeFleetHealthVitals accurately aggregates fleet health vitals', () =>
       position: { lat: 45.8, lng: 16.0 },
       speed_kmh: 0,
       fuel_pct: 75,
+      safetyScore: 90,
       fuel_rate_lh: 2.1,
       rpm: 600,
       coolant_temp_c: 85,
@@ -66,6 +72,7 @@ test('computeFleetHealthVitals accurately aggregates fleet health vitals', () =>
       position: { lat: 46.5, lng: 15.6 },
       speed_kmh: 65,
       fuel_pct: 8, // Low fuel (<15%)
+      safetyScore: null,
       fuel_rate_lh: 29.5,
       rpm: 1350,
       coolant_temp_c: 90,
@@ -119,5 +126,34 @@ test('computeFleetHealthVitals accurately aggregates fleet health vitals', () =>
 
   // 4. Total vehicles
   assert.equal(vitals.totalVehicles, 3);
-  assert.ok(vitals.safetyAverage > 0 && vitals.safetyAverage <= 100);
+  assert.equal(vitals.safetyAverage, 85);
+  assert.equal(vitals.safetyTier, 'blue');
+});
+
+test('missing readings and scores stay unavailable instead of becoming reassuring zeros', () => {
+  const vitals = computeFleetHealthVitals([]);
+
+  assert.equal(vitals.lowFuelCount, null);
+  assert.equal(vitals.activeIdleCount, null);
+  assert.equal(vitals.safetyAverage, null);
+  assert.equal(vitals.safetyTier, null);
+});
+
+test('telematics state distinguishes loading, errors, demo, empty and live snapshots', () => {
+  const vehicle = {};
+
+  assert.equal(getTelematicsDisplayState(true, false), 'loading');
+  assert.equal(getTelematicsDisplayState(false, true), 'error');
+  assert.equal(getTelematicsDisplayState(false, false), 'unavailable');
+  assert.equal(getTelematicsDisplayState(false, false, { demo: true, vehicles: [vehicle] }), 'demo');
+  assert.equal(getTelematicsDisplayState(false, false, { demo: false, vehicles: [] }), 'empty');
+  assert.equal(getTelematicsDisplayState(false, false, { demo: false, vehicles: [vehicle] }), 'live');
+});
+
+test('exception state distinguishes loading, errors, unavailable, empty and populated results', () => {
+  assert.equal(getExceptionsDisplayState(true, false), 'loading');
+  assert.equal(getExceptionsDisplayState(false, true), 'error');
+  assert.equal(getExceptionsDisplayState(false, false), 'unavailable');
+  assert.equal(getExceptionsDisplayState(false, false, []), 'empty');
+  assert.equal(getExceptionsDisplayState(false, false, [{ kind: 'engine_fault' }]), 'available');
 });

@@ -26,10 +26,14 @@ export interface NavItem {
 export interface NavbarBranding {
   /** Logo image source. If omitted, `title` text is shown instead. */
   logoSrc?: string | null;
+  /** Optional logo image source for dark mode. */
+  logoDarkSrc?: string | null;
   /** Brand/title text (used as the logo alt, and as fallback when no logo). */
   title: string;
-  /** Optional CSS filter for the logo (the workspaces app inverts a white logo). */
+  /** Optional CSS filter or style for the logo. */
   logoStyle?: React.CSSProperties;
+  /** Optional CSS filter or style for the dark mode logo. */
+  logoDarkStyle?: React.CSSProperties;
   /** Where the brand/logo links to. Defaults to "/". */
   homeHref?: string;
 }
@@ -40,6 +44,10 @@ export interface NavbarProps {
    * Optional: omit (or pass []) for a minimal header (logo + sign-in only).
    */
   navigation?: NavItem[];
+  /** Optional navigation used only by the mobile drawer. */
+  mobileNavigation?: NavItem[];
+  /** Optional app-specific class for scoped header styling. */
+  className?: string;
   /** Per-app/per-tenant branding for the header. */
   branding: NavbarBranding;
   /** Optional slot rendered left of the brand logo (e.g. sidebar toggle). */
@@ -56,7 +64,7 @@ export interface NavbarProps {
  * specific content of its own. With no `navigation`, it renders a minimal
  * header: logo (links home) + Sign In / profile menu.
  */
-export function Navbar({ navigation = [], branding, leftSlot, rightSlot, authHref = '/auth' }: NavbarProps) {
+export function Navbar({ navigation = [], mobileNavigation = navigation, className = '', branding, leftSlot, rightSlot, authHref = '/auth' }: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
@@ -77,7 +85,7 @@ export function Navbar({ navigation = [], branding, leftSlot, rightSlot, authHre
     pathname === href || (href !== homeHref && pathname.startsWith(href));
 
   return (
-    <header className="sticky top-0 z-50 bg-white/80 dark:bg-dark-bg/80 backdrop-blur-md border-b border-gray-200 dark:border-dark-border transition-colors">
+    <header data-vectra-navbar className={`sticky top-0 z-50 bg-white/80 dark:bg-dark-bg/80 backdrop-blur-md border-b border-gray-200 dark:border-dark-border transition-colors ${className}`}>
       <nav
         className="w-full flex items-center justify-between px-4 lg:px-8 h-16"
         aria-label="Global"
@@ -87,15 +95,38 @@ export function Navbar({ navigation = [], branding, leftSlot, rightSlot, authHre
           {leftSlot}
           <Link href={homeHref} className="flex items-center">
             {branding.logoSrc ? (
-              <Image
-                src={branding.logoSrc}
-                alt={branding.title}
-                width={120}
-                height={32}
-                className="h-8 w-auto object-contain"
-                style={branding.logoStyle}
-                priority
-              />
+              branding.logoDarkSrc ? (
+                <>
+                  <Image
+                    src={branding.logoSrc}
+                    alt={branding.title}
+                    width={130}
+                    height={36}
+                    className="h-8 w-auto object-contain dark:hidden"
+                    style={branding.logoStyle}
+                    priority
+                  />
+                  <Image
+                    src={branding.logoDarkSrc}
+                    alt={branding.title}
+                    width={130}
+                    height={36}
+                    className="h-8 w-auto object-contain hidden dark:block"
+                    style={branding.logoDarkStyle}
+                    priority
+                  />
+                </>
+              ) : (
+                <Image
+                  src={branding.logoSrc}
+                  alt={branding.title}
+                  width={130}
+                  height={36}
+                  className="h-8 w-auto object-contain"
+                  style={branding.logoStyle}
+                  priority
+                />
+              )
             ) : (
               <span className="text-xl font-black tracking-tight text-primary-600 dark:text-primary-400">
                 {branding.title}
@@ -281,7 +312,7 @@ export function Navbar({ navigation = [], branding, leftSlot, rightSlot, authHre
 
         {/* Mobile area: hamburger when there's nav; otherwise sign-in / profile */}
         <div className="flex lg:hidden items-center gap-2">
-          {navigation.length > 0 ? (
+          {mobileNavigation.length > 0 ? (
             <button
               type="button"
               className="-m-2.5 inline-flex items-center justify-center rounded-md p-2.5 text-gray-700 dark:text-gray-200"
@@ -339,7 +370,7 @@ export function Navbar({ navigation = [], branding, leftSlot, rightSlot, authHre
             <div className="mt-6 flow-root">
               <div className="-my-6 divide-y divide-gray-500/10 dark:divide-dark-border">
                 <div className="space-y-1 py-6">
-                  {navigation.map((item) => {
+                  {mobileNavigation.map((item) => {
                     const Icon = item.icon;
                     const active = isActive(item.href);
                     return (

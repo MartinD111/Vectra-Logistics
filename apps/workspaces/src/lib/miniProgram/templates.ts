@@ -107,3 +107,9 @@ export const STARTERS: StarterTemplate[] = [
 export function starterById(id: string): StarterTemplate | undefined {
   return STARTERS.find((s) => s.id === id);
 }
+
+export function availableStarterId(id: string | null): string | null {
+  if (!id) return null;
+  const starter = starterById(id);
+  return starter && !starter.comingSoon ? starter.id : null;
+}

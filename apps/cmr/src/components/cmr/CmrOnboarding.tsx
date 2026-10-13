@@ -37,10 +37,10 @@ export default function CmrOnboarding({ onContinue }: Props) {
               <FileText className="w-10 h-10" />
             </div>
             <h1 className="text-3xl font-black mb-3 text-gray-900 dark:text-white">
-              Welcome to <span className="text-primary-600 dark:text-primary-400">CMR Helper</span>
+              Dobrodošli v <span className="text-primary-600 dark:text-primary-400">CMR Helper</span>
             </h1>
             <p className="text-base text-gray-500 dark:text-gray-400 max-w-2xl mx-auto">
-              A flexible tool for generating, printing, and managing international freight CMR documents for any cargo type.
+              Orodje za pripravo, tiskanje in upravljanje mednarodnih tovornih listov CMR za različne vrste tovora.
             </p>
           </div>
 
@@ -53,17 +53,17 @@ export default function CmrOnboarding({ onContinue }: Props) {
                 <span className="w-8 h-8 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center shrink-0">
                   <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 </span>
-                What is a CMR Document?
+                Kaj je tovorni list CMR?
               </h3>
               <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed mb-3">
-                The CMR (Convention Relative au Contrat de Transport International de Marchandises par Route) is an international transport contract for road freight, governed by the 1956 CMR Convention.
+                CMR (Convention Relative au Contrat de Transport International de Marchandises par Route) je mednarodna pogodba za cestni prevoz blaga, ki jo ureja Konvencija CMR iz leta 1956.
               </p>
-              <p className="text-xs text-gray-500 dark:text-gray-500 font-semibold mb-1">A CMR document must contain:</p>
+              <p className="text-xs text-gray-500 dark:text-gray-500 font-semibold mb-1">Tovorni list CMR mora vsebovati:</p>
               <ul className="text-xs text-gray-500 dark:text-gray-400 space-y-0.5 list-disc list-inside">
-                <li>Description of goods and packaging type</li>
-                <li>Number of packages and gross weight</li>
-                <li>Customs instructions</li>
-                <li>Freight charges and related costs</li>
+                <li>Opis blaga in vrste embalaže</li>
+                <li>Število paketov in bruto težo</li>
+                <li>Carinska navodila</li>
+                <li>Prevoznino in povezane stroške</li>
               </ul>
             </div>
 
@@ -73,21 +73,21 @@ export default function CmrOnboarding({ onContinue }: Props) {
                 <span className="w-8 h-8 bg-amber-100 dark:bg-amber-900/30 rounded-lg flex items-center justify-center shrink-0">
                   <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 </span>
-                When CMR Does NOT Apply
+                Kdaj se CMR ne uporablja
               </h3>
-              <p className="text-xs text-gray-500 dark:text-gray-500 font-semibold mb-1">Per Article 5 of the CMR Convention:</p>
+              <p className="text-xs text-gray-500 dark:text-gray-500 font-semibold mb-1">V skladu s 5. členom Konvencije CMR:</p>
               <ul className="text-xs text-gray-600 dark:text-gray-400 space-y-1.5">
                 <li className="flex gap-2">
                   <span className="text-amber-500 font-bold shrink-0">✗</span>
-                  <span><b>Postal shipments</b> — regulated by international postal conventions</span>
+                  <span><b>Poštne pošiljke</b> — zanje veljajo mednarodne poštne konvencije</span>
                 </li>
                 <li className="flex gap-2">
                   <span className="text-amber-500 font-bold shrink-0">✗</span>
-                  <span><b>Human remains (coffins)</b> — governed by special sanitary regulations</span>
+                  <span><b>Posmrtni ostanki</b> — zanje veljajo posebni zdravstveni predpisi</span>
                 </li>
                 <li className="flex gap-2">
                   <span className="text-amber-500 font-bold shrink-0">✗</span>
-                  <span><b>Household / office relocations</b> — not classified as commercial goods transport</span>
+                  <span><b>Selitve gospodinjstev ali pisarn</b> — ne štejejo za komercialni prevoz blaga</span>
                 </li>
               </ul>
             </div>
@@ -98,16 +98,16 @@ export default function CmrOnboarding({ onContinue }: Props) {
                 <span className="w-8 h-8 bg-gray-100 dark:bg-slate-700 rounded-lg flex items-center justify-center shrink-0">
                   <Package className="w-4 h-4 text-gray-600 dark:text-gray-400" />
                 </span>
-                Data Import via Excel
+                Uvoz podatkov iz Excela
               </h3>
               <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed mb-3">
-                Import goods from an Excel file using our template. Columns: <span className="font-mono bg-gray-100 dark:bg-slate-700 px-1 rounded text-[10px]">Description, Marks, Quantity, Unit, Weight, HSCode</span>.
+                Uvozite blago z Excelovo predlogo. Stolpci: <span className="font-mono bg-gray-100 dark:bg-slate-700 px-1 rounded text-[10px]">Description, Marks, Quantity, Unit, Weight, HSCode</span>.
               </p>
               <button
                 onClick={handleDownloadTemplate}
                 className="flex items-center gap-2 text-xs font-bold text-primary-600 dark:text-primary-400 hover:text-primary-700 transition"
               >
-                <Download className="w-3.5 h-3.5" /> Download Excel Template
+                <Download className="w-3.5 h-3.5" /> Prenesi Excelovo predlogo
               </button>
             </div>
 
@@ -117,10 +117,10 @@ export default function CmrOnboarding({ onContinue }: Props) {
                 <span className="w-8 h-8 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg flex items-center justify-center shrink-0">
                   <History className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 </span>
-                Generation &amp; History
+                Priprava in zgodovina
               </h3>
               <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
-                Select a cargo type, fill in the route details and goods list, then generate a CMR PDF instantly with live preview. All generated documents are saved locally in your browser history for re-download at any time.
+                Izberite vrsto tovora, vnesite podatke o relaciji in blagu ter pripravite PDF dokumenta CMR s sprotnim predogledom. Dokumenti se shranijo v lokalno zgodovino brskalnika, kjer jih lahko pozneje znova prenesete.
               </p>
             </div>
           </div>
@@ -131,7 +131,7 @@ export default function CmrOnboarding({ onContinue }: Props) {
               onClick={handleContinue}
               className="bg-primary-600 hover:bg-primary-500 text-white px-10 py-3.5 rounded-xl font-black text-base shadow-lg shadow-primary-500/25 transition hover:-translate-y-0.5 flex items-center gap-3"
             >
-              Open CMR Tool <ArrowRight className="w-5 h-5" />
+              Odpri CMR orodje <ArrowRight className="w-5 h-5" />
             </button>
 
             <label className="flex items-center gap-3 cursor-pointer group">
@@ -140,7 +140,7 @@ export default function CmrOnboarding({ onContinue }: Props) {
               </div>
               <input type="checkbox" className="hidden" checked={dontShowAgain} onChange={e => setDontShowAgain(e.target.checked)} />
               <span className="text-sm text-gray-500 dark:text-gray-400 group-hover:text-gray-800 dark:group-hover:text-gray-200 transition">
-                Don&apos;t show this again
+                Tega ne prikaži več
               </span>
             </label>
           </div>

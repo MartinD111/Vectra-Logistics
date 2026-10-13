@@ -17,7 +17,7 @@ function ColumnsBody({
   onUpdate?: (b: ColumnsBlockType) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {[0, 1].map((i) => (
         <div key={i} className="bg-gray-50/50 dark:bg-slate-800/30 rounded-lg p-2">
           <NestedBlockList

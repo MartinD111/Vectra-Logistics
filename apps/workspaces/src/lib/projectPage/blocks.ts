@@ -584,9 +584,9 @@ export const PAGE_BLOCK_REGISTRY: PageBlockDef[] = [
     }),
   },
   {
-    kind: 'collection-view', group: 'widget', title: 'Board', icon: 'Kanban',
-    description: 'A drag-and-drop board grouped by a select property, backed by a real data collection.', available: true,
-    create: () => ({ id: uid(), kind: 'collection-view', span: 'full', title: 'Board', collectionId: null, viewId: null }),
+    kind: 'collection-view', group: 'widget', title: 'Kanban board', icon: 'Kanban',
+    description: 'A drag-and-drop Kanban board grouped by status and backed by a real data collection.', available: true,
+    create: () => ({ id: uid(), kind: 'collection-view', span: 'full', title: 'Kanban board', collectionId: null, viewId: null }),
   },
   {
     kind: 'fleet-telematics', group: 'widget', title: 'My fleet', icon: 'Truck',

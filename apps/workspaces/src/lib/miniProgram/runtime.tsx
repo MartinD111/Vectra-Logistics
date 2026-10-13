@@ -4,6 +4,8 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import type { MiniProgramConfig, Row } from './blocks';
 import { hydrateInstalledPlugins, getPlugin, usePlugins } from './plugins/registry';
 import { emptyEvalResult, emptyRuntimeState, evaluateAsync, type EvalResult, type RuntimeState } from './evaluate';
+import { EvaluationScheduler } from './evaluationScheduler';
+import { executionSignature } from './executionSignature';
 
 export { emptyRuntimeState, evaluateAsync } from './evaluate';
 export type { EvalResult, RuntimeState } from './evaluate';
@@ -23,6 +25,8 @@ export function resolvePlaceholders(template: string, row: Row | undefined, vars
 export interface RuntimeApi {
   state: RuntimeState;
   result: EvalResult;
+  /** Last successful rows for read-only display while fresh actions stay blocked. */
+  displayResult: EvalResult;
   busy: boolean;
   error: string | null;
   setInput: (blockId: string, rows: Row[]) => void;
@@ -37,35 +41,44 @@ export interface RuntimeApi {
 
 const RuntimeContext = createContext<RuntimeApi | null>(null);
 
-export function RuntimeProvider({ config, children, preview = true }: { config: MiniProgramConfig; children: ReactNode; preview?: boolean }) {
+export function RuntimeProvider({ config, children, preview = true, debounceMs = 0 }: { config: MiniProgramConfig; children: ReactNode; preview?: boolean; debounceMs?: number }) {
   const [state, setState] = useState<RuntimeState>(emptyRuntimeState);
   const plugins = usePlugins();
   const [evaluation, setEvaluation] = useState<{
-    state: RuntimeState; blocks: MiniProgramConfig['blocks']; plugins: typeof plugins;
+    state: RuntimeState; signature: string; plugins: typeof plugins;
     result: EvalResult; error: string | null;
   } | null>(null);
+  const [lastResult, setLastResult] = useState<EvalResult>(emptyEvalResult);
+  const [scheduler] = useState(() => new EvaluationScheduler<EvalResult>());
+  const signature = useMemo(() => executionSignature(config.blocks), [config.blocks]);
 
   useEffect(() => { void hydrateInstalledPlugins(); }, []);
   useEffect(() => {
     if (!preview) return;
-    const controller = new AbortController();
-    evaluateAsync(config.blocks, state, { signal: controller.signal, getPlugin })
-      .then((result) => {
-        if (!controller.signal.aborted) setEvaluation({ state, blocks: config.blocks, plugins, result, error: null });
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setEvaluation({ state, blocks: config.blocks, plugins, result: emptyEvalResult(), error: error instanceof Error ? error.message : 'Program evaluation failed' });
-      });
-    return () => controller.abort();
-  }, [config.blocks, state, plugins, preview]);
+    scheduler.schedule(
+      (signal) => evaluateAsync(config.blocks, state, { signal, getPlugin }),
+      (result) => {
+        setLastResult(result);
+        setEvaluation({ state, signature, plugins, result, error: null });
+      },
+      (error: unknown) => setEvaluation({ state, signature, plugins, result: emptyEvalResult(), error: error instanceof Error ? error.message : 'Program evaluation failed' }),
+      debounceMs,
+    );
+    return () => scheduler.cancel();
+    // The signature includes every engine-relevant field, but not display labels.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, state, plugins, preview, debounceMs, scheduler]);
 
   // Hide old output in the same render as an input/config change. Waiting for
   // effect cleanup would leave a frame where an outdated result can be exported.
-  const current = evaluation?.state === state && evaluation.blocks === config.blocks && evaluation.plugins === plugins;
-  const result = current && evaluation ? evaluation.result : emptyEvalResult();
+  const current = evaluation?.state === state && evaluation.signature === signature && evaluation.plugins === plugins;
+  const empty = useMemo(emptyEvalResult, []);
+  const result = preview && current && evaluation ? evaluation.result : empty;
+  const displayResult = !preview ? empty : current ? result : lastResult;
   const api = useMemo<RuntimeApi>(() => ({
     state: { ...state, vars: { ...state.vars, ...result.vars } },
     result,
+    displayResult,
     busy: preview && !current,
     error: current ? evaluation?.error ?? null : null,
     setInput: (blockId, rows) => setState((s) => ({ ...s, inputs: { ...s.inputs, [blockId]: rows }, pluginOutputs: {} })),
@@ -74,7 +87,7 @@ export function RuntimeProvider({ config, children, preview = true }: { config: 
       delete inputs[blockId];
       return { ...s, inputs, pluginOutputs: {} };
     }),
-    setVar: (key, value) => setState((s) => ({ ...s, vars: { ...s.vars, [key]: value }, pluginOutputs: {} })),
+    setVar: (key, value) => setState((s) => Object.is(s.vars[key], value) ? s : ({ ...s, vars: { ...s.vars, [key]: value }, pluginOutputs: {} })),
     setVars: (values) => setState((s) => ({ ...s, vars: { ...s.vars, ...values }, pluginOutputs: {} })),
     addRecord: (row) => setState((s) => ({ ...s, records: [...s.records, row], pluginOutputs: {} })),
     removeRecord: (index) => setState((s) => ({ ...s, records: s.records.filter((_, i) => i !== index), pluginOutputs: {} })),
@@ -85,7 +98,7 @@ export function RuntimeProvider({ config, children, preview = true }: { config: 
       return { ...s, pluginOutputs };
     }),
     resetAll: () => setState(emptyRuntimeState()),
-  }), [state, result, current, evaluation, preview]);
+  }), [state, result, displayResult, current, evaluation, preview]);
 
   return <RuntimeContext.Provider value={api}>{children}</RuntimeContext.Provider>;
 }

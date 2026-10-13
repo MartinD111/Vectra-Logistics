@@ -7,6 +7,7 @@ import { marginService } from './margin.service';
 import { dispatchPacketService } from './dispatch-packet.service';
 import { waterfallTenderingService } from './waterfall.service';
 import { RankCarriersSchema } from './dto/rank-carriers.dto';
+import { StartWaterfallSchema } from './dto/waterfall.dto';
 
 const requireCompany = (req: AuthRequest): string => {
   const companyId = req.user?.company_id;
@@ -84,7 +85,11 @@ export const getDispatchPacket = asyncHandler(async (req: AuthRequest, res: Resp
 export const startWaterfall = asyncHandler(async (req: AuthRequest, res: Response) => {
   const companyId = requireCompany(req);
   const loadId = req.params.loadId;
-  const result = await waterfallTenderingService.startWaterfall(companyId, loadId, req.body);
+  const parsed = StartWaterfallSchema.safeParse(req.body);
+  if (!parsed.success) {
+    throw new AppError(400, `Validation failed: ${parsed.error.issues[0]?.message}`);
+  }
+  const result = await waterfallTenderingService.startWaterfall(companyId, loadId, parsed.data);
   res.status(200).json({ success: true, ...result });
 });
 

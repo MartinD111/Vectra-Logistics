@@ -1,6 +1,6 @@
 import { AppError } from '../../core/errors/AppError';
 import { getQueue } from '../../core/queue';
-import { marketplaceRepository } from './marketplace.repository';
+import { marketplaceRepository, type ArchiveLog } from './marketplace.repository';
 import { Shipment, Capacity } from './marketplace.types';
 import { CreateShipmentSchema } from './dto/create-shipment.dto';
 import { CreateCapacitySchema } from './dto/create-capacity.dto';
@@ -17,6 +17,10 @@ class MarketplaceService {
 
   async getShipments(): Promise<Shipment[]> {
     return marketplaceRepository.findActiveShipments();
+  }
+
+  async getShipmentHistory(companyId: string): Promise<ArchiveLog[]> {
+    return marketplaceRepository.getShipmentHistory(companyId);
   }
 
   async getShipment(shipmentId: string): Promise<Shipment> {
@@ -121,6 +125,7 @@ class MarketplaceService {
     companyId: string,
     shipmentId: string,
     body: unknown,
+    actorId: string,
   ): Promise<Shipment | ShipmentWithComms> {
     const parsed = AssignShipmentSchema.safeParse(body);
     if (!parsed.success) {
@@ -131,6 +136,7 @@ class MarketplaceService {
       shipmentId,
       parsed.data,
       companyId,
+      actorId,
     );
 
     if (!shipment) {
@@ -166,7 +172,7 @@ class MarketplaceService {
   async bookShipment(shipmentId: string, carrierCompanyId: string): Promise<Shipment | ShipmentWithComms> {
     const shipment = await marketplaceRepository.bookShipment(shipmentId, carrierCompanyId);
     if (!shipment) {
-      throw new AppError(409, 'This load is no longer available');
+      throw new AppError(409, 'This load cannot be booked without one accepted offer.');
     }
 
     emitToRoom(`shipment:${shipment.id}`, 'shipment:status', {

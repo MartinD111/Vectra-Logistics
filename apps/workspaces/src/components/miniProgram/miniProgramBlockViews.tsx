@@ -5,7 +5,7 @@
 // registry can point renderers directly at these components without a circular
 // import. These read/write the shared runtime via useRuntime().
 
-import { useMemo, useState, useEffect, useCallback } from 'react';
+import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import DOMPurify from 'dompurify';
 import {
   UploadCloud, Loader2, RotateCcw, Download, Copy, Check, FolderOpen, FileText, Trash2, Plus, Activity,
@@ -17,9 +17,11 @@ import type {
 import { useRuntime, resolvePlaceholders } from '@/lib/miniProgram/runtime';
 import { fleetApi } from '@/lib/api/fleet.api';
 import { parseFilesToDataset, parsePaste } from '@/lib/programBuilder/parse';
-import { saveRows, type AnyFormat } from '@/lib/programBuilder/exporter';
+import type { AnyFormat } from '@/lib/programBuilder/exporter';
 import { pickFolder, downloadBlob, saveBlob, supportsFolderSave, type FolderTarget } from '@/lib/miniProgram/fileSaver';
 import { emlBlob, printHtml, htmlToPdfBlob } from '@/lib/miniProgram/docExport';
+import { rowsToTsv } from '@/lib/programBuilder/tsv';
+import { applyVerifiedTelematicsRows, loadVerifiedTelematicsRows } from '@/lib/fleet/verifiedTelematicsSource';
 
 const clean = (html: string): string =>
   typeof window === 'undefined' ? '' : DOMPurify.sanitize(html);
@@ -95,13 +97,15 @@ export function PasteInputView({ block }: { block: PasteInputBlock }) {
 
 export function TelematicsSourceView({ block }: { block: TelematicsSourceBlock }) {
   const rt = useRuntime();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<'loading' | 'unsupported' | 'demo' | 'error' | 'empty' | 'ready'>('loading');
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null);
+  const autoFetchKey = useRef<string | null>(null);
 
-  const rows = rt.state.inputs[block.id] || rt.result.outputOf[block.id] || [];
+  const rows = rt.state.inputs[block.id] || [];
 
   const modeLabels: Record<string, string> = {
-    fleet_vitals_live: 'Live Fleet Vitals',
+    fleet_vitals_live: 'Current Fleet Vitals',
     fuel_and_idle_history: 'Fuel & Idle History',
     driver_safety_leaderboard: 'Driver Safety Leaderboard',
     dtc_fault_log: 'DTC Fault Log',
@@ -109,54 +113,48 @@ export function TelematicsSourceView({ block }: { block: TelematicsSourceBlock }
 
   const fetchTelematics = useCallback(async () => {
     setLoading(true);
+    setStatus('loading');
+    rt.clearInput(block.id);
     try {
-      let data: Row[] = [];
-      if (block.dataMode === 'fleet_vitals_live') {
-        const snap = await fleetApi.telematics();
-        data = snap.vehicles.map((v) => ({
-          vehicle_id: v.id,
-          plate: v.plate,
-          driver_name: v.driver_name,
-          speed_kmh: v.speed_kmh,
-          fuel_pct: v.fuel_pct,
-          rpm: v.rpm,
-          is_idling: v.is_idling,
-          idle_duration_min: v.idle_duration_min,
-          odometer_km: v.odometer_km,
-          tachograph_mode: v.tachograph_mode || 'available',
-        }));
-      } else if (block.dataMode === 'fuel_and_idle_history') {
-        data = (await fleetApi.getFuelAndIdleStats(block.timeRange)) as unknown as Row[];
-      } else if (block.dataMode === 'driver_safety_leaderboard') {
-        data = (await fleetApi.getSafetyLeaderboard(block.timeRange)) as unknown as Row[];
-      } else if (block.dataMode === 'dtc_fault_log') {
-        data = (await fleetApi.getDtcFaultLog(block.timeRange)) as unknown as Row[];
-      }
-
-      if (block.vehicleFilter?.trim()) {
-        const query = block.vehicleFilter.trim().toLowerCase();
-        data = data.filter((r) => String(r.plate || '').toLowerCase().includes(query));
-      }
-
-      if (block.limit && block.limit > 0) {
-        data = data.slice(0, block.limit);
-      }
-
-      rt.setInput(block.id, data);
-      setLastRefreshed(new Date().toLocaleTimeString());
+      const result = await loadVerifiedTelematicsRows(
+        block.dataMode,
+        fleetApi.telematics,
+        { vehicleFilter: block.vehicleFilter, limit: block.limit },
+      );
+      applyVerifiedTelematicsRows(
+        result,
+        (data) => rt.setInput(block.id, data),
+        () => rt.clearInput(block.id),
+      );
+      setStatus(result.state);
+      if (result.state === 'ready') setLastRefreshed(new Date().toLocaleTimeString());
     } catch (err) {
       console.error('[TelematicsSourceView] Error fetching telematics:', err);
+      rt.clearInput(block.id);
+      setStatus('error');
     } finally {
       setLoading(false);
     }
   }, [block.dataMode, block.id, block.limit, block.timeRange, block.vehicleFilter, rt]);
 
-  // Auto-fetch on mount if not yet populated
+  const sourceKey = [block.id, block.dataMode, block.timeRange, block.vehicleFilter ?? '', block.limit].join(':');
+
+  // Fetch once per source configuration. Clearing stale input after a demo/error
+  // must not accidentally trigger an automatic retry loop.
   useEffect(() => {
-    if (!rt.state.inputs[block.id]) {
-      void fetchTelematics();
-    }
-  }, [block.id, fetchTelematics, rt.state.inputs]);
+    if (autoFetchKey.current === sourceKey) return;
+    autoFetchKey.current = sourceKey;
+    void fetchTelematics();
+  }, [fetchTelematics, sourceKey]);
+
+  const statusCopy = {
+    loading: 'Checking for verified fleet records…',
+    unsupported: `${modeLabels[block.dataMode] || 'This history source'} is unavailable until it is backed by verified records.`,
+    demo: 'Generated demo readings were blocked and were not added to this program.',
+    error: 'Fleet records could not be loaded. Any previous rows were removed.',
+    empty: 'No matching live vehicle readings are available.',
+    ready: `${rows.length} verified live record${rows.length === 1 ? '' : 's'} ready for downstream blocks.`,
+  }[status];
 
   return (
     <div className="saas-card !p-4 border-2 border-slate-200 dark:border-slate-800 space-y-3">
@@ -170,7 +168,7 @@ export function TelematicsSourceView({ block }: { block: TelematicsSourceBlock }
               {block.label || 'Fleet Telematics'}
             </h4>
             <div className="flex items-center gap-2 text-xs text-gray-500">
-              <span className="font-medium text-emerald-600 dark:text-emerald-400">
+              <span className="font-medium text-gray-600 dark:text-gray-300">
                 {modeLabels[block.dataMode] || block.dataMode}
               </span>
               <span>•</span>
@@ -196,15 +194,17 @@ export function TelematicsSourceView({ block }: { block: TelematicsSourceBlock }
           ) : (
             <RotateCcw className="w-3.5 h-3.5 text-gray-500" />
           )}
-          <span>{loading ? 'Fetching...' : 'Refresh Telematics'}</span>
+          <span>{loading ? 'Checking…' : status === 'error' ? 'Retry' : 'Refresh source'}</span>
         </button>
       </div>
 
-      <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 pt-2 border-t border-gray-100 dark:border-dark-border/40">
-        <span>
-          <strong className="text-gray-700 dark:text-gray-200">{rows.length}</strong> records ready for downstream blocks
-        </span>
-        {lastRefreshed && <span>Refreshed at {lastRefreshed}</span>}
+      <div
+        role={status === 'error' ? 'alert' : 'status'}
+        aria-live="polite"
+        className="flex items-center justify-between gap-3 border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-dark-border/40 dark:text-gray-400"
+      >
+        <span>{statusCopy}</span>
+        {status === 'ready' && lastRefreshed && <span className="shrink-0">Refreshed at {lastRefreshed}</span>}
       </div>
     </div>
   );
@@ -219,7 +219,8 @@ function useDatasetFor(blockId: string): Row[] {
 }
 
 export function TableView({ block }: { block: TableBlock }) {
-  const data = useDatasetFor(block.id);
+  const rt = useRuntime();
+  const data = useMemo(() => rt.displayResult.inputTo[block.id] ?? [], [rt.displayResult, block.id]);
   const cols = useMemo(() => {
     if (block.columns.length) return block.columns;
     return data[0] ? Object.keys(data[0]) : [];
@@ -229,9 +230,10 @@ export function TableView({ block }: { block: TableBlock }) {
     return <div className="saas-card py-12 text-center text-sm text-gray-400">{block.emptyText ?? 'No data yet'}</div>;
   }
   return (
-    <div className="saas-card !p-0 overflow-hidden">
+    <div className="saas-card !p-0 overflow-hidden" aria-busy={rt.busy}>
       <div className="px-4 py-2.5 border-b border-gray-100 dark:border-dark-border flex items-center justify-between">
-        <span className="text-xs font-semibold text-gray-500">{data.length} rows · {cols.length} columns</span>
+        <span className="text-xs font-semibold text-gray-500">Showing {Math.min(data.length, 200)} of {data.length} rows · {cols.length} columns</span>
+        {rt.busy && <span role="status" className="text-xs text-gray-500">Updating…</span>}
       </div>
       <div className="overflow-auto" style={{ maxHeight: block.maxHeight ?? 480 }}>
         <table className="w-full text-sm whitespace-nowrap">
@@ -257,15 +259,22 @@ export function ExportView({ block }: { block: ExportBlock }) {
   const data = useDatasetFor(block.id);
   const [folder, setFolder] = useState<FolderTarget | null>(null);
   const [busy, setBusy] = useState<AnyFormat | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   async function run(fmt: AnyFormat) {
     setBusy(fmt);
-    try { await saveRows(data, block.fileName, fmt, folder); }
+    setExportError(null);
+    try {
+      const { saveRows } = await import('@/lib/programBuilder/exporter');
+      await saveRows(data, block.fileName, fmt, folder);
+    }
+    catch (error) { setExportError(error instanceof Error ? error.message : 'Export failed'); }
     finally { setBusy(null); }
   }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {exportError && <p role="alert" className="w-full text-sm text-red-600">{exportError}</p>}
       {block.formats.map((f) => (
         <button key={f} onClick={() => run(f)} disabled={data.length === 0 || busy !== null}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-500 disabled:opacity-50 text-white text-sm font-semibold">
@@ -289,18 +298,22 @@ export function ExportView({ block }: { block: ExportBlock }) {
 export function CopyView({ block }: { block: CopyBlock }) {
   const data = useDatasetFor(block.id);
   const [done, setDone] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   function copy() {
     const text = block.source === 'all'
-      ? [Object.keys(data[0] ?? {}).join('\t'), ...data.map((r) => Object.values(r).map((v) => String(v ?? '')).join('\t'))].join('\n')
+      ? rowsToTsv(data)
       : data.map((r) => String(r[block.source] ?? '')).join('\n');
-    navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); });
+    setCopyError(null);
+    navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); })
+      .catch(() => setCopyError('Unable to copy. Check clipboard permissions.'));
+    if (!navigator.clipboard) setCopyError('Clipboard is unavailable. Use a secure connection.');
   }
   return (
-    <button onClick={copy} disabled={data.length === 0}
+    <div><button onClick={copy} disabled={data.length === 0}
       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 dark:border-slate-700 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:opacity-50">
       {done ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />} {block.label}
-    </button>
+    </button>{copyError && <p role="alert" className="mt-2 text-sm text-red-600">{copyError}</p>}</div>
   );
 }
 
@@ -428,16 +441,17 @@ export function RecordsView({ block }: { block: RecordsBlock }) {
 export function TsvOutputView({ block }: { block: TsvOutputBlock }) {
   const data = useDatasetFor(block.id);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   const tsv = useMemo(() => {
-    if (!data.length) return '';
-    const cols = Object.keys(data[0]);
-    const limit = block.maxRows ?? 500;
-    return [cols.join('\t'), ...data.slice(0, limit).map((r) => cols.map((c) => String(r[c] ?? '')).join('\t'))].join('\n');
+    return rowsToTsv(data, block.maxRows ?? 500);
   }, [data, block.maxRows]);
 
   function copyAll() {
-    navigator.clipboard.writeText(tsv).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
+    setCopyError(null);
+    navigator.clipboard?.writeText(rowsToTsv(data)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })
+      .catch(() => setCopyError('Unable to copy. Check clipboard permissions.'));
+    if (!navigator.clipboard) setCopyError('Clipboard is unavailable. Use a secure connection.');
   }
 
   return (
@@ -457,7 +471,8 @@ export function TsvOutputView({ block }: { block: TsvOutputBlock }) {
       ) : (
         <>
           <textarea readOnly rows={8} className="saas-input font-mono text-xs resize-y" value={tsv} />
-          <p className="text-xs text-gray-400 mt-1">{data.length} rows · paste directly into Excel</p>
+          <p className="text-xs text-gray-400 mt-1">Showing {Math.min(data.length, block.maxRows ?? 500)} of {data.length} rows · Copy all includes every row</p>
+          {copyError && <p role="alert" className="mt-2 text-sm text-red-600">{copyError}</p>}
         </>
       )}
     </div>

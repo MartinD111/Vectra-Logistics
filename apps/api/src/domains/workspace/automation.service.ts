@@ -73,10 +73,27 @@ async function fetchAssignmentContext(
 ): Promise<AssignmentContext | null> {
   // Shipment
   const { rows: sRows } = await db.query<ShipmentRow>(
-    `SELECT id, pickup_address, delivery_address, cargo_type,
-            cargo_weight_kg, pickup_window_start, delivery_deadline
-     FROM shipments WHERE id = $1 LIMIT 1`,
-    [shipmentId],
+    `SELECT s.id, s.pickup_address, s.delivery_address, s.cargo_type,
+            s.cargo_weight_kg, s.pickup_window_start, s.delivery_deadline
+     FROM shipments s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.id = $1
+       AND (
+         u.company_id = $2
+         OR (
+           s.carrier_company_id = $2
+           AND EXISTS (
+             SELECT 1
+             FROM bookings b
+             WHERE b.shipment_id = s.id
+               AND b.shipper_company_id = u.company_id
+               AND b.carrier_company_id = $2
+               AND b.status = 'confirmed'
+           )
+         )
+       )
+     LIMIT 1`,
+    [shipmentId, companyId],
   );
   if (sRows.length === 0) return null;
   const s = sRows[0];
@@ -85,20 +102,22 @@ async function fetchAssignmentContext(
   const { rows: dRows } = await db.query<DriverRow>(
     `SELECT d.first_name, d.last_name, d.phone
      FROM drivers d
-     JOIN shipment_assignments sa ON sa.driver_id = d.id
+     JOIN shipment_assignments sa ON sa.driver_id = d.id AND d.company_id = $2
      WHERE sa.shipment_id = $1
+       AND sa.carrier_company_id = $2
      LIMIT 1`,
-    [shipmentId],
+    [shipmentId, companyId],
   );
 
   // Vehicle assigned
   const { rows: vRows } = await db.query<VehicleRow>(
     `SELECT v.license_plate
      FROM vehicles v
-     JOIN shipment_assignments sa ON sa.vehicle_id = v.id
+     JOIN shipment_assignments sa ON sa.vehicle_id = v.id AND v.company_id = $2
      WHERE sa.shipment_id = $1
+       AND sa.carrier_company_id = $2
      LIMIT 1`,
-    [shipmentId],
+    [shipmentId, companyId],
   );
 
   // Company contact metadata (optional columns — graceful fallback)

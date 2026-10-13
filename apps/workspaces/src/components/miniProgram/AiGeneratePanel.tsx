@@ -1,165 +1,144 @@
 'use client';
 
-// "Describe it → build it" for mini programs. Sends the user's description plus
-// the block-vocabulary system prompt to the company's configured AI provider
-// (via useAiComplete — cloud proxy or local direct), validates the response into
-// a real MiniProgramConfig, and hands it to the builder as an editable DRAFT.
-// Nothing is auto-saved; the user reviews and edits before saving.
-
-import { useState } from 'react';
-import Link from 'next/link';
-import { Sparkles, Loader2, X, AlertTriangle, Wand2, Settings, ChevronDown } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useAiComplete } from '@/lib/hooks/useAi';
 import { blockDef, type MiniProgramConfig } from '@/lib/miniProgram/blocks';
-import { buildSystemPrompt, parseGeneratedConfig } from '@/lib/miniProgram/generator';
+import { applyPatch, buildPatchRequest, describeOperation, parseProposal, type AiTask, type PatchOperation } from '@/lib/miniProgram/aiPatch';
 
-const EXAMPLES = [
-  'Upload two Excel files, match rows on VIN, and show which VINs are missing.',
-  'Paste a list of invoices, extract the number after "INV-", and export as Excel.',
-  'Upload a CSV, group rows by wagon and sum the weight per wagon.',
-];
+interface Props {
+  config: MiniProgramConfig;
+  revision: number;
+  selectedId: string | null;
+  initialTask?: AiTask;
+  onClose: () => void;
+  onApply: (operations: PatchOperation[], baseRevision: number, selectedTarget: string | null) => string | null;
+}
+type Capability = ReturnType<typeof useAiComplete>;
+type Review = { base: MiniProgramConfig; revision: number; target: string | null; rows: { text: string; checked: boolean; editing: boolean }[] };
+const button = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded px-3 text-sm font-semibold hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-40 dark:hover:bg-slate-700';
+const input = 'mt-2 w-full min-w-0 rounded border border-slate-300 bg-white p-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-600 dark:bg-slate-900';
+const staleMessage = 'Your draft changed after this request. Generate a new proposal before applying changes.';
 
-type Result = { config: MiniProgramConfig; warnings: string[] } | null;
+export default function AiGeneratePanel(props: Props) {
+  return <InlineAiCopilot {...props} capability={useAiComplete()} />;
+}
 
-export default function AiGeneratePanel({
-  onApply,
-}: {
-  onApply: (config: MiniProgramConfig, mode: 'replace' | 'append') => void;
-}) {
-  const { complete, config: aiConfig } = useAiComplete();
-  const [open, setOpen] = useState(false);
+/** Injection seam is presentational only: production always uses the company completion hook. */
+export function InlineAiCopilot({ config, revision, selectedId, initialTask = 'change', onClose, onApply, capability }: Props & { capability: Capability }) {
+  const [task, setTask] = useState<AiTask>(initialTask);
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [raw, setRaw] = useState<string | null>(null);
-  const [showRaw, setShowRaw] = useState(false);
-  const [result, setResult] = useState<Result>(null);
-
-  const configured = !!aiConfig && (aiConfig.hasApiKey || aiConfig.provider === 'local');
-
-  function reset() {
-    setPrompt(''); setError(null); setRaw(null); setShowRaw(false); setResult(null); setBusy(false);
-  }
-  function close() { setOpen(false); reset(); }
-
+  const [status, setStatus] = useState('');
+  const [review, setReview] = useState<Review | null>(null);
+  const [contextName, setContextName] = useState<string | null>(null);
+  const request = useRef(0);
+  const openerTask = useRef(initialTask);
+  const controller = useRef<AbortController | null>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const liveRevision = useRef(revision); liveRevision.current = revision;
+  const selected = config.blocks.find(b => b.id === selectedId);
+  const configured = !!capability.config && (capability.config.provider === 'local' ? !!capability.config.localEndpoint : capability.config.hasApiKey);
+  const invalidate = () => { request.current++; controller.current?.abort(); controller.current = null; };
+  useEffect(() => { const owner = request, transport = controller; promptRef.current?.focus(); return () => { owner.current++; transport.current?.abort(); }; }, []);
+  useEffect(() => {
+    if (openerTask.current === initialTask) return;
+    openerTask.current = initialTask;
+    request.current++; controller.current?.abort(); controller.current = null;
+    setBusy(false); setTask(initialTask); setReview(null); setContextName(null); setError(null); setStatus(''); promptRef.current?.focus();
+  }, [initialTask]);
+  const stale = !!review && review.revision !== revision;
+  function close() { invalidate(); onClose(); }
+  function cancel() { invalidate(); setBusy(false); setStatus('Generation cancelled. Your draft is unchanged.'); }
   async function generate() {
-    if (!prompt.trim()) return;
-    setBusy(true); setError(null); setRaw(null); setResult(null);
+    invalidate(); const current = request.current;
+    const base = config, baseRevision = revision, target = task === 'selected' ? selectedId : null;
+    setError(null); setReview(null); setContextName(target && selected ? blockDef(selected.kind)?.title ?? selected.kind : 'Entire program');
     try {
-      const res = await complete({ system: buildSystemPrompt(), prompt: prompt.trim(), json: true, maxTokens: 4096 });
-      setRaw(res.text);
-      const parsed = parseGeneratedConfig(res.text);
-      if (!parsed.ok || !parsed.config) {
-        setError(parsed.error ?? 'Could not build a program from the response.');
-      } else {
-        setResult({ config: parsed.config, warnings: parsed.warnings });
-      }
+      const req = buildPatchRequest(base, task, prompt, target);
+      const abort = new AbortController(); controller.current = abort;
+      setBusy(true); setStatus('Generating proposal…');
+      const response = await capability.complete(req, { signal: abort.signal, timeoutMs: 60_000 });
+      if (request.current !== current || abort.signal.aborted) return;
+      const proposal = parseProposal(response.text);
+      applyPatch(base, proposal.operations, target);
+      setReview({ base, revision: baseRevision, target, rows: proposal.operations.map(op => ({ text: JSON.stringify(op, null, 2), checked: true, editing: false })) });
+      setStatus(liveRevision.current === baseRevision ? `Proposal ready: ${proposal.operations.length} change${proposal.operations.length === 1 ? '' : 's'}.` : staleMessage);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Generation failed.');
-    } finally {
-      setBusy(false);
-    }
+      if (request.current !== current) return;
+      const message = e instanceof Error ? e.message : 'Unknown request failure.';
+      const name = e instanceof Error ? e.name : '';
+      setError(name === 'TimeoutError' ? 'AI took too long to respond. Your draft is unchanged. Try again with a shorter request.'
+        : name === 'AbortError' ? 'Generation cancelled. Your draft is unchanged.'
+        : `${capability.config?.provider === 'local' ? 'Your workspace AI could not be reached or returned an invalid proposal.' : 'AI returned an invalid proposal or could not be reached.'} Your draft is unchanged. ${message}`);
+      setStatus('');
+    } finally { if (request.current === current) { setBusy(false); controller.current = null; } }
   }
-
-  function apply(mode: 'replace' | 'append') {
-    if (!result) return;
-    onApply(result.config, mode);
-    close();
+  function parsedRows(rows: Review['rows']) { return parseProposal(JSON.stringify({ version: 1, operations: rows.map(row => JSON.parse(row.text)) })).operations; }
+  let editedError: string | null = null;
+  let selectedError: string | null = null;
+  const operations = review?.rows.map(row => {
+    try { return parsedRows([row])[0]; } catch { return undefined; }
+  }) ?? [];
+  if (review) {
+    try { applyPatch(review.base, parsedRows(review.rows), review.target); } catch (e) { editedError = e instanceof Error ? e.message : 'Invalid proposal JSON.'; }
+    const checked = review.rows.filter(row => row.checked);
+    if (checked.length) try { applyPatch(review.base, parsedRows(checked), review.target); } catch (e) { selectedError = e instanceof Error ? e.message : 'Invalid selected changes.'; }
   }
-
-  return (
-    <>
-      <button onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-primary-600 hover:from-violet-500 hover:to-primary-500 text-white text-sm font-semibold shadow-sm">
-        <Sparkles className="w-4 h-4" /> Generate with AI
-      </button>
-
-      {open && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={close}>
-          <div className="bg-white dark:bg-dark-card w-full max-w-2xl rounded-2xl shadow-2xl border border-gray-200 dark:border-dark-border max-h-[90vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-dark-border">
-              <h3 className="text-lg font-bold flex items-center gap-2 dark:text-white">
-                <Sparkles className="w-5 h-5 text-violet-500" /> Generate program with AI
-              </h3>
-              <button onClick={close} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><X className="w-5 h-5" /></button>
-            </div>
-
-            <div className="p-6 overflow-y-auto space-y-4">
-              {!configured ? (
-                <div className="rounded-xl bg-amber-50 dark:bg-amber-900/15 border border-amber-200 dark:border-amber-800/40 p-4 text-sm text-amber-800 dark:text-amber-300">
-                  <p className="font-semibold flex items-center gap-2 mb-1"><Settings className="w-4 h-4" /> No AI provider configured</p>
-                  <p>An admin needs to set an AI provider (OpenAI, Gemini, or a local model) before you can generate programs.{' '}
-                    <Link href="/settings" className="underline font-semibold">Open Settings</Link>.</p>
-                </div>
-              ) : !result ? (
-                <>
-                  <div>
-                    <span className="label-xs">Describe the tool you want</span>
-                    <textarea rows={5} className="saas-input text-sm mt-1" value={prompt} onChange={(e) => setPrompt(e.target.value)}
-                      placeholder="e.g. Upload an Excel file, keep only the VIN and weight columns, group by wagon and sum the weight, then add an Export button." />
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {EXAMPLES.map((ex) => (
-                      <button key={ex} onClick={() => setPrompt(ex)}
-                        className="text-[11px] px-2.5 py-1 rounded-full border border-gray-200 dark:border-dark-border text-gray-500 hover:border-violet-400 hover:text-violet-600 dark:hover:text-violet-400">
-                        {ex.length > 48 ? ex.slice(0, 46) + '…' : ex}
-                      </button>
-                    ))}
-                  </div>
-                  {error && (
-                    <div className="rounded-xl bg-red-50 dark:bg-red-900/15 border border-red-200 dark:border-red-800/40 p-3 text-sm text-red-700 dark:text-red-300">
-                      <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="w-4 h-4" /> {error}</p>
-                      {raw && (
-                        <button onClick={() => setShowRaw((s) => !s)} className="mt-2 text-xs underline inline-flex items-center gap-1">
-                          <ChevronDown className={`w-3 h-3 transition-transform ${showRaw ? 'rotate-180' : ''}`} /> {showRaw ? 'Hide' : 'Show'} model output
-                        </button>
-                      )}
-                      {showRaw && raw && <pre className="mt-2 text-[10px] bg-white/60 dark:bg-black/30 rounded-lg p-2 overflow-x-auto max-h-40">{raw}</pre>}
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[11px] text-gray-400">Provider: {aiConfig?.provider}{aiConfig?.model ? ` · ${aiConfig.model}` : ''}</span>
-                    <button onClick={generate} disabled={busy || !prompt.trim()}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-sm font-semibold">
-                      {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />} Generate
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <p className="text-sm font-semibold text-gray-900 dark:text-white mb-1">{result.config.meta.title}</p>
-                    {result.config.meta.subtitle && <p className="text-xs text-gray-500 mb-3">{result.config.meta.subtitle}</p>}
-                    <div className="rounded-xl border border-gray-200 dark:border-dark-border divide-y divide-gray-100 dark:divide-dark-border">
-                      {result.config.blocks.map((b, i) => (
-                        <div key={b.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                          <span className="w-5 text-[11px] text-gray-400 text-right">{i + 1}</span>
-                          <span className="font-medium text-gray-800 dark:text-gray-200">{blockDef(b.kind)?.title ?? b.kind}</span>
-                          <span className="text-[10px] uppercase tracking-wide text-gray-400 ml-auto">{blockDef(b.kind)?.group}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  {result.warnings.length > 0 && (
-                    <div className="rounded-xl bg-amber-50 dark:bg-amber-900/15 border border-amber-200 dark:border-amber-800/40 p-3 text-xs text-amber-800 dark:text-amber-300 space-y-1">
-                      {result.warnings.map((w, i) => <p key={i} className="flex items-start gap-1.5"><AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {w}</p>)}
-                    </div>
-                  )}
-                  <p className="text-[11px] text-gray-400">This is a draft — review and edit the blocks before saving. Nothing is saved automatically.</p>
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <button onClick={() => setResult(null)} className="text-sm text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 font-medium">← Back</button>
-                    <div className="flex gap-2">
-                      <button onClick={() => apply('append')} className="px-4 py-2 rounded-xl border border-gray-200 dark:border-dark-border text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-800">Append to program</button>
-                      <button onClick={() => apply('replace')} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold">Replace program</button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  );
+  function apply(all: boolean) {
+    if (!review || stale || (all ? editedError : selectedError)) return;
+    try {
+      const batch = parsedRows(review.rows.filter(row => all || row.checked));
+      applyPatch(config, batch, review.target);
+      const result = onApply(batch, review.revision, review.target);
+      if (result) { setError(result); return; }
+      const remaining = all ? [] : review.rows.filter(row => !row.checked);
+      setReview(remaining.length ? { ...review, rows: remaining } : null);
+      setStatus(`Applied ${batch.length} change${batch.length === 1 ? '' : 's'} to your draft. Undo can restore the previous draft.${remaining.length ? ' Your draft has changed. Generate a new proposal for any remaining changes.' : ''}`);
+      setError(null);
+      if (!remaining.length) promptRef.current?.focus();
+    } catch (e) { setError(`These changes cannot be applied together. Select their required source changes or edit the proposal. ${e instanceof Error ? e.message : ''}`); }
+  }
+  function reject(all: boolean) {
+    if (!review) return;
+    const rows = all ? [] : review.rows.filter(row => !row.checked);
+    const count = review.rows.length - rows.length;
+    setStatus(`Rejected ${count} proposed change${count === 1 ? '' : 's'}. Your draft is unchanged.`);
+    setReview(rows.length ? { ...review, rows } : null); setError(null);
+    if (!rows.length) promptRef.current?.focus();
+  }
+  const selectedCount = review?.rows.filter(row => row.checked).length ?? 0;
+  const displayContext = contextName ?? (task === 'selected' && selected ? blockDef(selected.kind)?.title ?? selected.kind : 'Entire program');
+  return <section id="inline-ai-copilot" aria-label="AI copilot" className="workspace-ai-copilot mb-8 min-w-0 border-y border-slate-200 bg-slate-50 p-4 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" onKeyDown={event => {
+    if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); close(); }
+  }}>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold">AI copilot</h2><button type="button" className={button} onClick={close}>Close copilot</button></div>
+    <div className="mt-4 flex flex-wrap gap-2">{([['create', 'Create program'], ['change', 'Change program'], ...(selected ? [['selected', 'Change selected block']] : [])] as [AiTask, string][]).map(([key, label]) => <button type="button" key={key} aria-pressed={task === key} disabled={busy} className={`${button} ${task === key ? 'text-primary-700 ring-1 ring-primary-600 dark:text-primary-400' : ''}`} onClick={() => { setTask(key); if (!review) setContextName(null); }}>{label}</button>)}</div>
+    <p className="mt-4 text-sm">Context: {displayContext}</p>
+    <label className="mt-4 block text-sm font-semibold">Describe the result you want<textarea ref={promptRef} rows={4} maxLength={4000} value={prompt} onChange={event => setPrompt(event.target.value)} className={input} placeholder="For example, add an Excel input, keep VIN and weight columns, and add an export button." /></label>
+    <p className="mt-4 text-sm">Your prompt and program configuration are sent to your workspace AI. Uploaded files and sample rows are not included automatically.</p>
+    <p className="mt-2 text-sm">Configuration can contain sensitive authored text. Review it before sharing. AI cannot write custom JavaScript or plugins; use declarative blocks. Apply updates the normal live preview. Undo restores configuration, not external effects.</p>
+    {capability.isLoading ? <p className="mt-4 text-sm">Checking AI availability…</p> : capability.error ? <div role="alert" className="mt-4 text-sm"><p>AI availability could not be checked. Retry checking availability.</p><button type="button" className={button} onClick={() => void capability.refetch()}>Retry checking availability</button></div> : !configured ? <p className="mt-4 text-sm">AI is not available in this workspace. Ask an administrator to enable it.</p> : <p className="mt-4 text-sm">Workspace AI: {capability.config?.provider === 'local' ? 'configured local service' : 'configured cloud service'}. Availability is not a live connection check.</p>}
+    <div className="mt-4 flex flex-wrap gap-2"><button type="button" className={button} disabled={busy || !configured || capability.isLoading || !!capability.error || !prompt.trim() || (task === 'selected' && !selected)} onClick={() => void generate()}>{stale ? 'Generate new proposal' : 'Generate proposal'}</button>{busy && <button type="button" className={button} onClick={cancel}>Cancel generation</button>}</div>
+    <p role="status" aria-live="polite" className="mt-4 text-sm">{status}</p>
+    {error && <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">{error}</p>}
+    {!review ? <div className="mt-6"><h3 className="text-xl font-semibold">No proposal yet</h3><p className="mt-2 text-base">Describe a change above, then generate a proposal to review before applying it.</p></div> : <div className="mt-6 min-w-0">
+      <h3 className="text-xl font-semibold">Review proposed changes</h3><p className="mt-2 text-sm">These suggestions have not been applied. Apply the changes you want, then save your draft.</p>
+      {stale && <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">{staleMessage}</p>}
+      {editedError && <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">{editedError}</p>}
+      {selectedError && selectedError !== editedError && <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">Selected changes cannot be applied together. {selectedError}</p>}
+      {review.rows.map((row, index) => {
+        const op = operations[index];
+        const description = op ? describeOperation(review.base, op) : null;
+        const label = description?.label ?? `Change ${index + 1} — invalid JSON`;
+        return <div key={index} className="mt-4 min-w-0 border-t border-slate-300 py-4 dark:border-slate-600">
+          <label className="flex min-h-[44px] items-center gap-3 text-sm font-semibold [overflow-wrap:anywhere]"><input type="checkbox" className="shrink-0" checked={row.checked} onChange={event => setReview({ ...review, rows: review.rows.map((r, i) => i === index ? { ...r, checked: event.target.checked } : r) })} /><span className="min-w-0">Select change {index + 1}: {label}</span></label>
+          <div className="space-y-2 [overflow-wrap:anywhere] text-sm">{description?.changes.map(change => <div key={change.field}><p className="font-semibold">{change.field}</p><p>Before: {change.before}</p><p>After: {change.after}</p></div>)}{description?.note && <p>{description.note}</p>}</div>
+          <button type="button" className={button} aria-expanded={row.editing} onClick={() => setReview({ ...review, rows: review.rows.map((r, i) => i === index ? { ...r, editing: !r.editing } : r) })}>{row.editing ? 'Close proposal editor' : 'Edit proposal'}</button>
+          {row.editing && <label className="mt-2 block text-sm">Operation {index + 1} JSON — inert proposal data<textarea rows={7} maxLength={64000} className={`${input} font-mono !text-sm`} value={row.text} onChange={event => setReview({ ...review, rows: review.rows.map((r, i) => i === index ? { ...r, text: event.target.value } : r) })} /></label>}
+        </div>;
+      })}
+      <div className="mt-4 flex flex-wrap gap-2"><button type="button" className={`${button} text-primary-700 dark:text-primary-400`} disabled={stale || !!selectedError || !selectedCount} onClick={() => apply(false)}>Apply selected changes</button><button type="button" className={`${button} text-primary-700 dark:text-primary-400`} disabled={stale || !!editedError} onClick={() => apply(true)}>Apply all changes</button><button type="button" className={button} disabled={!selectedCount} onClick={() => reject(false)}>Reject selected changes</button><button type="button" className={button} onClick={() => reject(true)}>Reject all changes</button></div>
+    </div>}
+  </section>;
 }

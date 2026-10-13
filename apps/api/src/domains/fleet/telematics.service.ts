@@ -1,8 +1,6 @@
-// Live fleet telematics for the dispatcher's "My Fleet" block: positions, ETA
-// progress and AETR driving-hour status per truck. Follows the Outlook
-// connector's demo-mode pattern: with no Geotab/Samsara credentials connected
-// (connections), deterministic synthetic data is served so the widget works
-// out of the box; real provider adapters plug into fetchLive().
+// Fleet telematics for the dispatcher's "My Fleet" block. Until a provider
+// adapter supplies a live snapshot, generated and cache-hydrated rows remain
+// explicitly marked as demo data.
 
 import { db } from '../../core/db';
 import { redisClient } from '../../core/db/redis';
@@ -65,6 +63,13 @@ export interface TelematicsSnapshot {
   demo: boolean;
   provider: string | null;
   vehicles: TelematicsVehicle[];
+}
+
+export function createSyntheticSnapshot(
+  provider: string | null,
+  vehicles: TelematicsVehicle[],
+): TelematicsSnapshot {
+  return { demo: true, provider, vehicles };
 }
 
 // Deterministic PRNG so demo trucks are stable per company but still move.
@@ -267,12 +272,9 @@ class TelematicsService {
       );
     }
 
-    if (provider) {
-      // Tag with the connected provider
-      const live = fleet.map((v) => ({ ...v, provider }));
-      return { demo: false, provider, vehicles: live };
-    }
-    return { demo: true, provider: null, vehicles: fleet };
+    // A connector record only confirms configuration. No provider fetch is
+    // implemented here, and these rows are still generated or cache-hydrated.
+    return createSyntheticSnapshot(provider, fleet);
   }
 
   private buildDemoFleet(

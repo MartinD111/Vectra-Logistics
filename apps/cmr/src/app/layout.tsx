@@ -16,11 +16,11 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
-      <body className="min-h-screen flex flex-col">
+    <html lang="sl" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
+      <body className="h-dvh overflow-hidden flex flex-col">
         <Providers>
           <Navbar />
-          <main className="flex-1 w-full relative">
+          <main className="flex-1 min-h-0 w-full relative overflow-y-auto">
             {children}
           </main>
         </Providers>

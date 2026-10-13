@@ -502,7 +502,7 @@ function ReviewCard({
         <span className="text-xs text-slate-400 dark:text-slate-500 font-medium">{review.date}</span>
       </div>
       <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-        "{review.text}"
+        &quot;{review.text}&quot;
       </p>
     </div>
   );

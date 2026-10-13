@@ -1,13 +1,19 @@
 'use client';
 
-import { ReactNode } from 'react';
+import { ReactNode, useState, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { AuthUser } from '@vectra/types';
 import { AppProviders } from '@vectra/ui';
-import { AuthProvider } from '@vectra/auth';
+import { AuthProvider, getStoredUser, createSessionCacheBoundary } from '@vectra/auth';
 
 export function Providers({ children }: { children: ReactNode }) {
-  return (
-    <AppProviders>
-      <AuthProvider>{children}</AuthProvider>
-    </AppProviders>
-  );
+  return <AppProviders><SessionProvider>{children}</SessionProvider></AppProviders>;
+}
+
+function SessionProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const [boundary] = useState(() => createSessionCacheBoundary(queryClient));
+  const handleSession = useCallback(() => boundary.session(getStoredUser<AuthUser>()), [boundary]);
+  const handleLogout = useCallback(() => boundary.logout(), [boundary]);
+  return <AuthProvider onSession={handleSession} onLogout={handleLogout}>{children}</AuthProvider>;
 }

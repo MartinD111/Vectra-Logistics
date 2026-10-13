@@ -95,7 +95,7 @@ type Editor = ComponentType<BlockEditProps<PageBlock, PageCtx>>;
  *  entries below to let ToggleBlock.tsx/ColumnsBlock.tsx render arbitrary child
  *  blocks without importing this registry module themselves. */
 type PageCtxWithRenderChild = PageCtx & {
-  renderChild: (block: PageBlock, onUpdate: (b: PageBlock) => void) => JSX.Element;
+  renderChild: (block: PageBlock, onUpdate: (b: PageBlock) => void, onSlashSelect?: (item: SlashMenuItem, context: SlashSelectContext) => void) => JSX.Element;
 };
 
 /** Build a native page plugin from existing PAGE_BLOCK_REGISTRY metadata + factory. */
@@ -205,14 +205,14 @@ const entries: Record<PageBlockKind, WorkspaceBlockPlugin<PageBlock, PageCtx>> =
     ({ block, ctx }) => (
       <ToggleView
         block={block as ToggleBlock}
-        ctx={{ ...ctx, renderChild: (child, onChildUpdate) => pageBlockRegistry.renderEditor(child, ctx, onChildUpdate) }}
+        ctx={{ ...ctx, renderChild: (child, onChildUpdate, onSlashSelect) => pageBlockRegistry.renderEditor(child, { ...ctx, onSlashSelect: onSlashSelect ?? ctx.onSlashSelect }, onChildUpdate) }}
         onChange={ctx.onChange as ((b: ToggleBlock) => void) | undefined}
       />
     ),
     ({ block, ctx, onUpdate }) => (
       <ToggleEditor
         block={block as ToggleBlock}
-        ctx={{ ...ctx, renderChild: (child, onChildUpdate) => pageBlockRegistry.renderEditor(child, ctx, onChildUpdate) }}
+        ctx={{ ...ctx, renderChild: (child, onChildUpdate, onSlashSelect) => pageBlockRegistry.renderEditor(child, { ...ctx, onSlashSelect: onSlashSelect ?? ctx.onSlashSelect }, onChildUpdate) }}
         onUpdate={onUpdate}
       />
     ),
@@ -221,14 +221,14 @@ const entries: Record<PageBlockKind, WorkspaceBlockPlugin<PageBlock, PageCtx>> =
     ({ block, ctx }) => (
       <ColumnsView
         block={block as ColumnsBlock}
-        ctx={{ ...ctx, renderChild: (child, onChildUpdate) => pageBlockRegistry.renderEditor(child, ctx, onChildUpdate) }}
+        ctx={{ ...ctx, renderChild: (child, onChildUpdate, onSlashSelect) => pageBlockRegistry.renderEditor(child, { ...ctx, onSlashSelect: onSlashSelect ?? ctx.onSlashSelect }, onChildUpdate) }}
         onChange={ctx.onChange as ((b: ColumnsBlock) => void) | undefined}
       />
     ),
     ({ block, ctx, onUpdate }) => (
       <ColumnsEditor
         block={block as ColumnsBlock}
-        ctx={{ ...ctx, renderChild: (child, onChildUpdate) => pageBlockRegistry.renderEditor(child, ctx, onChildUpdate) }}
+        ctx={{ ...ctx, renderChild: (child, onChildUpdate, onSlashSelect) => pageBlockRegistry.renderEditor(child, { ...ctx, onSlashSelect: onSlashSelect ?? ctx.onSlashSelect }, onChildUpdate) }}
         onUpdate={onUpdate}
       />
     ),

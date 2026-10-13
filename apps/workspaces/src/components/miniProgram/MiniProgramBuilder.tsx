@@ -1,15 +1,9 @@
 'use client';
 
-// The mini-program builder: left = meta + ordered block list + palette + settings
-// for the selected block; right = live, interactive preview. Everything shares one
-// RuntimeProvider, so dropping a sample file into the preview populates the column
-// pickers in the settings panels.
-
-import { useState } from 'react';
-import { GripVertical, Trash2, Plus, Settings2, Eye, ArrowUp, ArrowDown } from 'lucide-react';
-import {
-  blockDef, getDataSource, uid, type Block, type BlockGroup, type MiniProgramConfig,
-} from '@/lib/miniProgram/blocks';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Trash2, Search, Settings2, ArrowUp, ArrowDown, X } from 'lucide-react';
+import { blockDef, uid, type Block, type MiniProgramConfig } from '@/lib/miniProgram/blocks';
+import { changedField, moveBlock, removeBlock } from '@/lib/miniProgram/editorCommands';
 import { RuntimeProvider } from '@/lib/miniProgram/runtime';
 import { usePlugins, getPlugin } from '@/lib/miniProgram/plugins/registry';
 import { miniProgramBlockRegistry } from '@/lib/miniProgram/registry';
@@ -20,211 +14,184 @@ import { BlockSettings } from './BlockSettings';
 import PluginTransformRunner from './PluginTransformRunner';
 import { BlockIcon } from './icon';
 import AiPluginAuthoring from './AiPluginAuthoring';
+import { SlashInsertTrigger } from '@/components/common/SlashInsertTrigger';
 
-/** Title + icon for any block, resolving plugin instances via the registry. */
-function blockMeta(b: Block): { title: string; icon?: string } {
-  if (b.kind === 'plugin') {
-    const m = getPlugin(b.pluginId);
-    return { title: m?.title ?? 'Plugin', icon: m?.icon };
-  }
-  const def = blockDef(b.kind);
-  return { title: def?.title ?? b.kind, icon: def?.icon };
+function blockMeta(block: Block) {
+  return block.kind === 'plugin' ? getPlugin(block.pluginId) : blockDef(block.kind);
 }
-
-/** Build a fresh plugin block instance from a manifest, seeding config defaults. */
-function createPluginBlock(m: PluginBlockManifest): Block {
+function createPluginBlock(manifest: PluginBlockManifest): Block {
   const config: Record<string, unknown> = {};
-  for (const f of m.settingsSchema) if (f.default !== undefined) config[f.key] = f.default;
-  return { id: uid(), kind: 'plugin', pluginId: m.id, version: m.version, config };
+  for (const field of manifest.settingsSchema) if (field.default !== undefined) config[field.key] = field.default;
+  return { id: uid(), kind: 'plugin', pluginId: manifest.id, version: manifest.version, config };
 }
+const buttonClass = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded px-3 text-sm text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800';
+const groups = [['input', 'Inputs'], ['process', 'Process'], ['output', 'Outputs'], ['layout', 'Layout'], ['plugins', 'Plugins']];
 
-const GROUP_LABEL: Record<BlockGroup, string> = { input: 'Inputs', process: 'Process', output: 'Outputs', layout: 'Layout' };
-const ORIGIN_TONE: Record<string, string> = { builtin: 'text-violet-400', company: 'text-blue-400', ai: 'text-amber-400', marketplace: 'text-emerald-400' };
-
-export default function MiniProgramBuilder({ config, onChange }: { config: MiniProgramConfig; onChange: (c: MiniProgramConfig) => void }) {
+export default function MiniProgramBuilder({ config, onChange, onCommit, headerSlot, onSelectionChange, onAskAi }: {
+  config: MiniProgramConfig;
+  onChange: (config: MiniProgramConfig, field?: string) => void;
+  onCommit?: () => void;
+  headerSlot?: ReactNode;
+  onSelectionChange?: (id: string | null) => void;
+  onAskAi?: (id: string, initiator: HTMLButtonElement) => void;
+}) {
   const plugins = usePlugins();
-  const paletteItems = buildPaletteItems(miniProgramBlockRegistry);
-  const [selectedId, setSelectedId] = useState<string | null>(config.blocks[0]?.id ?? null);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [dragOverId, setDragOverId] = useState<string | null>(null);
-  const [pvDragId, setPvDragId] = useState<string | null>(null);
-  const [pvDragOverId, setPvDragOverId] = useState<string | null>(null);
-  const selected = config.blocks.find((b) => b.id === selectedId) ?? null;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [settingsId, setSettingsId] = useState<string | null>(null);
+  const [insertion, setInsertion] = useState<number | null>(null);
+  const [search, setSearch] = useState('');
+  const [activePaletteIndex, setActivePaletteIndex] = useState(0);
+  const [announcement, setAnnouncement] = useState('');
+  const targets = useRef(new Map<string, HTMLButtonElement>());
+  const insertTargets = useRef(new Map<number, HTMLInputElement>());
+  const searchRef = useRef<HTMLInputElement>(null);
+  const pendingFocus = useRef<string | null>(null);
+  const pendingEmptyFocus = useRef(false);
+  const items = [
+    ...buildPaletteItems(miniProgramBlockRegistry),
+    ...plugins.map(plugin => ({ key: `plugin:${plugin.id}`, group: 'plugins', title: plugin.title, description: plugin.description, icon: plugin.icon ?? '', create: () => createPluginBlock(plugin) })),
+  ];
+  const filtered = items.filter(item => `${item.title} ${item.description}`.toLowerCase().includes(search.toLowerCase()));
 
-  const setBlocks = (blocks: Block[]) => onChange({ ...config, blocks });
-  const addBlock = (b: Block) => { setBlocks([...config.blocks, b]); setSelectedId(b.id); };
-  const updateBlock = (b: Block) => setBlocks(config.blocks.map((x) => (x.id === b.id ? b : x)));
-  const removeBlock = (id: string) => {
-    // Drop the block, then clear any dangling `dataSource` refs left pointing at it.
-    const remaining = config.blocks.filter((b) => b.id !== id);
-    setBlocks(remaining.map((b) => (getDataSource(b)?.blockId === id ? ({ ...b, dataSource: undefined } as Block) : b)));
-    if (selectedId === id) setSelectedId(null);
+  useEffect(() => { if (insertion !== null) searchRef.current?.focus(); }, [insertion]);
+  useEffect(() => { onSelectionChange?.(selectedId); }, [selectedId, onSelectionChange]);
+  useEffect(() => {
+    // The previous insertion target unmounts with the final block. Focus the
+    // newly committed empty-document target, not the soon-to-be-removed node.
+    if (pendingEmptyFocus.current && config.blocks.length === 0) {
+      insertTargets.current.get(0)?.focus();
+      pendingEmptyFocus.current = false;
+    }
+    if (pendingFocus.current) { targets.current.get(pendingFocus.current)?.focus(); pendingFocus.current = null; }
+    if (selectedId && !config.blocks.some(block => block.id === selectedId)) {
+      const nextId = config.blocks[0]?.id ?? null;
+      setSelectedId(nextId); setSettingsId(null);
+      if (nextId) targets.current.get(nextId)?.focus();
+      else insertTargets.current.get(0)?.focus();
+    }
+  }, [config.blocks, selectedId]);
+
+  const select = (id: string) => { if (selectedId !== id) { onCommit?.(); setSettingsId(null); } setSelectedId(id); };
+  const closePalette = () => { const index = insertion; setInsertion(null); setSearch(''); setActivePaletteIndex(0); if (index !== null) insertTargets.current.get(index)?.focus(); };
+  const insert = (block: Block, index: number) => {
+    onChange({ ...config, blocks: [...config.blocks.slice(0, index), block, ...config.blocks.slice(index)] });
+    setInsertion(null); setSearch(''); setSelectedId(block.id); setSettingsId(null); pendingFocus.current = block.id;
+    setAnnouncement(`${blockMeta(block)?.title ?? block.kind} added.`);
   };
-  const move = (id: string, d: -1 | 1) => {
-    const i = config.blocks.findIndex((b) => b.id === id); const j = i + d;
-    if (i < 0 || j < 0 || j >= config.blocks.length) return;
-    const n = [...config.blocks]; [n[i], n[j]] = [n[j], n[i]]; setBlocks(n);
+  const remove = (block: Block, index: number) => {
+    const result = removeBlock(config, block.id);
+    const nextId = result.config.blocks[index]?.id ?? result.config.blocks[index - 1]?.id ?? null;
+    onChange(result.config); setSelectedId(nextId); setSettingsId(null); pendingFocus.current = nextId;
+    setAnnouncement(result.repaired ? 'Source block removed. Dependent blocks now use their previous input. Undo to restore the source and links.' : 'Block removed. Undo to restore it.');
+    if (!nextId) pendingEmptyFocus.current = true;
   };
-  const reorderByDrag = (fromId: string, toId: string) => {
-    if (fromId === toId) return;
-    const arr = [...config.blocks];
-    const fi = arr.findIndex((b) => b.id === fromId);
-    const ti = arr.findIndex((b) => b.id === toId);
-    if (fi < 0 || ti < 0) return;
-    const [item] = arr.splice(fi, 1);
-    arr.splice(ti, 0, item);
-    setBlocks(arr);
+  const move = (block: Block, direction: -1 | 1) => {
+    const result = moveBlock(config, block.id, direction);
+    if (result.error) { setAnnouncement(result.error); return; }
+    onChange(result.config); pendingFocus.current = block.id;
+    setAnnouncement('Block moved.');
   };
-
-  return (
-    <RuntimeProvider config={config}>
-      <PluginTransformRunner blocks={config.blocks} />
-      <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-6">
-        {/* Left: builder controls */}
-        <div className="space-y-4">
-          {/* Meta */}
-          <div className="saas-card !p-4 space-y-2">
-            <input className="saas-input !py-2 text-sm font-semibold" value={config.meta.title}
-              onChange={(e) => onChange({ ...config, meta: { ...config.meta, title: e.target.value } })} placeholder="Program title" />
-            <input className="saas-input !py-2 text-sm" value={config.meta.subtitle ?? ''}
-              onChange={(e) => onChange({ ...config, meta: { ...config.meta, subtitle: e.target.value } })} placeholder="Subtitle (optional)" />
-          </div>
-
-          {/* Block list */}
-          <div className="saas-card !p-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 px-1 mb-2">Blocks</h3>
-            <div className="space-y-0.5">
-              {config.blocks.map((b) => {
-                const meta = blockMeta(b);
-                const active = b.id === selectedId;
-                const isDragging = dragId === b.id;
-                const isOver = dragOverId === b.id && !isDragging;
-                return (
-                  <div key={b.id}
-                    draggable
-                    onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDragId(b.id); }}
-                    onDragOver={(e) => { e.preventDefault(); setDragOverId(b.id); }}
-                    onDragLeave={() => setDragOverId(null)}
-                    onDrop={(e) => { e.preventDefault(); if (dragId) reorderByDrag(dragId, b.id); setDragId(null); setDragOverId(null); }}
-                    onDragEnd={() => { setDragId(null); setDragOverId(null); }}
-                    onClick={() => setSelectedId(b.id)}
-                    className={[
-                      'group flex items-center gap-2 px-2 py-2 rounded-lg cursor-pointer transition-all select-none',
-                      isOver ? 'ring-2 ring-primary-400 ring-inset bg-primary-50/50 dark:bg-primary-900/10' : '',
-                      isDragging ? 'opacity-40' : '',
-                      active ? 'bg-primary-50 dark:bg-primary-900/20' : 'hover:bg-gray-100 dark:hover:bg-slate-800',
-                    ].join(' ')}
-                  >
-                    <GripVertical className="w-3.5 h-3.5 text-gray-300 cursor-grab flex-shrink-0" />
-                    <BlockIcon name={meta.icon} className={`w-4 h-4 flex-shrink-0 ${active ? 'text-primary-600' : 'text-gray-400'}`} />
-                    <span className="flex-1 text-sm text-gray-700 dark:text-gray-200 truncate">{meta.title}</span>
-                    <button onClick={(e) => { e.stopPropagation(); removeBlock(b.id); }}
-                      className="p-0.5 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
-              {config.blocks.length === 0 && <p className="text-xs text-gray-400 px-1 py-2">No blocks yet. Add one below.</p>}
-            </div>
-
-            {/* Palette */}
-            <details className="mt-2">
-              <summary className="text-sm font-semibold text-primary-600 cursor-pointer list-none flex items-center gap-1 px-1"><Plus className="w-4 h-4" /> Add block</summary>
-              <div className="mt-2 space-y-2">
-                {(['input', 'process', 'output', 'layout'] as BlockGroup[]).map((g) => (
-                  <div key={g}>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 px-1">{GROUP_LABEL[g]}</p>
-                    <div className="grid gap-1 mt-1">
-                      {paletteItems.filter((d) => d.group === g).map((d) => (
-                        <button key={d.key} onClick={() => addBlock(d.create())} title={d.description}
-                          className="flex items-center gap-2 text-left text-xs px-2 py-1.5 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800">
-                          <BlockIcon name={d.icon} className="w-3.5 h-3.5 text-gray-400" /> {d.title}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                <div>
-                  <AiPluginAuthoring />
-                </div>
-                {plugins.length > 0 && (
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 px-1">Plugins</p>
-                    <div className="grid gap-1 mt-1">
-                      {plugins.map((p) => (
-                        <button key={p.id} onClick={() => addBlock(createPluginBlock(p))} title={p.description}
-                          className="flex items-center gap-2 text-left text-xs px-2 py-1.5 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800">
-                          <BlockIcon name={p.icon} className="w-3.5 h-3.5 text-violet-400" /> {p.title}
-                          <span className={`ml-auto text-[9px] uppercase tracking-wide ${ORIGIN_TONE[p.origin ?? 'company']}`}>{p.origin ?? 'company'}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </details>
-          </div>
-
-          {/* Settings for selected block */}
-          {selected && (
-            <div className="saas-card !p-4">
-              <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
-                <Settings2 className="w-4 h-4 text-primary-500" /> {blockMeta(selected).title} settings
-              </h3>
-              <BlockSettings block={selected} allBlocks={config.blocks} onChange={updateBlock} />
-            </div>
-          )}
+  const boundary = (index: number) => (
+    <div className="py-1" key={`insert-${index}`}>
+      <SlashInsertTrigger
+        ref={node => { if (node) insertTargets.current.set(index, node); else insertTargets.current.delete(index); }}
+        label={`Type slash to add a block at position ${index + 1}`}
+        expanded={insertion === index}
+        onSlash={() => { onCommit?.(); setInsertion(index); setSearch(''); setActivePaletteIndex(0); }}
+        onClose={closePalette}
+      />
+      {insertion === index && <section id="block-palette" aria-label="Choose a program block" className="workspace-block-picker workspace-mini-block-picker">
+        <div className="workspace-block-picker-heading">
+          <div><p className="workspace-block-picker-eyebrow">PROGRAM BLOCKS</p><h2>Add a step</h2></div>
+          <button type="button" className="workspace-block-picker-close" aria-label="Close block palette" onClick={closePalette}><X className="h-4 w-4" aria-hidden="true" /></button>
         </div>
-
-        {/* Right: live preview */}
-        <div className="saas-card !p-6 self-start">
-          <div className="flex items-center gap-1.5 text-xs text-gray-400 mb-4"><Eye className="w-3.5 h-3.5" /> Live preview — fully interactive</div>
-          <div className="space-y-4">
-            {config.blocks.map((b, i) => (
-              <div key={b.id}
-                className={[
-                  'relative group/preview transition-opacity',
-                  pvDragOverId === b.id && pvDragId !== b.id ? 'outline outline-2 outline-primary-400 outline-offset-2 rounded-xl' : '',
-                  pvDragId === b.id ? 'opacity-40' : '',
-                ].join(' ')}
-                onDragOver={(e) => { e.preventDefault(); setPvDragOverId(b.id); }}
-                onDragLeave={() => setPvDragOverId(null)}
-                onDrop={(e) => { e.preventDefault(); if (pvDragId) reorderByDrag(pvDragId, b.id); setPvDragId(null); setPvDragOverId(null); }}
-                onDragEnd={() => { setPvDragId(null); setPvDragOverId(null); }}
-              >
-                <BlockView block={b} />
-                {/* Hover toolbar — drag, reorder & remove without leaving the preview */}
-                <div className="absolute top-1 right-1 z-10 hidden group-hover/preview:flex items-center gap-0.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg shadow-sm p-0.5">
-                  <div
-                    draggable
-                    onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setPvDragId(b.id); }}
-                    className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 cursor-grab"
-                    title="Drag to reorder"
-                  >
-                    <GripVertical className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="w-px h-4 bg-gray-200 dark:bg-slate-700 mx-0.5" />
-                  <button onClick={() => move(b.id, -1)} disabled={i === 0}
-                    className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30 disabled:cursor-not-allowed">
-                    <ArrowUp className="w-3.5 h-3.5" />
-                  </button>
-                  <button onClick={() => move(b.id, 1)} disabled={i === config.blocks.length - 1}
-                    className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30 disabled:cursor-not-allowed">
-                    <ArrowDown className="w-3.5 h-3.5" />
-                  </button>
-                  <div className="w-px h-4 bg-gray-200 dark:bg-slate-700 mx-0.5" />
-                  <button onClick={() => removeBlock(b.id)}
-                    className="p-1 text-gray-400 hover:text-red-500">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-            {config.blocks.length === 0 && <div className="py-16 text-center text-sm text-gray-400">Add blocks to see your program here.</div>}
-          </div>
-        </div>
-      </div>
-    </RuntimeProvider>
+        <label className="workspace-block-picker-search">
+          <Search className="h-4 w-4" aria-hidden="true" />
+          <span className="sr-only">Search blocks</span>
+          <input ref={searchRef} value={search} onChange={event => { setSearch(event.target.value); setActivePaletteIndex(0); }} placeholder="Search inputs, steps, and outputs…"
+            onKeyDown={event => {
+              if (event.key === 'Escape') { event.preventDefault(); closePalette(); }
+              else if (event.key === 'ArrowDown') { event.preventDefault(); setActivePaletteIndex(index => Math.min(index + 1, Math.max(filtered.length - 1, 0))); }
+              else if (event.key === 'ArrowUp') { event.preventDefault(); setActivePaletteIndex(index => Math.max(index - 1, 0)); }
+              else if (event.key === 'Enter' && filtered[activePaletteIndex]) { event.preventDefault(); insert(filtered[activePaletteIndex].create(), index); }
+            }} />
+        </label>
+        {!filtered.length && <p className="workspace-block-picker-empty">No blocks match that search. Try another term.</p>}
+        {groups.map(([group, label]) => {
+          const options = filtered.filter(item => item.group === group);
+          return options.length ? <div key={group} className="workspace-block-picker-group"><h3>{label}</h3>
+            <div className="workspace-block-picker-grid">{options.map(item => {
+              const itemIndex = filtered.findIndex(option => option.key === item.key);
+              return <button type="button" key={item.key} onClick={() => insert(item.create(), index)} onMouseEnter={() => setActivePaletteIndex(itemIndex)}
+                className={`workspace-block-picker-option ${activePaletteIndex === itemIndex ? 'is-active' : ''}`}>
+                <span className="workspace-block-picker-icon" aria-hidden="true"><BlockIcon name={item.icon} className="h-4 w-4" /></span>
+                <span className="workspace-block-picker-copy"><span className="workspace-block-picker-title">{item.title}</span><span className="workspace-block-picker-description">{item.description}</span></span>
+              </button>;
+            })}</div></div> : null;
+        })}
+        <div className="workspace-block-picker-footer"><AiPluginAuthoring /></div>
+      </section>}
+    </div>
   );
+
+  return <RuntimeProvider config={config} debounceMs={200}>
+    <PluginTransformRunner blocks={config.blocks} />
+    <header className="workspace-program-document-header mb-8 space-y-4">
+      <label className="block text-sm text-slate-600 dark:text-slate-300">Program title
+        <input value={config.meta.title} onChange={event => onChange({ ...config, meta: { ...config.meta, title: event.target.value } }, 'meta.title')} onBlur={onCommit}
+          className="mt-2 w-full min-w-0 border-0 bg-transparent text-[28px] font-semibold leading-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-100" />
+      </label>
+      <label className="block text-sm text-slate-600 dark:text-slate-300">Subtitle (optional)
+        <input value={config.meta.subtitle ?? ''} placeholder="Add a short subtitle…" onChange={event => onChange({ ...config, meta: { ...config.meta, subtitle: event.target.value } }, 'meta.subtitle')} onBlur={onCommit}
+          className="mt-2 w-full min-w-0 border-0 bg-transparent text-base text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-100" />
+      </label>
+    </header>
+    {headerSlot}
+    <p role="status" aria-live="polite" className="text-sm text-slate-600 dark:text-slate-300">{announcement}</p>
+    {!config.blocks.length && <div className="workspace-program-empty py-12"><h2 className="text-xl font-semibold">Start your mini program</h2><p className="mt-3 text-base">Add an input, a processing step, or an output. Edit and try each block here.</p></div>}
+    {config.blocks.map((block, index) => {
+      const meta = blockMeta(block), title = meta?.title ?? `Unavailable block: ${block.kind}`;
+      const selected = selectedId === block.id, editing = settingsId === block.id;
+      return <Fragment key={block.id}>
+        {boundary(index)}
+        <section aria-label={`${title} block ${index + 1}`} onPointerDown={() => select(block.id)} onFocusCapture={() => select(block.id)} className={`workspace-program-block min-w-0 border-l-2 py-4 pl-4 ${selected ? 'border-primary-600' : 'border-transparent'}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="min-w-0 text-xl font-semibold">
+              <button type="button" ref={node => { if (node) targets.current.set(block.id, node); else targets.current.delete(block.id); }}
+                aria-pressed={selected} aria-label={`Select ${title} block ${index + 1}`} className="min-h-[44px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                onFocus={() => select(block.id)} onClick={() => select(block.id)} onKeyDown={event => {
+                  if (event.nativeEvent.isComposing) return;
+                  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); const adjacent = config.blocks[index + (event.key === 'ArrowUp' ? -1 : 1)]; if (adjacent) targets.current.get(adjacent.id)?.focus(); }
+                  else if (event.key === 'Enter') { event.preventDefault(); setSettingsId(block.id); }
+                  else if (event.key === 'Escape') { event.preventDefault(); onCommit?.(); setSettingsId(null); }
+                  else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); remove(block, index); }
+                }}>{title}{selected && <span className="sr-only">, selected</span>}</button>
+            </h2>
+            {selected && <div className="flex flex-wrap gap-1" aria-label={`${title} actions`}>
+              {onAskAi && <button type="button" className={buttonClass} aria-controls="inline-ai-copilot" onClick={event => onAskAi(block.id, event.currentTarget)}>Ask AI about this block</button>}
+              <button type="button" className={buttonClass} aria-expanded={editing} onClick={() => { onCommit?.(); setSettingsId(editing ? null : block.id); }}><Settings2 className="h-4 w-4" aria-hidden="true" />{editing ? 'Close settings' : 'Edit block'}</button>
+              <button type="button" className={buttonClass} disabled={index === 0} aria-label={`Move ${title} block up`} onClick={() => move(block, -1)}><ArrowUp className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" className={buttonClass} disabled={index === config.blocks.length - 1} aria-label={`Move ${title} block down`} onClick={() => move(block, 1)}><ArrowDown className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" className={`${buttonClass} hover:text-red-700 dark:hover:text-red-400`} aria-label={`Remove ${title} block`} onClick={() => remove(block, index)}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+            </div>}
+          </div>
+          <div className="mt-4 min-w-0 overflow-x-auto" aria-label={`${title} content`}>
+            {meta && <BlockView block={block} />}
+            {meta?.group === 'process' && <p className="text-base text-slate-600 dark:text-slate-300">{meta.description} Use Edit block to configure this step.</p>}
+            {!meta && <p className="text-base">This block is unavailable. Its saved configuration is retained.</p>}
+          </div>
+          {editing && <div className="workspace-program-block-settings mt-4 border-t border-slate-200 bg-slate-50 p-4 [&_.grid-cols-2]:grid-cols-1 md:[&_.grid-cols-2]:grid-cols-2 dark:border-dark-border dark:bg-slate-800" onBlurCapture={onCommit} onKeyDown={event => {
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); onCommit?.(); setSettingsId(null); targets.current.get(block.id)?.focus(); }
+          }}>
+            <h3 className="mb-4 text-sm font-semibold">{title} settings</h3>
+            <BlockSettings block={block} allBlocks={config.blocks} onChange={next => {
+              const field = changedField(block, next);
+              onChange({ ...config, blocks: config.blocks.map(item => item.id === block.id ? next : item) }, field ? `block:${block.id}${field}` : undefined);
+            }} />
+          </div>}
+        </section>
+      </Fragment>;
+    })}
+    {boundary(config.blocks.length)}
+  </RuntimeProvider>;
 }

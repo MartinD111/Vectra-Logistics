@@ -239,7 +239,7 @@ export function EdiTenderModal({
                 <pre className="whitespace-pre">{generatedEdi}</pre>
               ) : (
                 <div className="text-zinc-500 italic py-6 text-center">
-                  Click "Generate Preview" below to build ANSI X12 segments from load specification.
+                  Click &quot;Generate Preview&quot; below to build ANSI X12 segments from load specification.
                 </div>
               )}
             </div>

@@ -23,9 +23,12 @@ export function EditableHeading({
       <div
         ref={ref}
         contentEditable
+        role="textbox"
+        aria-label={`Heading ${level}`}
         suppressContentEditableWarning
         className={`${cls} text-gray-900 dark:text-white min-h-[1.5em] rounded-lg px-2 py-0.5 -mx-2 focus:outline-none focus:ring-2 focus:ring-primary-200 dark:focus:ring-primary-900`}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLElement).blur(); } }}
+        onInput={(event) => onChange(event.currentTarget.textContent ?? '')}
         onBlur={() => {
           const next = (ref.current?.textContent ?? '').trim();
           if (next !== text) onChange(next);

@@ -12,6 +12,8 @@
 import {
   BLOCK_REGISTRY, blockDef, uid, type Block, type BlockKind, type MiniProgramConfig,
 } from './blocks';
+import { extractJsonObject } from './jsonResponse';
+import { generatedBlockFields, normalizeGeneratedSteps, validateGeneratedBlock } from './validation';
 
 // ── Prompt construction ─────────────────────────────────────────────────────
 
@@ -63,19 +65,6 @@ export interface ParseResult {
 const KNOWN_KINDS = new Set<string>(BLOCK_REGISTRY.map((d) => d.kind));
 
 /** Pull the first balanced JSON object out of a model response (handles stray prose / code fences). */
-function extractJsonObject(text: string): string | null {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1] : text;
-  const start = candidate.indexOf('{');
-  if (start < 0) return null;
-  let depth = 0;
-  for (let i = start; i < candidate.length; i++) {
-    const c = candidate[i];
-    if (c === '{') depth++;
-    else if (c === '}') { depth--; if (depth === 0) return candidate.slice(start, i + 1); }
-  }
-  return null;
-}
 
 /**
  * Rebuild a trusted MiniProgramConfig from a raw model response. Each block is
@@ -103,27 +92,34 @@ export function parseGeneratedConfig(raw: string): ParseResult {
   const assignedIds: string[] = [];
   const blocks: Block[] = [];
 
-  rawBlocks.forEach((entry, i) => {
+  for (let i = 0; i < rawBlocks.length; i++) {
+    const entry = rawBlocks[i];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return { ok: false, error: `Block ${i + 1} must be an object.`, warnings };
+    }
     const rec = entry as Record<string, unknown>;
     const kind = rec.kind as BlockKind;
     if (typeof kind !== 'string' || !KNOWN_KINDS.has(kind)) {
       warnings.push(`Skipped block ${i + 1}: unknown kind "${String(rec.kind)}".`);
       assignedIds.push('');
-      return;
+      continue;
     }
     const base = blockDef(kind)!.create();
     const id = uid();
     // Overlay only keys that exist on the registry default (plus dataSource),
     // dropping anything the model hallucinated.
-    const allowed = new Set([...Object.keys(base), 'dataSource']);
+    const allowed = new Set([...generatedBlockFields(kind), 'dataSource']);
     const merged: Record<string, unknown> = { ...base, id };
     for (const [k, v] of Object.entries(rec)) {
       if (k === 'id' || k === 'kind') continue;
       if (allowed.has(k)) merged[k] = v;
     }
+    const error = validateGeneratedBlock(merged);
+    if (error) return { ok: false, error: `Block ${i + 1}: ${error}`, warnings };
+    normalizeGeneratedSteps(merged as unknown as Block, uid);
     assignedIds.push(id);
     blocks.push(merged as unknown as Block);
-  });
+  }
 
   // Second pass: rewrite dataSource.blockId (model used array index or its own
   // ids) → the real assigned id, when resolvable; otherwise drop the ref.
@@ -131,12 +127,12 @@ export function parseGeneratedConfig(raw: string): ParseResult {
     const ds = (b as unknown as { dataSource?: { blockId?: unknown } }).dataSource;
     if (ds && ds.blockId !== undefined) {
       const idxNum = Number(ds.blockId);
-      const resolved = Number.isInteger(idxNum) && assignedIds[idxNum] ? assignedIds[idxNum] : null;
+      const blockIndex = assignedIds.indexOf(b.id);
+      const resolved = Number.isInteger(idxNum) && idxNum >= 0 && idxNum < blockIndex && assignedIds[idxNum] ? assignedIds[idxNum] : null;
       if (resolved) {
         (b as unknown as { dataSource: { blockId: string } }).dataSource = { blockId: resolved };
       } else {
-        delete (b as unknown as { dataSource?: unknown }).dataSource;
-        warnings.push(`Cleared an unresolvable data-source link on a "${b.kind}" block.`);
+        return { ok: false, error: `The data source of "${b.kind}" must refer to an earlier valid block.`, warnings };
       }
     }
   }

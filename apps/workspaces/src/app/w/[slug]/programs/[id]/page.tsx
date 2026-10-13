@@ -10,7 +10,6 @@ import {
 import { useProgram, useUpdateProgram } from '@/lib/hooks/useProjects';
 import { parseFile, inferColumns, type ParsedFile } from '@/lib/programBuilder/parse';
 import { applyPipeline, projectColumns, derivedColumns } from '@/lib/programBuilder/engine';
-import { downloadRows } from '@/lib/programBuilder/exporter';
 import {
   emptyPipeline, type PipelineConfig, type TransformStep, type TransformOp, type Row, type ColumnType,
 } from '@/lib/programBuilder/types';
@@ -71,6 +70,7 @@ export default function ProgramBuilderPage() {
   const [pipeline, setPipeline] = useState<PipelineConfig>(emptyPipeline());
   const [seeded, setSeeded] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [runError, setRunError] = useState<string | null>(null);
 
   // Seed pipeline from the saved program config once.
   if (!seeded && program) {
@@ -106,10 +106,15 @@ export default function ProgramBuilderPage() {
   const headers = useMemo(() => pipeline.columns.map((c) => c.key), [pipeline.columns]);
   const availableCols = useMemo(() => derivedColumns(headers, pipeline.steps), [headers, pipeline.steps]);
 
-  const preview = useMemo(() => {
-    const transformed = applyPipeline(rows.slice(0, 50), pipeline.steps);
-    return projectColumns(transformed, pipeline.columns);
+  const previewResult = useMemo(() => {
+    try {
+      const transformed = applyPipeline(rows.slice(0, 50), pipeline.steps);
+      return { rows: projectColumns(transformed, pipeline.columns), error: null };
+    } catch (error) {
+      return { rows: [] as Row[], error: error instanceof Error ? error.message : 'Unable to calculate preview.' };
+    }
   }, [rows, pipeline.steps, pipeline.columns]);
+  const preview = previewResult.rows;
 
   const previewCols = useMemo(
     () => (preview[0] ? Object.keys(preview[0]) : []),
@@ -141,9 +146,15 @@ export default function ProgramBuilderPage() {
     setTimeout(() => setSaved(false), 2000);
   }
 
-  function runDownload() {
-    const transformed = applyPipeline(rows, pipeline.steps);
-    downloadRows(projectColumns(transformed, pipeline.columns), pipeline.output);
+  async function runDownload() {
+    setRunError(null);
+    try {
+      const transformed = applyPipeline(rows, pipeline.steps);
+      const { downloadRows } = await import('@/lib/programBuilder/exporter');
+      downloadRows(projectColumns(transformed, pipeline.columns), pipeline.output);
+    } catch (error) {
+      setRunError(error instanceof Error ? error.message : 'Unable to export results.');
+    }
   }
 
   if (isLoading) {
@@ -161,6 +172,7 @@ export default function ProgramBuilderPage() {
   return (
     <div className="min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
       <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
+        {(previewResult.error || runError) && <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">{previewResult.error || runError}</p>}
         {/* Header */}
         <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
           <div>

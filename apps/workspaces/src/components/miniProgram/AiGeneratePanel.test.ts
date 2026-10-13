@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import Module from 'node:module';
+import React from 'react';
+import { emptyMiniProgram } from '../../lib/miniProgram/blocks';
+
+type Element = { type: unknown; props: Record<string, any> };
+function nodes(tree: unknown): Element[] {
+  if (Array.isArray(tree)) return tree.flatMap(nodes);
+  if (!tree || typeof tree !== 'object' || !('props' in tree)) return [];
+  const node = tree as Element; return [node, ...nodes(node.props.children)];
+}
+function setup() {
+  const hooks = React as unknown as Record<string, any>;
+  const originalHooks = { useState: hooks.useState, useRef: hooks.useRef, useEffect: hooks.useEffect };
+  const slots: any[] = [], effects: { deps?: unknown[]; cleanup?: () => void }[] = [];
+  let cursor = 0;
+  hooks.useState = (initial: unknown) => { const index = cursor++; if (!(index in slots)) slots[index] = initial; return [slots[index], (next: any) => { slots[index] = typeof next === 'function' ? next(slots[index]) : next; }]; };
+  hooks.useRef = (initial: unknown) => { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; };
+  hooks.useEffect = (effect: () => (() => void) | void, deps?: unknown[]) => {
+    const index = cursor++, previous = effects[index];
+    if (!previous || !deps || deps.some((value, i) => value !== previous.deps?.[i])) { previous?.cleanup?.(); effects[index] = { deps, cleanup: effect() || undefined }; }
+  };
+  const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown };
+  const originalLoad = loader._load;
+  loader._load = (name, parent, main) => {
+    if (name === '@/lib/hooks/useAi') return { useAiComplete: () => { throw new Error('Presentation seam must not invoke real capability.'); } };
+    if (name === '@/lib/miniProgram/blocks') return require('../../lib/miniProgram/blocks');
+    if (name === '@/lib/miniProgram/aiPatch') return require('../../lib/miniProgram/aiPatch');
+    return originalLoad(name, parent, main);
+  };
+  const Panel = require('./AiGeneratePanel').InlineAiCopilot;
+  const requests: { signal: AbortSignal; resolve: (reply: { text: string }) => void; reject: (error: Error) => void }[] = [];
+  let applyCount = 0, closed = 0;
+  const props: any = { config: emptyMiniProgram('Initial'), revision: 0, selectedId: null,
+    onClose: () => { closed++; }, onApply: () => { applyCount++; return null; },
+    capability: { config: { provider: 'openai', hasApiKey: true }, isLoading: false, error: null, refetch: async () => null,
+      complete: (_req: unknown, options: { signal: AbortSignal; timeoutMs: number }) => { assert.equal(options.timeoutMs, 60000); return new Promise((resolve, reject) => requests.push({ signal: options.signal, resolve, reject })); } },
+  };
+  const render = () => { cursor = 0; return nodes(Panel(props)); };
+  const click = (label: string) => { const node = render().find(n => n.type === 'button' && n.props.children === label); assert.ok(node, label); node.props.onClick(); };
+  const prompt = (text = 'Rename the title') => render().find(n => n.type === 'textarea')!.props.onChange({ target: { value: text } });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const reply = JSON.stringify({ version: 1, operations: [{ op: 'metadata', changes: { title: 'Proposed' } }] });
+  const cleanup = () => effects.forEach(effect => effect?.cleanup?.());
+  return { props, render, click, prompt, requests, flush, reply, counts: () => ({ applyCount, closed }), cleanup,
+    restore() { cleanup(); loader._load = originalLoad; Object.assign(hooks, originalHooks); } };
+}
+
+test('inline proposal is inert, invalid edited JSON retains text, revision conflict disables apply, rejection never applies', async () => {
+  const s = setup();
+  try {
+    s.prompt(); s.click('Generate proposal'); s.requests[0].resolve({ text: s.reply }); await s.flush();
+    assert.equal(s.counts().applyCount, 0);
+    assert.ok(!s.render().some(n => n.props.role === 'dialog' || String(n.props.className).includes('fixed')));
+    s.click('Edit proposal');
+    const editor = s.render().filter(n => n.type === 'textarea')[1];
+    editor.props.onChange({ target: { value: '{invalid' } });
+    assert.equal(s.render().filter(n => n.type === 'textarea')[1].props.value, '{invalid');
+    assert.equal(s.render().find(n => n.props.children === 'Apply all changes')!.props.disabled, true);
+    editor.props.onChange({ target: { value: JSON.stringify({ op: 'metadata', changes: { title: 'Edited' } }) } });
+    s.props.revision = 2; // Edit+Undo returns same config but a new monotonic revision.
+    assert.equal(s.render().find(n => n.props.children === 'Apply all changes')!.props.disabled, true);
+    s.click('Apply all changes'); assert.equal(s.counts().applyCount, 0);
+    s.click('Reject all changes'); assert.equal(s.counts().applyCount, 0);
+  } finally { s.restore(); }
+});
+
+test('cancel, supersede, close and unmount forward abort and ignore late success/error/finally', async () => {
+  const s = setup();
+  try {
+    s.prompt(); s.click('Generate proposal'); s.click('Cancel generation');
+    assert.equal(s.requests[0].signal.aborted, true);
+    s.click('Generate proposal'); s.requests[0].resolve({ text: s.reply }); await s.flush();
+    assert.ok(s.render().some(n => n.props.children === 'Cancel generation')); // Old finally must not clear current busy.
+    s.props.initialTask = 'selected'; s.props.selectedId = 'table'; s.props.config = { ...s.props.config, blocks: [{ id: 'table', kind: 'table', columns: [], emptyText: 'Empty' }] };
+    s.render(); assert.equal(s.requests[1].signal.aborted, true);
+    s.requests[1].reject(new Error('OLD_FAILURE')); await s.flush();
+    assert.ok(!s.render().some(n => String(n.props.children).includes('OLD_FAILURE')));
+    assert.equal(s.render().find(n => n.props.children === 'Change selected block')!.props['aria-pressed'], true);
+    s.click('Generate proposal'); s.click('Close copilot'); assert.equal(s.requests[2].signal.aborted, true);
+    s.requests[2].resolve({ text: s.reply }); await s.flush(); assert.equal(s.counts().applyCount, 0);
+    s.click('Generate proposal'); s.cleanup(); assert.equal(s.requests[3].signal.aborted, true);
+    s.requests[3].reject(new Error('UNMOUNT')); await s.flush(); assert.equal(s.counts().applyCount, 0);
+  } finally { s.restore(); }
+});
+
+test('loading, capability error and unavailable remain distinct; executable edited proposal cannot apply', async () => {
+  const s = setup();
+  try {
+    s.props.capability.isLoading = true;
+    assert.ok(s.render().some(n => n.props.children === 'Checking AI availability…'));
+    s.props.capability.isLoading = false; s.props.capability.error = new Error('lookup');
+    assert.ok(s.render().some(n => n.props.children === 'Retry checking availability'));
+    s.props.capability.error = null; s.props.capability.config = null;
+    assert.ok(s.render().some(n => n.props.children === 'AI is not available in this workspace. Ask an administrator to enable it.'));
+    s.props.capability.config = { provider: 'local', localEndpoint: 'http://synthetic.local' };
+    s.prompt(); s.click('Generate proposal'); s.requests[0].resolve({ text: s.reply }); await s.flush();
+    s.click('Edit proposal');
+    const malicious = JSON.stringify({ op: 'insert', index: 0, block: { id: 'code', kind: 'code', code: 'throw 1' } });
+    s.render().filter(n => n.type === 'textarea')[1].props.onChange({ target: { value: malicious } });
+    assert.equal(s.render().find(n => n.props.children === 'Apply all changes')!.props.disabled, true);
+    assert.equal(s.counts().applyCount, 0);
+  } finally { s.restore(); }
+});
+
+test('an invalid unchecked suggestion does not prevent applying a valid independent selection', async () => {
+  const s = setup();
+  try {
+    s.prompt(); s.click('Generate proposal');
+    s.requests[0].resolve({ text: JSON.stringify({ version: 1, operations: [
+      { op: 'metadata', changes: { title: 'First' } },
+      { op: 'metadata', changes: { subtitle: 'Second' } },
+    ] }) });
+    await s.flush();
+    const editors = s.render().filter(n => n.type === 'button' && n.props.children === 'Edit proposal');
+    editors[1].props.onClick();
+    s.render().filter(n => n.type === 'textarea')[1].props.onChange({ target: { value: '{invalid' } });
+    s.render().filter(n => n.type === 'input' && n.props.type === 'checkbox')[1].props.onChange({ target: { checked: false } });
+    assert.equal(s.render().find(n => n.props.children === 'Apply all changes')!.props.disabled, true);
+    assert.equal(s.render().find(n => n.props.children === 'Apply selected changes')!.props.disabled, false);
+    s.click('Apply selected changes');
+    assert.equal(s.counts().applyCount, 1);
+  } finally { s.restore(); }
+});

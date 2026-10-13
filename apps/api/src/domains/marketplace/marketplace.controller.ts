@@ -10,11 +10,22 @@ const requireUser = (req: AuthRequest): string => {
   return userId;
 };
 
+const requireCompany = (req: AuthRequest): string => {
+  const companyId = req.user?.company_id;
+  if (!companyId) throw new AppError(403, 'Company membership required to view shipment history');
+  return companyId;
+};
+
 // ── Shipments ─────────────────────────────────────────────────────────────
 
 export const getShipments = asyncHandler(async (_req: Request, res: Response) => {
   const shipments = await marketplaceService.getShipments();
   res.status(200).json(shipments);
+});
+
+export const getShipmentHistory = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const history = await marketplaceService.getShipmentHistory(requireCompany(req));
+  res.status(200).json(history);
 });
 
 export const getShipment = asyncHandler(async (req: Request, res: Response) => {
@@ -55,7 +66,7 @@ export const assignShipment = asyncHandler(async (req: AuthRequest, res: Respons
   const companyId = req.user?.company_id;
   if (!companyId) throw new AppError(403, 'Company membership required to assign shipments');
 
-  const shipment = await marketplaceService.assignShipment(companyId, req.params.id, req.body);
+  const shipment = await marketplaceService.assignShipment(companyId, req.params.id, req.body, userId);
   res.status(200).json(shipment);
 });
 

@@ -362,25 +362,18 @@ export function TenderDetailDrawer({
                 const isOffered = t.status === 'offered';
                 const isExpired = t.status === 'expired';
                 const isRejected = t.status === 'rejected';
-                const isSpotPublish = t.status === 'spot_published';
-                const isSpotWithdraw = t.status === 'spot_withdrawn';
 
                 let dotColor = 'bg-slate-400';
                 if (isAccepted) dotColor = 'bg-emerald-500 ring-4 ring-emerald-100 dark:ring-emerald-950';
                 else if (isOffered) dotColor = 'bg-indigo-500 animate-pulse ring-4 ring-indigo-100 dark:ring-indigo-950';
                 else if (isExpired) dotColor = 'bg-amber-500';
                 else if (isRejected) dotColor = 'bg-rose-500';
-                else if (isSpotPublish) dotColor = 'bg-purple-500 ring-4 ring-purple-100 dark:ring-purple-950';
-                else if (isSpotWithdraw) dotColor = 'bg-purple-300';
 
                 return (
                   <div key={t.id} className="relative text-xs">
                     <span
                       className={`absolute -left-6 top-1.5 w-2.5 h-2.5 rounded-full flex items-center justify-center ${dotColor}`}
                     >
-                      {(isSpotPublish || isSpotWithdraw) && (
-                        <div className="absolute inset-0 m-auto w-1 h-1 bg-white rounded-full"></div>
-                      )}
                     </span>
                     <div className="font-semibold text-slate-800 dark:text-slate-200">
                       {renderPlainLanguageAudit(t)}

@@ -27,7 +27,7 @@ export default function SettlementsComingSoon() {
           </h1>
           
           <p className="text-xl text-slate-400 leading-relaxed max-w-2xl font-light">
-            We are engineering the industry's most advanced automated payroll and fuel reconciliation system. Say goodbye to manual spreadsheets.
+            We are engineering the industry&apos;s most advanced automated payroll and fuel reconciliation system. Say goodbye to manual spreadsheets.
           </p>
 
           <ul className="space-y-5 text-slate-300">

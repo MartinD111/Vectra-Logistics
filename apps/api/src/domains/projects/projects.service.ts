@@ -3,7 +3,7 @@ import { recordEvent } from '../../core/events/activityLog';
 import { foldersRepository } from '../folders/folders.repository';
 import { projectsRepository } from './projects.repository';
 import { calendarRepository } from '../outlook/calendar.repository';
-import { Project, Program, ProjectWithCounts, ProjectStats, ProjectPage, ActivityEventRow, ProgramRun, ProjectMetric } from './projects.types';
+import { Project, Program, ProjectWithCounts, ProjectStats, ProjectPage, ActivityEventRow, ProgramRun, ProjectMetric, NavigationSummary } from './projects.types';
 import { CalendarEvent } from '../outlook/outlook.types';
 import { CreateProjectSchema, UpdateProjectSchema } from './dto/project.dto';
 import { CreateProgramSchema, UpdateProgramSchema } from './dto/program.dto';
@@ -15,6 +15,11 @@ import { metricsService } from '../metrics/metrics.service';
 import { emitToRoom } from '../../core/realtime/bus';
 
 class ProjectsService {
+  navigationSummary(companyId: string): Promise<NavigationSummary> {
+    if (!companyId) throw new AppError(403, 'No company associated');
+    return projectsRepository.navigationSummary(companyId);
+  }
+
   // ── Projects ────────────────────────────────────────────────────────────────
 
   listProjects(companyId: string): Promise<ProjectWithCounts[]> {

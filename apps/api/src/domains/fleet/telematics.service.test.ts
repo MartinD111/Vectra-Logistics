@@ -2,6 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aetrFor,
+  createSyntheticSnapshot,
   demoVehicle,
   CONTINUOUS_LIMIT,
   DAILY_LIMIT,
@@ -102,6 +103,15 @@ describe('AETR / EC 561-2006 Tachograph Compliance Engine Tests', () => {
   });
 
   describe('CAN-bus Vitals & Dynamic Demo Generation (TELE-01, TELE-02)', () => {
+    test('keeps synthetic snapshots in demo mode when a provider is connected', () => {
+      const vehicle = demoVehicle('test-company-123', 0);
+      const snapshot = createSyntheticSnapshot('samsara', [vehicle]);
+
+      assert.equal(snapshot.provider, 'samsara');
+      assert.equal(snapshot.demo, true);
+      assert.equal(snapshot.vehicles[0].provider, 'demo');
+    });
+
     test('generates realistic vitals for demo fleet', () => {
       const companyId = 'test-company-123';
       const vehicle = demoVehicle(companyId, 0);

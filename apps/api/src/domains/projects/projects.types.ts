@@ -3,6 +3,14 @@
 
 export type ProjectType = 'generic' | 'logistics' | 'ltl';
 
+/** Lightweight navigation contract: excludes document/program payloads. */
+export interface NavigationSummary {
+  projects: { id: string; name: string; folder_id: string | null }[];
+  programs: { id: string; name: string; project_id: string | null }[];
+  pages: { id: string; title: string; project_id: string; parent_page_id: string | null }[];
+  folders: { id: string; name: string; icon: string | null; parent_id: string | null }[];
+}
+
 export interface Project {
   id: string;
   company_id: string;

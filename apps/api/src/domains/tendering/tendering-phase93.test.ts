@@ -15,14 +15,14 @@ import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
 describe('Phase 93: Tendering Schema, Ranking Config & Bridge Suite', () => {
   (tenderingWorker as any).scheduleTenderTimeout = async () => ({ id: 'mock-job-id' });
   describe('Task 93-01: Migration & Schema Contract', () => {
-    it('verifies 021_tendering_edi_correlation.sql migration file exists and is valid', () => {
+    it('verifies 087_tendering_edi_correlation.sql migration file exists and is valid', () => {
       const candidates = [
-        path.join(__dirname, '../../../../../database/migrations/021_tendering_edi_correlation.sql'),
-        path.join(process.cwd(), 'database/migrations/021_tendering_edi_correlation.sql'),
-        path.join(process.cwd(), '../database/migrations/021_tendering_edi_correlation.sql'),
+        path.join(__dirname, '../../../../../database/migrations/087_tendering_edi_correlation.sql'),
+        path.join(process.cwd(), 'database/migrations/087_tendering_edi_correlation.sql'),
+        path.join(process.cwd(), '../database/migrations/087_tendering_edi_correlation.sql'),
       ];
       const migrationPath = candidates.find((p) => fs.existsSync(p)) || candidates[0];
-      assert.ok(fs.existsSync(migrationPath), `Migration 021 must exist on disk (checked ${candidates.join(', ')})`);
+      assert.ok(fs.existsSync(migrationPath), `Migration 087 must exist on disk (checked ${candidates.join(', ')})`);
 
       const sqlContent = fs.readFileSync(migrationPath, 'utf8');
       assert.match(

@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import Module from 'node:module';
+
+test('API client preserves abort signals and sends expired sessions to the shared sign-in page', async () => {
+  const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown };
+  const originalLoad = loader._load, originalFetch = globalThis.fetch;
+  const originalWindow = globalThis.window;
+  let token = 'old-token', clears = 0;
+  const calls: RequestInit[] = [];
+  loader._load = (name, parent, main) => {
+    if (name === '@vectra/auth') return { getToken: () => token, clearSession: () => { clears++; } };
+    if (name === '@vectra/api-client') return require('../../../../../packages/api-client/src/client');
+    return originalLoad(name, parent, main);
+  };
+  globalThis.window = { location: { pathname: '/programs/id', href: '/programs/id' } } as unknown as Window & typeof globalThis;
+  try {
+    const { aiApi, completeLocal } = require('../api/ai.api');
+    globalThis.fetch = async (_url, options) => {
+      calls.push(options!);
+      return { ok: true, status: 200, json: async () => ({ text: '{}', choices: [{ message: { content: '{}' } }] }) } as Response;
+    };
+    const controller = new AbortController();
+    const req = { prompt: 'change title', json: true };
+    await aiApi.complete(req, { signal: controller.signal });
+    await completeLocal('http://localhost:11434/', 'fixture', req, { signal: controller.signal });
+    assert.equal(calls.length, 2);
+    calls.forEach(call => {
+      assert.equal(call.signal, controller.signal);
+      assert.equal(JSON.stringify(call.body).includes('signal'), false);
+    });
+    assert.deepEqual(JSON.parse(calls[0].body as string), req);
+
+    let response: (res: Response) => void = () => {};
+    globalThis.fetch = () => new Promise<Response>(resolve => { response = resolve; });
+    const old = aiApi.complete(req);
+    token = 'new-token';
+    response({ ok: false, status: 401 } as Response);
+    await assert.rejects(old, { status: 401 });
+    assert.equal(clears, 0, 'old 401 must not log a newly signed-in user out');
+    assert.equal(window.location.href, '/programs/id');
+    const current = aiApi.complete(req);
+    response({ ok: false, status: 401 } as Response);
+    await assert.rejects(current, { status: 401 });
+    assert.equal(clears, 1);
+    assert.equal(window.location.href, '/auth');
+
+    globalThis.window = {
+      location: { origin: 'http://localhost:3000', pathname: '/board', href: '/board' },
+    } as unknown as Window & typeof globalThis;
+    const marketplaceRequest = aiApi.complete(req);
+    response({ ok: false, status: 401 } as Response);
+    await assert.rejects(marketplaceRequest, { status: 401 });
+    const workspacesBase = process.env.NEXT_PUBLIC_WORKSPACES_URL || 'http://localhost:3001';
+    assert.equal(window.location.href, `${workspacesBase.replace(/\/$/, '')}/auth`);
+  } finally {
+    loader._load = originalLoad;
+    globalThis.fetch = originalFetch;
+    globalThis.window = originalWindow;
+  }
+});

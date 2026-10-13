@@ -112,7 +112,7 @@ export default function HowItWorksPage() {
             <div className="bg-slate-100 dark:bg-slate-700/60 p-5 rounded-xl border border-slate-200 dark:border-slate-600">
               <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">Primer ujemanja</p>
               <blockquote className="italic font-medium text-slate-700 dark:text-slate-200 text-sm leading-relaxed">
-                "Tovornjak gre iz Ljubljane v München. VECTRA zazna, da pošiljatelj v Salzburgu potrebuje dostavo 1.200 kg tovora v München. Odklon: +12 km, +11 minut. Match score: 88/100. Prevoznik zasluži dodatnih €145."
+                &quot;Tovornjak gre iz Ljubljane v München. VECTRA zazna, da pošiljatelj v Salzburgu potrebuje dostavo 1.200 kg tovora v München. Odklon: +12 km, +11 minut. Match score: 88/100. Prevoznik zasluži dodatnih €145.&quot;
               </blockquote>
             </div>
           </div>

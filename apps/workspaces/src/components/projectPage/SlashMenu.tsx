@@ -9,12 +9,49 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import {
   buildSlashMenuItems, filterSlashMenuItems, type SlashMenuItem,
 } from '@/lib/projectPage/slashMenu';
 import type { PageBlockGroup } from '@/lib/projectPage/blocks';
 import { PageBlockIcon } from './icon';
+
+/** Top-level canvas palette; nested/caret menus keep their existing contracts. */
+export function InlineInsertBlockMenu({ items, onSelect, onClose }: { items: SlashMenuItem[]; onSelect: (item: SlashMenuItem) => void; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { searchRef.current?.focus(); }, []);
+  const filtered = filterSlashMenuItems(items, query);
+  return <section aria-label="Choose a block" className="workspace-block-picker workspace-page-block-picker" onKeyDown={event => {
+    if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); onClose(); }
+  }}>
+    <div className="workspace-block-picker-heading">
+      <div><p className="workspace-block-picker-eyebrow">PAGE BLOCKS</p><h2>Add to this page</h2></div>
+      <button type="button" className="workspace-block-picker-close" aria-label="Close block picker" onClick={onClose}><X className="h-4 w-4" aria-hidden="true" /></button>
+    </div>
+    <label className="workspace-block-picker-search">
+      <Search className="h-4 w-4" aria-hidden="true" /><span className="sr-only">Search blocks</span>
+      <input ref={searchRef} value={query} onChange={event => { setQuery(event.target.value); setActiveIndex(0); }} placeholder="Search page blocks…" onKeyDown={event => {
+        if (event.key === 'ArrowDown') { event.preventDefault(); setActiveIndex(index => Math.min(index + 1, Math.max(filtered.length - 1, 0))); }
+        else if (event.key === 'ArrowUp') { event.preventDefault(); setActiveIndex(index => Math.max(index - 1, 0)); }
+        else if (event.key === 'Enter' && filtered[activeIndex]) { event.preventDefault(); onSelect(filtered[activeIndex]); }
+      }} />
+    </label>
+    {!filtered.length && <p className="workspace-block-picker-empty">No blocks match that search. Try another term.</p>}
+    {(['content', 'widget', 'soon'] as PageBlockGroup[]).map(group => {
+      const options = filtered.filter(item => item.group === group);
+      return options.length ? <div key={group} className="workspace-block-picker-group"><h3>{GROUP_LABEL[group]}</h3><div className="workspace-block-picker-grid">{options.map(item => {
+        const itemIndex = filtered.findIndex(option => option.id === item.id);
+        return <button type="button" key={item.id} onClick={() => onSelect(item)} onMouseEnter={() => setActiveIndex(itemIndex)}
+          className={`workspace-block-picker-option ${activeIndex === itemIndex ? 'is-active' : ''}`}>
+          <span className="workspace-block-picker-icon" aria-hidden="true"><PageBlockIcon name={item.icon} className="h-4 w-4" /></span>
+          <span className="workspace-block-picker-copy"><span className="workspace-block-picker-title">{item.title}</span><span className="workspace-block-picker-description">{item.description}</span></span>
+        </button>;
+      })}</div></div> : null;
+    })}
+  </section>;
+}
 
 export interface MenuPosition {
   left: number;
@@ -45,7 +82,7 @@ export function SlashMenuPanel({
 
   return createPortal(
     <div
-      className="fixed z-50 w-72 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl overflow-hidden"
+      className="workspace-slash-menu fixed z-50"
       style={{
         left: position.left,
         top: position.top,
@@ -55,7 +92,7 @@ export function SlashMenuPanel({
       // before the click lands.
       onMouseDown={(e) => e.preventDefault()}
     >
-      <div ref={listRef} className="max-h-80 overflow-y-auto py-1.5">
+      <div ref={listRef} className="workspace-slash-menu-list max-h-80 overflow-y-auto py-1.5">
         {items.length === 0 ? (
           <p className="px-3 py-4 text-xs text-gray-400 text-center">No matching blocks.</p>
         ) : (
@@ -64,7 +101,7 @@ export function SlashMenuPanel({
             return (
               <div key={item.id}>
                 {groupStart && (
-                  <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  <p className="workspace-slash-menu-group px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
                     {GROUP_LABEL[item.group]}
                   </p>
                 )}
@@ -72,9 +109,7 @@ export function SlashMenuPanel({
                   data-index={i}
                   onMouseEnter={() => onHover(i)}
                   onClick={() => onSelect(item)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${
-                    i === activeIndex ? 'bg-primary-50 dark:bg-primary-900/20' : ''
-                  }`}
+                  className={`workspace-slash-menu-option w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === activeIndex ? 'is-active' : ''}`}
                 >
                   <span className="h-8 w-8 rounded-lg border border-gray-200 dark:border-slate-700 flex items-center justify-center flex-shrink-0 bg-gray-50 dark:bg-slate-800">
                     <PageBlockIcon name={item.icon} className="w-4 h-4 text-gray-500 dark:text-gray-300" />

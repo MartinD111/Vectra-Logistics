@@ -1,5 +1,13 @@
 import { apiFetch } from './client';
 
+/** Metadata only: document/program configuration never belongs in navigation. */
+export interface NavigationSummary {
+  projects: { id: string; name: string; folder_id: string | null }[];
+  programs: { id: string; name: string; project_id: string | null }[];
+  pages: { id: string; title: string; project_id: string; parent_page_id: string | null }[];
+  folders: { id: string; name: string; icon: string | null; parent_id: string | null }[];
+}
+
 export interface Project {
   id: string;
   company_id: string;
@@ -103,6 +111,7 @@ export interface ProjectMetric {
 const BASE = '/api/v1/projects';
 
 export const projectsApi = {
+  navigationSummary: () => apiFetch<{ navigation: NavigationSummary }>(`${BASE}/navigation-summary`).then(r => r.navigation),
   list: () => apiFetch<{ projects: Project[] }>(BASE).then((r) => r.projects),
   get: (id: string) => apiFetch<{ project: Project }>(`${BASE}/${id}`).then((r) => r.project),
   create: (data: { name: string; description?: string; color?: string; folder_id?: string | null }) =>

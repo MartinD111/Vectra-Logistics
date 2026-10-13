@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, AlertTriangle, ShieldAlert, FileText, ChevronDown, ChevronRight, Zap } from 'lucide-react';
 import type { ProjectPlan, PlanPhase, PlanStep } from '@/lib/api/records.api';
 import { BlueprintPreviewCard } from './BlueprintPreviewCard';
@@ -17,6 +18,7 @@ export interface PlanReviewWizardProps {
 }
 
 export function PlanReviewWizard({ plan: initialPlan, onApprove, onCancel }: PlanReviewWizardProps) {
+  const queryClient = useQueryClient();
   const [currentPlan, setCurrentPlan] = useState<ProjectPlan>(initialPlan);
   const [isApproved, setIsApproved] = useState<boolean>(initialPlan.status === 'approved');
   const [isRunnerOpen, setIsRunnerOpen] = useState<boolean>(false);
@@ -38,6 +40,9 @@ export function PlanReviewWizard({ plan: initialPlan, onApprove, onCancel }: Pla
         ? await projectsApi.updateProgram(programId, data)
         : await projectsApi.createProgram({ ...data, project_id: currentPlan.projectId, type: 'transform' });
       setProgramId(program.id);
+      void queryClient.invalidateQueries({ queryKey: ['navigation-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['programs'] });
+      void queryClient.invalidateQueries({ queryKey: ['program', program.id] });
       setIsRunnerOpen(true);
     } catch (error) {
       setLaunchError(error instanceof Error ? error.message : 'Could not save the program before execution');

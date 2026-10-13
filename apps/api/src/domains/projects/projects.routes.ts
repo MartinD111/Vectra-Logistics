@@ -6,10 +6,14 @@ import {
   listPrograms, getProgram, createProgram, updateProgram, archiveProgram, unarchiveProgram,
   listPages, getPage, createPage, updatePage, deletePage, listActivity, listCalendarEvents, listAllPages,
   createProgramRun, updateProgramRun, listProgramRuns, createProjectMetric,
+  getNavigationSummary,
 } from './projects.controller';
 
 const router = Router();
 router.use(authenticateToken);
+
+// Metadata route must precede the generic /:id project lookup.
+router.get('/navigation-summary', getNavigationSummary);
 
 // Program Runs & Metrics
 router.get('/:projectId/runs', listProgramRuns);

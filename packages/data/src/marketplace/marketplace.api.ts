@@ -126,6 +126,8 @@ export interface ArchiveLog {
   archived_at: string;
   driver_first_name: string | null;
   driver_last_name: string | null;
+  driver_name?: string | null;
+  load_number?: string | null;
   vehicle_license_plate: string | null;
   settlement_amount: number | null;
   settlement_status: string | null;

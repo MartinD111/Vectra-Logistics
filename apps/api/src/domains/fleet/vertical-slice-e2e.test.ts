@@ -11,8 +11,11 @@ import { edi214Service } from '../edi/edi214.service';
 import { edi210Service } from '../edi/edi210.service';
 import { dispatchService } from './dispatch.service';
 import { telematicsService } from './telematics.service';
+import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
+import { dispatchPacketService } from '../tendering/dispatch-packet.service';
 import type { CollectionRecordRow, DataCollectionRow } from '../records/records.types';
 import type { EdiTransactionRow } from '../edi/edi.types';
+import type { LoadTender } from '../tendering/tendering.types';
 
 function createMockCollection(id: string, name: string): DataCollectionRow {
   return {
@@ -62,6 +65,7 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
   const inMemoryRecords = new Map<string, CollectionRecordRow>();
   const inMemoryTransactions = new Map<string, EdiTransactionRow>();
   const inMemoryClients = new Map<string, ClientRecord>();
+  const inMemoryLoadTenders: LoadTender[] = [];
   const capturedOutboxEvents: Array<{
     eventName: string;
     tenantId: string;
@@ -74,6 +78,7 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
     inMemoryRecords.clear();
     inMemoryTransactions.clear();
     inMemoryClients.clear();
+    inMemoryLoadTenders.length = 0;
     capturedOutboxEvents.length = 0;
 
     // Seed mock carrier
@@ -196,6 +201,20 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
     // Mock db client & query for durable outbox & company queries
     const mockDbClient = {
       query: mock.fn(async (sql: string, params?: any[]) => {
+        if (sql.includes('SELECT * FROM load_tenders WHERE id = $1')) {
+          const tender = inMemoryLoadTenders.find(
+            (row) => row.id === params?.[0] && row.company_id === params?.[1]
+          );
+          return { rows: tender ? [{ ...tender }] : [] };
+        }
+        if (sql.includes("UPDATE load_tenders") && sql.includes("SET status = 'accepted'")) {
+          const tender = inMemoryLoadTenders.find((row) => row.id === params?.[0]);
+          if (!tender || tender.status !== 'offered') return { rows: [] };
+          tender.status = 'accepted';
+          tender.responded_at = new Date().toISOString();
+          tender.updated_at = tender.responded_at;
+          return { rows: [{ ...tender }] };
+        }
         if (sql.includes('INSERT INTO event_outbox')) {
           const payload = typeof params?.[11] === 'string' ? JSON.parse(params[11]) : params?.[11];
           capturedOutboxEvents.push({
@@ -214,6 +233,24 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
 
     mock.method(db, 'connect', async () => mockDbClient);
     mock.method(db, 'query', async (sql: string, params?: any[]) => {
+      if (sql.includes('SELECT * FROM load_tenders')) {
+        const [tenantId, loadId, carrierScac, carrierId] = params || [];
+        const matching = inMemoryLoadTenders.filter(
+          (row) =>
+            row.company_id === tenantId &&
+            row.load_id === loadId &&
+            (row.carrier_scac === carrierScac || row.carrier_id === carrierId)
+        );
+        const rows = sql.includes("status = 'offered'")
+          ? matching.filter((row) => row.status === 'offered')
+          : matching;
+        return { rows: rows.map((row) => ({ ...row })) };
+      }
+      if (sql.includes('UPDATE load_tenders SET edi_990_transaction_id')) {
+        const tender = inMemoryLoadTenders.find((row) => row.id === params?.[1]);
+        if (tender) tender.edi_990_transaction_id = params?.[0];
+        return { rows: [] };
+      }
       if (sql.includes('SELECT country FROM companies')) {
         return { rows: [{ country: 'SI' }] };
       }
@@ -222,6 +259,8 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
       }
       return { rows: [] };
     });
+    mock.method(tenderingWorker, 'cancelTenderTimeout', async () => false);
+    mock.method(dispatchPacketService, 'generateAndTransmitPacket', async () => ({ success: true } as any));
   });
 
   afterEach(() => {
@@ -299,6 +338,21 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
       'IEA*1*000000002~',
     ].join('\n');
 
+    inMemoryLoadTenders.push({
+      id: 'tender-v10-e2e',
+      company_id: companyId,
+      load_id: importResult.load_id,
+      carrier_id: 'carrier-vectra-1',
+      carrier_scac: 'VECT',
+      rank_order: 1,
+      status: 'offered',
+      offered_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+      timeout_minutes: 30,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+
     const responseResult = await edi990Service.processInbound990(companyId, rawEdi990Accept);
     assert.equal(responseResult.success, true);
     assert.equal(responseResult.action, 'A', 'Action must be Acceptance');
@@ -307,6 +361,7 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
 
     const tenderAcceptedLoad = inMemoryRecords.get(importResult.load_id);
     assert.equal(tenderAcceptedLoad?.props.tender_status, 'accepted');
+    assert.equal(inMemoryLoadTenders[0].status, 'accepted');
 
     // ─────────────────────────────────────────────────────────────────────────
     // STEP 3: Credit Risk Semaphore & Dispatch Guard (HTTP 403 Enforcement)

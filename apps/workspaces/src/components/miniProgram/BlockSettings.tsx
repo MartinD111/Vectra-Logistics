@@ -2,7 +2,7 @@
 
 // Settings editor for the selected block in the builder. Each kind gets a small
 // form; available column names are read from the shared runtime (populated when the
-// user drops a sample file into the live preview), so pickers show real columns.
+// user adds sample data to an input block), so pickers show real columns.
 
 import { Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
 import type {
@@ -126,12 +126,15 @@ function TelematicsSourceSettings({ block, patch }: P<TelematicsSourceBlock>) {
           value={block.dataMode}
           onChange={(e) => patch({ dataMode: e.target.value as TelematicsSourceBlock['dataMode'] })}
         >
-          <option value="fleet_vitals_live">Live Fleet Vitals (Speed, Fuel, RPM, Idle)</option>
-          <option value="fuel_and_idle_history">Historical Fuel & Idle (Distance, Consumption, Idle)</option>
-          <option value="driver_safety_leaderboard">Driver Safety Scores (Braking, Accel, Score)</option>
-          <option value="dtc_fault_log">DTC Diagnostic Fault Log (Engine Codes, Severity)</option>
+          <option value="fleet_vitals_live">Current Fleet Vitals (Speed, Fuel, RPM, Idle)</option>
+          <option value="fuel_and_idle_history" disabled>Historical Fuel & Idle (unavailable)</option>
+          <option value="driver_safety_leaderboard" disabled>Driver Safety Scores (unavailable)</option>
+          <option value="dtc_fault_log" disabled>DTC Diagnostic Fault Log (unavailable)</option>
         </select>
       </Field>
+      <p className="text-xs text-gray-500 dark:text-gray-400">
+        Current vitals are only passed into the program when the provider returns verified live data. Historical sources are not connected yet.
+      </p>
       <Field label="Time Range">
         <select
           className="saas-input !py-2 text-sm"
@@ -173,7 +176,7 @@ function ColumnsSettings({ block, patch, sample }: P<ColumnsBlock> & { sample: i
   return (
     <div className="space-y-3">
       <button onClick={detect} disabled={sample.length === 0} className="text-xs font-semibold text-primary-600 disabled:opacity-40">Detect columns from sample</button>
-      {block.columns.length === 0 && <p className="text-xs text-gray-400">No columns yet. Drop a sample file in the preview, then Detect.</p>}
+      {block.columns.length === 0 && <p className="text-xs text-gray-400">No columns yet. Add sample data to an input block, then Detect.</p>}
       <div className="space-y-1.5 max-h-64 overflow-y-auto">
         {block.columns.map((c) => (
           <div key={c.key} className="flex items-center gap-2">
@@ -306,7 +309,7 @@ function TableSettings({ block, patch, columns }: P<TableBlock> & { columns: str
       <div>
         <span className="label-xs">Columns (none = all)</span>
         <div className="flex flex-wrap gap-1.5 mt-1">
-          {columns.length === 0 && <p className="text-xs text-gray-400">Drop a sample file in the preview to pick columns.</p>}
+          {columns.length === 0 && <p className="text-xs text-gray-400">Add sample data to an input block to pick columns.</p>}
           {columns.map((c) => <button key={c} onClick={() => toggle(c)} className={`px-2 py-1 rounded-lg text-xs border ${block.columns.includes(c) ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700' : 'border-gray-200 dark:border-slate-700 text-gray-500'}`}>{c}</button>)}
         </div>
       </div>

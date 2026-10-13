@@ -59,20 +59,27 @@ describe('Control Tower & Manual Overrides (MONITOR-01)', () => {
         return true;
       });
 
-      mock.method(db, 'query', async (sql: string, params: any[]) => {
-        if (sql.includes('UPDATE load_tenders')) {
-          return {
-            rows: [
-              {
-                ...mockTender,
-                status: 'expired',
-                error_message: 'FORCE_TIMEOUT_DISPATCHER_OVERRIDE',
-              },
-            ],
-          };
-        }
-        return { rows: [] };
-      });
+      const executedQueries: string[] = [];
+      const client = {
+        query: mock.fn(async (sql: string) => {
+          executedQueries.push(sql);
+          if (sql.includes('SELECT * FROM load_tenders')) return { rows: [mockTender] };
+          if (sql.includes("SET status = 'expired'")) {
+            return {
+              rows: [
+                {
+                  ...mockTender,
+                  status: 'expired',
+                  error_message: 'FORCE_TIMEOUT_DISPATCHER_OVERRIDE',
+                },
+              ],
+            };
+          }
+          return { rows: [] };
+        }),
+        release: mock.fn(),
+      };
+      mock.method(db, 'connect', async () => client as any);
 
       let cascadeCalled = false;
       mock.method(waterfallTenderingService, 'startWaterfall', async () => {
@@ -86,10 +93,22 @@ describe('Control Tower & Manual Overrides (MONITOR-01)', () => {
       assert.equal(result.expired_tender_id, 'tender-200');
       assert.equal(canceledJobTenderId, 'tender-200');
       assert.equal(cascadeCalled, true);
+      assert.ok(executedQueries.includes('BEGIN'));
+      assert.ok(executedQueries.some((sql) => sql.includes('FOR UPDATE')));
+      assert.ok(executedQueries.some((sql) => sql.includes("SET status = 'expired'")));
+      assert.ok(executedQueries.includes('COMMIT'));
     });
 
     it('throws 409 conflict if tender is not active in offered state', async () => {
-      mock.method(db, 'query', async () => ({ rows: [] }));
+      const executedQueries: string[] = [];
+      const client = {
+        query: mock.fn(async (sql: string) => {
+          executedQueries.push(sql);
+          return { rows: [] };
+        }),
+        release: mock.fn(),
+      };
+      mock.method(db, 'connect', async () => client as any);
 
       await assert.rejects(
         async () => {
@@ -98,9 +117,10 @@ describe('Control Tower & Manual Overrides (MONITOR-01)', () => {
         {
           name: 'AppError',
           message:
-            'Tender is no longer offered or active (it may have expired or already been responded to)',
+          'Tender is no longer offered or active (it may have expired or already been responded to)',
         }
       );
+      assert.ok(executedQueries.includes('ROLLBACK'));
     });
   });
 

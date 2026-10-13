@@ -10,6 +10,10 @@ export const listProjects = asyncHandler(async (req: AuthRequest, res: Response)
   res.json({ projects: await projectsService.listProjects(requireCompanyId(req)) });
 });
 
+export const getNavigationSummary = asyncHandler(async (req: AuthRequest, res: Response) => {
+  res.json({ navigation: await projectsService.navigationSummary(requireCompanyId(req)) });
+});
+
 export const getProject = asyncHandler(async (req: AuthRequest, res: Response) => {
   res.json({ project: await projectsService.getProject(req.params.id, requireCompanyId(req)) });
 });

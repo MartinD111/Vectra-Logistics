@@ -50,12 +50,14 @@ function caretPoint(): { node: Node; offset: number; range: Range } | null {
 function menuPositionFor(range: Range, fallback: HTMLElement): MenuPosition {
   let rect = range.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0 && rect.top === 0) rect = fallback.getBoundingClientRect();
-  const openUp = rect.bottom + 340 > window.innerHeight;
-  return { left: Math.min(rect.left, window.innerWidth - 320), top: openUp ? rect.top - 6 : rect.bottom + 6, openUp };
+  const menuWidth = Math.min(360, Math.max(0, window.innerWidth - 24));
+  const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
+  const openUp = rect.bottom + Math.min(360, window.innerHeight - 24) > window.innerHeight;
+  return { left, top: openUp ? rect.top - 6 : rect.bottom + 6, openUp };
 }
 
 export function EditableRichText({
-  html, onChange, placeholder, slashItems, onSlashSelect, ctx,
+  html, onChange, placeholder, slashItems, onSlashSelect, ctx, editorRef,
 }: {
   html: string;
   onChange: (html: string) => void;
@@ -65,8 +67,13 @@ export function EditableRichText({
   onSlashSelect?: (item: SlashMenuItem, ctx: SlashSelectContext) => void;
   /** Scopes the "@page" mention search — see mentionMenu.ts's buildMentionItems. */
   ctx?: { projectId?: string };
+  /** Optional host ref for restoring focus when the last canvas block is removed. */
+  editorRef?: (node: HTMLDivElement | null) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
+  // IMEs can dispatch input both during and immediately after composition.
+  // Command characters produced by that transaction remain ordinary text.
+  const composing = useRef(false);
   const pendingSlash = useRef(false);
   const [slash, setSlash] = useState<SlashState | null>(null);
   const [query, setQuery] = useState('');
@@ -91,7 +98,7 @@ export function EditableRichText({
   useEffect(() => {
     const el = ref.current;
     if (!el || document.activeElement === el) return;
-    const target = html || '<p><br></p>';
+    const target = html ? DOMPurify.sanitize(html, { ADD_ATTR: MENTION_ADD_ATTR }) : '<p><br></p>';
     if (el.innerHTML !== target) {
       el.innerHTML = target;
       setEmpty((el.textContent ?? '').trim() === '');
@@ -123,10 +130,19 @@ export function EditableRichText({
   const commitRef = useRef(commit);
   commitRef.current = commit;
   const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commandOpen = useRef(false);
+  commandOpen.current = !!slash || !!mention;
   const scheduleCommit = useCallback(() => {
     if (commitTimer.current) clearTimeout(commitTimer.current);
-    commitTimer.current = setTimeout(() => commitRef.current(), 500);
+    // Materialising the empty-page editor while its command menu is open
+    // would unmount it and dismiss the menu before the user can choose.
+    commitTimer.current = setTimeout(() => {
+      if (!commandOpen.current) commitRef.current();
+    }, 500);
   }, []);
+  useEffect(() => {
+    if (!slash && !mention && commitTimer.current) scheduleCommit();
+  }, [slash, mention, scheduleCommit]);
   useEffect(() => () => {
     if (commitTimer.current) {
       clearTimeout(commitTimer.current);
@@ -191,16 +207,19 @@ export function EditableRichText({
 
   // Re-fetch mention candidates whenever the "@query" text changes.
   useEffect(() => {
-    if (!mention) return;
     const seq = ++mentionFetchSeq.current;
+    if (!mention) return;
+    let active = true;
     buildMentionItems(mentionQuery, { projectId: ctx?.projectId }).then((items) => {
-      if (mentionFetchSeq.current !== seq) return; // a newer keystroke superseded this fetch
+      if (!active || mentionFetchSeq.current !== seq) return; // a newer query, close, or unmount superseded this fetch
       setMentionItems(items);
       setMentionActiveIndex(0);
     });
+    return () => { active = false; };
   }, [mention, mentionQuery, ctx?.projectId]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (composing.current || e.nativeEvent.isComposing) return;
     if (mention) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setMentionActiveIndex((i) => (i + 1) % Math.max(mentionItems.length, 1)); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); setMentionActiveIndex((i) => (i - 1 + Math.max(mentionItems.length, 1)) % Math.max(mentionItems.length, 1)); return; }
@@ -248,11 +267,17 @@ export function EditableRichText({
     }
   };
 
-  const handleInput = () => {
+  const handleInput = (e: React.FormEvent<HTMLDivElement>) => {
     const el = ref.current;
     if (!el) return;
     setEmpty(el.textContent?.trim() === '');
     scheduleCommit();
+
+    if (composing.current || (e.nativeEvent as InputEvent).isComposing) {
+      pendingSlash.current = false;
+      pendingMention.current = false;
+      return;
+    }
 
     if (pendingSlash.current) {
       pendingSlash.current = false;
@@ -318,12 +343,24 @@ export function EditableRichText({
       <div className="relative">
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
         <div
-          ref={ref}
+          ref={node => { ref.current = node; editorRef?.(node); }}
           contentEditable
           suppressContentEditableWarning
           className="prose prose-sm dark:prose-invert max-w-none min-h-[2rem] rounded-lg px-2 py-1 -mx-2 -my-1 focus:outline-none focus:ring-2 focus:ring-primary-200 dark:focus:ring-primary-900"
           onKeyDown={handleKeyDown}
           onInput={handleInput}
+          onCompositionStart={() => {
+            composing.current = true;
+            pendingSlash.current = false;
+            pendingMention.current = false;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+            const el = ref.current;
+            if (!el) return;
+            setEmpty(el.textContent?.trim() === '');
+            scheduleCommit();
+          }}
           onBlur={() => {
             if (commitTimer.current) clearTimeout(commitTimer.current);
             closeMenu();

@@ -14,23 +14,11 @@
 // implementation.
 
 import { IMPLEMENTED_DURABLE_ACTION_KINDS } from './manifest';
+import { extractJsonObject } from '../jsonResponse';
 
 // ── Prompt construction ─────────────────────────────────────────────────────
 
 /** Pull the first balanced JSON object out of a model response (handles stray prose / code fences). */
-function extractJsonObject(text: string): string | null {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1] : text;
-  const start = candidate.indexOf('{');
-  if (start < 0) return null;
-  let depth = 0;
-  for (let i = start; i < candidate.length; i++) {
-    const c = candidate[i];
-    if (c === '{') depth++;
-    else if (c === '}') { depth--; if (depth === 0) return candidate.slice(start, i + 1); }
-  }
-  return null;
-}
 
 /**
  * Build the system prompt for AI plugin-manifest authoring. `datasetColumns`

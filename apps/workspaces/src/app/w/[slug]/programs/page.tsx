@@ -4,14 +4,14 @@
 // "start from a template". Programs live inside projects but are all listed here
 // for quick access.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Blocks, Plus, Loader2, Play, Pencil, Inbox } from 'lucide-react';
 import { usePrograms, useCreateProgram, useUpdateProgram } from '@/lib/hooks/useProjects';
 import { useFolderTree } from '@/lib/hooks/useFolders';
 import { isMiniProgramConfig } from '@/lib/miniProgram/blocks';
-import { STARTERS } from '@/lib/miniProgram/templates';
+import { availableStarterId, STARTERS } from '@/lib/miniProgram/templates';
 import { BlockIcon } from '@/components/miniProgram/icon';
 import { FolderIcon } from '@/components/icons/IconPicker';
 import { ComingSoonBadge } from '@/components/common/ComingSoonBadge';
@@ -51,6 +51,13 @@ export default function MiniProgramsPage() {
   const [templateId, setTemplateId] = useState('extractor');
   const [folderFilter, setFolderFilter] = useState<string>('all');
 
+  useEffect(() => {
+    const requestedStarter = availableStarterId(new URLSearchParams(window.location.search).get('template'));
+    if (!requestedStarter) return;
+    setTemplateId(requestedStarter);
+    setOpen(true);
+  }, []);
+
   const flatFolders = flattenFolders(folderTree ?? []);
   const mini = (programs ?? [])
     .filter((p) => isMiniProgramConfig(p.config))
@@ -72,7 +79,7 @@ export default function MiniProgramsPage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
+    <div className="workspace-dashboard min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
       <div className="max-w-5xl mx-auto px-4 lg:px-8 py-8">
         <div className="mb-8 flex items-end justify-between flex-wrap gap-4">
           <div>

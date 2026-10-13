@@ -3,6 +3,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { projectsApi } from '@/lib/api/projects.api';
+import { sessionIdentity } from '@vectra/auth';
+import { useSessionMutation } from './useSessionMutation';
+
+export const navigationSummaryKeys = {
+  all: ['navigation-summary'] as const,
+  company: (companyId: string | null | undefined) => ['navigation-summary', companyId ?? null] as const,
+};
+
+export function useNavigationSummary() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: navigationSummaryKeys.company(user?.company_id),
+    queryFn: projectsApi.navigationSummary,
+    enabled: !!user?.company_id,
+    staleTime: 1000 * 60,
+  });
+}
 
 const qk = {
   projects: ['projects'] as const,
@@ -83,7 +100,7 @@ export function usePrograms(projectId?: string) {
 export function useProgram(id: string) {
   const { user } = useAuth();
   return useQuery({
-    queryKey: ['program', id],
+    queryKey: ['program', id, sessionIdentity(user)],
     queryFn: () => projectsApi.getProgram(id),
     enabled: !!user?.company_id && !!id,
   });
@@ -91,10 +108,12 @@ export function useProgram(id: string) {
 
 export function useUpdateProgram(id: string) {
   const qc = useQueryClient();
-  return useMutation({
+  return useSessionMutation({
+    scope: { id: `program:${id}` },
     mutationFn: (data: Partial<{ name: string; project_id: string | null; folder_id: string | null; status: string; config: Record<string, unknown> }>) =>
       projectsApi.updateProgram(id, data),
     onSuccess: (program) => {
+      qc.invalidateQueries({ queryKey: navigationSummaryKeys.all });
       qc.invalidateQueries({ queryKey: ['program', id] });
       qc.invalidateQueries({ queryKey: ['programs'] });
       if (program.project_id) qc.invalidateQueries({ queryKey: ['projects', program.project_id, 'stats'] });
@@ -108,6 +127,7 @@ export function useUpdateProject(id: string) {
     mutationFn: (data: Partial<{ name: string; description: string | null; color: string | null; folder_id: string | null }>) =>
       projectsApi.update(id, data),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: navigationSummaryKeys.all });
       qc.invalidateQueries({ queryKey: qk.project(id) });
       qc.invalidateQueries({ queryKey: qk.projects });
       qc.invalidateQueries({ queryKey: qk.fullTree });
@@ -120,6 +140,7 @@ export function useCreateProject() {
   return useMutation({
     mutationFn: projectsApi.create,
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: navigationSummaryKeys.all });
       qc.invalidateQueries({ queryKey: qk.projects });
       qc.invalidateQueries({ queryKey: qk.fullTree });
     },
@@ -131,6 +152,7 @@ export function useCreateProgram() {
   return useMutation({
     mutationFn: projectsApi.createProgram,
     onSuccess: (program) => {
+      qc.invalidateQueries({ queryKey: navigationSummaryKeys.all });
       qc.invalidateQueries({ queryKey: ['programs'] });
       qc.invalidateQueries({ queryKey: qk.projects });
       if (program.project_id) qc.invalidateQueries({ queryKey: qk.stats(program.project_id) });
@@ -142,7 +164,10 @@ export function useDeleteProject() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: projectsApi.remove,
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.projects }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.projects });
+      qc.invalidateQueries({ queryKey: navigationSummaryKeys.all });
+    },
   });
 }
 
@@ -151,6 +176,7 @@ export function useArchiveProject() {
   return useMutation({
     mutationFn: projectsApi.archive,
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: navigationSummaryKeys.all });
       qc.invalidateQueries({ queryKey: qk.projects });
       qc.invalidateQueries({ queryKey: qk.fullTree });
     },
@@ -162,6 +188,7 @@ export function useUnarchiveProject() {
   return useMutation({
     mutationFn: projectsApi.unarchive,
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: navigationSummaryKeys.all });
       qc.invalidateQueries({ queryKey: qk.projects });
       qc.invalidateQueries({ queryKey: qk.fullTree });
     },

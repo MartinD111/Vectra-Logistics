@@ -15,8 +15,19 @@ export interface Shipment {
   pickup_window_end: Date;
   delivery_deadline: Date;
   status: string;
+  carrier_company_id?: string | null;
   created_at: Date;
   updated_at: Date;
+}
+
+export interface ShipmentAssignment {
+  shipment_id: string;
+  vehicle_id: string | null;
+  driver_id: string | null;
+  carrier_company_id: string | null;
+  booking_id: string | null;
+  assigned_by: string | null;
+  assigned_at: Date;
 }
 
 export interface Capacity {

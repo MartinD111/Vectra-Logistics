@@ -3,13 +3,10 @@
 // server-side (scheduled runs) unchanged.
 
 import type { Row, TransformStep, ColumnDef } from './types';
+import { parseNumericValue } from './numbers';
 
 const asStr = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
-const asNum = (v: unknown): number => {
-  if (typeof v === 'number') return v;
-  const n = parseFloat(asStr(v).replace(/[^0-9.\-]/g, ''));
-  return Number.isFinite(n) ? n : 0;
-};
+const asNum = parseNumericValue;
 
 function titleCase(s: string): string {
   return s.replace(/\w\S*/g, (t) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase());
@@ -73,6 +70,7 @@ export function applyStep(rows: Row[], step: TransformStep): Row[] {
       return rows.map((r) => {
         const a = asNum(r[step.left]);
         const b = asNum(r[step.right]);
+        if (step.operator === '/' && b === 0) throw new Error('Cannot divide by zero. Check the input values.');
         const out = step.operator === '+' ? a + b
           : step.operator === '-' ? a - b
           : step.operator === '*' ? a * b

@@ -16,6 +16,7 @@ export const RankCarriersSchema = z.object({
   corridor: z.string().optional(),
   equipmentRequired: z.string().optional(),
   adrRequired: z.boolean().optional(),
+  rankingPreset: z.string().optional(),
   weightOnTime: z.number().min(0).max(1).optional(),
   weightAcceptance: z.number().min(0).max(1).optional(),
   weightCost: z.number().min(0).max(1).optional(),

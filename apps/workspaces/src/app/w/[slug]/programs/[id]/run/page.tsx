@@ -34,7 +34,7 @@ export default function RunProgramPage() {
           <Pencil className="w-3.5 h-3.5" /> Edit
         </Link>
       </div>
-      <MiniProgramPlayer config={config} />
+      <MiniProgramPlayer config={config} editHref={`/programs/${id}`} />
     </div>
   );
 }

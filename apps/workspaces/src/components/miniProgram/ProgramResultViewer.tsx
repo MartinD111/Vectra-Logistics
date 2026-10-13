@@ -3,7 +3,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { CheckCircle, Database, FileSpreadsheet, FileText, Search, X } from 'lucide-react';
 import { type Row } from '@/lib/miniProgram/blocks';
-import { saveRows } from '@/lib/programBuilder/exporter';
 import { columnsOf } from '@/lib/miniProgram/runtime';
 import { recordsApi } from '@/lib/api/records.api';
 
@@ -75,7 +74,10 @@ export function ProgramResultViewer({
   };
 
   const exportOutput = async (format: 'xlsx' | 'pdf') => {
-    try { await saveRows(rows, `ProgramRun_${runId.slice(0, 8)}_Output`, format); }
+    try {
+      const { saveRows } = await import('@/lib/programBuilder/exporter');
+      await saveRows(rows, `ProgramRun_${runId.slice(0, 8)}_Output`, format);
+    }
     catch (error) { setSaveStatus(error instanceof Error ? error.message : 'Export failed'); }
   };
 

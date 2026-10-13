@@ -18,7 +18,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
-      <body className="min-h-screen flex flex-col">
+      <body className="workspace-app min-h-screen flex flex-col">
         <Providers>
           <PublicFrame>{children}</PublicFrame>
         </Providers>

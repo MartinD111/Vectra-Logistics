@@ -30,6 +30,7 @@ export function useFullTree() {
 }
 
 function invalidateFolderAffectedQueries(qc: ReturnType<typeof useQueryClient>) {
+  qc.invalidateQueries({ queryKey: ['navigation-summary'] });
   qc.invalidateQueries({ queryKey: qk.folders });
   qc.invalidateQueries({ queryKey: qk.fullTree });
   qc.invalidateQueries({ queryKey: ['projects'] });

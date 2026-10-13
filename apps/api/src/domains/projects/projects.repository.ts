@@ -3,10 +3,39 @@ import { db } from '../../core/db';
 import { AppError } from '../../core/errors/AppError';
 import {
   Project, Program, ProjectWithCounts, ProjectStats, ProjectPage, ActivityEventRow,
-  ProgramRun, ProgramRunInsert, ProjectMetric, ProjectMetricInsert,
+  ProgramRun, ProgramRunInsert, ProjectMetric, ProjectMetricInsert, NavigationSummary,
 } from './projects.types';
 
 class ProjectsRepository {
+  async navigationSummary(companyId: string): Promise<NavigationSummary> {
+    const [projects, programs, pages, folders] = await Promise.all([
+      db.query<NavigationSummary['projects'][number]>(
+        `SELECT id, name, folder_id FROM projects WHERE company_id = $1 AND archived_at IS NULL ORDER BY created_at DESC`, [companyId],
+      ),
+      db.query<NavigationSummary['programs'][number]>(
+        `SELECT pr.id, pr.name, pr.project_id FROM programs pr
+         WHERE pr.company_id = $1 AND pr.archived_at IS NULL
+           AND (pr.project_id IS NULL OR EXISTS (SELECT 1 FROM projects p WHERE p.id = pr.project_id AND p.company_id = $1 AND p.archived_at IS NULL))
+         ORDER BY pr.created_at DESC`, [companyId],
+      ),
+      db.query<NavigationSummary['pages'][number]>(
+        `SELECT pg.id, pg.title, pg.project_id, pg.parent_page_id FROM project_pages pg
+         JOIN projects p ON p.id = pg.project_id AND p.company_id = $1 AND p.archived_at IS NULL
+         WHERE pg.company_id = $1 AND pg.archived_at IS NULL ORDER BY pg.sort_order ASC, pg.created_at ASC`, [companyId],
+      ),
+      db.query<NavigationSummary['folders'][number]>(
+        `SELECT id, name, icon, parent_id FROM folders WHERE company_id = $1 AND archived_at IS NULL ORDER BY sort_order ASC, created_at ASC`, [companyId],
+      ),
+    ]);
+    // Whitelist output as well as SQL projection: no config/settings escape.
+    return {
+      projects: projects.rows.map(({ id, name, folder_id }) => ({ id, name, folder_id })),
+      programs: programs.rows.map(({ id, name, project_id }) => ({ id, name, project_id })),
+      pages: pages.rows.map(({ id, title, project_id, parent_page_id }) => ({ id, title, project_id, parent_page_id })),
+      folders: folders.rows.map(({ id, name, icon, parent_id }) => ({ id, name, icon, parent_id })),
+    };
+  }
+
   // ── Projects ────────────────────────────────────────────────────────────────
 
   async listProjects(companyId: string): Promise<ProjectWithCounts[]> {

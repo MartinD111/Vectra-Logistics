@@ -8,6 +8,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
+import { fleetApi } from '@/lib/api/fleet.api';
+import type { CreateFleetDriverInput, FleetDriver, FleetVehicle } from '@/lib/api/fleet.api';
+import { getProfileSubscriptionView } from '@/lib/billing/profileSubscription';
 
 const TABS = [
   { id: 'overview',      label: 'Overview',      icon: User },
@@ -72,9 +75,11 @@ export default function ProfilePage() {
   const [docFilters, setDocFilters] = useState({ from: '', to: '', license_plate: '', doc_type: '' });
 
   // Fleet
-  const [drivers, setDrivers] = useState<any[]>([]);
-  const [vehicles, setVehicles] = useState<any[]>([]);
+  const [drivers, setDrivers] = useState<FleetDriver[]>([]);
+  const [vehicles, setVehicles] = useState<FleetVehicle[]>([]);
   const [fleetLoading, setFleetLoading] = useState(false);
+  const [fleetLoaded, setFleetLoaded] = useState(false);
+  const [fleetError, setFleetError] = useState<string | null>(null);
   const [showAddDriver, setShowAddDriver] = useState(false);
   const [showAddVehicle, setShowAddVehicle] = useState(false);
   const [newDriver, setNewDriver] = useState({ first_name: '', last_name: '', phone: '', email: '', license_number: '' });
@@ -135,14 +140,20 @@ export default function ProfilePage() {
 
   const fetchFleet = async () => {
     setFleetLoading(true);
+    setFleetError(null);
     try {
-      const [dr, veh] = await Promise.all([
-        fetch(`${API}/api/fleet/drivers`, { headers: authHeaders }).then(r => r.json()),
-        fetch(`${API}/api/fleet/vehicles`, { headers: authHeaders }).then(r => r.json()),
+      const [nextDrivers, nextVehicles] = await Promise.all([
+        fleetApi.listDrivers(),
+        fleetApi.listVehicles(),
       ]);
-      setDrivers(Array.isArray(dr) ? dr : []);
-      setVehicles(Array.isArray(veh) ? veh : []);
-    } catch { } finally { setFleetLoading(false); }
+      setDrivers(nextDrivers);
+      setVehicles(nextVehicles);
+      setFleetLoaded(true);
+    } catch {
+      setFleetError('We could not load your fleet. Check your connection and try again.');
+    } finally {
+      setFleetLoading(false);
+    }
   };
 
   const fetchPreferences = async () => {
@@ -194,30 +205,59 @@ export default function ProfilePage() {
 
   const addDriver = async () => {
     try {
-      const res = await fetch(`${API}/api/fleet/drivers`, { method: 'POST', headers: authHeaders, body: JSON.stringify(newDriver) });
-      if (res.ok) { setShowAddDriver(false); setNewDriver({ first_name: '', last_name: '', phone: '', email: '', license_number: '' }); fetchFleet(); showMsg('success', 'Driver added!'); }
-    } catch { showMsg('error', 'Failed to add driver.'); }
+      const payload: CreateFleetDriverInput = {
+        first_name: newDriver.first_name.trim(),
+        last_name: newDriver.last_name.trim(),
+        ...(newDriver.phone.trim() ? { phone: newDriver.phone.trim() } : {}),
+        ...(newDriver.email.trim() ? { email: newDriver.email.trim() } : {}),
+        ...(newDriver.license_number.trim() ? { license_number: newDriver.license_number.trim() } : {}),
+      };
+      await fleetApi.createDriver(payload);
+      setShowAddDriver(false);
+      setNewDriver({ first_name: '', last_name: '', phone: '', email: '', license_number: '' });
+      void fetchFleet();
+      showMsg('success', 'Driver added!');
+    } catch (error) {
+      showMsg('error', error instanceof Error ? error.message : 'Failed to add driver.');
+    }
   };
 
   const removeDriver = async (id: string) => {
     try {
-      await fetch(`${API}/api/fleet/drivers/${id}`, { method: 'DELETE', headers: authHeaders });
-      fetchFleet(); showMsg('success', 'Driver removed.');
-    } catch { showMsg('error', 'Failed to remove driver.'); }
+      await fleetApi.deleteDriver(id);
+      void fetchFleet();
+      showMsg('success', 'Driver removed.');
+    } catch (error) {
+      showMsg('error', error instanceof Error ? error.message : 'Failed to remove driver.');
+    }
   };
 
   const addVehicle = async () => {
     try {
-      const res = await fetch(`${API}/api/fleet/vehicles`, { method: 'POST', headers: authHeaders, body: JSON.stringify(newVehicle) });
-      if (res.ok) { setShowAddVehicle(false); setNewVehicle({ license_plate: '', vehicle_type: '', max_weight_kg: '', max_volume_m3: '', max_pallets: '' }); fetchFleet(); showMsg('success', 'Vehicle added!'); }
-    } catch { showMsg('error', 'Failed to add vehicle.'); }
+      await fleetApi.createVehicle({
+        license_plate: newVehicle.license_plate.trim(),
+        vehicle_type: newVehicle.vehicle_type.trim(),
+        max_weight_kg: Number(newVehicle.max_weight_kg || 0),
+        max_volume_m3: Number(newVehicle.max_volume_m3 || 0),
+        max_pallets: Number(newVehicle.max_pallets || 0),
+      });
+      setShowAddVehicle(false);
+      setNewVehicle({ license_plate: '', vehicle_type: '', max_weight_kg: '', max_volume_m3: '', max_pallets: '' });
+      void fetchFleet();
+      showMsg('success', 'Vehicle added!');
+    } catch (error) {
+      showMsg('error', error instanceof Error ? error.message : 'Failed to add vehicle.');
+    }
   };
 
   const removeVehicle = async (id: string) => {
     try {
-      await fetch(`${API}/api/fleet/vehicles/${id}`, { method: 'DELETE', headers: authHeaders });
-      fetchFleet(); showMsg('success', 'Vehicle removed.');
-    } catch { showMsg('error', 'Failed to remove vehicle.'); }
+      await fleetApi.deleteVehicle(id);
+      void fetchFleet();
+      showMsg('success', 'Vehicle removed.');
+    } catch (error) {
+      showMsg('error', error instanceof Error ? error.message : 'Failed to remove vehicle.');
+    }
   };
 
   const roleBadge = user?.role === 'carrier'
@@ -225,6 +265,7 @@ export default function ProfilePage() {
     : user?.role === 'shipper'
     ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
     : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400';
+  const subscriptionView = getProfileSubscriptionView(user?.subscription ?? null);
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -506,6 +547,14 @@ export default function ProfilePage() {
           {/* ─── FLEET TAB (Carrier only) ─── */}
           {activeTab === 'fleet' && user?.role === 'carrier' && (
             <div className="space-y-6">
+              {fleetError && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+                  <span>{fleetError}</span>
+                  <button type="button" onClick={fetchFleet} disabled={fleetLoading} className="font-semibold underline disabled:opacity-50">
+                    Retry
+                  </button>
+                </div>
+              )}
               {/* Drivers */}
               <div className="saas-card space-y-5">
                 <div className="border-b border-gray-100 dark:border-slate-700 pb-4 flex items-center justify-between">
@@ -516,7 +565,7 @@ export default function ProfilePage() {
                 </div>
                 {fleetLoading ? <Loader2 className="h-6 w-6 animate-spin text-primary-500" /> : (
                   <div className="space-y-2">
-                    {drivers.length === 0 && <p className="text-sm text-gray-400 text-center py-8">No drivers yet. Add your first driver above.</p>}
+                    {drivers.length === 0 && fleetLoaded && !fleetError && <p className="text-sm text-gray-400 text-center py-8">No drivers yet. Add your first driver above.</p>}
                     {drivers.map(d => (
                       <div key={d.id} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-800 rounded-xl">
                         <div className="flex items-center gap-3">
@@ -562,23 +611,25 @@ export default function ProfilePage() {
                     <Plus className="h-4 w-4" /> Add Vehicle
                   </button>
                 </div>
-                <div className="space-y-2">
-                  {vehicles.length === 0 && <p className="text-sm text-gray-400 text-center py-8">No vehicles yet. Add your first truck above.</p>}
-                  {vehicles.map(v => (
-                    <div key={v.id} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-800 rounded-xl">
-                      <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 rounded-xl bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-                          <Truck className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                {fleetLoading ? <Loader2 className="h-6 w-6 animate-spin text-primary-500" /> : (
+                  <div className="space-y-2">
+                    {vehicles.length === 0 && fleetLoaded && !fleetError && <p className="text-sm text-gray-400 text-center py-8">No vehicles yet. Add your first truck above.</p>}
+                    {vehicles.map(v => (
+                      <div key={v.id} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-800 rounded-xl">
+                        <div className="flex items-center gap-3">
+                          <div className="h-9 w-9 rounded-xl bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
+                            <Truck className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-bold text-gray-800 dark:text-white">{v.license_plate}</p>
+                            <p className="text-xs text-gray-400">{v.vehicle_type} • {v.max_weight_kg}kg • {v.max_pallets} pallets</p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="text-sm font-bold text-gray-800 dark:text-white">{v.license_plate}</p>
-                          <p className="text-xs text-gray-400">{v.vehicle_type} • {v.max_weight_kg}kg • {v.max_pallets} pallets</p>
-                        </div>
+                        <button onClick={() => removeVehicle(v.id)} className="text-gray-400 hover:text-red-500 transition p-1"><Trash2 className="h-4 w-4" /></button>
                       </div>
-                      <button onClick={() => removeVehicle(v.id)} className="text-gray-400 hover:text-red-500 transition p-1"><Trash2 className="h-4 w-4" /></button>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
                 {showAddVehicle && (
                   <div className="border border-gray-200 dark:border-slate-700 rounded-xl p-4 space-y-3 bg-gray-50 dark:bg-slate-800">
                     <h4 className="text-sm font-bold text-gray-800 dark:text-white">New Vehicle</h4>
@@ -650,19 +701,20 @@ export default function ProfilePage() {
                   <div>
                     <p className="text-sm font-medium text-primary-100">Current Plan</p>
                     <h2 className="text-2xl font-black mt-1">
-                      {user?.subscription === 'active' ? 'Subscriber' : 'Free Tier'}
+                      {subscriptionView.currentPlanLabel}
                     </h2>
                     {user?.subscription === 'active' && (
                       <p className="text-primary-100 text-sm mt-1">3% commission per matched transport (min €15)</p>
                     )}
+                    <p className="text-primary-100 text-sm mt-1">{subscriptionView.availabilityMessage}</p>
                   </div>
                   <CreditCard className="h-12 w-12 text-primary-200 opacity-60" />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className={`saas-card ${user?.subscription === 'active' ? 'ring-2 ring-primary-500' : 'opacity-70 hover:opacity-100 transition-opacity'}`}>
-                  {user?.subscription === 'active' && (
+                <div className={`saas-card ${subscriptionView.currentPlan === 'subscriber' ? 'ring-2 ring-primary-500' : ''}`}>
+                  {subscriptionView.currentPlan === 'subscriber' && (
                     <div className="inline-flex text-xs font-bold uppercase tracking-wide bg-primary-500 text-white px-3 py-1 rounded-full mb-4">Current Plan</div>
                   )}
                   <h3 className="text-xl font-black text-gray-900 dark:text-white">Subscriber</h3>
@@ -675,12 +727,15 @@ export default function ProfilePage() {
                       </li>
                     ))}
                   </ul>
-                  <button disabled={user?.subscription === 'active'} className="saas-button disabled:opacity-50 disabled:cursor-not-allowed">
-                    {user?.subscription === 'active' ? 'Active Plan' : 'Upgrade'}
+                  <button type="button" disabled={subscriptionView.actions.subscriber.disabled} title={subscriptionView.availabilityMessage} className="saas-button disabled:opacity-50 disabled:cursor-not-allowed">
+                    {subscriptionView.actions.subscriber.label}
                   </button>
                 </div>
 
-                <div className="saas-card">
+                <div className={`saas-card ${subscriptionView.currentPlan === 'free' ? 'ring-2 ring-primary-500' : ''}`}>
+                  {subscriptionView.currentPlan === 'free' && (
+                    <div className="inline-flex text-xs font-bold uppercase tracking-wide bg-primary-500 text-white px-3 py-1 rounded-full mb-4">Current Plan</div>
+                  )}
                   <h3 className="text-xl font-black text-gray-900 dark:text-white">Free Tier</h3>
                   <div className="text-4xl font-extrabold text-gray-500 dark:text-gray-400 my-3">6%</div>
                   <p className="text-sm text-gray-500 dark:text-gray-400 mb-5">commission per transport</p>
@@ -691,8 +746,8 @@ export default function ProfilePage() {
                       </li>
                     ))}
                   </ul>
-                  <button disabled={user?.subscription !== 'active'} className="saas-button !bg-transparent !text-primary-600 border-2 !border-primary-600 hover:!bg-primary-50 dark:!text-primary-400 dark:!border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed">
-                    {user?.subscription !== 'active' ? 'Current Plan' : 'Downgrade'}
+                  <button type="button" disabled={subscriptionView.actions.free.disabled} title={subscriptionView.availabilityMessage} className="saas-button !bg-transparent !text-primary-600 border-2 !border-primary-600 hover:!bg-primary-50 dark:!text-primary-400 dark:!border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed">
+                    {subscriptionView.actions.free.label}
                   </button>
                 </div>
               </div>

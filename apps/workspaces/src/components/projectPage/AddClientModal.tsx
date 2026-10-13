@@ -59,51 +59,76 @@ export function AddClientModal({ open, onClose }: AddClientModalProps) {
     >
       <div
         className="saas-card max-w-md w-full mx-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-client-dialog-title"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-bold text-gray-900 dark:text-white">Add client</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+          <h3 id="add-client-dialog-title" className="text-sm font-bold text-gray-900 dark:text-white">Add client</h3>
+          <button
+            type="button"
+            aria-label="Close add client dialog"
+            onClick={onClose}
+            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Client name"
-            className="saas-input !py-1.5 text-sm col-span-2"
-          />
-          <select
-            value={country}
-            onChange={(e) => setCountry(e.target.value)}
-            className="saas-input !py-1.5 text-sm"
-          >
-            {COUNTRIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-          <input
-            value={vatId}
-            onChange={(e) => setVatId(e.target.value)}
-            placeholder="VAT ID (e.g. DE811907980)"
-            className="saas-input !py-1.5 text-sm"
-          />
-          <input
-            value={limit}
-            onChange={(e) => setLimit(e.target.value)}
-            type="number"
-            placeholder="Credit limit €"
-            className="saas-input !py-1.5 text-sm"
-          />
-          <input
-            value={rate}
-            onChange={(e) => setRate(e.target.value)}
-            type="number"
-            placeholder="Default rate € (optional)"
-            className="saas-input !py-1.5 text-sm"
-          />
+          <div className="col-span-2">
+            <label htmlFor="add-client-name" className="mb-1 block text-[10px] font-semibold text-gray-500 dark:text-gray-400">Client name</label>
+            <input
+              id="add-client-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="saas-input !py-1.5 text-sm w-full"
+            />
+          </div>
+          <div>
+            <label htmlFor="add-client-country" className="mb-1 block text-[10px] font-semibold text-gray-500 dark:text-gray-400">Country</label>
+            <select
+              id="add-client-country"
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+              className="saas-input !py-1.5 text-sm w-full"
+            >
+              {COUNTRIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="add-client-vat-id" className="mb-1 block text-[10px] font-semibold text-gray-500 dark:text-gray-400">VAT ID</label>
+            <input
+              id="add-client-vat-id"
+              value={vatId}
+              onChange={(e) => setVatId(e.target.value)}
+              placeholder="e.g. DE811907980"
+              className="saas-input !py-1.5 text-sm w-full"
+            />
+          </div>
+          <div>
+            <label htmlFor="add-client-credit-limit" className="mb-1 block text-[10px] font-semibold text-gray-500 dark:text-gray-400">Credit limit (€)</label>
+            <input
+              id="add-client-credit-limit"
+              value={limit}
+              onChange={(e) => setLimit(e.target.value)}
+              type="number"
+              className="saas-input !py-1.5 text-sm w-full"
+            />
+          </div>
+          <div>
+            <label htmlFor="add-client-default-rate" className="mb-1 block text-[10px] font-semibold text-gray-500 dark:text-gray-400">Default rate (€) · optional</label>
+            <input
+              id="add-client-default-rate"
+              value={rate}
+              onChange={(e) => setRate(e.target.value)}
+              type="number"
+              className="saas-input !py-1.5 text-sm w-full"
+            />
+          </div>
         </div>
 
         <button

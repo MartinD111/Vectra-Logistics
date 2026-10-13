@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   FileText, Copy, Settings, History as HistoryIcon,
   Sun, Moon, Users, Upload, Trash2, Printer, MapPin,
@@ -12,10 +12,20 @@ import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import { get, set } from 'idb-keyval';
 import { useTheme } from 'next-themes';
+import { useAuth } from '@vectra/auth';
+import { crossAppUrl } from '@vectra/ui';
+import { CmrOperatorStatus } from './CmrOperatorStatus';
+import { CmrOperatorSetupForm } from './CmrOperatorSetupForm';
+import {
+  createCmrObjectUrlRegistry,
+  createCmrSessionGuard,
+  createCmrTenantArchive,
+  type CmrArchiveSession,
+} from '@/lib/cmrTenantArchive';
 import {
   createCmrPdf, createCustomTemplatePdf,
   GoodsItem, CmrData, Settings as AppSettings, User,
-  CargoType, TemplateField, CARGO_TYPE_LABELS, TEMPLATE_FIELD_KEYS
+  CargoType, TemplateField, TEMPLATE_FIELD_KEYS
 } from '@/lib/cmrGenerator';
 
 /* ── Types ── */
@@ -27,11 +37,22 @@ interface CustomCmrTemplate {
 
 /* ── Cargo type config ── */
 const CARGO_TYPES: { type: CargoType; label: string; desc: string; icon: React.ReactNode; color: string }[] = [
-  { type: 'general',   label: 'General Cargo',               desc: 'Pallets, boxes, standard goods',   icon: <Package className="w-4 h-4"/>,       color: 'text-blue-600' },
-  { type: 'adr',       label: 'Dangerous Goods (ADR)',       desc: 'Flammable, toxic, corrosive',      icon: <AlertTriangle className="w-4 h-4"/>, color: 'text-red-600' },
-  { type: 'frigo',     label: 'Perishable (Frigo/Termo)',    desc: 'Food, pharma, temperature controlled', icon: <Snowflake className="w-4 h-4"/>,     color: 'text-cyan-600' },
-  { type: 'high_value', label: 'High Value Cargo',            desc: 'Electronics, luxury, declared value', icon: <Check className="w-4 h-4"/>,       color: 'text-amber-600' },
-  { type: 'oversized', label: 'Oversized Cargo',             desc: 'Machinery, wide/high, special permits', icon: <ChevronsUp className="w-4 h-4"/>,    color: 'text-purple-600' },
+  { type: 'general',   label: 'Splošni tovor',               desc: 'Palete, škatle in običajno blago',   icon: <Package className="w-4 h-4"/>,       color: 'text-blue-600' },
+  { type: 'adr',       label: 'Nevarno blago (ADR)',          desc: 'Vnetljivo, strupeno ali jedko blago', icon: <AlertTriangle className="w-4 h-4"/>, color: 'text-red-600' },
+  { type: 'frigo',     label: 'Pokvarljivo blago (hlajeno)', desc: 'Živila, zdravila in nadzorovana temperatura', icon: <Snowflake className="w-4 h-4"/>, color: 'text-cyan-600' },
+  { type: 'high_value', label: 'Blago visoke vrednosti',     desc: 'Elektronika, dragocenosti in prijavljena vrednost', icon: <Check className="w-4 h-4"/>, color: 'text-amber-600' },
+  { type: 'oversized', label: 'Nadstandardni tovor',          desc: 'Stroji, izredne mere in posebna dovoljenja', icon: <ChevronsUp className="w-4 h-4"/>, color: 'text-purple-600' },
+];
+
+const GOODS_UNITS = [
+  { value: 'box', label: 'škatla' },
+  { value: 'bag', label: 'vreča' },
+  { value: 'pallet', label: 'paleta' },
+  { value: 'drum', label: 'sod' },
+  { value: 'container', label: 'zabojnik' },
+  { value: 'piece', label: 'kos' },
+  { value: 'tonne', label: 'tona' },
+  { value: 'litre', label: 'liter' },
 ];
 
 const DEFAULT_TEMPLATES: Record<string, any> = {
@@ -39,10 +60,52 @@ const DEFAULT_TEMPLATES: Record<string, any> = {
   'Sample EX':   { name: 'Sample EX',   country: 'EX', sender: '', consignee: '', delivery: '', instructions: '' },
 };
 
+const createDefaultFormData = () => ({
+  date: new Date().toISOString().split('T')[0],
+  startCmr: 1,
+  sender: '', consignee: '', delivery: '', loading: '',
+  carrier: '', instr: '', plate: '',
+  unNumber: '', officialName: '', hazardLabel: '', packingGroup: '', tunnelCode: '', netWeightADR: '', grossWeightADR: '',
+  temperature: '', coolingInstructions: '', loadingTime: '', unloadingTime: '',
+  declaredValue: '',
+  l: '', w: '', h: '', permitNumber: '', specialNotes: '',
+});
+
+const EMPTY_SETTINGS: AppSettings = { logo: null, sign: null };
+
+const cmrArchiveStorage = {
+  get,
+  set,
+};
+
 /* ── Main Component ── */
 export default function CmrWorkspace() {
   const { theme, setTheme, resolvedTheme } = useTheme();
+  const { user: platformUser, token } = useAuth();
   const isDark = resolvedTheme === 'dark';
+  const session: CmrArchiveSession = {
+    userId: platformUser?.id ?? null,
+    companyId: platformUser?.company_id ?? null,
+    token,
+  };
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const tenantSessionKey = session.userId && session.companyId && session.token
+    ? JSON.stringify([session.userId, session.companyId])
+    : null;
+  const tenantOperationKey = tenantSessionKey && session.token
+    ? JSON.stringify([tenantSessionKey, session.token])
+    : null;
+  const [loadedTenantKey, setLoadedTenantKey] = useState<string | null>(null);
+  const [archiveLoadError, setArchiveLoadError] = useState(false);
+  const archiveRef = useRef<ReturnType<typeof createCmrTenantArchive> | null>(null);
+  const archiveTenantKeyRef = useRef<string | null>(null);
+  const statePersistQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const lastTenantKeyRef = useRef<string | null | undefined>(undefined);
+  const objectUrlsRef = useRef(createCmrObjectUrlRegistry({
+    createObjectURL: blob => URL.createObjectURL(blob),
+    revokeObjectURL: url => URL.revokeObjectURL(url),
+  }));
   
   const [activeTab, setActiveTab] = useState<'production'|'templates'|'settings'|'history'>('production');
   const [activeStep, setActiveStep] = useState(0); 
@@ -62,28 +125,17 @@ export default function CmrWorkspace() {
   const [customCmrTemplates, setCustomCmrTemplates] = useState<CustomCmrTemplate[]>([]);
 
   /* production form */
-  const [formData, setFormData] = useState({
-    date: new Date().toISOString().split('T')[0],
-    startCmr: 1,
-    sender: '', consignee: '', delivery: '', loading: '',
-    carrier: '', instr: '', plate: '',
-    // ADR
-    unNumber: '', officialName: '', hazardLabel: '', packingGroup: '', tunnelCode: '', netWeightADR: '', grossWeightADR: '',
-    // Frigo
-    temperature: '', coolingInstructions: '', loadingTime: '', unloadingTime: '',
-    // High Value
-    declaredValue: '',
-    // Oversized
-    l: '', w: '', h: '', permitNumber: '', specialNotes: '',
-  });
+  const [formData, setFormData] = useState(createDefaultFormData);
   const [goods, setGoods] = useState<GoodsItem[]>([]);
   const [generatedPdf, setGeneratedPdf] = useState<string|null>(null);
+  const [generatedPdfName, setGeneratedPdfName] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [pdfReadyToSave, setPdfReadyToSave] = useState<{ id: string, blob: Blob, data: any } | null>(null);
   const [isSavedToHistory, setIsSavedToHistory] = useState(false);
 
   /* history filters & selection */
   const [historySearch, setHistorySearch] = useState('');
+  const historySearchRef = useRef<HTMLInputElement>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isZipping, setIsZipping] = useState(false);
 
@@ -92,6 +144,9 @@ export default function CmrWorkspace() {
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [deleteCode, setDeleteCode] = useState('');
   const [deleteInput, setDeleteInput] = useState('');
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
+  const deleteInputRef = useRef<HTMLInputElement>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   /* custom template editor state */
   const [editFields, setEditFields] = useState<TemplateField[]>([]);
@@ -103,31 +158,152 @@ export default function CmrWorkspace() {
   const [pendingRect, setPendingRect] = useState<{x:number,y:number,w:number,h:number}|null>(null);
   const [pendingFieldKey, setPendingFieldKey] = useState('sender');
 
-  /* ── Load/save state ── */
+  /* ── Tenant archive and session boundary ── */
+  useLayoutEffect(() => {
+    const previousTenantKey = lastTenantKeyRef.current;
+    lastTenantKeyRef.current = tenantSessionKey;
+
+    if (previousTenantKey !== tenantSessionKey) {
+      objectUrlsRef.current.revokeAll();
+      archiveRef.current = null;
+      archiveTenantKeyRef.current = null;
+      statePersistQueueRef.current = Promise.resolve();
+      setLoadedTenantKey(null);
+      setArchiveLoadError(false);
+      setActiveTab('production');
+      setActiveStep(0);
+      setCargoType('general');
+      setCargoDropOpen(false);
+      setPrintLoadingList(true);
+      setUseCustomTemplate(false);
+      setBatchJobs([]);
+      setEditingTemplateId(null);
+      setUsers([]);
+      setCurrentUser(null);
+      setTemplates({ ...DEFAULT_TEMPLATES });
+      setSettings({ ...EMPTY_SETTINGS });
+      setHistory([]);
+      setCustomCmrTemplates([]);
+      setFormData(createDefaultFormData());
+      setGoods([]);
+      setGeneratedPdf(null);
+      setGeneratedPdfName(null);
+      setIsGenerating(false);
+      setPdfReadyToSave(null);
+      setIsSavedToHistory(false);
+      setHistorySearch('');
+      setSelectedIds([]);
+      setIsZipping(false);
+      setShowDeleteModal(false);
+      setDeleteTargetId(null);
+      setDeleteCode('');
+      setDeleteInput('');
+      setEditFields([]);
+      setTemplateBlobUrl(null);
+      setIsDrawing(false);
+      setDrawStart({ x: 0, y: 0 });
+      setCurrentRect(null);
+      setPendingRect(null);
+      setPendingFieldKey('sender');
+    }
+
+    if (!tenantSessionKey) return;
+
+    const capturedSession = { ...sessionRef.current };
+    const archive = createCmrTenantArchive(capturedSession, () => sessionRef.current, cmrArchiveStorage);
+    archiveRef.current = archive;
+    archiveTenantKeyRef.current = tenantSessionKey;
+    let active = true;
+
+    void archive.getState<{
+      users?: User[];
+      lastUserId?: string;
+      templates?: Record<string, any>;
+      settings?: AppSettings;
+      history?: any[];
+      customCmrTemplates?: CustomCmrTemplate[];
+    }>().then(saved => {
+      if (!active || !archive.guard.isCurrent()) return;
+      if (saved) {
+        const savedUsers = saved.users || [];
+        setUsers(savedUsers);
+        const selectedUser = saved.lastUserId
+          ? savedUsers.find(user => user.id === saved.lastUserId) ?? null
+          : null;
+        setCurrentUser(selectedUser);
+        setFormData({ ...createDefaultFormData(), startCmr: selectedUser?.nextCmr ?? 1 });
+        setTemplates(saved.templates || { ...DEFAULT_TEMPLATES });
+        setSettings(saved.settings || { ...EMPTY_SETTINGS });
+        setHistory(saved.history || []);
+        setCustomCmrTemplates(saved.customCmrTemplates || []);
+      }
+      setArchiveLoadError(false);
+      setLoadedTenantKey(tenantSessionKey);
+    }).catch(error => {
+      if (!active || !archive.guard.isCurrent()) return;
+      console.error('CMR tenant archive load failed:', error);
+      setArchiveLoadError(true);
+    });
+
+    return () => { active = false; };
+  }, [tenantOperationKey, tenantSessionKey]);
+
+  useEffect(() => () => objectUrlsRef.current.revokeAll(), []);
+
   useEffect(() => {
-    const load = async () => {
-      const s = await get('vectra_cmr_state_v2');
-      if (s) {
-        setUsers(s.users || []);
-        if (s.lastUserId) {
-          const u = s.users?.find((x:any) => x.id === s.lastUserId);
-          if (u) { setCurrentUser(u); setFormData(p => ({...p, startCmr: u.nextCmr})); }
-        }
-        setTemplates(s.templates || DEFAULT_TEMPLATES);
-        setSettings(s.settings || { logo: null, sign: null });
-        setHistory(s.history || []);
-        setCustomCmrTemplates(s.customCmrTemplates || []);
+    if (!tenantSessionKey || loadedTenantKey !== tenantSessionKey) return;
+    const archive = archiveRef.current;
+    if (!archive?.available || archiveTenantKeyRef.current !== tenantSessionKey) return;
+    const snapshot = {
+      users,
+      lastUserId: currentUser?.id,
+      templates,
+      settings,
+      history,
+      customCmrTemplates,
+    };
+    const write = statePersistQueueRef.current
+      .catch(() => undefined)
+      .then(() => archive.setState(snapshot));
+    statePersistQueueRef.current = write.catch(() => undefined);
+    void write.catch(error => {
+      if (!archive.guard.isCurrent()) return;
+      console.error('CMR tenant archive save failed:', error);
+      setArchiveLoadError(true);
+    });
+  }, [tenantSessionKey, loadedTenantKey, users, currentUser, templates, settings, history, customCmrTemplates]);
+
+  useEffect(() => {
+    if (!showDeleteModal) return;
+    deleteInputRef.current?.focus();
+
+    const handleDialogKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowDeleteModal(false);
+        setDeleteTargetId(null);
+        window.requestAnimationFrame(() => deleteTriggerRef.current?.focus());
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = deleteDialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled])',
+      );
+      if (!focusable?.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
-    load();
-  }, []);
 
-  const persist = () => {
-    set('vectra_cmr_state_v2', { users, lastUserId: currentUser?.id, templates, settings, history, customCmrTemplates });
-  };
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (currentUser) persist(); }, [users, currentUser, templates, settings, history, customCmrTemplates]);
+    document.addEventListener('keydown', handleDialogKeyDown);
+    return () => document.removeEventListener('keydown', handleDialogKeyDown);
+  }, [showDeleteModal]);
 
   /* ── Canvas draw ── */
   useEffect(() => {
@@ -168,6 +344,22 @@ export default function CmrWorkspace() {
     setGoods(g => g.map(x => x.id === id ? {...x, [key]: val} : x));
 
   const removeGoods = (id: string) => setGoods(g => g.filter(x => x.id !== id));
+
+  const sessionArchive = tenantSessionKey && archiveTenantKeyRef.current === tenantSessionKey
+    ? archiveRef.current
+    : null;
+  const isTenantArchiveReady = Boolean(
+    tenantSessionKey && loadedTenantKey === tenantSessionKey && sessionArchive?.available
+  );
+
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = objectUrlsRef.current.create(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    window.setTimeout(() => objectUrlsRef.current.revoke(url), 1000);
+  };
 
   /* ── Excel import ── */
   const handleExcelImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -235,7 +427,7 @@ export default function CmrWorkspace() {
         alert('Podatki CMR so bili uspešno uvoženi.');
       } else if (jobs.length > 1) {
         setBatchJobs(jobs);
-        alert(`Zaznanih je bilo ${jobs.length} različnih CMR-jev (glede na tablice). Preverite "Batch Processing" gumb.`);
+        alert(`Zaznanih je bilo ${jobs.length} različnih CMR-jev (glede na tablice). Preverite gumb za serijsko obdelavo.`);
       }
     };
     reader.readAsBinaryString(file);
@@ -244,11 +436,18 @@ export default function CmrWorkspace() {
 
   /* ── Generate PDF ── */
   const handleGenerate = async () => {
-    if (!currentUser) return alert('Niste izbrali uporabnika v nastavitvah.');
+    const capturedSession = { ...sessionRef.current };
+    const guard = createCmrSessionGuard(capturedSession, () => sessionRef.current);
+    const tenantArchive = isTenantArchiveReady ? sessionArchive : null;
+    const canUseTenantArchive = Boolean(tenantArchive?.available && guard.isCurrent());
+    if (canUseTenantArchive && !currentUser) return alert('V nastavitvah izberite CMR operaterja.');
     if (goods.length === 0) return alert('Dodajte vsaj eno postavko blaga.');
     setIsGenerating(true);
     try {
-      const cmrId = `${currentUser.initials}${String(formData.startCmr).padStart(7,'0')}`;
+      const activeOperator = canUseTenantArchive ? currentUser : null;
+      const cmrId = activeOperator
+        ? `${activeOperator.initials}${String(formData.startCmr).padStart(7,'0')}`
+        : `CMR-${Date.now()}`;
       const data: CmrData = {
         ...formData,
         date: new Date(formData.date).toLocaleDateString('en-GB'),
@@ -258,28 +457,49 @@ export default function CmrWorkspace() {
       };
 
       let blob: Blob;
-      if (useCustomTemplate) {
+      if (canUseTenantArchive && useCustomTemplate) {
         const activeTemplate = customCmrTemplates[0];
         if (!activeTemplate) return alert('Nimate nastavljene predloge po meri.');
         blob = await createCustomTemplatePdf(activeTemplate.fields, data, goods);
       } else {
-        blob = await createCmrPdf(goods, cmrId, data, settings, currentUser, printLoadingList);
+        blob = await createCmrPdf(
+          goods,
+          cmrId,
+          data,
+          canUseTenantArchive ? settings : EMPTY_SETTINGS,
+          activeOperator,
+          printLoadingList,
+        );
       }
 
-      await set(`cmr_pdf_temp`, blob); // Store temp for preview
-      setPdfReadyToSave({ id: cmrId, blob, data: { ...data, goods } });
+      guard.assertCurrent();
+      if (canUseTenantArchive) tenantArchive?.guard.assertCurrent();
+      const nextPreviewUrl = objectUrlsRef.current.create(blob);
+      setGeneratedPdf(previousUrl => {
+        if (previousUrl) objectUrlsRef.current.revoke(previousUrl);
+        return nextPreviewUrl;
+      });
+      setGeneratedPdfName(`CMR_${cmrId}.pdf`);
+      setPdfReadyToSave(canUseTenantArchive ? { id: cmrId, blob, data: { ...data, goods } } : null);
       setIsSavedToHistory(false);
-      setGeneratedPdf(URL.createObjectURL(blob));
     } catch (err) {
-      console.error(err); alert('Napaka pri generiranju CMR-ja.');
-    } finally { setIsGenerating(false); }
+      if (guard.isCurrent()) {
+        console.error(err);
+        alert('Napaka pri generiranju CMR-ja.');
+      }
+    } finally {
+      if (guard.isCurrent()) setIsGenerating(false);
+    }
   };
 
   const handleSaveToHistory = async () => {
-    if (!pdfReadyToSave || !currentUser) return;
+    const archive = isTenantArchiveReady ? sessionArchive : null;
+    if (!pdfReadyToSave || !currentUser || !archive?.available) return;
+    const guard = archive.guard;
     try {
       const { id, blob } = pdfReadyToSave;
-      await set(`cmr_pdf_${id}`, blob);
+      await archive.setPdf(id, blob);
+      guard.assertCurrent();
       
       const entry = { 
         id, 
@@ -289,11 +509,27 @@ export default function CmrWorkspace() {
         dest: pdfReadyToSave.data.consignee.split('\n')[0], 
         cargoType: pdfReadyToSave.data.cargoType 
       };
-      
-      setHistory(h => [entry, ...h]);
-      
+
+      const nextHistory = [entry, ...history];
       const updated = { ...currentUser, nextCmr: currentUser.nextCmr + 1 };
-      setUsers(u => u.map(x => x.id === currentUser.id ? updated : x));
+      const nextUsers = users.map(user => user.id === currentUser.id ? updated : user);
+      const nextState = {
+        users: nextUsers,
+        lastUserId: updated.id,
+        templates,
+        settings,
+        history: nextHistory,
+        customCmrTemplates,
+      };
+      const stateWrite = statePersistQueueRef.current
+        .catch(() => undefined)
+        .then(() => archive.setState(nextState));
+      statePersistQueueRef.current = stateWrite.catch(() => undefined);
+      if (!await stateWrite) throw new Error('CMR archive is unavailable for this session.');
+      guard.assertCurrent();
+
+      setHistory(nextHistory);
+      setUsers(nextUsers);
       setCurrentUser(updated);
       setFormData(p => ({...p, startCmr: updated.nextCmr}));
       
@@ -301,23 +537,30 @@ export default function CmrWorkspace() {
       setPdfReadyToSave(null);
       alert(`CMR ${id} je bil shranjen v zgodovino.`);
     } catch (e) {
+      if (!guard.isCurrent()) return;
       console.error(e);
       alert('Napaka pri shranjevanju.');
     }
   };
 
   const handleBatchGenerate = async () => {
-    if (!currentUser) return alert('Select user first.');
+    const archive = isTenantArchiveReady ? sessionArchive : null;
+    if (!archive?.available) return;
+    const guard = archive.guard;
+    if (!currentUser) return alert('Najprej izberite CMR operaterja.');
     if (batchJobs.length === 0) return;
     setIsGenerating(true);
     let count = 0;
+    const newEntries: any[] = [];
     try {
       for (const job of batchJobs) {
         const blob = await createCmrPdf(job.goods, job.data.cmrId, {
           ...job.data, 
           date: new Date(job.data.date).toLocaleDateString('en-GB')
         }, settings, currentUser, printLoadingList);
-        await set(`cmr_pdf_${job.data.cmrId}`, blob);
+        guard.assertCurrent();
+        await archive.setPdf(job.data.cmrId, blob);
+        guard.assertCurrent();
         
         const entry = { 
           id: job.data.cmrId, 
@@ -327,22 +570,46 @@ export default function CmrWorkspace() {
           dest: job.data.consignee.split('\n')[0], 
           cargoType: job.data.cargoType 
         };
-        setHistory(h => [entry, ...h]);
+        newEntries.push(entry);
         count++;
       }
+      const nextHistory = [...newEntries.reverse(), ...history];
       const finalUser = { ...currentUser, nextCmr: currentUser.nextCmr + batchJobs.length };
-      setUsers(u => u.map(x => x.id === currentUser.id ? finalUser : x));
+      const nextUsers = users.map(user => user.id === currentUser.id ? finalUser : user);
+      const stateWrite = statePersistQueueRef.current
+        .catch(() => undefined)
+        .then(() => archive.setState({
+          users: nextUsers,
+          lastUserId: finalUser.id,
+          templates,
+          settings,
+          history: nextHistory,
+          customCmrTemplates,
+        }));
+      statePersistQueueRef.current = stateWrite.catch(() => undefined);
+      if (!await stateWrite) throw new Error('CMR archive is unavailable for this session.');
+      guard.assertCurrent();
+
+      setHistory(nextHistory);
+      setUsers(nextUsers);
       setCurrentUser(finalUser);
       setFormData(p=>({...p, startCmr: finalUser.nextCmr}));
       setBatchJobs([]);
       alert(`Uspešno ustvarjenih in shranjenih ${count} CMR dokumentov v zgodovino.`);
-    } catch (e) { console.error(e); alert('Napaka pri serijskem generiranju.'); }
-    finally { setIsGenerating(false); }
+    } catch (e) {
+      if (guard.isCurrent()) {
+        console.error(e);
+        alert('Napaka pri serijskem generiranju.');
+      }
+    } finally {
+      if (guard.isCurrent()) setIsGenerating(false);
+    }
   };
 
   /* ── History Actions ── */
-  const openDeleteModal = (id: string) => {
+  const openDeleteModal = (id: string, trigger: HTMLButtonElement) => {
     const code = Math.floor(100000 + Math.random() * 900000).toString();
+    deleteTriggerRef.current = trigger;
     setDeleteCode(code);
     setDeleteTargetId(id);
     setDeleteInput('');
@@ -357,30 +624,53 @@ export default function CmrWorkspace() {
     // optionally remove from idb but usually history is small enough to keep cleanup manual
     setShowDeleteModal(false);
     setDeleteTargetId(null);
+    window.requestAnimationFrame(() => {
+      if (deleteTriggerRef.current?.isConnected) deleteTriggerRef.current.focus();
+      else historySearchRef.current?.focus();
+    });
   };
 
   const downloadZip = async () => {
-    if (selectedIds.length === 0) return;
+    const archive = isTenantArchiveReady ? sessionArchive : null;
+    if (!archive?.available || selectedIds.length === 0) return;
+    const guard = archive.guard;
     setIsZipping(true);
     try {
       const zip = new JSZip();
       for (const id of selectedIds) {
-        const blob = await get(`cmr_pdf_${id}`);
+        const blob = await archive.getPdf(id);
+        guard.assertCurrent();
         if (blob) {
           zip.file(`CMR_${id}.pdf`, blob);
         }
       }
       const content = await zip.generateAsync({ type: "blob" });
-      const url = URL.createObjectURL(content);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `CMR_Izvoz_${new Date().toISOString().split('T')[0]}.zip`;
-      a.click();
+      guard.assertCurrent();
+      downloadBlob(content, `CMR_Izvoz_${new Date().toISOString().split('T')[0]}.zip`);
     } catch (e) {
-      console.error(e);
-      alert('Napaka pri ustvarjanju ZIP-a.');
+      if (guard.isCurrent()) {
+        console.error(e);
+        alert('Napaka pri ustvarjanju ZIP-a.');
+      }
     } finally {
-      setIsZipping(false);
+      if (guard.isCurrent()) setIsZipping(false);
+    }
+  };
+
+  const downloadHistoryPdf = async (id: string) => {
+    const archive = isTenantArchiveReady ? sessionArchive : null;
+    if (!archive?.available) return;
+    const guard = archive.guard;
+    try {
+      const blob = await archive.getPdf(id);
+      guard.assertCurrent();
+      if (blob) downloadBlob(blob, `CMR_${id}.pdf`);
+      else alert('PDF ni več na voljo v lokalni shrambi.');
+    } catch (error) {
+      if (guard.isCurrent()) {
+        console.error('CMR tenant PDF read failed:', error);
+        alert('PDF-ja ni bilo mogoče odpreti.');
+      }
     }
   };
 
@@ -403,6 +693,38 @@ export default function CmrWorkspace() {
   };
 
   const selectedCargo = CARGO_TYPES.find(c => c.type === cargoType)!;
+  const templateDisplayName = (key: string) => {
+    if (key === 'Sample EU') return 'Vzorčna relacija EU';
+    if (key === 'Sample EX') return 'Vzorčna relacija izven EU';
+    return templates[key].name;
+  };
+  const templateDisplayConsignee = (key: string, consignee: string | undefined) => {
+    if (key === 'Sample EU' && consignee === DEFAULT_TEMPLATES['Sample EU'].consignee) {
+      return 'Podjetje prejemnika\nNaslov prejemnika\nKraj, država';
+    }
+    return consignee;
+  };
+
+  if (loadedTenantKey !== tenantSessionKey) {
+    if (tenantSessionKey && archiveLoadError) {
+      return (
+        <div className="h-full min-h-[240px] flex flex-col items-center justify-center gap-4 p-6 text-center bg-slate-50 dark:bg-slate-950">
+          <ShieldAlert className="w-8 h-8 text-amber-600" aria-hidden="true" />
+          <p className="max-w-md text-sm text-slate-700 dark:text-slate-200">
+            Arhiva CMR podjetja ni varno dostopna. Osvežite stran in poskusite znova.
+          </p>
+          <button onClick={() => window.location.reload()} className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-bold text-white">
+            Poskusi znova
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="h-full min-h-[240px] flex items-center justify-center bg-slate-50 dark:bg-slate-950" role="status">
+        <span className="text-sm text-slate-500 dark:text-slate-400">Varno nalaganje CMR podatkov podjetja …</span>
+      </div>
+    );
+  }
 
   /* ── UI Components ── */
   const Toggle = ({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) => (
@@ -436,15 +758,19 @@ export default function CmrWorkspace() {
   /* ── Image upload helper ── */
   const handleImageUpload = (key: 'logo'|'sign', e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
+    const guard = createCmrSessionGuard({ ...sessionRef.current }, () => sessionRef.current);
     const r = new FileReader();
-    r.onload = ev => setSettings(s => ({...s, [key]: ev.target?.result as string}));
+    r.onload = ev => {
+      if (guard.isCurrent()) setSettings(s => ({...s, [key]: ev.target?.result as string}));
+    };
     r.readAsDataURL(file);
   };
 
   /* ── Custom template PDF upload ── */
   const handleTemplatePdfUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
-    const url = URL.createObjectURL(file);
+    const url = objectUrlsRef.current.create(file);
+    if (templateBlobUrl) objectUrlsRef.current.revoke(templateBlobUrl);
     setTemplateBlobUrl(url);
     const newTpl: CustomCmrTemplate = { id: Date.now().toString(), name: file.name.replace('.pdf',''), fields: [] };
     setCustomCmrTemplates(prev => [...prev, newTpl]);
@@ -460,7 +786,7 @@ export default function CmrWorkspace() {
 
   /* ════════════════════════════════════════ RENDER ════════════════════════════════════════ */
   return (
-    <div className={`h-[calc(100vh-56px)] flex flex-col ${isDark ? 'dark bg-slate-950 text-slate-50' : 'bg-slate-50 text-slate-900'}`}>
+    <div className={`h-full min-h-0 flex flex-col ${isDark ? 'dark bg-slate-950 text-slate-50' : 'bg-slate-50 text-slate-900'}`}>
 
       {/* HEADER */}
       <header className="h-14 bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 flex items-center justify-between px-4 shrink-0 gap-4">
@@ -502,7 +828,7 @@ export default function CmrWorkspace() {
 
           {/* Nav tabs */}
           <nav className="flex items-center gap-0.5">
-            {([['production','Production',<FileText className="w-3.5 h-3.5"/>],['templates','Templates',<Copy className="w-3.5 h-3.5"/>],['settings','Settings',<Settings className="w-3.5 h-3.5"/>],['history','History',<HistoryIcon className="w-3.5 h-3.5"/>]] as const).map(([tab, label, icon]) => (
+            {([['production','Izdelava',<FileText className="w-3.5 h-3.5"/>],['templates','Predloge',<Copy className="w-3.5 h-3.5"/>],['settings','Nastavitve',<Settings className="w-3.5 h-3.5"/>],['history','Zgodovina',<HistoryIcon className="w-3.5 h-3.5"/>]] as const).map(([tab, label, icon]) => (
               <button key={tab} onClick={() => setActiveTab(tab as any)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${activeTab === tab ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800'}`}>
                 {icon} {label}
@@ -515,24 +841,21 @@ export default function CmrWorkspace() {
           <button
             onClick={() => setTheme(isDark ? 'light' : 'dark')}
             className={`p-2 rounded-lg border transition ${isDark ? 'border-slate-700 bg-slate-800 text-amber-400 hover:bg-slate-700' : 'border-gray-200 bg-white text-indigo-600 hover:bg-gray-50'}`}
-            title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            title={isDark ? "Preklopi na svetli način" : "Preklopi na temni način"}
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
 
-          {currentUser ? (
-            <div className="text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              {currentUser.name}
-            </div>
-          ) : (
-            <div className="text-xs font-bold px-3 py-1.5 rounded-full bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 animate-pulse border border-orange-200 dark:border-orange-800">Ni uporabnika</div>
-          )}
+          <CmrOperatorStatus
+            operatorName={currentUser?.name ?? null}
+            isDark={isDark}
+            onConfigure={() => setActiveTab('settings')}
+          />
         </div>
       </header>
 
       {/* MAIN */}
-      <main className="flex-1 flex overflow-hidden bg-white dark:bg-slate-950" onClick={() => cargoDropOpen && setCargoDropOpen(false)}>
+      <main className="flex-1 min-h-0 flex overflow-hidden bg-white dark:bg-slate-950" onClick={() => cargoDropOpen && setCargoDropOpen(false)}>
 
         {/* ═══ TAB: PRODUCTION ═══ */}
         {activeTab === 'production' && (
@@ -543,11 +866,11 @@ export default function CmrWorkspace() {
               <div className="p-4 overflow-y-auto flex-1">
 
                 {/* Excel Import Summary (if batch) */}
-                {batchJobs.length > 0 && (
+                {isTenantArchiveReady && batchJobs.length > 0 && (
                   <div className="mb-4 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 p-3 rounded-xl">
                     <p className="text-xs font-bold text-primary-700 mb-1">Serija pripravljena: {batchJobs.length} CMR-jev</p>
                     <button onClick={handleBatchGenerate} className="w-full bg-primary-600 text-white text-[10px] font-bold py-1.5 rounded-lg hover:bg-primary-500 transition">
-                      Ustvari vse zdaj (Generate All)
+                      Ustvari vse zdaj
                     </button>
                     <button onClick={() => setBatchJobs([])} className="w-full mt-1 text-[9px] text-gray-400 hover:text-red-500 underline transition">
                       Prekliči serijo
@@ -571,7 +894,7 @@ export default function CmrWorkspace() {
                   <div className="space-y-3">
                     <div><label className="label-xs">Pošiljatelj (Sender)</label><textarea rows={3} value={formData.sender} onChange={e=>setFormData(p=>({...p,sender:e.target.value}))} className="input-field shadow-inner"/></div>
                     <div><label className="label-xs">Prejemnik (Consignee)</label><textarea rows={3} value={formData.consignee} onChange={e=>setFormData(p=>({...p,consignee:e.target.value}))} className="input-field shadow-inner"/></div>
-                    <button onClick={() => setActiveStep(1)} className="w-full bg-primary-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-primary-500 transition">Naslednji korak (Next)</button>
+                    <button onClick={() => setActiveStep(1)} className="w-full bg-primary-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-primary-500 transition">Naslednji korak</button>
                   </div>
                 </Accordion>
 
@@ -582,7 +905,7 @@ export default function CmrWorkspace() {
                     <div><label className="label-xs">Naklad (Place of Loading)</label><input value={formData.loading} onChange={e=>setFormData(p=>({...p,loading:e.target.value}))} className="input-field"/></div>
                     <div><label className="label-xs">Tablica vozila (Plate)</label><input value={formData.plate} onChange={e=>setFormData(p=>({...p,plate:e.target.value}))} placeholder="npr. LJ-123-ABC" className="input-field font-bold uppercase"/></div>
                     <div><label className="label-xs">Prevoznik (Carrier)</label><textarea rows={2} value={formData.carrier} onChange={e=>setFormData(p=>({...p,carrier:e.target.value}))} className="input-field"/></div>
-                    <button onClick={() => setActiveStep(2)} className="w-full bg-primary-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-primary-500 transition">Naslednji korak (Next)</button>
+                    <button onClick={() => setActiveStep(2)} className="w-full bg-primary-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-primary-500 transition">Naslednji korak</button>
                   </div>
                 </Accordion>
 
@@ -619,7 +942,7 @@ export default function CmrWorkspace() {
                       placeholder="Posebna navodila, rampe..."
                       className="input-field shadow-inner border-orange-200"/>
                   </div>
-                  <button onClick={() => setActiveStep(3)} className="w-full mt-3 bg-primary-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-primary-500 transition">Naslednji korak (Next)</button>
+                  <button onClick={() => setActiveStep(3)} className="w-full mt-3 bg-primary-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-primary-500 transition">Naslednji korak</button>
                 </Accordion>
 
                 {/* Step 4: GOODS */}
@@ -628,7 +951,7 @@ export default function CmrWorkspace() {
                     <div className="bg-primary-50 dark:bg-primary-900/10 border border-primary-200 dark:border-primary-900/40 rounded-xl p-3 flex items-center gap-3">
                       <Upload className="w-4 h-4 text-primary-600 shrink-0"/>
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-gray-700 dark:text-gray-200">Uvoz iz Excela (VSE info)</p>
+                        <p className="text-xs font-bold text-gray-700 dark:text-gray-200">Uvoz iz Excela (vsi podatki)</p>
                       </div>
                       <label className="bg-primary-600 hover:bg-primary-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition shrink-0">
                         Uvoz .xlsx <input type="file" className="hidden" accept=".xlsx,.xls" onChange={handleExcelImport}/>
@@ -650,7 +973,7 @@ export default function CmrWorkspace() {
                           <div className="flex gap-1">
                             <input type="number" value={item.quantity} onChange={e=>updateGoods(item.id,'quantity',parseFloat(e.target.value)||0)} className="input-field text-xs w-16" min={0}/>
                             <select value={item.unit} onChange={e => updateGoods(item.id,'unit',e.target.value)} className="input-field text-xs flex-1">
-                               {['box','bag','pallet','drum','container','piece','tonne','litre'].map(u=><option key={u}>{u}</option>)}
+                               {GOODS_UNITS.map(unit=><option key={unit.value} value={unit.value}>{unit.label}</option>)}
                             </select>
                           </div>
                           <div className="flex items-center gap-1">
@@ -667,17 +990,17 @@ export default function CmrWorkspace() {
                 <Accordion title="5. Predloge & Izpis" index={4} icon={<Settings className="w-4 h-4"/>}>
                   <div className="space-y-4">
                     <div>
-                      <label className="label-xs">CMR Predloga proge (Route Template)</label>
+                      <label className="label-xs">Predloga relacije CMR</label>
                       <select onChange={e => applyTemplate(e.target.value)} className="input-field border-l-4 border-l-primary-500 font-bold">
                         <option value="">— Ročni vnos —</option>
-                        {Object.keys(templates).map(k => <option key={k} value={k}>{templates[k].name}</option>)}
+                        {Object.keys(templates).map(k => <option key={k} value={k}>{templateDisplayName(k)}</option>)}
                       </select>
                     </div>
 
                     <div className="bg-gray-50 dark:bg-slate-800 rounded-xl p-3 border border-gray-100 dark:border-slate-700">
                       <p className="text-[10px] font-black text-gray-500 uppercase tracking-wider mb-2">Nastavitve tiskanja</p>
-                      <Toggle value={printLoadingList} onChange={setPrintLoadingList} label="Natisni z Loading List-om"/>
-                      <Toggle value={useCustomTemplate} onChange={setUseCustomTemplate} label="Uporabi Custom CMR Predlogo"/>
+                      <Toggle value={printLoadingList} onChange={setPrintLoadingList} label="Natisni s seznamom nakladanja"/>
+                      <Toggle value={useCustomTemplate} onChange={setUseCustomTemplate} label="Uporabi predlogo CMR po meri"/>
                       {useCustomTemplate && customCmrTemplates.length === 0 && (
                         <p className="text-[10px] text-amber-600 mt-1">⚠ Nimate naložene nobene predloge.</p>
                       )}
@@ -691,10 +1014,11 @@ export default function CmrWorkspace() {
                 <button 
                   onClick={handleGenerate} 
                   disabled={isGenerating}
+                  aria-busy={isGenerating}
                   className={`w-full py-4 rounded-2xl font-black shadow-2xl flex flex-col items-center justify-center transition-all duration-300 active:scale-95 group 
                     ${isGenerating 
                       ? 'bg-slate-200 dark:bg-slate-800 cursor-not-allowed opacity-50' 
-                      : (goods.length === 0 || !currentUser)
+                    : (goods.length === 0 || (isTenantArchiveReady && !currentUser))
                         ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 ring-2 ring-amber-200'
                         : 'bg-gradient-to-br from-primary-600 to-primary-700 hover:from-primary-500 hover:to-primary-600 text-white shadow-primary-500/30'}`}
                 >
@@ -704,10 +1028,12 @@ export default function CmrWorkspace() {
                   </div>
                   {goods.length === 0 ? (
                     <span className="text-[9px] font-bold mt-1 text-amber-600 flex items-center gap-1"><AlertTriangle className="w-3 h-3"/> Dodajte blago</span>
-                  ) : !currentUser ? (
+                  ) : isTenantArchiveReady && !currentUser ? (
                     <span className="text-[9px] font-bold mt-1 text-amber-600 flex items-center gap-1"><Users className="w-3 h-3"/> Izberite uporabnika</span>
-                  ) : (
+                  ) : isTenantArchiveReady && currentUser ? (
                     <span className="text-[9px] opacity-70 mt-1 uppercase tracking-widest">{currentUser.initials} • {String(formData.startCmr).padStart(4,'0')}</span>
+                  ) : (
+                    <span className="text-[9px] opacity-70 mt-1">Po ustvarjanju prenesite PDF</span>
                   )}
                 </button>
               </div>
@@ -721,7 +1047,7 @@ export default function CmrWorkspace() {
                   <div className="relative bg-white shadow-[0_20px_50px_rgba(0,0,0,0.15)] border border-gray-300 w-full aspect-[210/297] overflow-hidden flex flex-col origin-top shrink-0" style={{fontFamily:'Arial, sans-serif', fontSize: '10px', maxWidth: '640px'}}>
                     {/* PREVIEW watermark */}
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-10" style={{transform:'rotate(-22deg)'}}>
-                      <span className="text-gray-50/50 font-black tracking-widest uppercase" style={{fontSize:'80px'}}>PREVIEW</span>
+                      <span className="text-gray-50/50 font-black tracking-widest uppercase" style={{fontSize:'80px'}}>PREDOGLED</span>
                     </div>
                     {/* Header */}
                     <div className="flex border-b-2 border-black">
@@ -804,38 +1130,49 @@ export default function CmrWorkspace() {
                   </div>
                   
                   <div className="mt-6 flex flex-col items-center gap-4">
-                    {pdfReadyToSave && !isSavedToHistory && (
+                    {isTenantArchiveReady && pdfReadyToSave && !isSavedToHistory && (
                       <button 
                         onClick={handleSaveToHistory}
                         className="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl shadow-emerald-500/20 animate-bounce active:scale-95 transition"
                       >
-                        <Save className="w-5 h-5" /> SHRENI V ZGODOVINO
+                        <Save className="w-5 h-5" /> Shrani v zgodovino
                       </button>
                     )}
-                    
+
                     {isSavedToHistory && (
-                      <div className="flex items-center gap-2 text-emerald-500 font-bold bg-emerald-500/10 px-4 py-2 rounded-xl border border-emerald-500/20">
+                      <div role="status" aria-live="polite" className="flex items-center gap-2 text-emerald-500 font-bold bg-emerald-500/10 px-4 py-2 rounded-xl border border-emerald-500/20">
                         <Check className="w-4 h-4" /> Shranjeno v zgodovino
                       </div>
                     )}
 
                     <div className="flex items-center gap-2 bg-white/5 backdrop-blur-md px-5 py-2.5 rounded-full border border-white/10 shadow-xl">
-                      <p className="text-[11px] font-medium text-gray-400">← Fill in the form and click <span className="font-bold text-primary-500">Generate CMR</span> to export the real PDF</p>
+                      <p className="text-[11px] font-medium text-gray-400">← Izpolnite obrazec in izberite <span className="font-bold text-primary-500">Generiraj CMR</span> za pripravo PDF dokumenta</p>
                     </div>
                   </div>
                 </div>
               ) : (
                 <div className="flex-1 w-full max-w-[900px] flex flex-col items-center gap-4">
-                   {pdfReadyToSave && !isSavedToHistory && (
+                    {isTenantArchiveReady && pdfReadyToSave && !isSavedToHistory && (
                       <button 
                         onClick={handleSaveToHistory}
                         className="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl shadow-emerald-500/20 active:scale-95 transition"
                       >
-                        <Save className="w-5 h-5" /> SHRENI V ZGODOVINO
+                        <Save className="w-5 h-5" /> Shrani v zgodovino
                       </button>
                     )}
+                    {!isTenantArchiveReady && generatedPdf && generatedPdfName && (
+                      <a href={generatedPdf} download={generatedPdfName} className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-primary-600 px-6 py-3 font-bold text-white shadow-lg hover:bg-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2">
+                        <Download className="h-5 w-5" /> Prenesi PDF
+                      </a>
+                    )}
                   <iframe src={generatedPdf || undefined} className="flex-1 w-full rounded-2xl shadow-[0_40px_100px_rgba(0,0,0,0.5)] bg-white border border-gray-300 dark:border-slate-800"/>
-                  <button onClick={() => { setGeneratedPdf(null); setPdfReadyToSave(null); setIsSavedToHistory(false); }} className="text-xs font-bold text-gray-500 hover:text-white transition uppercase tracking-widest">Zapri predogled</button>
+                  <button onClick={() => {
+                    if (generatedPdf) objectUrlsRef.current.revoke(generatedPdf);
+                    setGeneratedPdf(null);
+                    setGeneratedPdfName(null);
+                    setPdfReadyToSave(null);
+                    setIsSavedToHistory(false);
+                  }} className="text-xs font-bold text-gray-500 hover:text-white transition uppercase tracking-widest">Zapri predogled</button>
                 </div>
               )}
             </div>
@@ -847,11 +1184,11 @@ export default function CmrWorkspace() {
           <div className={`flex-1 overflow-y-auto p-8 ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
 
             {/* Standard templates */}
-            <h2 className="text-xl font-black mb-2 flex items-center gap-2"><Copy className="w-5 h-5 text-primary-500"/> Route Templates</h2>
-            <p className={`text-xs mb-5 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>Quick-fill templates for common routes. Click a card to apply it to the form.</p>
+            <h2 className="text-xl font-black mb-2 flex items-center gap-2"><Copy className="w-5 h-5 text-primary-500"/> Predloge relacij</h2>
+            <p className={`text-xs mb-5 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>S predlogami hitro izpolnite običajne relacije. Izberite kartico, da podatke prenesete v obrazec.</p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-10">
               {Object.keys(templates).length === 0 && (
-                <div className={`col-span-3 text-center py-10 rounded-xl border-2 border-dashed text-sm ${isDark ? 'border-slate-700 text-slate-500' : 'border-gray-200 text-gray-400'}`}>No route templates saved yet.</div>
+                <div className={`col-span-3 text-center py-10 rounded-xl border-2 border-dashed text-sm ${isDark ? 'border-slate-700 text-slate-500' : 'border-gray-200 text-gray-400'}`}>Še ni shranjenih predlog relacij.</div>
               )}
               {Object.keys(templates).map(k => (
                 <div key={k}
@@ -859,34 +1196,34 @@ export default function CmrWorkspace() {
                   className={`group rounded-xl p-5 border cursor-pointer shadow-sm hover:shadow-md transition-all ${isDark ? 'bg-slate-800 border-slate-700 hover:border-primary-600' : 'bg-white border-gray-200 hover:border-primary-400'}`}>
                   <div className="flex justify-between items-start">
                     <div className="flex-1 min-w-0">
-                      <h3 className={`font-bold truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>{templates[k].name}</h3>
-                      <span className={`inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full font-bold ${isDark ? 'bg-slate-700 text-slate-300' : 'bg-gray-100 text-gray-500'}`}>{templates[k].country || 'Custom'}</span>
+                      <h3 className={`font-bold truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>{templateDisplayName(k)}</h3>
+                      <span className={`inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full font-bold ${isDark ? 'bg-slate-700 text-slate-300' : 'bg-gray-100 text-gray-500'}`}>{templates[k].country || 'Po meri'}</span>
                     </div>
                     <button onClick={e => { e.stopPropagation(); const next = {...templates}; delete next[k]; setTemplates(next); }}
                       className="text-gray-300 hover:text-red-500 transition opacity-0 group-hover:opacity-100 ml-2 shrink-0">
                       <X className="w-4 h-4"/>
                     </button>
                   </div>
-                  <p className={`text-xs mt-3 line-clamp-2 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>{templates[k].consignee || <span className="italic">No consignee set</span>}</p>
+                  <p className={`text-xs mt-3 line-clamp-2 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>{templateDisplayConsignee(k, templates[k].consignee) || <span className="italic">Prejemnik ni določen</span>}</p>
                   <div className={`mt-3 text-[10px] font-bold flex items-center gap-1 transition group-hover:text-primary-500 ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>
-                    <Check className="w-3 h-3"/> Click to apply
+                    <Check className="w-3 h-3"/> Kliknite za uporabo
                   </div>
                 </div>
               ))}
             </div>
 
             {/* Custom CMR Templates */}
-            <h2 className="text-xl font-black mb-2 flex items-center gap-2"><Pencil className="w-5 h-5 text-primary-500"/> Custom CMR Templates</h2>
-            <p className={`text-xs mb-5 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>Upload a scanned CMR form PDF, then draw field boxes to define where each data field is printed. Useful for dot-matrix printers with pre-printed CMR paper.</p>
+            <h2 className="text-xl font-black mb-2 flex items-center gap-2"><Pencil className="w-5 h-5 text-primary-500"/> Predloge CMR po meri</h2>
+            <p className={`text-xs mb-5 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>Naložite skeniran obrazec CMR v PDF-ju in označite položaj posameznih podatkov. Uporabno pri matričnih tiskalnikih in vnaprej natisnjenih obrazcih CMR.</p>
 
             {editingTemplateId ? (
               /* ─ Field editor ─ */
               <div className={`border rounded-2xl overflow-hidden ${isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-gray-200'}`}>
                 <div className={`border-b px-5 py-3 flex items-center justify-between ${isDark ? 'bg-slate-800 border-slate-700' : 'bg-gray-50 border-gray-200'}`}>
-                  <span className="font-bold text-sm">Editing: {customCmrTemplates.find(t=>t.id===editingTemplateId)?.name}</span>
+                  <span className="font-bold text-sm">Urejanje: {customCmrTemplates.find(t=>t.id===editingTemplateId)?.name}</span>
                   <div className="flex items-center gap-2">
                     <button onClick={saveTemplateFields} className="flex items-center gap-1.5 bg-primary-600 hover:bg-primary-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition">
-                      <Save className="w-3.5 h-3.5"/> Save Fields
+                      <Save className="w-3.5 h-3.5"/> Shrani polja
                     </button>
                     <button onClick={() => setEditingTemplateId(null)} className="text-gray-400 hover:text-gray-700 transition p-1"><X className="w-4 h-4"/></button>
                   </div>
@@ -895,16 +1232,16 @@ export default function CmrWorkspace() {
                 <div className="flex gap-0 overflow-hidden" style={{height: 840}}>
                   {/* Left: Add field control */}
                   <div className={`w-64 border-r p-4 overflow-y-auto shrink-0 ${isDark ? 'border-slate-700' : 'border-gray-200'}`}>
-                    <p className={`text-[10px] font-black uppercase mb-3 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>Add Field</p>
+                    <p className={`text-[10px] font-black uppercase mb-3 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>Dodaj polje</p>
                     <div className="space-y-1.5 mb-4">
-                      <label className="label-xs">Field Type</label>
+                      <label className="label-xs">Vrsta polja</label>
                       <select value={pendingFieldKey} onChange={e=>setPendingFieldKey(e.target.value)} className="input-field text-xs">
                         {TEMPLATE_FIELD_KEYS.map(f=><option key={f.key} value={f.key}>{f.label}</option>)}
                       </select>
                     </div>
-                    <p className={`text-[10px] mb-4 ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>Draw a rectangle on the PDF (right panel) to place this field.</p>
+                    <p className={`text-[10px] mb-4 ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>Na PDF-ju v desnem delu narišite pravokotnik za položaj polja.</p>
 
-                    <p className={`text-[10px] font-black uppercase mb-2 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>Defined Fields ({editFields.length})</p>
+                    <p className={`text-[10px] font-black uppercase mb-2 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>Dodana polja ({editFields.length})</p>
                     <div className="space-y-1">
                       {editFields.map(f => (
                         <div key={f.id} className={`flex items-center justify-between px-2 py-1.5 rounded-lg ${isDark ? 'bg-slate-800' : 'bg-gray-50'}`}>
@@ -916,7 +1253,7 @@ export default function CmrWorkspace() {
 
                     {pendingRect && (
                       <div className="mt-4 bg-amber-50 border border-amber-200 rounded-lg p-3">
-                        <p className="text-[10px] font-bold text-amber-700 mb-2">Confirm field placement?</p>
+                        <p className="text-[10px] font-bold text-amber-700 mb-2">Potrdite položaj polja?</p>
                         <div className="flex gap-2">
                           <button onClick={() => {
                             const fieldDef = TEMPLATE_FIELD_KEYS.find(f=>f.key===pendingFieldKey);
@@ -927,8 +1264,8 @@ export default function CmrWorkspace() {
                             (newField as any).w = pendingRect.w; (newField as any).h = pendingRect.h;
                             setEditFields(prev=>[...prev, newField]);
                             setPendingRect(null);
-                          }} className="bg-emerald-600 text-white px-2 py-1 rounded text-xs font-bold flex items-center gap-1"><Check className="w-3 h-3"/> Add</button>
-                          <button onClick={()=>setPendingRect(null)} className={`px-2 py-1 rounded text-xs font-bold ${isDark ? 'bg-slate-700 text-slate-200' : 'bg-gray-200 text-gray-700'}`}>Cancel</button>
+                          }} className="bg-emerald-600 text-white px-2 py-1 rounded text-xs font-bold flex items-center gap-1"><Check className="w-3 h-3"/> Dodaj polje</button>
+                          <button onClick={()=>setPendingRect(null)} className={`px-2 py-1 rounded text-xs font-bold ${isDark ? 'bg-slate-700 text-slate-200' : 'bg-gray-200 text-gray-700'}`}>Prekliči</button>
                         </div>
                       </div>
                     )}
@@ -942,7 +1279,7 @@ export default function CmrWorkspace() {
                       )}
                       {!templateBlobUrl && (
                         <div className={`absolute inset-0 flex items-center justify-center ${isDark ? 'bg-slate-900 text-slate-400' : 'bg-white text-gray-400'}`}>
-                          <p className="text-sm">No template PDF loaded</p>
+                          <p className="text-sm">PDF predloga ni naložena.</p>
                         </div>
                       )}
                       <canvas
@@ -968,11 +1305,11 @@ export default function CmrWorkspace() {
               /* ─ Template list ─ */
               <div>
                 <label className="inline-flex items-center gap-2 bg-primary-600 hover:bg-primary-500 text-white px-4 py-2.5 rounded-xl text-sm font-bold cursor-pointer transition shadow-md mb-6">
-                  <Upload className="w-4 h-4"/> Upload Scanned CMR Template (PDF)
+                  <Upload className="w-4 h-4"/> Naloži skeniran obrazec CMR (PDF)
                   <input type="file" className="hidden" accept=".pdf" onChange={handleTemplatePdfUpload}/>
                 </label>
                 {customCmrTemplates.length === 0 && (
-                  <div className={`text-center py-10 rounded-xl border-2 border-dashed text-sm ${isDark ? 'border-slate-700 text-slate-500' : 'border-gray-200 text-gray-400'}`}>No custom templates yet. Upload a scanned CMR PDF above.</div>
+                  <div className={`text-center py-10 rounded-xl border-2 border-dashed text-sm ${isDark ? 'border-slate-700 text-slate-500' : 'border-gray-200 text-gray-400'}`}>Še ni predlog po meri. Zgoraj naložite skeniran CMR v PDF-ju.</div>
                 )}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {customCmrTemplates.map(t => (
@@ -980,12 +1317,12 @@ export default function CmrWorkspace() {
                       <div className="flex justify-between items-start mb-3">
                         <div>
                           <h3 className={`font-bold text-sm ${isDark ? 'text-white' : 'text-gray-900'}`}>{t.name}</h3>
-                          <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>{t.fields.length} fields defined</p>
+                          <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>{t.fields.length} dodanih polj</p>
                         </div>
                         <button onClick={()=>setCustomCmrTemplates(prev=>prev.filter(x=>x.id!==t.id))} className="text-gray-300 hover:text-red-500"><X className="w-4 h-4"/></button>
                       </div>
                       <button onClick={()=>{setEditingTemplateId(t.id);setEditFields(t.fields);}} className="text-xs font-bold text-primary-600 hover:underline flex items-center gap-1">
-                        <Pencil className="w-3 h-3"/> Edit Field Positions
+                        <Pencil className="w-3 h-3"/> Uredi položaje polj
                       </button>
                     </div>
                   ))}
@@ -998,27 +1335,23 @@ export default function CmrWorkspace() {
         {/* ═══ TAB: SETTINGS ═══ */}
         {activeTab === 'settings' && (
           <div className={`flex-1 overflow-y-auto p-8 ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
-            <h2 className="text-xl font-black mb-6 flex items-center gap-2"><Settings className="w-5 h-5 text-primary-500"/> Settings &amp; Users</h2>
+            <h2 className="text-xl font-black mb-6 flex items-center gap-2"><Settings className="w-5 h-5 text-primary-500"/> Nastavitve in CMR operaterji</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 
               {/* Users */}
               <div className={`rounded-2xl p-5 border shadow-sm ${isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'}`}>
                 <div className="flex items-center gap-2 mb-5">
                   <div className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center"><Users className="w-4 h-4"/></div>
-                  <h3 className={`font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>Users</h3>
+                  <h3 className={`font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>CMR operaterji</h3>
                 </div>
-                <div className="flex gap-2 mb-4">
-                  <input id="uName" placeholder="Full Name" className="input-field flex-1 text-xs"/>
-                  <input id="uInit" placeholder="AB" maxLength={3} className="input-field w-14 text-center uppercase font-bold text-xs"/>
-                  <button onClick={() => {
-                    const ni = document.getElementById('uName') as HTMLInputElement;
-                    const ii = document.getElementById('uInit') as HTMLInputElement;
+                <CmrOperatorSetupForm onAdd={() => {
+                    const ni = document.getElementById('cmr-operator-name') as HTMLInputElement;
+                    const ii = document.getElementById('cmr-operator-initials') as HTMLInputElement;
                     if(ni.value && ii.value){const nu={id:Date.now().toString(),name:ni.value,initials:ii.value.toUpperCase(),nextCmr:1};setUsers(u=>[...u,nu]);setCurrentUser(nu);ni.value='';ii.value='';}
-                  }} className="bg-primary-600 hover:bg-primary-500 text-white px-3 rounded-lg font-bold text-xs transition">Add</button>
-                </div>
+                  }} />
                 <div className={`space-y-2 border-t pt-3 ${isDark ? 'border-slate-700' : 'border-gray-100'}`}>
                   {users.length === 0 && (
-                    <p className={`text-xs text-center py-3 ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>No users yet. Add one above.</p>
+                    <p className={`text-xs text-center py-3 ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>Še ni dodanega CMR operaterja. Vnesite ime in inicialke zgoraj.</p>
                   )}
                   {users.map(u => (
                     <div key={u.id}
@@ -1030,7 +1363,7 @@ export default function CmrWorkspace() {
                       onClick={() => {setCurrentUser(u);setFormData(p=>({...p,startCmr:u.nextCmr}));}}>
                       <div>
                         <p className="font-bold text-sm">{u.name}</p>
-                        <p className={`text-[10px] font-mono ${isDark && currentUser?.id!==u.id ? 'text-slate-400' : 'text-gray-500'}`}>Initials: {u.initials} | Next CMR: {u.nextCmr}</p>
+                        <p className={`text-[10px] font-mono ${isDark && currentUser?.id!==u.id ? 'text-slate-400' : 'text-gray-500'}`}>Inicialke: {u.initials} | Naslednji CMR: {u.nextCmr}</p>
                       </div>
                       <button onClick={e=>{e.stopPropagation();setUsers(prev=>prev.filter(x=>x.id!==u.id));if(currentUser?.id===u.id)setCurrentUser(null);}} className="text-gray-300 hover:text-red-500 transition"><Trash2 className="w-3.5 h-3.5"/></button>
                     </div>
@@ -1042,11 +1375,11 @@ export default function CmrWorkspace() {
               <div className={`rounded-2xl p-5 border shadow-sm ${isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'}`}>
                 <div className="flex items-center gap-2 mb-5">
                   <div className="w-9 h-9 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center"><FileText className="w-4 h-4"/></div>
-                  <h3 className={`font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>Branding</h3>
+                  <h3 className={`font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>Podoba podjetja</h3>
                 </div>
                 {(['logo','sign'] as const).map(key => (
                   <div key={key} className="mb-4">
-                    <label className="label-xs capitalize">{key === 'logo' ? 'Company Logo' : 'Signature'}</label>
+                    <label className="label-xs capitalize">{key === 'logo' ? 'Logotip podjetja' : 'Podpis'}</label>
                     {settings[key] ? (
                       <div className="relative inline-block">
                         <img src={settings[key]!} alt={key} className="h-16 border border-gray-200 rounded-lg object-contain bg-white p-1"/>
@@ -1055,7 +1388,7 @@ export default function CmrWorkspace() {
                     ) : (
                       <label className={`flex items-center gap-2 px-3 py-2 border-2 border-dashed rounded-lg cursor-pointer hover:border-primary-400 transition w-fit ${isDark ? 'border-slate-600' : 'border-gray-300'}`}>
                         <Upload className="w-4 h-4 text-gray-400"/>
-                        <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>Upload {key === 'logo' ? 'logo' : 'signature'} (PNG)</span>
+                        <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>{key === 'logo' ? 'Naloži logotip' : 'Naloži podpis'} (PNG)</span>
                         <input type="file" className="hidden" accept="image/png,image/jpeg" onChange={e=>handleImageUpload(key,e)}/>
                       </label>
                     )}
@@ -1068,7 +1401,24 @@ export default function CmrWorkspace() {
 
         {/* ═══ TAB: HISTORY ═══ */}
         {activeTab === 'history' && (
-          <div className={`flex-1 overflow-y-auto p-8 ${isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+          !isTenantArchiveReady ? (
+            <div className={`flex-1 overflow-y-auto p-4 sm:p-8 ${isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+              <div className="mx-auto mt-8 max-w-lg rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:mt-16 sm:p-8" role="status">
+                <ShieldAlert className="mx-auto mb-4 h-8 w-8 text-primary-600" aria-hidden="true" />
+                <h2 className="text-xl font-black">Prijava je potrebna</h2>
+                <p className={`mt-2 text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  Za ogled shranjenih CMR dokumentov se prijavite v svoje podjetje.
+                </p>
+                <a
+                  href={crossAppUrl('workspaces', '/auth')}
+                  className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-primary-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
+                >
+                  Prijava
+                </a>
+              </div>
+            </div>
+          ) : (
+          <div className={`flex-1 overflow-y-auto p-4 sm:p-8 ${isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
             <div className="max-w-6xl mx-auto">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                 <div>
@@ -1081,26 +1431,30 @@ export default function CmrWorkspace() {
                   <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Pregled in upravljanje z vsemi vašimi CMR dokumenti.</p>
                 </div>
                 
-                <div className="flex items-center gap-3">
+                <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center">
                   {selectedIds.length > 0 && (
                     <button 
                       onClick={downloadZip}
                       disabled={isZipping}
                       className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg shadow-indigo-500/20 transition disabled:opacity-50"
+                      aria-label={`Prenesi ZIP z ${selectedIds.length} izbranimi CMR dokumenti`}
+                      aria-busy={isZipping}
                     >
                       {isZipping ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"/> : <FileArchive className="w-4 h-4"/>}
                       Prenesi ZIP ({selectedIds.length})
                     </button>
                   )}
 
-                  <div className="relative">
+                  <div className="relative w-full sm:w-[300px]">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input 
+                    <input
+                      ref={historySearchRef}
                       type="text" 
                       placeholder="Išči po št., destinaciji, uporabniku..." 
+                      aria-label="Išči v zgodovini CMR"
                       value={historySearch}
                       onChange={e => setHistorySearch(e.target.value)}
-                      className={`pl-10 pr-4 py-2.5 rounded-xl text-xs font-medium border transition-all w-[300px] outline-none focus:ring-2 focus:ring-primary-500/50 ${
+                      className={`w-full pl-10 pr-4 py-2.5 rounded-xl text-xs font-medium border transition-all sm:w-[300px] outline-none focus:ring-2 focus:ring-primary-500/50 ${
                         isDark ? 'bg-slate-900 border-slate-800 text-white placeholder:text-slate-600' : 'bg-white border-gray-200 text-gray-900'
                       }`}
                     />
@@ -1109,12 +1463,14 @@ export default function CmrWorkspace() {
               </div>
 
               <div className={`rounded-2xl shadow-xl border overflow-hidden ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-gray-100'}`}>
-                <table className="w-full text-left text-xs">
+                <div className="overflow-x-auto" tabIndex={0} aria-label="Tabela zgodovine CMR">
+                <table className="w-full min-w-[720px] text-left text-xs">
                   <thead className={`uppercase font-bold tracking-wider ${isDark ? 'bg-slate-800/50 text-slate-400 border-b border-slate-800' : 'bg-gray-50 text-gray-500 border-b border-gray-100'}`}>
                     <tr>
                       <th className="p-4 w-10">
                         <input 
                           type="checkbox" 
+                          aria-label="Izberi vse prikazane CMR dokumente"
                           className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                           checked={selectedIds.length === filteredHistory.length && filteredHistory.length > 0}
                           onChange={(e) => {
@@ -1133,12 +1489,17 @@ export default function CmrWorkspace() {
                   </thead>
                   <tbody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-gray-50'}`}>
                     {filteredHistory.length === 0 ? (
-                      <tr><td colSpan={7} className={`p-16 text-center text-sm ${isDark ? 'text-slate-600' : 'text-gray-400'}`}>Ni ujemajočih zapisov.</td></tr>
+                      <tr><td colSpan={7} className={`p-8 text-center text-sm sm:p-16 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
+                        {history.length === 0 ? (
+                          <><strong className="block">Ni shranjenih CMR dokumentov.</strong><span className="mt-1 block">Ustvarite CMR in ga shranite v zgodovino.</span></>
+                        ) : 'Ni ujemajočih zapisov.'}
+                      </td></tr>
                     ) : filteredHistory.map((h,i) => (
                       <tr key={i} className={`group transition ${isDark ? 'hover:bg-slate-800/40' : 'hover:bg-gray-50/50'}`}>
                         <td className="p-4">
                           <input 
                             type="checkbox" 
+                            aria-label={`Izberi CMR dokument ${h.id}`}
                             className="rounded border-gray-300 dark:border-slate-700 bg-transparent text-primary-600 focus:ring-primary-500"
                             checked={selectedIds.includes(h.id)}
                             onChange={(e) => {
@@ -1161,24 +1522,23 @@ export default function CmrWorkspace() {
                              h.cargoType === 'frigo' ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' :
                              'bg-gray-100 text-gray-700 dark:bg-slate-800 dark:text-slate-400'
                            }`}>
-                             {h.cargoType ? CARGO_TYPE_LABELS[h.cargoType as CargoType] : 'General'}
+                             {CARGO_TYPES.find(cargo => cargo.type === h.cargoType)?.label ?? CARGO_TYPES[0].label}
                            </span>
                         </td>
                         <td className={`p-4 truncate max-w-[200px] font-medium ${isDark ? 'text-slate-400' : 'text-gray-600'}`}>{h.dest}</td>
                         <td className="p-4 text-right">
-                          <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="flex items-center justify-end gap-2 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                             <button 
-                              title="Download PDF"
-                              onClick={async()=>{
-                                const blob = await get(`cmr_pdf_${h.id}`);
-                                if(blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob as Blob);a.download=`CMR_${h.id}.pdf`;a.click();}
-                                else alert('PDF ni več na voljo v lokalni shrambi.');
-                            }} className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 transition shadow-sm">
+                              title="Prenesi PDF"
+                              aria-label={`Prenesi PDF za CMR ${h.id}`}
+                              onClick={() => downloadHistoryPdf(h.id)}
+                              className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 transition shadow-sm">
                               <Download className="w-3.5 h-3.5"/>
                             </button>
                             <button 
-                              title="Delete Record"
-                              onClick={() => openDeleteModal(h.id)}
+                              title="Izbriši zapis"
+                              aria-label={`Izbriši zapis CMR ${h.id}`}
+                              onClick={event => openDeleteModal(h.id, event.currentTarget)}
                               className="p-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 transition shadow-sm">
                               <Trash2 className="w-3.5 h-3.5"/>
                             </button>
@@ -1188,17 +1548,25 @@ export default function CmrWorkspace() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             </div>
 
             {/* Delete Confirmation Modal */}
             {showDeleteModal && (
               <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in text-center">
-                <div className={`w-full max-w-md rounded-3xl p-8 shadow-2xl scale-in ${isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`}>
+                <div
+                  ref={deleteDialogRef}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="cmr-delete-dialog-title"
+                  tabIndex={-1}
+                  className={`w-full max-w-md rounded-3xl p-8 shadow-2xl scale-in ${isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`}
+                >
                   <div className="w-16 h-16 rounded-2xl bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto mb-6 shadow-lg">
                     <ShieldAlert className="w-8 h-8" />
                   </div>
-                  <h3 className="text-xl font-black mb-2 uppercase">Varnostno potrjevanje</h3>
+                  <h3 id="cmr-delete-dialog-title" className="text-xl font-black mb-2 uppercase">Varnostno potrjevanje</h3>
                   <p className={`text-sm mb-6 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                     Ali ste prepričani, da želite dokončno izbrisati CMR dokument zapisa <b>#{deleteTargetId}</b>? Te akcije ni mogoče razveljaviti.
                   </p>
@@ -1206,7 +1574,10 @@ export default function CmrWorkspace() {
                   <div className="mb-6 bg-slate-100 dark:bg-slate-800 rounded-2xl p-4">
                     <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Prepišite varnostno kodo:</p>
                     <div className="text-3xl font-black tracking-[0.5em] text-primary-500 select-none mb-3 font-mono">{deleteCode}</div>
-                    <input 
+                    <label htmlFor="cmr-delete-code" className="sr-only">Vnesite varnostno kodo</label>
+                    <input
+                      ref={deleteInputRef}
+                      id="cmr-delete-code"
                       type="text" 
                       maxLength={6}
                       value={deleteInput}
@@ -1225,7 +1596,11 @@ export default function CmrWorkspace() {
                       Potrdi Brisanje
                     </button>
                     <button 
-                      onClick={() => setShowDeleteModal(false)}
+                      onClick={() => {
+                        setShowDeleteModal(false);
+                        setDeleteTargetId(null);
+                        window.requestAnimationFrame(() => deleteTriggerRef.current?.focus());
+                      }}
                       className={`w-full py-3 rounded-xl font-bold text-sm uppercase tracking-wider transition ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}
                     >
                       Prekliči
@@ -1235,6 +1610,7 @@ export default function CmrWorkspace() {
               </div>
             )}
           </div>
+          )
         )}
 
       </main>

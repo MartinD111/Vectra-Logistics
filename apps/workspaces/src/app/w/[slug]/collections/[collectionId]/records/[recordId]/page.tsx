@@ -115,7 +115,7 @@ export default function RecordDetailPage() {
           {canvasSaveError && (
             <p className="text-[11px] text-red-500 mb-2">Couldn&apos;t save your changes — try again.</p>
           )}
-          <LivePageCanvas config={config} onChange={setConfig} />
+          <LivePageCanvas key={`${collectionId}:${recordId}`} config={config} onChange={setConfig} />
         </div>
       </div>
     </div>
