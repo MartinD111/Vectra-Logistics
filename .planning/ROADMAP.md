@@ -128,6 +128,7 @@ Plans:
 **Requirements**: SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06, SHELL-07, SHELL-08, SHELL-09, SHELL-10
 **Depends on:** Phase 97.1
 **Plans:** 13/13 plans complete
+**Status:** Complete — 2026-10-13 (user-confirmed UAT; detailed UAT record remains partial)
 
 Plans:
 - [x] 97.2-01-PLAN.md — Backend: migration 092 (workspaces.kind + enabled_modules), workspaces domain, GET/POST /workspaces
