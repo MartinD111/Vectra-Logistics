@@ -25,8 +25,8 @@ Plan: 13 of 13
 **Status:** Phase complete — ready for verification
 **Current Phase:** 97.2
 **Next Priority:** global 94.1 — Production Safety Baseline (UAT), then 97.1–97.13 UI Redesign, then 98 — persona workspaces (UI-SPEC revision needed)
-**Last Activity:** 2026-10-12
-**Last Activity Description:** Phase 97.2 plan 13 closed: SHELL-01..10 ticked, UAT approved on quick glance (full checklist not run); next: gsd-verifier for the phase
+**Last Activity:** 2026-10-13
+**Last Activity Description:** Preserved the accumulated workspace state as a recoverable checkpoint; Phase 97.2 browser UAT remains pending.
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -59,7 +59,7 @@ Plan: 13 of 13
 - Quick assignment false success; inconsistent credit/overdue paths; tender/load atomicity and LTL duplicate events/relationships.
 - CMR browser data not company-scoped; personas/navigation not ready for dispatcher/logist/Delivery.
 - Financial atomicity/numbering, integration false successes and deployment durability/configuration.
-- Pre-existing dirty tree, staged021→087 migration rename and deleted87–92 documents remain user-owned. No application source/deletions were committed by this audit.
+- Existing workspace changes were preserved in checkpoint `246b1fb` on 2026-10-13, including the staged 021→087 migration rename and planning-document deletions. The checkpoint is intentionally broad and should be split into feature commits only when its individual areas are actively revisited.
 
 ## Session Continuity
 
@@ -70,6 +70,7 @@ Plan: 13 of 13
 
 | # | Description | Date | Directory |
 |---|---|---|---|
+| 261013-8rw | Preserve and organize the existing working tree | 2026-10-13 | [261013-8rw-safely-organize-the-existing-dirty-worki](./quick/261013-8rw-safely-organize-the-existing-dirty-worki/) |
 | 261008-bpf | Deep platform audit, GSD namespace reconciliation and production roadmap | 2026-10-08 | [261008-bpf-deep-platform-production-readiness-audit](./quick/261008-bpf-deep-platform-production-readiness-audit/) |
 | 261006-g0q | Compact project-page slash block picker | 2026-10-06 | [261006-g0q-compact-the-project-page-slash-block-pic](./quick/261006-g0q-compact-the-project-page-slash-block-pic/) |
 | 261006-gqh | Expose the existing Kanban board in the project-page slash command | 2026-10-06 | [261006-gqh-expose-the-existing-kanban-board-in-the-](./quick/261006-gqh-expose-the-existing-kanban-board-in-the-/) |
