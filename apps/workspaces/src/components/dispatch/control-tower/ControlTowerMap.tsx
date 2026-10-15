@@ -41,6 +41,7 @@ export function ControlTowerMap() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const mobilePanelTriggerRef = useRef<HTMLButtonElement | null>(null);
   const filters = useMemo(() => filtersFromUrl(searchParams), [searchParams]);
   const selectedLoadId = searchParams.get('load');
   const tower = useDispatchTower(filters, focused);
@@ -72,6 +73,10 @@ export function ControlTowerMap() {
     updateUrl(filters, null);
     requestAnimationFrame(() => triggerRef.current?.focus());
   };
+  const closeMobilePanel = () => {
+    setPanelOpen(false);
+    requestAnimationFrame(() => mobilePanelTriggerRef.current?.focus());
+  };
 
   const mapLoads = (tower.data?.loads ?? []).map((load) => ({
     id: load.id,
@@ -87,8 +92,9 @@ export function ControlTowerMap() {
     <div className="relative h-[calc(100dvh-9rem)] min-h-[560px] overflow-hidden rounded-vx-md border border-vx-line bg-vx-canvas">
       <div className="absolute inset-0"><LiveTrackingMap loads={mapLoads} stops={mapStops} selectedLoadId={selectedLoadId} onSelectLoad={(loadId) => select(loadId, document.body)} focusLocation={selectedLoad?.location.coordinates ?? null} className="h-full rounded-none border-0" /></div>
       <div className="absolute right-3 top-3 z-[1001] flex items-center gap-2 rounded-vx-md border border-vx-line bg-vx-surface p-2 shadow-vx-1"><span className="text-vx-label text-vx-ink-2">{tower.isFetching ? 'Refreshing…' : tower.isError ? 'Last refresh failed' : `Updated ${tower.data ? new Date(tower.data.generated_at).toLocaleTimeString() : '—'}`}</span><button type="button" aria-label="Refresh" onClick={() => tower.refresh()} className="rounded-vx-sm p-2 hover:bg-vx-surface-2"><RefreshCw size={16} className={tower.isFetching ? 'animate-spin' : ''} /></button></div>
+      {tower.isLoading && !tower.data ? <div role="status" className="absolute left-4 right-4 top-16 z-[1001] rounded-vx-md border border-vx-line bg-vx-surface p-3 text-vx-body text-vx-ink-2">Loading dispatch queue…</div> : null}
       {tower.isError ? <div role="alert" className="absolute left-4 right-4 top-16 z-[1001] rounded-vx-md border border-vx-risk-r-dot bg-vx-risk-r-bg p-3 text-vx-body text-vx-risk-r-fg">Control Tower data could not be refreshed. Retry or keep reviewing the clearly marked last-known data. <button type="button" onClick={() => tower.refresh()} className="font-semibold underline">Retry</button></div> : null}
-      {desktop ? <div className="absolute inset-y-0 left-0 z-[1000]">{desktopCollapsed ? <LiveLoadsPanel loads={[]} selectedLoadId={null} filters={{}} collapsed onSelect={select} onFiltersChange={() => undefined} onClearFilters={() => undefined} onToggle={() => setDesktopCollapsed(false)} /> : panel}</div> : <><button type="button" onClick={() => setPanelOpen(true)} className="absolute bottom-4 left-4 z-[1001] rounded-vx-md bg-vx-surface px-4 py-3 text-vx-body font-semibold shadow-vx-2">Live loads ({tower.data?.loads.length ?? 0})</button><VxSheet open={panelOpen} onClose={() => setPanelOpen(false)} title="Live loads" className="max-h-[72dvh]">{panel}</VxSheet></>}
+      {desktop ? <div className="absolute inset-y-0 left-0 z-[1000]">{desktopCollapsed ? <LiveLoadsPanel loads={[]} selectedLoadId={null} filters={{}} collapsed onSelect={select} onFiltersChange={() => undefined} onClearFilters={() => undefined} onToggle={() => setDesktopCollapsed(false)} /> : panel}</div> : <><button ref={mobilePanelTriggerRef} type="button" onClick={() => setPanelOpen(true)} className="absolute bottom-4 left-4 z-[1001] min-h-11 rounded-vx-md bg-vx-surface px-4 py-3 text-vx-body font-semibold shadow-vx-2">Live loads ({tower.data?.loads.length ?? 0})</button><VxSheet open={panelOpen} onClose={closeMobilePanel} title="Live loads" className="max-h-[72dvh]">{panel}</VxSheet></>}
       <LoadDetailDrawer load={selectedLoad} open={Boolean(selectedLoad)} stale={Boolean(tower.isError || selectedLoad?.location.freshness === 'stale')} onClose={close} onRefresh={() => tower.refresh()} onOpenConsolidation={() => router.push(`/w/${encodeURIComponent(routeParams.slug)}/dispatch`)} />
     </div>
   );
