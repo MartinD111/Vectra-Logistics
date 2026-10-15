@@ -21,6 +21,8 @@ export interface TelemetryRecord {
   tachograph_mode?: 'rest' | 'work' | 'drive' | 'available' | null;
   raw_payload?: string | null;
   trip_status?: string | null;
+  /** Only authenticated provider ingress may set verified_live. */
+  source_provenance?: 'verified_live' | 'demo' | 'unverified';
   created_at?: string | Date;
 }
 

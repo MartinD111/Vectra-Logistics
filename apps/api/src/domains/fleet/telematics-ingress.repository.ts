@@ -56,9 +56,9 @@ export async function insertTelemetryReadings(
   const values: any[] = [];
 
   records.forEach((record, idx) => {
-    const base = idx * 16;
+    const base = idx * 17;
     rowPlaceholders.push(
-      `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}, $${base + 13}, $${base + 14}, $${base + 15}, $${base + 16})`
+      `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}, $${base + 13}, $${base + 14}, $${base + 15}, $${base + 16}, $${base + 17})`
     );
 
     values.push(
@@ -81,7 +81,8 @@ export async function insertTelemetryReadings(
         ? record.raw_payload
         : record.raw_payload
         ? JSON.stringify(record.raw_payload)
-        : null
+        : null,
+      record.source_provenance === 'verified_live' ? 'verified_live' : 'unverified',
     );
   });
 
@@ -89,7 +90,7 @@ export async function insertTelemetryReadings(
     INSERT INTO vehicle_telemetry_readings (
       company_id, vehicle_id, device_imei, timestamp, lat, lng,
       speed_kmh, rpm, fuel_pct, fuel_rate_lh, odometer_km, engine_hours,
-      coolant_temp_c, is_idling, dtc_codes, raw_payload
+      coolant_temp_c, is_idling, dtc_codes, raw_payload, source_provenance
     )
     VALUES ${rowPlaceholders.join(', ')}
     RETURNING *

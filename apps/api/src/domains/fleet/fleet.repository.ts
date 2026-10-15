@@ -2,7 +2,7 @@ import { db } from '../../core/db';
 import {
   DispatchTodayRow, DispatchTowerActivityRow, DispatchTowerExceptionRow,
   DispatchTowerLtlSuggestionRow, DispatchTowerRelations, DispatchTowerStopRow,
-  DispatchTowerTelemetryRow, Driver, Vehicle,
+  DispatchTowerTelemetryRow, Driver, FleetOverviewVehicleRow, Vehicle,
 } from './fleet.types';
 import { CreateDriverDto } from './dto/create-driver.dto';
 import { UpdateDriverDto } from './dto/update-driver.dto';
@@ -10,6 +10,41 @@ import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 
 class FleetRepository {
+  /**
+   * Roster-first overview projection. The schema has no authoritative active
+   * vehicle-driver relation, so it intentionally returns no inferred driver.
+   */
+  async findFleetOverviewRows(companyId: string): Promise<FleetOverviewVehicleRow[]> {
+    const { rows } = await db.query<FleetOverviewVehicleRow>(
+      `SELECT v.*,
+              t.timestamp AS telemetry_timestamp,
+              t.source_provenance AS telemetry_provenance,
+              t.fuel_pct AS telemetry_fuel_pct,
+              t.odometer_km AS telemetry_odometer_km,
+              t.dtc_codes AS telemetry_dtc_codes,
+              m.status AS maintenance_status,
+              m.target_odometer_km AS maintenance_target_odometer_km
+       FROM vehicles v
+       LEFT JOIN LATERAL (
+         SELECT timestamp, source_provenance, fuel_pct, odometer_km, dtc_codes
+         FROM vehicle_telemetry_readings
+         WHERE company_id = $1 AND vehicle_id = v.id
+         ORDER BY timestamp DESC NULLS LAST, id DESC
+         LIMIT 1
+       ) t ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT status, target_odometer_km
+         FROM vehicle_maintenance_records
+         WHERE company_id = $1 AND vehicle_id = v.id
+         ORDER BY updated_at DESC, id DESC
+         LIMIT 1
+       ) m ON TRUE
+       WHERE v.company_id = $1
+       ORDER BY v.created_at DESC`,
+      [companyId],
+    );
+    return rows;
+  }
   /**
    * Returns active load rows plus their real linked shipment props. The
    * company predicate is applied to every collection and record join so a

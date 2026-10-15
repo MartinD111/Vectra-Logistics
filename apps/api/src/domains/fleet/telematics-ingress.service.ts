@@ -173,6 +173,7 @@ export class TelematicsIngressService {
           ...item.record,
           company_id: identity.tenantId,
           vehicle_id: item.vehicle.id,
+          source_provenance: 'verified_live',
         };
         const inserted = await insertTelemetryReadings(identity.tenantId, [enriched], client);
         await updateVehicleLiveState(item.vehicle.id, identity.tenantId, enriched, undefined, client);
