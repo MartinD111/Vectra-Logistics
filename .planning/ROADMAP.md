@@ -170,10 +170,10 @@ Plans:
 **Goal:** CRM seznam + statistike + filtri + drawer s semaforjem (Overview/Emails/Loads) + "Open full page" (`/clients/[id]`, nov zavihek); Excel import reuse. Backend: DSO, last_email_at, open_loads, risk_tier g/a/r, popravek emails stub-a, client loads endpoint.
 **Requirements**: TBD
 **Depends on:** Phase 97.2
-**Plans:** 0 plans
+**Plans:** 4/4 plans complete
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 97.5 to break down)
+- [x] TBD (run /gsd-plan-phase 97.5 to break down) (completed 2026-10-15)
 
 ### Phase 97.6: UI Redesign: Fleet vehicles and drivers (telematics merge, health) (INSERTED)
 

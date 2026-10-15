@@ -4,15 +4,15 @@ milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
 current_phase: 97.5
 current_plan: 1
-status: executing
-stopped_at: Phase 97.5 context gathered
-last_updated: "2026-10-15T16:47:12.051Z"
+status: ready_to_plan
+stopped_at: Phase 97.5 complete (4/4) — ready to discuss Phase 97.6
+last_updated: 2026-10-15T17:37:58.810Z
 last_activity: 2026-10-15
 progress:
   total_phases: 19
   completed_phases: 7
   total_plans: 52
-  completed_plans: 54
+  completed_plans: 55
   percent: 37
 ---
 
@@ -21,12 +21,12 @@ progress:
 ## Current Position
 
 Phase: 97.5 (ui-redesign-crm-clients-list-and-risk-drawer-dso-last-email-) — EXECUTING
-Plan: 1 of 3
-**Status:** Ready to execute
-**Current Phase:** 97.5
+Plan: 1 of 4
+**Status:** Ready to plan
+**Current Phase:** 97.6
 **Next Priority:** global 94.1 — Production Safety Baseline (UAT), then 97.1–97.13 UI Redesign, then 98 — persona workspaces (UI-SPEC revision needed)
 **Last Activity:** 2026-10-15
-**Last Activity Description:** Phase 97.5 planning complete — 4 plans ready
+**Last Activity Description:** Phase 97.5 execution started
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -40,7 +40,7 @@ Plan: 1 of 3
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** 1
+**Current Plan:** Not started
 
 ## Validation Baseline
 
@@ -70,6 +70,7 @@ Plan: 1 of 3
 
 | # | Description | Date | Directory |
 |---|---|---|---|
+| 261015-qj8 | Align primary action buttons throughout Workspaces with Vx accents | 2026-10-15 | [261015-qj8-align-primary-action-buttons-throughout-](./quick/261015-qj8-align-primary-action-buttons-throughout-/) |
 | 261013-8rw | Preserve and organize the existing working tree | 2026-10-13 | [261013-8rw-safely-organize-the-existing-dirty-worki](./quick/261013-8rw-safely-organize-the-existing-dirty-worki/) |
 | 261008-bpf | Deep platform audit, GSD namespace reconciliation and production roadmap | 2026-10-08 | [261008-bpf-deep-platform-production-readiness-audit](./quick/261008-bpf-deep-platform-production-readiness-audit/) |
 | 261006-g0q | Compact project-page slash block picker | 2026-10-06 | [261006-g0q-compact-the-project-page-slash-block-pic](./quick/261006-g0q-compact-the-project-page-slash-block-pic/) |
