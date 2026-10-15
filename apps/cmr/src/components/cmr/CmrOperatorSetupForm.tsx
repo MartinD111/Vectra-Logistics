@@ -27,7 +27,7 @@ export function CmrOperatorSetupForm({ onAdd }: CmrOperatorSetupFormProps) {
       <button
         type="button"
         onClick={onAdd}
-        className="bg-vx-accent hover:brightness-95 text-vx-accent-fg px-3 h-9 rounded-lg font-bold text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2 transition"
+        className="bg-primary-600 hover:bg-primary-500 text-white px-3 h-9 rounded-lg font-bold text-xs transition"
       >
         Dodaj
       </button>
