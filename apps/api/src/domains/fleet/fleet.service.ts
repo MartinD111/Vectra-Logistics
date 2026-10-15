@@ -2,6 +2,7 @@ import { AppError } from '../../core/errors/AppError';
 import { fleetRepository } from './fleet.repository';
 import {
   DispatchToday,
+  DispatchTower,
   DispatchTodayCapacity,
   DispatchTodayCreditBlockReason,
   DispatchTodayLoad,
@@ -22,6 +23,27 @@ class FleetService {
   async getDispatchToday(companyId: string): Promise<DispatchToday> {
     const rows = await fleetRepository.findDispatchTodayRows(companyId);
     return buildDispatchTodayWithCredit(companyId, rows);
+  }
+
+  async getDispatchTower(companyId: string): Promise<DispatchTower> {
+    const rows = await fleetRepository.findDispatchTodayRows(companyId);
+    const today = await buildDispatchTodayWithCredit(companyId, rows);
+    const props = new Map(rows.map((row) => [row.load_id, row.load_props]));
+    return {
+      generated_at: today.generated_at,
+      loads: today.loads.map((load) => {
+        const source = props.get(load.id) ?? {};
+        const lat = Number(source.lat ?? source.latitude);
+        const lng = Number(source.lng ?? source.longitude);
+        const location = Number.isFinite(lat) && Number.isFinite(lng)
+          ? { lat, lng, freshness: 'available' as const }
+          : null;
+        return { ...load, location, exception: load.status === 'exception', timeline: [
+          { at: load.created_at.toISOString(), label: 'Load created' },
+          { at: today.generated_at, label: load.lifecycle_status },
+        ] };
+      }),
+    };
   }
 
   // ── Drivers ──────────────────────────────────────────────────────────────

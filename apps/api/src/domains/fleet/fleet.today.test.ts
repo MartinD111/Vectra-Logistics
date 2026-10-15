@@ -144,4 +144,17 @@ describe('Dispatch Today', () => {
 
     await assert.rejects(fleetService.getDispatchToday('tenant-credit'), { status: 500 });
   });
+
+  test('builds a read-only tower projection with explicit missing locations', async () => {
+    mock.method(fleetRepository, 'findDispatchTodayRows', async () => [
+      row('located', { status: 'assigned', client: 'client-1', agreed_rate: 1, lat: 46.05, lng: 14.5 }),
+      row('unlocated', { status: 'draft', client: 'client-1', agreed_rate: 1 }),
+    ]);
+    mock.method(invoicingService, 'assertCreditOk', async () => ({} as Awaited<ReturnType<typeof invoicingService.assertCreditOk>>));
+    const tower = await fleetService.getDispatchTower('tenant-a');
+    assert.deepEqual(tower.loads.map((load) => load.location), [
+      { lat: 46.05, lng: 14.5, freshness: 'available' }, null,
+    ]);
+    assert.equal(tower.loads[0].credit.blocked, false);
+  });
 });

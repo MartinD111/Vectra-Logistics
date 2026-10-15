@@ -68,3 +68,11 @@ export interface DispatchTodayRow {
   has_active_exception: boolean;
   shipment_props: Record<string, unknown> | null;
 }
+
+export interface DispatchTowerLocation { lat: number; lng: number; freshness: 'available' | 'unavailable'; }
+export interface DispatchTowerLoad extends DispatchTodayLoad {
+  location: DispatchTowerLocation | null;
+  exception: boolean;
+  timeline: Array<{ at: string; label: string }>;
+}
+export interface DispatchTower { loads: DispatchTowerLoad[]; generated_at: string; }

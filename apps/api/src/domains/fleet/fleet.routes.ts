@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { authenticateToken, requireRole } from '../../core/auth/middleware';
 import {
-  getDispatchToday, getDrivers, getDriver, createDriver, updateDriver, deleteDriver,
+  getDispatchToday, getDispatchTower, getDrivers, getDriver, createDriver, updateDriver, deleteDriver,
   getVehicles, getVehicle, createVehicle, updateVehicle, deleteVehicle,
 } from './fleet.controller';
 import {
@@ -31,6 +31,7 @@ router.use(authenticateToken, requireRole(['carrier', 'admin', 'dispatcher', 'sh
 
 // Dispatch operations (Phase 64 & Phase 71)
 router.get('/dispatch/today', getDispatchToday);
+router.get('/dispatch/tower', getDispatchTower);
 router.post('/loads/:loadId/stops/reorder', reorderStopsHandler);
 router.post('/loads/:loadId/stops', addDispatchStopHandler);
 router.delete('/loads/:loadId/stops/:stopId', deleteDispatchStopHandler);
