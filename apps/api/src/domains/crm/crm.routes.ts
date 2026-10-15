@@ -11,7 +11,7 @@ import {
 const router = Router();
 router.use(authenticateToken);
 
-router.get('/clients', listClients);
+router.get('/clients', requireCapability('record.read'), listClients);
 router.post('/clients', requireCapability('record.write'), createClient);
 router.get('/clients/:id', requireCapability('record.read'), getClient);
 router.patch('/clients/:id', requireCapability('record.write'), updateClient);
