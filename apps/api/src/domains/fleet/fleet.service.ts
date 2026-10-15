@@ -3,6 +3,7 @@ import { fleetRepository } from './fleet.repository';
 import {
   DispatchToday,
   DispatchTodayCapacity,
+  DispatchTodayCreditBlockReason,
   DispatchTodayLoad,
   DispatchTodayRow,
   DispatchTodayStatus,
@@ -10,6 +11,8 @@ import {
   Vehicle,
 } from './fleet.types';
 import { deriveVolumeM3 } from '../ltl/capacity';
+import { assertLoadCredit } from './dispatch-credit.service';
+import type { CollectionRecordRow } from '../records/records.types';
 import { CreateDriverSchema, CreateDriverDto } from './dto/create-driver.dto';
 import { UpdateDriverSchema, UpdateDriverDto } from './dto/update-driver.dto';
 import { CreateVehicleSchema, CreateVehicleDto } from './dto/create-vehicle.dto';
@@ -18,7 +21,7 @@ import { UpdateVehicleSchema, UpdateVehicleDto } from './dto/update-vehicle.dto'
 class FleetService {
   async getDispatchToday(companyId: string): Promise<DispatchToday> {
     const rows = await fleetRepository.findDispatchTodayRows(companyId);
-    return buildDispatchToday(rows);
+    return buildDispatchTodayWithCredit(companyId, rows);
   }
 
   // ── Drivers ──────────────────────────────────────────────────────────────
@@ -133,6 +136,7 @@ export function buildDispatchToday(rows: DispatchTodayRow[]): DispatchToday {
         driver: typeof row.load_props.driver === 'string' ? row.load_props.driver : null,
         vehicle_plate: typeof row.load_props.vehicle_plate === 'string' ? row.load_props.vehicle_plate : null,
         capacity: { weight_kg: 0, pallets: 0, volume_m3: 0 },
+        credit: { blocked: false, reason: null },
         created_at: row.load_created_at,
       };
       loads.set(row.load_id, load);
@@ -144,6 +148,49 @@ export function buildDispatchToday(rows: DispatchTodayRow[]): DispatchToday {
   }
 
   return { summary, loads: [...loads.values()], generated_at: new Date().toISOString() };
+}
+
+const creditBlockReasons = new Set<DispatchTodayCreditBlockReason>([
+  'credit_limit_exceeded',
+  'credit_overdue',
+  'credit_data_unavailable',
+]);
+
+/**
+ * Reuses the assignment guard without changing its decision or persisting anything.
+ * Only the guard's documented 403 credit results are safe to surface as queue state.
+ */
+export async function buildDispatchTodayWithCredit(companyId: string, rows: DispatchTodayRow[]): Promise<DispatchToday> {
+  const today = buildDispatchToday(rows);
+  const rowsByLoad = new Map<string, DispatchTodayRow[]>();
+  for (const row of rows) {
+    const grouped = rowsByLoad.get(row.load_id) ?? [];
+    grouped.push(row);
+    rowsByLoad.set(row.load_id, grouped);
+  }
+
+  for (const load of today.loads) {
+    const loadRows = rowsByLoad.get(load.id) ?? [];
+    const primary = loadRows[0];
+    if (!primary) continue;
+    const extraShipments = loadRows
+      .filter((row) => row.shipment_props !== null)
+      .map((row) => ({ props: row.shipment_props! } as CollectionRecordRow));
+    try {
+      await assertLoadCredit(companyId, primary.load_props, { requireClient: true, extraShipments });
+    } catch (error: unknown) {
+      if (error instanceof AppError
+        && error.status === 403
+        && typeof error.code === 'string'
+        && creditBlockReasons.has(error.code as DispatchTodayCreditBlockReason)) {
+        load.credit = { blocked: true, reason: error.code as DispatchTodayCreditBlockReason };
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  return today;
 }
 
 function addShipmentCapacity(capacity: DispatchTodayCapacity, props: Record<string, unknown>): void {

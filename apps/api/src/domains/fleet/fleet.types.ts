@@ -31,6 +31,17 @@ export interface DispatchTodayCapacity {
   volume_m3: number;
 }
 
+/** Read-only projection of the existing assignment credit policy for Today. */
+export type DispatchTodayCreditBlockReason =
+  | 'credit_limit_exceeded'
+  | 'credit_overdue'
+  | 'credit_data_unavailable';
+
+export interface DispatchTodayCredit {
+  blocked: boolean;
+  reason: DispatchTodayCreditBlockReason | null;
+}
+
 export interface DispatchTodayLoad {
   id: string;
   load_number: string;
@@ -40,6 +51,7 @@ export interface DispatchTodayLoad {
   driver: string | null;
   vehicle_plate: string | null;
   capacity: DispatchTodayCapacity;
+  credit: DispatchTodayCredit;
   created_at: Date;
 }
 

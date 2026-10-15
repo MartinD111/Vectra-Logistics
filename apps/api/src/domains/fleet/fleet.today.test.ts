@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { db } from '../../core/db';
 import { fleetRepository } from './fleet.repository';
 import { buildDispatchToday, fleetService } from './fleet.service';
+import { invoicingService } from '../billing/invoicing.service';
+import { recordsRepository } from '../records/records.repository';
+import { AppError } from '../../core/errors/AppError';
 import type { DispatchTodayRow } from './fleet.types';
 
 afterEach(() => mock.restoreAll());
@@ -85,5 +88,60 @@ describe('Dispatch Today', () => {
 
     assert.equal(companyId, 'tenant-b');
     assert.equal(today.summary.open, 1);
+  });
+
+  test('projects the existing credit guard outcomes without writes or local balance decisions', async () => {
+    const writes = mock.method(recordsRepository, 'updateRecord', async () => {
+      throw new Error('Today credit projection must not write records');
+    });
+    const guard = mock.method(invoicingService, 'assertCreditOk', async (clientId: string) => {
+      if (clientId === 'overdue') {
+        throw new AppError(403, 'Assignment blocked because the client has overdue invoices.', 'credit_overdue');
+      }
+      if (clientId === 'unavailable') {
+        throw new AppError(403, 'Assignment blocked because client credit data could not be verified.', 'credit_data_unavailable');
+      }
+      if (clientId === 'limit') {
+        throw new AppError(403, 'Assignment blocked because the client credit limit would be exceeded.', 'credit_limit_exceeded');
+      }
+      return {} as Awaited<ReturnType<typeof invoicingService.assertCreditOk>>;
+    });
+    mock.method(fleetRepository, 'findDispatchTodayRows', async () => [
+      row('overdue-load', { status: 'draft', client: 'overdue', agreed_rate: 10 }),
+      row('unavailable-load', { status: 'assigned', client: 'unavailable', agreed_rate: 20 }),
+      row('limit-load', { status: 'in_transit', client: 'limit', agreed_rate: 30 }),
+      row('allowed-load', { status: 'draft', client: 'allowed', agreed_rate: 40 }),
+      row('missing-client', { status: 'draft', agreed_rate: 50 }),
+      row('closed-load', { status: 'completed', client: 'allowed', agreed_rate: 60 }),
+    ]);
+
+    const today = await fleetService.getDispatchToday('tenant-credit');
+
+    assert.deepEqual(today.summary, { open: 3, assigned: 1, transit: 1, exception: 0, total: 5 });
+    assert.deepEqual(today.loads.map((load) => [load.id, load.credit]), [
+      ['overdue-load', { blocked: true, reason: 'credit_overdue' }],
+      ['unavailable-load', { blocked: true, reason: 'credit_data_unavailable' }],
+      ['limit-load', { blocked: true, reason: 'credit_limit_exceeded' }],
+      ['allowed-load', { blocked: false, reason: null }],
+      ['missing-client', { blocked: true, reason: 'credit_data_unavailable' }],
+    ]);
+    assert.deepEqual(guard.mock.calls.map((call) => call.arguments.slice(0, 3)), [
+      ['overdue', 'tenant-credit', 10],
+      ['unavailable', 'tenant-credit', 20],
+      ['limit', 'tenant-credit', 30],
+      ['allowed', 'tenant-credit', 40],
+    ]);
+    assert.equal(writes.mock.calls.length, 0);
+  });
+
+  test('rethrows unexpected credit-policy failures instead of reporting a safe queue row', async () => {
+    mock.method(fleetRepository, 'findDispatchTodayRows', async () => [
+      row('load-1', { status: 'draft', client: 'client-1', agreed_rate: 10 }),
+    ]);
+    mock.method(invoicingService, 'assertCreditOk', async () => {
+      throw new AppError(500, 'Billing service failed');
+    });
+
+    await assert.rejects(fleetService.getDispatchToday('tenant-credit'), { status: 500 });
   });
 });

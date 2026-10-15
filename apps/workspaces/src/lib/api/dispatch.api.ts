@@ -79,6 +79,15 @@ export interface DispatchOutboxEvent {
 }
 
 export type DispatchTodayStatus = 'open' | 'assigned' | 'transit' | 'exception';
+export type DispatchTodayCreditBlockReason =
+  | 'credit_limit_exceeded'
+  | 'credit_overdue'
+  | 'credit_data_unavailable';
+
+export interface DispatchTodayCredit {
+  blocked: boolean;
+  reason: DispatchTodayCreditBlockReason | null;
+}
 
 export interface DispatchTodayLoad {
   id: string;
@@ -89,6 +98,7 @@ export interface DispatchTodayLoad {
   driver: string | null;
   vehicle_plate: string | null;
   capacity: { weight_kg: number; pallets: number; volume_m3: number };
+  credit: DispatchTodayCredit;
   created_at: string;
 }
 
