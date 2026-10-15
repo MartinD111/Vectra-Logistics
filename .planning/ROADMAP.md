@@ -180,10 +180,20 @@ Plans:
 **Goal:** My Fleet: Vehicles (fuel/health/DTC/service) in Drivers (drive time, score) iz merge `/fleet/vehicles` + telematike; izpeljan health %.
 **Requirements**: TBD
 **Depends on:** Phase 97.2
-**Plans:** 0 plans
+**Plans:** 3 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 97.6 to break down)
+**Wave 1**
+
+- [ ] 97.6-01-PLAN.md — Authoritative tenant-scoped persisted Fleet Overview and deterministic vehicle health
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 97.6-02-PLAN.md — Typed Workspaces overview query, refresh, and truthful data-state presentation model
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 97.6-03-PLAN.md — Responsive Vehicles/Drivers surface, scoped detail/add integration, and browser UAT
 
 ### Phase 97.7: UI Redesign: Settings (General, Modules, Team invites and roles, Integrations) (INSERTED)
 
