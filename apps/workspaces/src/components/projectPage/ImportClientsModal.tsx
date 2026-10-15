@@ -9,7 +9,7 @@ import { useRef, useState } from 'react';
 import * as xlsx from 'xlsx';
 import { X, Download, UploadCloud, CheckCircle2 } from 'lucide-react';
 import { useImportClients } from '@/lib/hooks/useCrm';
-import type { ImportClientsResult } from '@/lib/api/crm.api';
+import type { ImportClientRow, ImportClientsResult } from '@/lib/api/crm.api';
 
 const TEMPLATE_COLUMNS = [
   'name',
@@ -123,7 +123,7 @@ export function ImportClientsModal({ open, onClose }: ImportClientsModalProps) {
   };
 
   const confirmImport = () => {
-    const payload = rows.filter((row) => !row.error).map(({ values }) => {
+    const payload: ImportClientRow[] = rows.filter((row) => !row.error).map(({ row, values }) => {
       const { responsible_employee, credit_limit, default_rate_eur, ...rest } = values;
       const mapped: Record<string, unknown> = {
         ...rest,
@@ -135,7 +135,7 @@ export function ImportClientsModal({ open, onClose }: ImportClientsModalProps) {
       if (default_rate_eur !== undefined && default_rate_eur !== '' && default_rate_eur !== null) {
         mapped.default_rate_eur = Number(default_rate_eur);
       }
-      return mapped;
+      return { source_row: row, values: mapped };
     });
 
     importClients.mutate(payload, {

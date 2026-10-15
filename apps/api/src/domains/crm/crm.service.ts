@@ -7,7 +7,7 @@ import { computeCreditRiskDetail } from '../kpi/evaluators/creditRisk.evaluator'
 import { outlookRepository } from '../outlook/outlook.repository';
 import { CREDIT_ACTIVE_STATUSES, relationIds } from '../fleet/dispatch-credit.service';
 import {
-  ClientRecord, ResolvedClientProjectView, ClientPageRecord, ClientTimelineEntry, ImportClientsResult,
+  ClientRecord, ResolvedClientProjectView, ClientPageRecord, ClientTimelineEntry, ImportClientsResult, ImportClientRow,
   ImportRowResult, ClientDashboardProjection, ClientEmailsProjection, ClientLoadsProjection,
   ClientRiskDisplay, ClientLoadProjection,
 } from './crm.types';
@@ -212,12 +212,23 @@ class CrmService {
   // ── Bulk Excel Import (IMP-02/IMP-03/IMP-04, D-03: per-row commit, no batch-wide rollback) ──
   async importClients(companyId: string, body: unknown): Promise<ImportClientsResult> {
     if (!Array.isArray(body)) throw new AppError(400, 'Import payload must be an array of rows');
+    const rows = body.map((entry): ImportClientRow => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        throw new AppError(400, 'Each import row must include a source_row and values');
+      }
+      const { source_row, values } = entry as Record<string, unknown>;
+      if (!Number.isInteger(source_row) || (source_row as number) <= 0) {
+        throw new AppError(400, 'Each import row source_row must be a positive integer');
+      }
+      if (!values || typeof values !== 'object' || Array.isArray(values)) {
+        throw new AppError(400, 'Each import row values must be an object');
+      }
+      return { source_row: source_row as number, values: values as Record<string, unknown> };
+    });
 
     const results: ImportRowResult[] = [];
 
-    for (let i = 0; i < body.length; i++) {
-      const row = i + 1;
-      const raw = body[i] as Record<string, unknown>;
+    for (const { source_row: row, values: raw } of rows) {
 
       let responsibleEmployeeId: string | null = null;
       const rawEmail = raw.responsible_employee_email;

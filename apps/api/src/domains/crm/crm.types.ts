@@ -73,6 +73,12 @@ export interface ImportRowResult {
   reason?: string;
 }
 
+/** One accepted spreadsheet row, retaining its physical worksheet position. */
+export interface ImportClientRow {
+  source_row: number;
+  values: Record<string, unknown>;
+}
+
 /** Aggregate result of a bulk Excel import batch. */
 export interface ImportClientsResult {
   created: number;

@@ -64,6 +64,8 @@ test('canonical CRM routes, compatibility bridge, and import outcomes are explic
   assert.match(legacyList, /router\.replace/);
   assert.match(legacyDetail, /router\.replace/);
   assert.match(api, /'created' \| 'skipped' \| 'failed'/);
+  assert.match(api, /source_row: number/);
+  assert.match(importModal, /source_row: row/);
   assert.match(importModal, /missing required column/);
   assert.match(importModal, /skipped \(duplicate\)/);
 });

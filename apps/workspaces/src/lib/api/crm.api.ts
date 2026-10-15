@@ -141,6 +141,12 @@ export interface ImportRowResult {
   reason?: string;
 }
 
+/** Retains the source worksheet row after invalid preview rows are omitted. */
+export interface ImportClientRow {
+  source_row: number;
+  values: Record<string, unknown>;
+}
+
 export interface ImportClientsResult {
   created: number;
   skipped: number;
@@ -157,7 +163,7 @@ export const crmApi = {
     apiFetch<{ client: CrmClient }>(`${BASE}/clients`, 'POST', data).then((r) => r.client),
   updateClient: (id: string, data: Partial<CreateClientInput>) =>
     apiFetch<{ client: CrmClient }>(`${BASE}/clients/${id}`, 'PATCH', data).then((r) => r.client),
-  importClients: (rows: Record<string, unknown>[]) =>
+  importClients: (rows: ImportClientRow[]) =>
     apiFetch<ImportClientsResult>(`${BASE}/clients/import`, 'POST', rows),
 
   listClientProjectLinks: (clientId: string) =>

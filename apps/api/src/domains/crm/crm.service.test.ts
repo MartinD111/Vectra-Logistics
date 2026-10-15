@@ -130,16 +130,43 @@ test('import skips an existing tenant VAT without overwriting it and continues w
   const create = mock.method(crmRepository, 'createClient', async (_companyId: string, input: any) => client({ id: 'new-client', ...input }) as any);
 
   const result = await crmService.importClients('company-1', [
-    { name: 'Existing', country: 'SI', vat_id: 'SI123' },
-    { name: 'New', country: 'AT' },
-    { name: '', country: 'SI' },
+    { source_row: 2, values: { name: 'Existing', country: 'SI', vat_id: 'SI123' } },
+    { source_row: 3, values: { name: 'New', country: 'AT' } },
+    { source_row: 4, values: { name: '', country: 'SI' } },
   ]);
 
   assert.equal(result.created, 1);
   assert.equal(result.skipped, 1);
   assert.equal(result.failed, 1);
   assert.equal(result.results[0].status, 'skipped');
+  assert.equal(result.results[0].row, 2);
   assert.match(result.results[0].reason ?? '', /already exists/);
   assert.equal(create.mock.calls.length, 1);
   assert.equal(create.mock.calls[0].arguments[1].name, 'New');
+});
+
+test('import retains worksheet rows after preview filters earlier invalid rows', async () => {
+  mock.method(crmRepository, 'findClientByVatId', async () => client({ vat_id: 'SI123' }) as any);
+  const create = mock.method(crmRepository, 'createClient', async (_companyId: string, input: any) => client({ ...input }) as any);
+
+  const result = await crmService.importClients('company-1', [
+    { source_row: 4, values: { name: 'Created', country: 'AT' } },
+    { source_row: 5, values: { name: 'Duplicate', country: 'SI', vat_id: 'SI123' } },
+  ]);
+
+  assert.deepEqual(result.results.map((entry) => [entry.row, entry.status]), [[4, 'created'], [5, 'skipped']]);
+  assert.equal(create.mock.calls.length, 1);
+});
+
+test('import rejects malformed worksheet row envelopes before attempting creates', async () => {
+  const create = mock.method(crmRepository, 'createClient', async () => client() as any);
+  await assert.rejects(
+    crmService.importClients('company-1', [{ source_row: 0, values: { name: 'No row', country: 'SI' } }]),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+  await assert.rejects(
+    crmService.importClients('company-1', [{ values: { name: 'Missing row', country: 'SI' } }]),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
+  );
+  assert.equal(create.mock.calls.length, 0);
 });

@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import {
   crmApi, type CrmClient, type CreateClientInput, type ClientProjectLink, type LinkProjectInput, type ClientDashboardProjection,
-  type UpdateClientPageInput, type ImportClientsResult,
+  type UpdateClientPageInput, type ImportClientsResult, type ImportClientRow,
 } from '@/lib/api/crm.api';
 
 const qk = {
@@ -76,7 +76,7 @@ export function useCreateClient() {
 export function useImportClients() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (rows: Record<string, unknown>[]) => crmApi.importClients(rows),
+    mutationFn: (rows: ImportClientRow[]) => crmApi.importClients(rows),
     onSuccess: () => invalidateClientViews(qc),
   });
 }
