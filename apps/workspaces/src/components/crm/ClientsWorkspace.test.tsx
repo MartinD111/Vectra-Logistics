@@ -42,3 +42,22 @@ test('typed CRM transport preserves authoritative read projections and cache ref
   assert.match(hooks, /useClientLoads/);
   assert.match(hooks, /invalidateClientViews/);
 });
+
+test('canonical CRM routes, compatibility bridge, and import outcomes are explicit', () => {
+  const drawer = read('ClientRiskDrawer.tsx');
+  const api = read('../../lib/api/crm.api.ts');
+  const importModal = read('../projectPage/ImportClientsModal.tsx');
+  const legacyList = read('../../app/w/[slug]/records/page.tsx');
+  const legacyDetail = read('../../app/w/[slug]/records/[clientId]/page.tsx');
+  const canonicalList = read('../../app/w/[slug]/clients/page.tsx');
+  const canonicalDetail = read('../../app/w/[slug]/clients/[clientId]/page.tsx');
+  assert.match(drawer, /\/w\/\$\{encodeURIComponent\(slug\)\}\/clients/);
+  assert.match(drawer, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(canonicalList, /ClientsWorkspace/);
+  assert.match(canonicalDetail, /useClientDashboard/);
+  assert.match(legacyList, /router\.replace/);
+  assert.match(legacyDetail, /router\.replace/);
+  assert.match(api, /'created' \| 'skipped' \| 'failed'/);
+  assert.match(importModal, /missing required column/);
+  assert.match(importModal, /skipped \(duplicate\)/);
+});

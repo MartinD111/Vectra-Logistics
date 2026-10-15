@@ -67,7 +67,8 @@ export interface ClientTimelineEntry {
 /** Per-row outcome of a bulk Excel import batch (Phase 4, IMP-02/IMP-03). */
 export interface ImportRowResult {
   row: number;
-  status: 'created' | 'failed';
+  /** A duplicate is deliberately skipped; imports never update existing clients. */
+  status: 'created' | 'skipped' | 'failed';
   client?: ClientRecord;
   reason?: string;
 }
@@ -75,6 +76,7 @@ export interface ImportRowResult {
 /** Aggregate result of a bulk Excel import batch. */
 export interface ImportClientsResult {
   created: number;
+  skipped: number;
   failed: number;
   results: ImportRowResult[];
 }

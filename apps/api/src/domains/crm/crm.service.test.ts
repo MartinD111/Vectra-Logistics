@@ -124,3 +124,22 @@ test('dashboard maps a low-utilisation client green and malformed credit facts u
   mock.method(kpiRepository, 'countOverdueInvoices', async () => 0);
   assert.equal((await crmService.getClientDashboard('client-1', 'company-1')).risk.tier, 'unavailable');
 });
+
+test('import skips an existing tenant VAT without overwriting it and continues with valid rows', async () => {
+  mock.method(crmRepository, 'findClientByVatId', async () => client({ id: 'existing-client', vat_id: 'SI123' }) as any);
+  const create = mock.method(crmRepository, 'createClient', async (_companyId: string, input: any) => client({ id: 'new-client', ...input }) as any);
+
+  const result = await crmService.importClients('company-1', [
+    { name: 'Existing', country: 'SI', vat_id: 'SI123' },
+    { name: 'New', country: 'AT' },
+    { name: '', country: 'SI' },
+  ]);
+
+  assert.equal(result.created, 1);
+  assert.equal(result.skipped, 1);
+  assert.equal(result.failed, 1);
+  assert.equal(result.results[0].status, 'skipped');
+  assert.match(result.results[0].reason ?? '', /already exists/);
+  assert.equal(create.mock.calls.length, 1);
+  assert.equal(create.mock.calls[0].arguments[1].name, 'New');
+});

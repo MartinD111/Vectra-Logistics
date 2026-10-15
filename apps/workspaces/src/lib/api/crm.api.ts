@@ -136,13 +136,14 @@ export interface ClientLoadsProjection {
 
 export interface ImportRowResult {
   row: number;
-  status: 'created' | 'failed';
+  status: 'created' | 'skipped' | 'failed';
   client?: CrmClient;
   reason?: string;
 }
 
 export interface ImportClientsResult {
   created: number;
+  skipped: number;
   failed: number;
   results: ImportRowResult[];
 }

@@ -235,7 +235,7 @@ class CrmService {
       if (typeof rawVatId === 'string' && rawVatId.trim() !== '') {
         const existing = await crmRepository.findClientByVatId(rawVatId, companyId);
         if (existing) {
-          results.push({ row, status: 'failed', reason: 'Client with this VAT ID already exists' });
+          results.push({ row, status: 'skipped', reason: 'Client with this VAT ID already exists' });
           continue;
         }
       }
@@ -266,6 +266,7 @@ class CrmService {
 
     return {
       created: results.filter((r) => r.status === 'created').length,
+      skipped: results.filter((r) => r.status === 'skipped').length,
       failed: results.filter((r) => r.status === 'failed').length,
       results,
     };

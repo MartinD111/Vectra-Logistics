@@ -5,6 +5,8 @@
 // same numbers the backend uses to 403 an over-limit assignment.
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { Loader2, Building2, Plus, AlertTriangle, Truck } from 'lucide-react';
 import type { CrmClientsBlock as CrmClientsBlockType } from '@/lib/projectPage/blocks';
 import { useClients, useCreateClient } from '@/lib/hooks/useCrm';
@@ -38,6 +40,7 @@ function CreditBar({ client }: { client: CrmClient }) {
 }
 
 export function CrmClientsView({ block }: { block: CrmClientsBlockType }) {
+  const params = useParams<{ slug?: string }>();
   const { data: clients, isLoading } = useClients();
   const create = useCreateClient();
   const [showForm, setShowForm] = useState(false);
@@ -70,6 +73,7 @@ export function CrmClientsView({ block }: { block: CrmClientsBlockType }) {
           )}
         </h3>
         <div className="flex items-center gap-2">
+          {params.slug && <Link href={`/w/${encodeURIComponent(params.slug)}/clients`} className="text-xs font-semibold text-primary-600 hover:underline">Open CRM</Link>}
           <button onClick={() => { setSelectedClientForAssign(''); setShowAssignModal(true); }}
             className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:underline">
             <Truck className="w-3.5 h-3.5" /> Assign Load
