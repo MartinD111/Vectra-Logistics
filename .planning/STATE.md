@@ -5,8 +5,8 @@ milestone_name: Automated Load Tendering Waterfall
 current_phase: 97.3
 current_plan: Not started
 status: planning
-stopped_at: Phase 97.4 context gathered
-last_updated: "2026-10-15T06:22:40.754Z"
+stopped_at: Phase 97.4 UI-SPEC approved
+last_updated: "2026-10-15T06:23:29.275Z"
 last_activity: 2026-10-13
 progress:
   total_phases: 19
@@ -63,8 +63,8 @@ Plan: 0 of 0
 
 ## Session Continuity
 
-**Stopped At:** Phase 97.4 context gathered
-**Resume File:** .planning/phases/97.4-ui-redesign-control-tower-map-live-loads-load-detail-credit-/97.4-CONTEXT.md
+**Stopped At:** Phase 97.4 UI-SPEC approved
+**Resume File:** .planning/phases/97.4-ui-redesign-control-tower-map-live-loads-load-detail-credit-/97.4-UI-SPEC.md
 
 ### Quick Tasks Completed
 
