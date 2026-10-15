@@ -713,7 +713,7 @@ export default function CmrWorkspace() {
           <p className="max-w-md text-sm text-slate-700 dark:text-slate-200">
             Arhiva CMR podjetja ni varno dostopna. Osvežite stran in poskusite znova.
           </p>
-          <button onClick={() => window.location.reload()} className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-bold text-white">
+          <button onClick={() => window.location.reload()} className="rounded-lg bg-vx-accent px-4 py-2 text-sm font-bold text-vx-accent-fg hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2">
             Poskusi znova
           </button>
         </div>
@@ -739,11 +739,11 @@ export default function CmrWorkspace() {
   function Accordion({ title, index, icon, children }: { title: string, index: number, icon: any, children: any }) {
     const isOpen = activeStep === index;
     return (
-      <div className={`mb-3 transition-all duration-300 ${isOpen ? 'ring-2 ring-primary-500/20' : ''} rounded-2xl overflow-hidden bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800`}>
-        <button onClick={() => setActiveStep(isOpen ? -1 : index)} className={`w-full px-4 py-3 flex items-center justify-between transition-colors ${isOpen ? 'bg-primary-50/50 dark:bg-primary-900/10' : 'hover:bg-gray-50 dark:hover:bg-slate-800/50'}`}>
+      <div className={`mb-3 transition-all duration-300 ${isOpen ? 'ring-2 ring-vx-accent-soft' : ''} rounded-2xl overflow-hidden bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800`}>
+        <button onClick={() => setActiveStep(isOpen ? -1 : index)} className={`w-full px-4 py-3 flex items-center justify-between transition-colors ${isOpen ? 'bg-vx-accent-soft' : 'hover:bg-gray-50 dark:hover:bg-slate-800/50'}`}>
           <div className="flex items-center gap-3">
-            <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${isOpen ? 'bg-primary-600 text-white' : 'bg-gray-100 dark:bg-slate-800 text-gray-500'}`}>{icon}</div>
-            <span className={`text-xs font-bold uppercase tracking-tight ${isOpen ? 'text-primary-700 dark:text-primary-400' : 'text-gray-600 dark:text-gray-400'}`}>{title}</span>
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${isOpen ? 'bg-vx-accent text-vx-accent-fg' : 'bg-gray-100 dark:bg-slate-800 text-gray-500'}`}>{icon}</div>
+            <span className={`text-xs font-bold uppercase tracking-tight ${isOpen ? 'text-vx-accent' : 'text-gray-600 dark:text-gray-400'}`}>{title}</span>
           </div>
           <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`}/>
         </button>
@@ -810,14 +810,14 @@ export default function CmrWorkspace() {
                   <button
                     key={c.type}
                     onClick={() => { setCargoType(c.type); setCargoDropOpen(false); }}
-                    className={`w-full flex items-start gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-slate-700 transition text-left ${cargoType === c.type ? 'bg-primary-50 dark:bg-primary-900/20' : ''}`}
+                    className={`w-full flex items-start gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-slate-700 transition text-left ${cargoType === c.type ? 'bg-vx-accent-soft' : ''}`}
                   >
                     <span className={`mt-0.5 ${c.color}`}>{c.icon}</span>
                     <div>
                       <div className="text-xs font-bold text-gray-800 dark:text-gray-100">{c.label}</div>
                       <div className="text-[10px] text-gray-500 dark:text-gray-400">{c.desc}</div>
                     </div>
-                    {cargoType === c.type && <Check className="w-3.5 h-3.5 text-primary-500 ml-auto mt-0.5 shrink-0"/>}
+                    {cargoType === c.type && <Check className="w-3.5 h-3.5 text-vx-accent ml-auto mt-0.5 shrink-0"/>}
                   </button>
                 ))}
               </div>
@@ -830,7 +830,7 @@ export default function CmrWorkspace() {
           <nav className="flex items-center gap-0.5">
             {([['production','Izdelava',<FileText className="w-3.5 h-3.5"/>],['templates','Predloge',<Copy className="w-3.5 h-3.5"/>],['settings','Nastavitve',<Settings className="w-3.5 h-3.5"/>],['history','Zgodovina',<HistoryIcon className="w-3.5 h-3.5"/>]] as const).map(([tab, label, icon]) => (
               <button key={tab} onClick={() => setActiveTab(tab as any)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${activeTab === tab ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800'}`}>
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${activeTab === tab ? 'bg-vx-accent-soft text-vx-accent' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800'}`}>
                 {icon} {label}
               </button>
             ))}
@@ -869,7 +869,7 @@ export default function CmrWorkspace() {
                 {isTenantArchiveReady && batchJobs.length > 0 && (
                   <div className="mb-4 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 p-3 rounded-xl">
                     <p className="text-xs font-bold text-primary-700 mb-1">Serija pripravljena: {batchJobs.length} CMR-jev</p>
-                    <button onClick={handleBatchGenerate} className="w-full bg-primary-600 text-white text-[10px] font-bold py-1.5 rounded-lg hover:bg-primary-500 transition">
+                    <button onClick={handleBatchGenerate} className="w-full bg-vx-accent text-vx-accent-fg text-[10px] font-bold py-1.5 rounded-lg hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2 transition">
                       Ustvari vse zdaj
                     </button>
                     <button onClick={() => setBatchJobs([])} className="w-full mt-1 text-[9px] text-gray-400 hover:text-red-500 underline transition">
@@ -894,7 +894,7 @@ export default function CmrWorkspace() {
                   <div className="space-y-3">
                     <div><label className="label-xs">Pošiljatelj (Sender)</label><textarea rows={3} value={formData.sender} onChange={e=>setFormData(p=>({...p,sender:e.target.value}))} className="input-field shadow-inner"/></div>
                     <div><label className="label-xs">Prejemnik (Consignee)</label><textarea rows={3} value={formData.consignee} onChange={e=>setFormData(p=>({...p,consignee:e.target.value}))} className="input-field shadow-inner"/></div>
-                    <button onClick={() => setActiveStep(1)} className="w-full bg-primary-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-primary-500 transition">Naslednji korak</button>
+                    <button onClick={() => setActiveStep(1)} className="w-full bg-vx-accent text-vx-accent-fg py-2 rounded-lg text-xs font-bold hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2 transition">Naslednji korak</button>
                   </div>
                 </Accordion>
 
@@ -905,7 +905,7 @@ export default function CmrWorkspace() {
                     <div><label className="label-xs">Naklad (Place of Loading)</label><input value={formData.loading} onChange={e=>setFormData(p=>({...p,loading:e.target.value}))} className="input-field"/></div>
                     <div><label className="label-xs">Tablica vozila (Plate)</label><input value={formData.plate} onChange={e=>setFormData(p=>({...p,plate:e.target.value}))} placeholder="npr. LJ-123-ABC" className="input-field font-bold uppercase"/></div>
                     <div><label className="label-xs">Prevoznik (Carrier)</label><textarea rows={2} value={formData.carrier} onChange={e=>setFormData(p=>({...p,carrier:e.target.value}))} className="input-field"/></div>
-                    <button onClick={() => setActiveStep(2)} className="w-full bg-primary-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-primary-500 transition">Naslednji korak</button>
+                    <button onClick={() => setActiveStep(2)} className="w-full bg-vx-accent text-vx-accent-fg py-2 rounded-lg text-xs font-bold hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2 transition">Naslednji korak</button>
                   </div>
                 </Accordion>
 
@@ -942,7 +942,7 @@ export default function CmrWorkspace() {
                       placeholder="Posebna navodila, rampe..."
                       className="input-field shadow-inner border-orange-200"/>
                   </div>
-                  <button onClick={() => setActiveStep(3)} className="w-full mt-3 bg-primary-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-primary-500 transition">Naslednji korak</button>
+                  <button onClick={() => setActiveStep(3)} className="w-full mt-3 bg-vx-accent text-vx-accent-fg py-2 rounded-lg text-xs font-bold hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2 transition">Naslednji korak</button>
                 </Accordion>
 
                 {/* Step 4: GOODS */}
@@ -953,7 +953,7 @@ export default function CmrWorkspace() {
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-bold text-gray-700 dark:text-gray-200">Uvoz iz Excela (vsi podatki)</p>
                       </div>
-                      <label className="bg-primary-600 hover:bg-primary-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition shrink-0">
+                      <label className="bg-vx-accent hover:brightness-95 text-vx-accent-fg px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition shrink-0">
                         Uvoz .xlsx <input type="file" className="hidden" accept=".xlsx,.xls" onChange={handleExcelImport}/>
                       </label>
                     </div>
@@ -1020,7 +1020,7 @@ export default function CmrWorkspace() {
                       ? 'bg-slate-200 dark:bg-slate-800 cursor-not-allowed opacity-50' 
                     : (goods.length === 0 || (isTenantArchiveReady && !currentUser))
                         ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 ring-2 ring-amber-200'
-                        : 'bg-gradient-to-br from-primary-600 to-primary-700 hover:from-primary-500 hover:to-primary-600 text-white shadow-primary-500/30'}`}
+                        : 'bg-vx-accent hover:brightness-95 text-vx-accent-fg shadow-vx-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2'}`}
                 >
                   <div className="flex items-center gap-3">
                     {isGenerating ? <div className="w-5 h-5 border-2 border-slate-400 border-t-white rounded-full animate-spin"/> : <Printer className="w-6 h-6 group-hover:scale-110 transition-transform"/>}
@@ -1133,7 +1133,7 @@ export default function CmrWorkspace() {
                     {isTenantArchiveReady && pdfReadyToSave && !isSavedToHistory && (
                       <button 
                         onClick={handleSaveToHistory}
-                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl shadow-emerald-500/20 animate-bounce active:scale-95 transition"
+                        className="bg-vx-accent hover:brightness-95 text-vx-accent-fg px-8 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl animate-bounce active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2 transition"
                       >
                         <Save className="w-5 h-5" /> Shrani v zgodovino
                       </button>
@@ -1155,13 +1155,13 @@ export default function CmrWorkspace() {
                     {isTenantArchiveReady && pdfReadyToSave && !isSavedToHistory && (
                       <button 
                         onClick={handleSaveToHistory}
-                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl shadow-emerald-500/20 active:scale-95 transition"
+                        className="bg-vx-accent hover:brightness-95 text-vx-accent-fg px-8 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2 transition"
                       >
                         <Save className="w-5 h-5" /> Shrani v zgodovino
                       </button>
                     )}
                     {!isTenantArchiveReady && generatedPdf && generatedPdfName && (
-                      <a href={generatedPdf} download={generatedPdfName} className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-primary-600 px-6 py-3 font-bold text-white shadow-lg hover:bg-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2">
+                      <a href={generatedPdf} download={generatedPdfName} className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-6 py-3 font-bold text-gray-700 dark:text-gray-100 shadow-sm hover:bg-gray-50 dark:hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-vx-accent focus:ring-offset-2">
                         <Download className="h-5 w-5" /> Prenesi PDF
                       </a>
                     )}
@@ -1222,7 +1222,7 @@ export default function CmrWorkspace() {
                 <div className={`border-b px-5 py-3 flex items-center justify-between ${isDark ? 'bg-slate-800 border-slate-700' : 'bg-gray-50 border-gray-200'}`}>
                   <span className="font-bold text-sm">Urejanje: {customCmrTemplates.find(t=>t.id===editingTemplateId)?.name}</span>
                   <div className="flex items-center gap-2">
-                    <button onClick={saveTemplateFields} className="flex items-center gap-1.5 bg-primary-600 hover:bg-primary-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition">
+                    <button onClick={saveTemplateFields} className="flex items-center gap-1.5 bg-vx-accent hover:brightness-95 text-vx-accent-fg px-3 py-1.5 rounded-lg text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2 transition">
                       <Save className="w-3.5 h-3.5"/> Shrani polja
                     </button>
                     <button onClick={() => setEditingTemplateId(null)} className="text-gray-400 hover:text-gray-700 transition p-1"><X className="w-4 h-4"/></button>
@@ -1264,7 +1264,7 @@ export default function CmrWorkspace() {
                             (newField as any).w = pendingRect.w; (newField as any).h = pendingRect.h;
                             setEditFields(prev=>[...prev, newField]);
                             setPendingRect(null);
-                          }} className="bg-emerald-600 text-white px-2 py-1 rounded text-xs font-bold flex items-center gap-1"><Check className="w-3 h-3"/> Dodaj polje</button>
+                          }} className="bg-vx-accent text-vx-accent-fg hover:brightness-95 px-2 py-1 rounded text-xs font-bold flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2"><Check className="w-3 h-3"/> Dodaj polje</button>
                           <button onClick={()=>setPendingRect(null)} className={`px-2 py-1 rounded text-xs font-bold ${isDark ? 'bg-slate-700 text-slate-200' : 'bg-gray-200 text-gray-700'}`}>Prekliči</button>
                         </div>
                       </div>
@@ -1304,7 +1304,7 @@ export default function CmrWorkspace() {
             ) : (
               /* ─ Template list ─ */
               <div>
-                <label className="inline-flex items-center gap-2 bg-primary-600 hover:bg-primary-500 text-white px-4 py-2.5 rounded-xl text-sm font-bold cursor-pointer transition shadow-md mb-6">
+                <label className="inline-flex items-center gap-2 bg-vx-accent hover:brightness-95 text-vx-accent-fg px-4 py-2.5 rounded-xl text-sm font-bold cursor-pointer transition shadow-md mb-6">
                   <Upload className="w-4 h-4"/> Naloži skeniran obrazec CMR (PDF)
                   <input type="file" className="hidden" accept=".pdf" onChange={handleTemplatePdfUpload}/>
                 </label>
@@ -1411,7 +1411,7 @@ export default function CmrWorkspace() {
                 </p>
                 <a
                   href={crossAppUrl('workspaces', '/auth')}
-                  className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-primary-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
+                  className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-vx-accent px-5 py-2.5 text-sm font-bold text-vx-accent-fg hover:brightness-95 focus:outline-none focus:ring-2 focus:ring-vx-accent focus:ring-offset-2"
                 >
                   Prijava
                 </a>
@@ -1423,7 +1423,7 @@ export default function CmrWorkspace() {
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                 <div>
                   <h2 className="text-2xl font-black flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-primary-500 text-white flex items-center justify-center shadow-lg shadow-primary-500/20">
+                    <div className="w-10 h-10 rounded-xl bg-vx-accent text-vx-accent-fg flex items-center justify-center shadow-vx-1">
                       <HistoryIcon className="w-5 h-5"/>
                     </div>
                     Zgodovina generiranja

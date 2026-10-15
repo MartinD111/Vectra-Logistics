@@ -129,13 +129,13 @@ export default function CmrOnboarding({ onContinue }: Props) {
           <div className="flex flex-col items-center gap-4">
             <button
               onClick={handleContinue}
-              className="bg-primary-600 hover:bg-primary-500 text-white px-10 py-3.5 rounded-xl font-black text-base shadow-lg shadow-primary-500/25 transition hover:-translate-y-0.5 flex items-center gap-3"
+              className="bg-vx-accent hover:brightness-95 text-vx-accent-fg px-10 py-3.5 rounded-xl font-black text-base shadow-lg transition hover:-translate-y-0.5 flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2"
             >
               Odpri CMR orodje <ArrowRight className="w-5 h-5" />
             </button>
 
             <label className="flex items-center gap-3 cursor-pointer group">
-              <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${dontShowAgain ? 'bg-primary-600 border-primary-600' : 'bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-600 group-hover:border-primary-500'}`}>
+              <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${dontShowAgain ? 'bg-vx-accent border-vx-accent' : 'bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-600 group-hover:border-vx-accent'}`}>
                 {dontShowAgain && <CheckSquare className="w-3.5 h-3.5 text-white" />}
               </div>
               <input type="checkbox" className="hidden" checked={dontShowAgain} onChange={e => setDontShowAgain(e.target.checked)} />
