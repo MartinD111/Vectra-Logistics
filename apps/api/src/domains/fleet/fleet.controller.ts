@@ -14,7 +14,7 @@ export const getDispatchToday = asyncHandler(async (req: AuthRequest, res: Respo
   res.status(200).json(await fleetService.getDispatchToday(requireCompany(req)));
 });
 export const getDispatchTower = asyncHandler(async (req: AuthRequest, res: Response) => {
-  res.status(200).json(await fleetService.getDispatchTower(requireCompany(req)));
+  res.status(200).json(await fleetService.getDispatchTower(requireCompany(req), req.query));
 });
 
 // ── Drivers ───────────────────────────────────────────────────────────────

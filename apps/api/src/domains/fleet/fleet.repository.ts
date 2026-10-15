@@ -1,5 +1,9 @@
 import { db } from '../../core/db';
-import { DispatchTodayRow, Driver, Vehicle } from './fleet.types';
+import {
+  DispatchTodayRow, DispatchTowerActivityRow, DispatchTowerExceptionRow,
+  DispatchTowerLtlSuggestionRow, DispatchTowerRelations, DispatchTowerStopRow,
+  DispatchTowerTelemetryRow, Driver, Vehicle,
+} from './fleet.types';
 import { CreateDriverDto } from './dto/create-driver.dto';
 import { UpdateDriverDto } from './dto/update-driver.dto';
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
@@ -40,6 +44,48 @@ class FleetRepository {
       [companyId],
     );
     return rows;
+  }
+
+  /** Tenant-scoped Tower context. This is a read-only aggregate; no query writes or accepts a load by itself. */
+  async findDispatchTowerRelations(companyId: string, loadIds: string[]): Promise<DispatchTowerRelations> {
+    if (loadIds.length === 0) {
+      return { stops: [], activities: [], exceptions: [], telemetry: [], ltl_suggestions: [] };
+    }
+    const [stops, activities, exceptions, telemetry, suggestions] = await Promise.all([
+      db.query<DispatchTowerStopRow>(
+        `SELECT s.props->>'load' AS load_id, s.id, s.props
+         FROM data_collections sc
+         JOIN collection_records s ON s.collection_id = sc.id AND s.company_id = $1
+         WHERE sc.company_id = $1 AND lower(sc.name) = 'stops'
+           AND s.props->>'load' = ANY($2::text[])`, [companyId, loadIds]),
+      db.query<DispatchTowerActivityRow>(
+        `SELECT object_id::text AS load_id, occurred_at, verb FROM activity_events
+         WHERE tenant_id = $1 AND object_id::text = ANY($2::text[]) ORDER BY occurred_at ASC`, [companyId, loadIds]),
+      db.query<DispatchTowerExceptionRow>(
+        `SELECT detail->>'load_id' AS load_id, id, severity, title, created_at FROM fleet_exceptions
+         WHERE company_id = $1 AND status = 'active' AND detail->>'load_id' = ANY($2::text[])
+         ORDER BY created_at DESC`, [companyId, loadIds]),
+      db.query<DispatchTowerTelemetryRow>(
+        `SELECT l.id::text AS load_id, t.lat, t.lng, t.timestamp AS observed_at
+         FROM data_collections lc
+         JOIN collection_records l ON l.collection_id = lc.id AND l.company_id = $1
+         LEFT JOIN LATERAL (
+           SELECT lat, lng, timestamp FROM vehicle_telemetry_readings
+           WHERE company_id = $1 AND vehicle_id::text = l.props->>'vehicle_id'
+           ORDER BY timestamp DESC NULLS LAST LIMIT 1
+         ) t ON TRUE
+         WHERE lc.company_id = $1 AND lower(lc.name) = 'loads' AND l.id::text = ANY($2::text[])`, [companyId, loadIds]),
+      db.query<DispatchTowerLtlSuggestionRow>(
+        `SELECT load_id::text, id, route_label, detour_km, detour_min,
+                spare_after_kg, spare_after_pallets, spare_after_volume_m3
+         FROM ltl_suggestions
+         WHERE company_id = $1 AND status = 'suggested' AND load_id::text = ANY($2::text[])
+         ORDER BY margin_eur DESC, created_at DESC`, [companyId, loadIds]),
+    ]);
+    return {
+      stops: stops.rows, activities: activities.rows, exceptions: exceptions.rows,
+      telemetry: telemetry.rows, ltl_suggestions: suggestions.rows,
+    };
   }
 
   // ── Drivers ──────────────────────────────────────────────────────────────

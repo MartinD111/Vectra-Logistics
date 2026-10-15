@@ -69,10 +69,53 @@ export interface DispatchTodayRow {
   shipment_props: Record<string, unknown> | null;
 }
 
-export interface DispatchTowerLocation { lat: number; lng: number; freshness: 'available' | 'unavailable'; }
-export interface DispatchTowerLoad extends DispatchTodayLoad {
-  location: DispatchTowerLocation | null;
-  exception: boolean;
-  timeline: Array<{ at: string; label: string }>;
+export interface DispatchTowerFilters {
+  status?: DispatchTodayStatus;
+  credit_blocked?: boolean;
+  exception?: boolean;
+  assignment?: 'assigned' | 'unassigned';
+  search?: string;
 }
-export interface DispatchTower { loads: DispatchTowerLoad[]; generated_at: string; }
+
+export interface DispatchTowerCoordinates { lat: number; lng: number; }
+/** Missing coordinates are null; Tower must never invent a map point. */
+export interface DispatchTowerLocation {
+  coordinates: DispatchTowerCoordinates | null;
+  freshness: 'available' | 'stale' | 'unavailable';
+  observed_at: string | null;
+}
+export interface DispatchTowerStop { id: string; label: string | null; status: string | null; sequence_index: number | null; }
+export interface DispatchTowerTimelineEntry { at: string; label: string; }
+export interface DispatchTowerExceptionSummary { id: string; severity: string; title: string; created_at: string; }
+export interface DispatchTowerLtlSuggestion {
+  id: string; route_label: string; detour_km: number; detour_min: number;
+  spare_after_kg: number | null; spare_after_pallets: number | null; spare_after_volume_m3: number | null;
+}
+export interface DispatchTowerDetail {
+  stops: DispatchTowerStop[];
+  timeline: DispatchTowerTimelineEntry[];
+  exception: DispatchTowerExceptionSummary | null;
+  ltl_suggestions: DispatchTowerLtlSuggestion[];
+}
+export interface DispatchTowerLoad extends DispatchTodayLoad {
+  location: DispatchTowerLocation;
+  exception: boolean;
+  detail: DispatchTowerDetail;
+}
+export interface DispatchTower { summary: DispatchToday['summary']; loads: DispatchTowerLoad[]; generated_at: string; }
+
+export interface DispatchTowerStopRow { load_id: string; id: string; props: Record<string, unknown>; }
+export interface DispatchTowerActivityRow { load_id: string; occurred_at: Date; verb: string; }
+export interface DispatchTowerExceptionRow { load_id: string; id: string; severity: string; title: string; created_at: Date; }
+export interface DispatchTowerTelemetryRow { load_id: string; lat: number | null; lng: number | null; observed_at: Date | null; }
+export interface DispatchTowerLtlSuggestionRow {
+  load_id: string; id: string; route_label: string; detour_km: number; detour_min: number;
+  spare_after_kg: number | null; spare_after_pallets: number | null; spare_after_volume_m3: number | null;
+}
+export interface DispatchTowerRelations {
+  stops: DispatchTowerStopRow[];
+  activities: DispatchTowerActivityRow[];
+  exceptions: DispatchTowerExceptionRow[];
+  telemetry: DispatchTowerTelemetryRow[];
+  ltl_suggestions: DispatchTowerLtlSuggestionRow[];
+}

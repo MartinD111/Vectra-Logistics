@@ -150,10 +150,14 @@ describe('Dispatch Today', () => {
       row('located', { status: 'assigned', client: 'client-1', agreed_rate: 1, lat: 46.05, lng: 14.5 }),
       row('unlocated', { status: 'draft', client: 'client-1', agreed_rate: 1 }),
     ]);
+    mock.method(fleetRepository, 'findDispatchTowerRelations', async () => ({
+      stops: [], activities: [], exceptions: [], telemetry: [], ltl_suggestions: [],
+    }));
     mock.method(invoicingService, 'assertCreditOk', async () => ({} as Awaited<ReturnType<typeof invoicingService.assertCreditOk>>));
     const tower = await fleetService.getDispatchTower('tenant-a');
     assert.deepEqual(tower.loads.map((load) => load.location), [
-      { lat: 46.05, lng: 14.5, freshness: 'available' }, null,
+      { coordinates: { lat: 46.05, lng: 14.5 }, freshness: 'available', observed_at: null },
+      { coordinates: null, freshness: 'unavailable', observed_at: null },
     ]);
     assert.equal(tower.loads[0].credit.blocked, false);
   });

@@ -3,8 +3,15 @@ import { fleetRepository } from './fleet.repository';
 import {
   DispatchToday,
   DispatchTower,
+  DispatchTowerActivityRow,
   DispatchTodayCapacity,
   DispatchTodayCreditBlockReason,
+  DispatchTowerExceptionRow,
+  DispatchTowerFilters,
+  DispatchTowerLtlSuggestionRow,
+  DispatchTowerRelations,
+  DispatchTowerStopRow,
+  DispatchTowerTelemetryRow,
   DispatchTodayLoad,
   DispatchTodayRow,
   DispatchTodayStatus,
@@ -18,6 +25,7 @@ import { CreateDriverSchema, CreateDriverDto } from './dto/create-driver.dto';
 import { UpdateDriverSchema, UpdateDriverDto } from './dto/update-driver.dto';
 import { CreateVehicleSchema, CreateVehicleDto } from './dto/create-vehicle.dto';
 import { UpdateVehicleSchema, UpdateVehicleDto } from './dto/update-vehicle.dto';
+import { z } from 'zod';
 
 class FleetService {
   async getDispatchToday(companyId: string): Promise<DispatchToday> {
@@ -25,23 +33,24 @@ class FleetService {
     return buildDispatchTodayWithCredit(companyId, rows);
   }
 
-  async getDispatchTower(companyId: string): Promise<DispatchTower> {
+  async getDispatchTower(companyId: string, query: unknown = {}): Promise<DispatchTower> {
+    const filters = parseDispatchTowerFilters(query);
     const rows = await fleetRepository.findDispatchTodayRows(companyId);
     const today = await buildDispatchTodayWithCredit(companyId, rows);
+    const loads = today.loads.filter((load) => matchesDispatchTowerFilters(load, filters));
+    const relations = await fleetRepository.findDispatchTowerRelations(companyId, loads.map((load) => load.id));
     const props = new Map(rows.map((row) => [row.load_id, row.load_props]));
     return {
       generated_at: today.generated_at,
-      loads: today.loads.map((load) => {
+      summary: today.summary,
+      loads: loads.map((load) => {
         const source = props.get(load.id) ?? {};
-        const lat = Number(source.lat ?? source.latitude);
-        const lng = Number(source.lng ?? source.longitude);
-        const location = Number.isFinite(lat) && Number.isFinite(lng)
-          ? { lat, lng, freshness: 'available' as const }
-          : null;
-        return { ...load, location, exception: load.status === 'exception', timeline: [
-          { at: load.created_at.toISOString(), label: 'Load created' },
-          { at: today.generated_at, label: load.lifecycle_status },
-        ] };
+        return {
+          ...load,
+          location: towerLocation(source, relationForLoad(relations.telemetry, load.id)),
+          exception: load.status === 'exception',
+          detail: towerDetail(load, relations),
+        };
       }),
     };
   }
@@ -219,4 +228,97 @@ function addShipmentCapacity(capacity: DispatchTodayCapacity, props: Record<stri
   capacity.weight_kg += numberValue(props.weight ?? props.weight_kg);
   capacity.pallets += numberValue(props.pallets);
   capacity.volume_m3 = Math.round((capacity.volume_m3 + deriveVolumeM3(props)) * 10) / 10;
+}
+
+const DispatchTowerFiltersSchema = z.object({
+  status: z.enum(['open', 'assigned', 'transit', 'exception']).optional(),
+  credit_blocked: z.enum(['true', 'false']).optional(),
+  exception: z.enum(['true', 'false']).optional(),
+  assignment: z.enum(['assigned', 'unassigned']).optional(),
+  search: z.string().trim().max(120).optional(),
+}).strict();
+
+function parseDispatchTowerFilters(query: unknown): DispatchTowerFilters {
+  const parsed = DispatchTowerFiltersSchema.safeParse(query);
+  if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+  return {
+    status: parsed.data.status,
+    credit_blocked: parsed.data.credit_blocked === undefined ? undefined : parsed.data.credit_blocked === 'true',
+    exception: parsed.data.exception === undefined ? undefined : parsed.data.exception === 'true',
+    assignment: parsed.data.assignment,
+    search: parsed.data.search || undefined,
+  };
+}
+
+function matchesDispatchTowerFilters(load: DispatchTodayLoad, filters: DispatchTowerFilters): boolean {
+  if (filters.status && load.status !== filters.status) return false;
+  if (filters.credit_blocked !== undefined && load.credit.blocked !== filters.credit_blocked) return false;
+  if (filters.exception !== undefined && (load.status === 'exception') !== filters.exception) return false;
+  const assigned = Boolean(load.driver || load.vehicle_plate);
+  if (filters.assignment && (filters.assignment === 'assigned') !== assigned) return false;
+  if (filters.search) {
+    const needle = filters.search.toLocaleLowerCase();
+    const haystack = [load.load_number, load.client, load.vehicle_plate].filter(Boolean).join(' ').toLocaleLowerCase();
+    if (!haystack.includes(needle)) return false;
+  }
+  return true;
+}
+
+function relationForLoad<T extends { load_id: string }>(rows: T[], loadId: string): T | undefined {
+  return rows.find((row) => row.load_id === loadId);
+}
+
+function finiteCoordinate(value: unknown): number | null {
+  const coordinate = Number(value);
+  return Number.isFinite(coordinate) && coordinate >= -180 && coordinate <= 180 ? coordinate : null;
+}
+
+function towerLocation(
+  props: Record<string, unknown>,
+  telemetry: DispatchTowerTelemetryRow | undefined,
+): DispatchTower['loads'][number]['location'] {
+  const lat = finiteCoordinate(telemetry?.lat ?? props.lat ?? props.latitude);
+  const lng = finiteCoordinate(telemetry?.lng ?? props.lng ?? props.longitude);
+  const observedAt = telemetry?.observed_at?.toISOString() ?? null;
+  if (lat === null || lng === null || lat < -90 || lat > 90 || (lat === 0 && lng === 0)) {
+    return { coordinates: null, freshness: 'unavailable', observed_at: observedAt };
+  }
+  if (telemetry?.observed_at && Date.now() - telemetry.observed_at.getTime() > 30 * 60 * 1000) {
+    return { coordinates: { lat, lng }, freshness: 'stale', observed_at: observedAt };
+  }
+  return { coordinates: { lat, lng }, freshness: 'available', observed_at: observedAt };
+}
+
+function towerDetail(load: DispatchTodayLoad, relations: DispatchTowerRelations): DispatchTower['loads'][number]['detail'] {
+  const stops = relations.stops
+    .filter((row: DispatchTowerStopRow) => row.load_id === load.id)
+    .map((row) => ({
+      id: row.id,
+      label: typeof row.props.label === 'string' ? row.props.label : typeof row.props.name === 'string' ? row.props.name : null,
+      status: typeof row.props.status === 'string' ? row.props.status : null,
+      sequence_index: Number.isFinite(Number(row.props.sequence_index)) ? Number(row.props.sequence_index) : null,
+    }))
+    .sort((left, right) => (left.sequence_index ?? Number.MAX_SAFE_INTEGER) - (right.sequence_index ?? Number.MAX_SAFE_INTEGER));
+  const activities = relations.activities.filter((row: DispatchTowerActivityRow) => row.load_id === load.id);
+  const exception = relationForLoad(relations.exceptions, load.id) as DispatchTowerExceptionRow | undefined;
+  const ltlSuggestions = relations.ltl_suggestions
+    .filter((row: DispatchTowerLtlSuggestionRow) => row.load_id === load.id)
+    .map((row) => ({
+      id: row.id, route_label: row.route_label, detour_km: Number(row.detour_km), detour_min: Number(row.detour_min),
+      spare_after_kg: row.spare_after_kg === null ? null : Number(row.spare_after_kg),
+      spare_after_pallets: row.spare_after_pallets === null ? null : Number(row.spare_after_pallets),
+      spare_after_volume_m3: row.spare_after_volume_m3 === null ? null : Number(row.spare_after_volume_m3),
+    }));
+  return {
+    stops,
+    timeline: [
+      { at: load.created_at.toISOString(), label: 'Load created' },
+      ...activities.map((activity) => ({ at: activity.occurred_at.toISOString(), label: activity.verb })),
+    ],
+    exception: exception ? {
+      id: exception.id, severity: exception.severity, title: exception.title,
+      created_at: exception.created_at.toISOString(),
+    } : null,
+    ltl_suggestions: ltlSuggestions,
+  };
 }
