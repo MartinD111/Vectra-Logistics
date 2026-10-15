@@ -78,3 +78,63 @@ export interface ImportClientsResult {
   failed: number;
   results: ImportRowResult[];
 }
+
+/** Read-only evidence used by the CRM dashboard. It is not an assignment decision. */
+export type ClientRiskTier = 'green' | 'amber' | 'red' | 'unavailable';
+
+export interface ClientRiskDisplay {
+  tier: ClientRiskTier;
+  reason: string;
+  blocked: boolean;
+  utilization_pct: number | null;
+  over_limit: boolean | null;
+  has_overdue_invoices: boolean | null;
+  overdue_invoice_count: number | null;
+}
+
+export interface ClientEmailProjection {
+  id: string;
+  sender_email: string;
+  recipient_emails: string[];
+  subject: string;
+  body_preview: string | null;
+  received_at: string;
+  synced_at: string;
+}
+
+export interface ClientEmailSource {
+  status: 'connected' | 'demo' | 'disconnected' | 'unavailable';
+  last_sync_at: string | null;
+  message: string;
+}
+
+export interface ClientEmailsProjection {
+  emails: ClientEmailProjection[];
+  source: ClientEmailSource;
+}
+
+export interface ClientLoadProjection {
+  id: string;
+  collection_id: string;
+  load_number: string;
+  status: string | null;
+  agreed_rate: number | null;
+  updated_at: string;
+}
+
+export interface ClientLoadsProjection {
+  open_count: number;
+  loads: ClientLoadProjection[];
+}
+
+export interface ClientDashboardMetrics {
+  dso_days: number | null;
+  last_email_at: string | null;
+  open_load_count: number;
+}
+
+export interface ClientDashboardProjection {
+  client: ClientRecord;
+  metrics: ClientDashboardMetrics;
+  risk: ClientRiskDisplay;
+}

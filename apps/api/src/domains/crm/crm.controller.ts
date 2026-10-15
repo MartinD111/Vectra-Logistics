@@ -9,7 +9,7 @@ export const listClients = asyncHandler(async (req: AuthRequest, res: Response) 
 });
 
 export const getClient = asyncHandler(async (req: AuthRequest, res: Response) => {
-  res.status(200).json({ client: await crmService.getClient(req.params.id, requireCompanyId(req)) });
+  res.status(200).json({ client: await crmService.getClientDashboard(req.params.id, requireCompanyId(req)) });
 });
 
 export const createClient = asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -38,7 +38,11 @@ export const importClients = asyncHandler(async (req: AuthRequest, res: Response
 });
 
 export const getClientEmails = asyncHandler(async (req: AuthRequest, res: Response) => {
-  res.status(200).json({ emails: await crmService.getClientEmails(req.params.id, requireCompanyId(req)) });
+  res.status(200).json(await crmService.getClientEmails(req.params.id, requireCompanyId(req)));
+});
+
+export const getClientLoads = asyncHandler(async (req: AuthRequest, res: Response) => {
+  res.status(200).json(await crmService.getClientLoads(req.params.id, requireCompanyId(req)));
 });
 
 export const getClientRisk = asyncHandler(async (req: AuthRequest, res: Response) => {

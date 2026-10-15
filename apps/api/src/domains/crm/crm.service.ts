@@ -4,7 +4,13 @@ import { projectsRepository } from '../projects/projects.repository';
 import { teamRepository } from '../team/team.repository';
 import { kpiRepository } from '../kpi/kpi.repository';
 import { computeCreditRiskDetail } from '../kpi/evaluators/creditRisk.evaluator';
-import { ClientRecord, ResolvedClientProjectView, ClientPageRecord, ClientTimelineEntry, ImportClientsResult, ImportRowResult } from './crm.types';
+import { outlookRepository } from '../outlook/outlook.repository';
+import { CREDIT_ACTIVE_STATUSES, relationIds } from '../fleet/dispatch-credit.service';
+import {
+  ClientRecord, ResolvedClientProjectView, ClientPageRecord, ClientTimelineEntry, ImportClientsResult,
+  ImportRowResult, ClientDashboardProjection, ClientEmailsProjection, ClientLoadsProjection,
+  ClientRiskDisplay, ClientLoadProjection,
+} from './crm.types';
 import { CreateClientSchema } from './dto/create-client.dto';
 import { UpdateClientSchema } from './dto/update-client.dto';
 import { LinkProjectSchema } from './dto/link-project.dto';
@@ -12,14 +18,61 @@ import { UpdateClientPageSchema } from './dto/update-client-page.dto';
 
 class CrmService {
   // ── Clients ──
-  listClients(companyId: string): Promise<ClientRecord[]> {
-    return crmRepository.listClients(companyId);
+  async listClients(companyId: string): Promise<ClientDashboardProjection[]> {
+    const clients = await crmRepository.listClients(companyId);
+    return Promise.all(clients.map((client) => this.getDashboardProjection(client, companyId)));
   }
 
   async getClient(id: string, companyId: string): Promise<ClientRecord> {
     const client = await crmRepository.findClient(id, companyId);
     if (!client) throw new AppError(404, 'Client not found');
     return client;
+  }
+
+  async getClientDashboard(id: string, companyId: string): Promise<ClientDashboardProjection> {
+    return this.getDashboardProjection(await this.getClient(id, companyId), companyId);
+  }
+
+  private async getDashboardProjection(client: ClientRecord, companyId: string): Promise<ClientDashboardProjection> {
+    const [dso_days, last_email_at, open_load_count, overdueCount] = await Promise.all([
+      crmRepository.getClientDsoDays(client.id, companyId),
+      crmRepository.getClientLastEmailAt(client.id, companyId),
+      crmRepository.countClientOpenLoads(client.id, companyId),
+      kpiRepository.countOverdueInvoices(companyId, client.id),
+    ]);
+    const risk = Number.isFinite(client.credit_limit) && Number.isFinite(client.outstanding_balance)
+      ? this.toRiskDisplay(computeCreditRiskDetail(client, overdueCount))
+      : this.unavailableRisk();
+    return {
+      client,
+      metrics: {
+        dso_days,
+        last_email_at,
+        open_load_count,
+      },
+      risk,
+    };
+  }
+
+  private toRiskDisplay(detail: ReturnType<typeof computeCreditRiskDetail>): ClientRiskDisplay {
+    if (!Number.isFinite(detail.utilization_pct)) {
+      return this.unavailableRisk();
+    }
+    if (detail.over_limit || detail.has_overdue_invoices) {
+      const reasons: string[] = [];
+      if (detail.over_limit) reasons.push('Credit limit reached or exceeded');
+      if (detail.has_overdue_invoices) reasons.push(`${detail.overdue_invoice_count} overdue invoice${detail.overdue_invoice_count === 1 ? '' : 's'}`);
+      return { tier: 'red', reason: reasons.join('; '), blocked: true, ...detail };
+    }
+    if (detail.utilization_pct >= 80) {
+      return { tier: 'amber', reason: 'Credit usage is at or above 80% of the limit.', blocked: false, ...detail };
+    }
+    return { tier: 'green', reason: 'No overdue invoices and credit usage is below 80%.', blocked: false, ...detail };
+  }
+
+  private unavailableRisk(): ClientRiskDisplay {
+    return { tier: 'unavailable', reason: 'Credit data is unavailable.', blocked: false,
+      utilization_pct: null, over_limit: null, has_overdue_invoices: null, overdue_invoice_count: null };
   }
 
   async createClient(companyId: string, body: unknown): Promise<ClientRecord> {
@@ -224,9 +277,44 @@ class CrmService {
     return member.id;
   }
 
-  async getClientEmails(clientId: string, companyId: string): Promise<{ id: string; sender_email: string; subject: string; received_at: string }[]> {
+  async getClientEmails(clientId: string, companyId: string): Promise<ClientEmailsProjection> {
     await this.getClient(clientId, companyId);
-    return [];
+    const [emails, connection] = await Promise.all([
+      crmRepository.listClientEmailEvidence(clientId, companyId),
+      outlookRepository.find(companyId),
+    ]);
+    if (!connection || connection.status !== 'connected') {
+      return { emails, source: { status: 'disconnected', last_sync_at: null,
+        message: 'Outlook is not connected; only previously persisted sent mail can be shown.' } };
+    }
+    if (connection.creds.demo) {
+      return { emails, source: { status: 'demo', last_sync_at: connection.last_sync_at?.toISOString() ?? null,
+        message: 'Outlook demo mode does not provide synced sent mail.' } };
+    }
+    return { emails, source: { status: 'connected', last_sync_at: connection.last_sync_at?.toISOString() ?? null,
+      message: emails.length ? 'Synced sent mail from Outlook.' : 'No synced sent mail.' } };
+  }
+
+  async getClientLoads(clientId: string, companyId: string): Promise<ClientLoadsProjection> {
+    await this.getClient(clientId, companyId);
+    const [records, open_count] = await Promise.all([
+      crmRepository.listClientLoadEvidence(clientId, companyId),
+      crmRepository.countClientOpenLoads(clientId, companyId),
+    ]);
+    const loads: ClientLoadProjection[] = records
+      .filter((row) => relationIds(row.props.client).includes(clientId))
+      .map((row) => {
+        const rate = Number(row.props.agreed_rate);
+        return {
+          id: row.id,
+          collection_id: row.collection_id,
+          load_number: typeof row.props.load_number === 'string' && row.props.load_number.trim() !== '' ? row.props.load_number : row.id,
+          status: typeof row.props.status === 'string' ? row.props.status : null,
+          agreed_rate: Number.isFinite(rate) ? rate : null,
+          updated_at: new Date(row.updated_at).toISOString(),
+        };
+      });
+    return { open_count, loads };
   }
 
   async getClientRisk(clientId: string, companyId: string): Promise<{

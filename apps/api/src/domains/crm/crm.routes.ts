@@ -4,7 +4,7 @@ import { requireCapability } from '../../core/capabilities';
 import {
   listClients, getClient, createClient, updateClient,
   listClientProjectLinks, upsertClientProjectLink, unlinkClientProjectLink,
-  importClients, getClientEmails, getClientRisk,
+  importClients, getClientEmails, getClientLoads, getClientRisk,
   getClientPage, updateClientPage, getClientTimeline,
 } from './crm.controller';
 
@@ -22,6 +22,7 @@ router.delete('/clients/:id/projects/:projectId', requireCapability('record.writ
 
 router.post('/clients/import', requireCapability('record.write'), importClients);
 router.get('/clients/:id/emails', requireCapability('record.read'), getClientEmails);
+router.get('/clients/:id/loads', requireCapability('record.read'), getClientLoads);
 router.get('/clients/:id/risk', requireCapability('record.read'), getClientRisk);
 
 // GET and POST both resolve to the same idempotent get-or-create handler

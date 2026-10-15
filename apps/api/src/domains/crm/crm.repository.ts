@@ -1,5 +1,5 @@
 import { db } from '../../core/db';
-import { ClientRecord, ClientProjectLinkRecord, ClientPageRecord } from './crm.types';
+import { ClientRecord, ClientProjectLinkRecord, ClientPageRecord, ClientEmailProjection } from './crm.types';
 
 // NUMERIC comes back as strings from pg — coerce the money fields.
 function numClient(r: ClientRecord): ClientRecord {
@@ -23,6 +23,76 @@ class CrmRepository {
     const { rows } = await db.query<ClientRecord>(
       `SELECT * FROM clients WHERE company_id = $1 ORDER BY name ASC`, [companyId]);
     return rows.map(numClient);
+  }
+
+  async getClientDsoDays(clientId: string, companyId: string): Promise<number | null> {
+    const { rows } = await db.query<{ dso_days: string | null }>(
+      `SELECT AVG((paid_at::date - issued_at)::numeric) AS dso_days
+       FROM invoices
+       WHERE client_id = $1 AND company_id = $2
+         AND paid_at IS NOT NULL AND issued_at IS NOT NULL`,
+      [clientId, companyId],
+    );
+    return rows[0]?.dso_days == null ? null : Number(rows[0].dso_days);
+  }
+
+  async getClientLastEmailAt(clientId: string, companyId: string): Promise<string | null> {
+    const { rows } = await db.query<{ received_at: Date }>(
+      `SELECT received_at FROM email_messages
+       WHERE client_id = $1 AND company_id = $2 AND is_draft = FALSE
+       ORDER BY received_at DESC LIMIT 1`,
+      [clientId, companyId],
+    );
+    return rows[0] ? new Date(rows[0].received_at).toISOString() : null;
+  }
+
+  async listClientEmailEvidence(clientId: string, companyId: string, limit = 50): Promise<ClientEmailProjection[]> {
+    const { rows } = await db.query<{
+      id: string; sender_email: string; recipient_emails: string[]; subject: string;
+      body_preview: string | null; received_at: Date; synced_at: Date;
+    }>(
+      `SELECT id, sender_email, recipient_emails, subject, body_preview, received_at, synced_at
+       FROM email_messages
+       WHERE client_id = $1 AND company_id = $2 AND is_draft = FALSE
+       ORDER BY received_at DESC LIMIT $3`,
+      [clientId, companyId, limit],
+    );
+    return rows.map((row) => ({
+      ...row,
+      recipient_emails: row.recipient_emails ?? [],
+      received_at: new Date(row.received_at).toISOString(),
+      synced_at: new Date(row.synced_at).toISOString(),
+    }));
+  }
+
+  async listClientLoadEvidence(clientId: string, companyId: string, limit = 25): Promise<{
+    id: string; collection_id: string; props: Record<string, unknown>; updated_at: Date;
+  }[]> {
+    const { rows } = await db.query<{
+      id: string; collection_id: string; props: Record<string, unknown>; updated_at: Date;
+    }>(
+      `SELECT r.id, r.collection_id, r.props, r.updated_at
+       FROM data_collections c
+       JOIN collection_records r ON r.collection_id = c.id AND r.company_id = $1
+       WHERE c.company_id = $1 AND lower(c.name) = 'loads'
+         AND (r.props->>'client' = $2 OR r.props->'client' @> to_jsonb(ARRAY[$2::text]))
+       ORDER BY r.updated_at DESC LIMIT $3`,
+      [companyId, clientId, limit],
+    );
+    return rows;
+  }
+
+  async countClientOpenLoads(clientId: string, companyId: string): Promise<number> {
+    const { rows } = await db.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count
+       FROM data_collections c
+       JOIN collection_records r ON r.collection_id = c.id AND r.company_id = $1
+       WHERE c.company_id = $1 AND lower(c.name) = 'loads'
+         AND (r.props->>'client' = $2 OR r.props->'client' @> to_jsonb(ARRAY[$2::text]))
+         AND lower(COALESCE(r.props->>'status', '')) = ANY($3::text[])`,
+      [companyId, clientId, ['assigned', 'dispatched', 'in_transit']],
+    );
+    return Number(rows[0]?.count ?? 0);
   }
 
   async findClient(id: string, companyId: string): Promise<ClientRecord | null> {

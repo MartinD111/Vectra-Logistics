@@ -3,27 +3,33 @@ import assert from 'node:assert/strict';
 import { crmService } from './crm.service';
 import { crmRepository } from './crm.repository';
 import { projectsRepository } from '../projects/projects.repository';
+import { kpiRepository } from '../kpi/kpi.repository';
+import { outlookRepository } from '../outlook/outlook.repository';
+
+const client = (overrides: Partial<Record<string, unknown>> = {}) => ({
+  id: 'client-1',
+  company_id: 'company-1',
+  name: 'Client',
+  country: 'SI',
+  vat_id: null,
+  email: null,
+  credit_limit: 1000,
+  outstanding_balance: 100,
+  default_rate_eur: null,
+  notes: null,
+  address: null,
+  responsible_employee_id: null,
+  created_at: new Date(),
+  updated_at: new Date(),
+  ...overrides,
+});
 
 afterEach(() => {
   mock.restoreAll();
 });
 
 test('upsertClientProjectLink fails when the target project is outside the company scope', async () => {
-  mock.method(crmRepository, 'findClient', async () => ({
-    id: 'client-1',
-    company_id: 'company-1',
-    name: 'Client',
-    country: 'SI',
-    vat_id: null,
-    email: null,
-    credit_limit: 1000,
-    default_rate_eur: null,
-    notes: null,
-    address: null,
-    responsible_employee_id: null,
-    created_at: new Date(),
-    updated_at: new Date(),
-  }) as any);
+  mock.method(crmRepository, 'findClient', async () => client() as any);
   const findProjectMock = mock.method(projectsRepository, 'findProjectForCompany', async () => null);
 
   await assert.rejects(
@@ -31,4 +37,90 @@ test('upsertClientProjectLink fails when the target project is outside the compa
     (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
   );
   assert.deepEqual(findProjectMock.mock.calls[0].arguments, ['11111111-1111-4111-8111-111111111111', 'company-1']);
+});
+
+test('dashboard risk is a read-only red projection of the authoritative over-limit facts', async () => {
+  mock.method(crmRepository, 'findClient', async () => client({ outstanding_balance: 1000 }) as any);
+  mock.method(crmRepository, 'getClientDsoDays', async () => null);
+  mock.method(crmRepository, 'getClientLastEmailAt', async () => null);
+  mock.method(crmRepository, 'countClientOpenLoads', async () => 0);
+  mock.method(kpiRepository, 'countOverdueInvoices', async () => 0);
+
+  const result = await crmService.getClientDashboard('client-1', 'company-1');
+  assert.equal(result.risk.tier, 'red');
+  assert.equal(result.risk.blocked, true);
+  assert.equal(result.risk.over_limit, true);
+  assert.match(result.risk.reason, /Credit limit/);
+  assert.equal(result.metrics.dso_days, null);
+});
+
+test('dashboard maps utilisation warning without inventing a block', async () => {
+  mock.method(crmRepository, 'findClient', async () => client({ outstanding_balance: 850 }) as any);
+  mock.method(crmRepository, 'getClientDsoDays', async () => 22.5);
+  mock.method(crmRepository, 'getClientLastEmailAt', async () => null);
+  mock.method(crmRepository, 'countClientOpenLoads', async () => 0);
+  mock.method(kpiRepository, 'countOverdueInvoices', async () => 0);
+
+  const result = await crmService.getClientDashboard('client-1', 'company-1');
+  assert.equal(result.risk.tier, 'amber');
+  assert.equal(result.risk.blocked, false);
+  assert.equal(result.metrics.dso_days, 22.5);
+});
+
+test('foreign or missing client evidence is not disclosed', async () => {
+  const findClientMock = mock.method(crmRepository, 'findClient', async () => null);
+  await assert.rejects(
+    crmService.getClientEmails('foreign-client', 'company-1'),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+  assert.deepEqual(findClientMock.mock.calls[0].arguments, ['foreign-client', 'company-1']);
+});
+
+test('email evidence is ordered persisted sent mail and never triggers Outlook sync', async () => {
+  mock.method(crmRepository, 'findClient', async () => client() as any);
+  mock.method(crmRepository, 'listClientEmailEvidence', async () => [{
+    id: 'email-1', sender_email: 'dispatch@example.com', recipient_emails: ['billing@client.example'],
+    subject: 'Invoice', body_preview: 'Plain text', received_at: '2026-10-15T12:00:00.000Z', synced_at: '2026-10-15T12:01:00.000Z',
+  }]);
+  mock.method(outlookRepository, 'find', async () => ({
+    id: 'connection-1', status: 'connected', creds: { demo: false, email: 'dispatch@example.com' },
+    connected_at: new Date(), last_sync_at: new Date('2026-10-15T12:01:00.000Z'),
+  }));
+
+  const result = await crmService.getClientEmails('client-1', 'company-1');
+  assert.equal(result.source.status, 'connected');
+  assert.equal(result.emails[0].body_preview, 'Plain text');
+  assert.equal(result.emails[0].subject, 'Invoice');
+});
+
+test('load evidence accepts scalar and array client relations and only counts active statuses', async () => {
+  mock.method(crmRepository, 'findClient', async () => client() as any);
+  mock.method(crmRepository, 'listClientLoadEvidence', async () => [
+    { id: 'load-1', collection_id: 'loads', props: { client: 'client-1', status: 'assigned', load_number: 'L-1', agreed_rate: 100 }, updated_at: new Date() },
+    { id: 'load-2', collection_id: 'loads', props: { client: ['client-1'], status: 'completed', load_number: 'L-2' }, updated_at: new Date() },
+    { id: 'load-3', collection_id: 'loads', props: { client: ['other-client'], status: 'in_transit' }, updated_at: new Date() },
+  ]);
+  mock.method(crmRepository, 'countClientOpenLoads', async () => 1);
+
+  const result = await crmService.getClientLoads('client-1', 'company-1');
+  assert.equal(result.loads.length, 2);
+  assert.equal(result.open_count, 1);
+  assert.deepEqual(result.loads.map((load) => load.id), ['load-1', 'load-2']);
+});
+
+test('dashboard maps a low-utilisation client green and malformed credit facts unavailable', async () => {
+  mock.method(crmRepository, 'findClient', async () => client({ outstanding_balance: 100 }) as any);
+  mock.method(crmRepository, 'getClientDsoDays', async () => null);
+  mock.method(crmRepository, 'getClientLastEmailAt', async () => null);
+  mock.method(crmRepository, 'countClientOpenLoads', async () => 0);
+  mock.method(kpiRepository, 'countOverdueInvoices', async () => 0);
+  assert.equal((await crmService.getClientDashboard('client-1', 'company-1')).risk.tier, 'green');
+
+  mock.restoreAll();
+  mock.method(crmRepository, 'findClient', async () => client({ credit_limit: Number.NaN }) as any);
+  mock.method(crmRepository, 'getClientDsoDays', async () => null);
+  mock.method(crmRepository, 'getClientLastEmailAt', async () => null);
+  mock.method(crmRepository, 'countClientOpenLoads', async () => 0);
+  mock.method(kpiRepository, 'countOverdueInvoices', async () => 0);
+  assert.equal((await crmService.getClientDashboard('client-1', 'company-1')).risk.tier, 'unavailable');
 });
