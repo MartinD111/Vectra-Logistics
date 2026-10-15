@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import path from 'node:path';
+
+const here = __dirname;
+const read = (name: string) => readFileSync(path.join(here, name), 'utf8');
+
+test('CRM workspace keeps risk-first filtering and a responsive selectable list', () => {
+  const source = read('ClientsWorkspace.tsx');
+  assert.match(source, /riskOrder\[a\.risk\.tier\] - riskOrder\[b\.risk\.tier\]/);
+  assert.match(source, /Search clients/);
+  assert.match(source, /All risks/);
+  assert.match(source, /All activity/);
+  assert.match(source, /role="listbox"/);
+  assert.match(source, /md:hidden/);
+  assert.match(source, /aria-selected/);
+  assert.match(source, /No clients match these filters/);
+});
+
+test('risk drawer renders evidence states without local policy actions', () => {
+  const source = read('ClientRiskDrawer.tsx');
+  assert.match(source, /VxDrawer/);
+  assert.match(source, /VxSheet/);
+  assert.match(source, /VxTabs/);
+  assert.match(source, /Email evidence could not load/);
+  assert.match(source, /No synced sent mail/);
+  assert.match(source, /Load evidence could not load/);
+  assert.match(source, /No linked loads/);
+  assert.match(source, /Assignment policy is enforced by the backend at action time/);
+  assert.match(source, /target="_blank" rel="noopener noreferrer"/);
+  assert.doesNotMatch(source, /Request limit change|Email contact|assignLoad|approveCredit/);
+});
+
+test('typed CRM transport preserves authoritative read projections and cache refresh', () => {
+  const api = read('../../lib/api/crm.api.ts');
+  const hooks = read('../../lib/hooks/useCrm.ts');
+  assert.match(api, /ClientDashboardProjection/);
+  assert.match(api, /ClientEmailsProjection/);
+  assert.match(api, /ClientLoadsProjection/);
+  assert.match(hooks, /useClientDashboards/);
+  assert.match(hooks, /useClientLoads/);
+  assert.match(hooks, /invalidateClientViews/);
+});

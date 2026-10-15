@@ -7,7 +7,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import {
-  crmApi, type CrmClient, type CreateClientInput, type ClientProjectLink, type LinkProjectInput,
+  crmApi, type CrmClient, type CreateClientInput, type ClientProjectLink, type LinkProjectInput, type ClientDashboardProjection,
   type UpdateClientPageInput, type ImportClientsResult,
 } from '@/lib/api/crm.api';
 
@@ -18,12 +18,29 @@ const qk = {
   clientPage: (clientId: string) => ['crm-clients', clientId, 'page'] as const,
   clientTimeline: (clientId: string) => ['crm-clients', clientId, 'timeline'] as const,
   clientEmails: (clientId: string) => ['crm-clients', clientId, 'emails'] as const,
+  clientLoads: (clientId: string) => ['crm-clients', clientId, 'loads'] as const,
+  clientRisk: (clientId: string) => ['crm-clients', clientId, 'risk'] as const,
 };
+
+function invalidateClientViews(qc: ReturnType<typeof useQueryClient>): Promise<void> {
+  return qc.invalidateQueries({ queryKey: qk.clients });
+}
 
 export function useClients() {
   const { user } = useAuth();
   return useQuery({
     queryKey: qk.clients,
+    queryFn: crmApi.listClients,
+    enabled: !!user?.company_id,
+    select: (rows): CrmClient[] => rows.map((row) => row.client),
+  });
+}
+
+/** CRM dashboard rows retain the server-owned risk and evidence projection. */
+export function useClientDashboards() {
+  const { user } = useAuth();
+  return useQuery<ClientDashboardProjection[]>({
+    queryKey: [...qk.clients, 'dashboard'],
     queryFn: crmApi.listClients,
     enabled: !!user?.company_id,
   });
@@ -35,6 +52,16 @@ export function useClient(id: string) {
     queryKey: qk.client(id),
     queryFn: () => crmApi.getClient(id),
     enabled: !!user?.company_id && !!id,
+    select: (row): CrmClient => row.client,
+  });
+}
+
+export function useClientDashboard(id: string) {
+  const { user } = useAuth();
+  return useQuery<ClientDashboardProjection>({
+    queryKey: [...qk.client(id), 'dashboard'],
+    queryFn: () => crmApi.getClient(id),
+    enabled: !!user?.company_id && !!id,
   });
 }
 
@@ -42,7 +69,7 @@ export function useCreateClient() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (data: CreateClientInput) => crmApi.createClient(data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.clients }),
+    onSuccess: () => invalidateClientViews(qc),
   });
 }
 
@@ -50,7 +77,7 @@ export function useImportClients() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (rows: Record<string, unknown>[]) => crmApi.importClients(rows),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.clients }),
+    onSuccess: () => invalidateClientViews(qc),
   });
 }
 
@@ -58,7 +85,7 @@ export function useUpdateClient() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<CreateClientInput> }) => crmApi.updateClient(id, data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.clients }),
+    onSuccess: () => invalidateClientViews(qc),
   });
 }
 
@@ -118,6 +145,24 @@ export function useClientEmails(clientId: string) {
   return useQuery({
     queryKey: qk.clientEmails(clientId),
     queryFn: () => crmApi.getClientEmails(clientId),
+    enabled: !!user?.company_id && !!clientId,
+  });
+}
+
+export function useClientLoads(clientId: string) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: qk.clientLoads(clientId),
+    queryFn: () => crmApi.getClientLoads(clientId),
+    enabled: !!user?.company_id && !!clientId,
+  });
+}
+
+export function useClientRisk(clientId: string) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: qk.clientRisk(clientId),
+    queryFn: () => crmApi.getClientRisk(clientId),
     enabled: !!user?.company_id && !!clientId,
   });
 }

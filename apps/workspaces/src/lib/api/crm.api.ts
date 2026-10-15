@@ -74,6 +74,66 @@ export interface ClientTimelineEntry {
   summary: string;
 }
 
+export type ClientRiskTier = 'green' | 'amber' | 'red' | 'unavailable';
+
+export interface ClientRiskDisplay {
+  tier: ClientRiskTier;
+  reason: string;
+  blocked: boolean;
+  utilization_pct: number | null;
+  over_limit: boolean | null;
+  has_overdue_invoices: boolean | null;
+  overdue_invoice_count: number | null;
+}
+
+export interface ClientDashboardMetrics {
+  dso_days: number | null;
+  last_email_at: string | null;
+  open_load_count: number;
+}
+
+/** Authoritative, read-only CRM projection returned by the API. */
+export interface ClientDashboardProjection {
+  client: CrmClient;
+  metrics: ClientDashboardMetrics;
+  risk: ClientRiskDisplay;
+}
+
+export interface ClientEmail {
+  id: string;
+  sender_email: string;
+  recipient_emails: string[];
+  subject: string;
+  body_preview: string | null;
+  received_at: string;
+  synced_at: string;
+}
+
+export interface ClientEmailSource {
+  status: 'connected' | 'demo' | 'disconnected' | 'unavailable';
+  last_sync_at: string | null;
+  message: string;
+}
+
+export interface ClientEmailsProjection {
+  emails: ClientEmail[];
+  source: ClientEmailSource;
+}
+
+export interface ClientLoad {
+  id: string;
+  collection_id: string;
+  load_number: string;
+  status: string | null;
+  agreed_rate: number | null;
+  updated_at: string;
+}
+
+export interface ClientLoadsProjection {
+  open_count: number;
+  loads: ClientLoad[];
+}
+
 export interface ImportRowResult {
   row: number;
   status: 'created' | 'failed';
@@ -90,8 +150,8 @@ export interface ImportClientsResult {
 const BASE = '/api/v1/crm';
 
 export const crmApi = {
-  listClients: () => apiFetch<{ clients: CrmClient[] }>(`${BASE}/clients`).then((r) => r.clients),
-  getClient: (id: string) => apiFetch<{ client: CrmClient }>(`${BASE}/clients/${id}`).then((r) => r.client),
+  listClients: () => apiFetch<{ clients: ClientDashboardProjection[] }>(`${BASE}/clients`).then((r) => r.clients),
+  getClient: (id: string) => apiFetch<{ client: ClientDashboardProjection }>(`${BASE}/clients/${id}`).then((r) => r.client),
   createClient: (data: CreateClientInput) =>
     apiFetch<{ client: CrmClient }>(`${BASE}/clients`, 'POST', data).then((r) => r.client),
   updateClient: (id: string, data: Partial<CreateClientInput>) =>
@@ -106,10 +166,10 @@ export const crmApi = {
   unlinkClientProjectLink: (clientId: string, projectId: string) =>
     apiFetch<void>(`${BASE}/clients/${clientId}/projects/${projectId}`, 'DELETE'),
 
-  getClientEmails: (clientId: string) =>
-    apiFetch<{ emails: unknown[] }>(`${BASE}/clients/${clientId}/emails`).then((r) => r.emails),
+  getClientEmails: (clientId: string) => apiFetch<ClientEmailsProjection>(`${BASE}/clients/${clientId}/emails`),
+  getClientLoads: (clientId: string) => apiFetch<ClientLoadsProjection>(`${BASE}/clients/${clientId}/loads`),
   getClientRisk: (clientId: string) =>
-    apiFetch<{ risk: { status: string; utilization_pct: number | null } }>(`${BASE}/clients/${clientId}/risk`).then((r) => r.risk),
+    apiFetch<{ risk: ClientRiskDisplay }>(`${BASE}/clients/${clientId}/risk`).then((r) => r.risk),
 
   getClientPage: (clientId: string) =>
     apiFetch<{ page: ClientPage }>(`${BASE}/clients/${clientId}/page`).then((r) => r.page),
