@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { test } from 'node:test';
 
 type LoadParent = { filename?: string } | null;
@@ -76,6 +78,20 @@ test('deletes drivers and vehicles from canonical versioned Fleet paths', async 
   ]);
 });
 
+test('gets the authoritative overview from its canonical versioned path and preserves its response', async () => {
+  calls.length = 0;
+  const overview = {
+    generated_at: '2026-10-15T10:00:00.000Z',
+    summary: { vehicles: 1, drivers: 0, operational_vehicles: 0, attention_vehicles: 0 },
+    vehicles: [],
+    drivers: [],
+  };
+  responseValue = overview;
+
+  assert.equal(await fleetApi.getOverview(), overview);
+  assert.deepEqual(calls, [{ path: '/api/v1/fleet/overview', method: 'GET', body: undefined }]);
+});
+
 test('preserves Fleet API errors for the Profile UI to report', async () => {
   calls.length = 0;
   const failure = new Error('Fleet unavailable');
@@ -84,4 +100,16 @@ test('preserves Fleet API errors for the Profile UI to report', async () => {
   await assert.rejects(fleetApi.listDrivers(), (error) => error === failure);
 
   requestError = null;
+});
+
+test('keeps one tenant-gated overview query with native refetch state', () => {
+  const hookSource = readFileSync(resolve(__dirname, '../hooks/useFleet.ts'), 'utf8');
+
+  assert.match(hookSource, /overview:\s*\['fleet-overview'\] as const/);
+  assert.match(hookSource, /queryKey:\s*qk\.overview/);
+  assert.match(hookSource, /queryFn:\s*fleetApi\.getOverview/);
+  assert.match(hookSource, /enabled:\s*enabled && !!user\?\.company_id/);
+  assert.match(hookSource, /refetchInterval:\s*20_000/);
+  assert.match(hookSource, /staleTime:\s*10_000/);
+  assert.match(hookSource, /return useQuery\(/);
 });

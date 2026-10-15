@@ -179,6 +179,53 @@ export interface FleetVehicle {
   updated_at: string;
 }
 
+export type FleetEvidenceProvenance = 'live' | 'demo' | 'empty' | 'stale' | 'unavailable';
+export type FleetAvailability = 'available' | 'unavailable';
+export type FleetDtcSeverity = 'critical' | 'warning' | 'info';
+export type FleetServiceState = 'upcoming' | 'due' | 'overdue';
+
+export interface FleetOverviewEvidence {
+  provenance: FleetEvidenceProvenance;
+  observed_at: string | null;
+  reason: string | null;
+}
+
+export interface FleetOverviewHealth {
+  state: FleetAvailability;
+  percent: number | null;
+  reason: string;
+  inputs: {
+    active_dtcs: Array<{ code: string; severity: FleetDtcSeverity }>;
+    service_state: FleetServiceState | null;
+  };
+}
+
+export interface FleetOverviewVehicle extends FleetVehicle {
+  assignment: { state: 'unassigned'; driver_id: null; reason: string };
+  telemetry: FleetOverviewEvidence & { fuel_pct: number | null; odometer_km: number | null };
+  diagnostics: FleetOverviewEvidence & { active_dtcs: Array<{ code: string; severity: FleetDtcSeverity }> };
+  maintenance: FleetOverviewEvidence & { state: FleetServiceState | null };
+  health: FleetOverviewHealth;
+}
+
+export interface FleetOverviewDriver extends FleetDriver {
+  compliance: FleetOverviewEvidence & { value: null };
+  safety: FleetOverviewEvidence & { score: null };
+  warnings: FleetOverviewEvidence & { count: null; items: [] };
+}
+
+export interface FleetOverview {
+  generated_at: string;
+  summary: {
+    vehicles: number;
+    drivers: number;
+    operational_vehicles: number;
+    attention_vehicles: number;
+  };
+  vehicles: FleetOverviewVehicle[];
+  drivers: FleetOverviewDriver[];
+}
+
 export interface CreateFleetVehicleInput {
   license_plate: string;
   vehicle_type: string;
@@ -190,6 +237,7 @@ export interface CreateFleetVehicleInput {
 const BASE = '/api/v1/fleet';
 
 export const fleetApi = {
+  getOverview: () => apiFetch<FleetOverview>(`${BASE}/overview`),
   listDrivers: () => apiFetch<FleetDriver[]>(`${BASE}/drivers`),
   createDriver: (data: CreateFleetDriverInput) => apiFetch<FleetDriver>(`${BASE}/drivers`, 'POST', data),
   deleteDriver: (id: string) => apiFetch<void>(`${BASE}/drivers/${id}`, 'DELETE'),

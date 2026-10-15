@@ -11,10 +11,27 @@ import {
 } from '@/lib/api/fleet.api';
 
 const qk = {
+  overview: ['fleet-overview'] as const,
   telematics: ['fleet-telematics'] as const,
   exceptions: ['fleet-exceptions'] as const,
   quoteCities: ['fleet-quote-cities'] as const,
 };
+
+/**
+ * The fleet landing's only operational read model. Its native query result
+ * exposes generated_at, errors, isFetching, and refetch without local truth
+ * synthesis or a competing polling owner.
+ */
+export function useFleetOverview(enabled = true) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: qk.overview,
+    queryFn: fleetApi.getOverview,
+    enabled: enabled && !!user?.company_id,
+    refetchInterval: 20_000,
+    staleTime: 10_000,
+  });
+}
 
 export function useTelematics(enabled = true) {
   const { user } = useAuth();
