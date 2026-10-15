@@ -108,9 +108,62 @@ export interface DispatchToday {
   generated_at: string;
 }
 
+export interface DispatchTowerFilters {
+  status?: DispatchTodayStatus;
+  credit_blocked?: boolean;
+  exception?: boolean;
+  assignment?: 'assigned' | 'unassigned';
+  search?: string;
+}
+
+export interface DispatchTowerLocation {
+  coordinates: { lat: number; lng: number } | null;
+  freshness: 'available' | 'stale' | 'unavailable';
+  observed_at: string | null;
+}
+
+export interface DispatchTowerDetail {
+  stops: Array<{ id: string; label: string | null; status: string | null; sequence_index: number | null }>;
+  timeline: Array<{ at: string; label: string }>;
+  exception: { id: string; severity: string; title: string; created_at: string } | null;
+  ltl_suggestions: Array<{
+    id: string;
+    route_label: string;
+    detour_km: number;
+    detour_min: number;
+    spare_after_kg: number | null;
+    spare_after_pallets: number | null;
+    spare_after_volume_m3: number | null;
+  }>;
+}
+
+export interface DispatchTowerLoad extends DispatchTodayLoad {
+  exception: boolean;
+  location: DispatchTowerLocation;
+  detail: DispatchTowerDetail;
+}
+
+export interface DispatchTower {
+  summary: DispatchToday['summary'];
+  loads: DispatchTowerLoad[];
+  generated_at: string;
+}
+
+function towerQuery(filters: DispatchTowerFilters): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  }
+  const query = params.toString();
+  return query ? `?${query}` : '';
+}
+
 export const dispatchApi = {
   getToday(): Promise<DispatchToday> {
     return apiFetch<DispatchToday>('/api/v1/fleet/dispatch/today', 'GET');
+  },
+  getDispatchTower(filters: DispatchTowerFilters = {}): Promise<DispatchTower> {
+    return apiFetch<DispatchTower>(`/api/v1/fleet/dispatch/tower${towerQuery(filters)}`, 'GET');
   },
   async attachShipment(loadId: string, shipmentId: string): Promise<{ load: CollectionRecord }> {
     return apiFetch(`/api/v1/fleet/loads/${loadId}/shipments/${shipmentId}`, 'POST');

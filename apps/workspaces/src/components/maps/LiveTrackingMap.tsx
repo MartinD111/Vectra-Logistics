@@ -35,11 +35,38 @@ export interface ActiveLoadLocation {
   timestamp?: string;
 }
 
+export interface TrackingLoad {
+  id: string;
+  props: {
+    status?: string;
+    vehicle_id?: string;
+    plate?: string;
+    load_number?: string;
+    stops?: string[];
+  };
+}
+
+export interface TrackingStop {
+  id: string;
+  props: {
+    load?: string;
+    address?: string;
+    location_name?: string;
+    coordinates?: { lat: number; lng: number } | null;
+    lat?: number;
+    lng?: number;
+    sequence_index?: number;
+    stop_type?: 'pickup' | 'delivery' | 'relay';
+    status?: string;
+  };
+}
+
 export interface LiveTrackingMapProps {
   selectedLoadId?: string | null;
   onSelectLoad?: (loadId: string) => void;
-  loads?: any[];
-  stops?: any[];
+  loads?: TrackingLoad[];
+  stops?: TrackingStop[];
+  focusLocation?: { lat: number; lng: number } | null;
   previewRoute?: RoutePreviewData | null;
   onClearPreview?: () => void;
   onCommitPreview?: () => void;
@@ -104,6 +131,7 @@ export function LiveTrackingMap({
   onClearPreview,
   onCommitPreview,
   className = '',
+  focusLocation = null,
 }: LiveTrackingMapProps) {
   const queryClient = useQueryClient();
   const [isMounted, setIsMounted] = useState(false);
@@ -341,15 +369,19 @@ export function LiveTrackingMap({
       pts.push(pin.coordinates);
     });
 
+    if (focusLocation) pts.push([focusLocation.lat, focusLocation.lng]);
+
     return pts;
-  }, [vehicles, corridorData.pinsList, previewRoute]);
+  }, [vehicles, corridorData.pinsList, previewRoute, focusLocation]);
 
   if (!isMounted) {
     return <MapSkeleton />;
   }
 
   const defaultCenter: [number, number] = [46.0569, 14.5058]; // Ljubljana / Central Europe
-  const selectedPos: [number, number] | null = selectedVehicle?.position
+  const selectedPos: [number, number] | null = focusLocation
+    ? [focusLocation.lat, focusLocation.lng]
+    : selectedVehicle?.position
     ? [selectedVehicle.position.lat, selectedVehicle.position.lng]
     : null;
 
