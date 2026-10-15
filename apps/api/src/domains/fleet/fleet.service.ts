@@ -16,8 +16,10 @@ import {
   DispatchTodayRow,
   DispatchTodayStatus,
   Driver,
+  FleetOverview,
   Vehicle,
 } from './fleet.types';
+import { deriveVehicleHealth, normalizeDiagnostics, normalizeMaintenance, normalizeTelemetryProvenance, unavailableDriverEvidence } from './fleet-overview.evidence';
 import { deriveVolumeM3 } from '../ltl/capacity';
 import { assertLoadCredit } from './dispatch-credit.service';
 import type { CollectionRecordRow } from '../records/records.types';
@@ -28,6 +30,46 @@ import { UpdateVehicleSchema, UpdateVehicleDto } from './dto/update-vehicle.dto'
 import { z } from 'zod';
 
 class FleetService {
+  async getFleetOverview(companyId: string): Promise<FleetOverview> {
+    const [rows, drivers] = await Promise.all([
+      fleetRepository.findFleetOverviewRows(companyId),
+      fleetRepository.findDriversByCompany(companyId),
+    ]);
+    const vehicles = rows.map((row) => {
+      const telemetry = normalizeTelemetryProvenance(row.telemetry_provenance, row.telemetry_timestamp);
+      const diagnostics = normalizeDiagnostics(row.telemetry_dtc_codes, telemetry);
+      const maintenance = normalizeMaintenance(row, telemetry);
+      return {
+        id: row.id, company_id: row.company_id, license_plate: row.license_plate,
+        vehicle_type: row.vehicle_type, max_weight_kg: row.max_weight_kg,
+        max_volume_m3: row.max_volume_m3, max_pallets: row.max_pallets,
+        created_at: row.created_at, updated_at: row.updated_at,
+        assignment: { state: 'unassigned' as const, driver_id: null, reason: 'No authoritative active vehicle-driver relationship is stored' },
+        telemetry: { ...telemetry, fuel_pct: telemetry.provenance === 'live' ? row.telemetry_fuel_pct : null, odometer_km: telemetry.provenance === 'live' ? row.telemetry_odometer_km : null },
+        diagnostics,
+        maintenance,
+        health: deriveVehicleHealth(telemetry, diagnostics, maintenance),
+      };
+    });
+    const driverEvidence = unavailableDriverEvidence();
+    return {
+      generated_at: new Date().toISOString(),
+      summary: {
+        vehicles: vehicles.length,
+        drivers: drivers.length,
+        operational_vehicles: vehicles.filter((vehicle) => vehicle.telemetry.provenance === 'live').length,
+        attention_vehicles: vehicles.filter((vehicle) => vehicle.health.state === 'available' && (vehicle.health.percent ?? 100) < 100).length,
+      },
+      vehicles,
+      drivers: drivers.map((driver) => ({
+        ...driver,
+        compliance: driverEvidence,
+        safety: { ...driverEvidence, score: null },
+        warnings: { ...driverEvidence, count: null, items: [] as [] },
+      })),
+    };
+  }
+
   async getDispatchToday(companyId: string): Promise<DispatchToday> {
     const rows = await fleetRepository.findDispatchTodayRows(companyId);
     return buildDispatchTodayWithCredit(companyId, rows);

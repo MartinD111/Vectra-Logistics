@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { authenticateToken, requireRole } from '../../core/auth/middleware';
 import {
-  getDispatchToday, getDispatchTower, getDrivers, getDriver, createDriver, updateDriver, deleteDriver,
+  getDispatchToday, getDispatchTower, getFleetOverview, getDrivers, getDriver, createDriver, updateDriver, deleteDriver,
   getVehicles, getVehicle, createVehicle, updateVehicle, deleteVehicle,
 } from './fleet.controller';
 import {
@@ -28,6 +28,9 @@ import {
 const router = Router();
 
 router.use(authenticateToken, requireRole(['carrier', 'admin', 'dispatcher', 'shipper']));
+
+// Must precede parameterised entity routes; this is the sole overview authority.
+router.get('/overview', getFleetOverview);
 
 // Dispatch operations (Phase 64 & Phase 71)
 router.get('/dispatch/today', getDispatchToday);
