@@ -55,6 +55,12 @@ test('canonical CRM routes, compatibility bridge, and import outcomes are explic
   assert.match(drawer, /target="_blank" rel="noopener noreferrer"/);
   assert.match(canonicalList, /ClientsWorkspace/);
   assert.match(canonicalDetail, /useClientDashboard/);
+  assert.match(canonicalDetail, /useClientEmails/);
+  assert.match(canonicalDetail, /useClientLoads/);
+  assert.match(canonicalDetail, /Email evidence could not load/);
+  assert.match(canonicalDetail, /Load evidence could not load/);
+  assert.match(canonicalDetail, /email\.body_preview/);
+  assert.match(canonicalDetail, /load\.collection_id/);
   assert.match(legacyList, /router\.replace/);
   assert.match(legacyDetail, /router\.replace/);
   assert.match(api, /'created' \| 'skipped' \| 'failed'/);
