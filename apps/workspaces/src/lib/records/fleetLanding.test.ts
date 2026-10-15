@@ -13,13 +13,13 @@ const originalLoad = moduleApi._load;
 
 moduleApi._load = function loadFleetLandingDependencies(request, parent, isMain) {
   const parentFilename = parent?.filename?.replace(/\\/g, '/') ?? '';
-  if (parentFilename.endsWith('/app/w/[slug]/fleet/page.tsx') && request === '@/components/workspaces/MyFleetTab') {
+  if (parentFilename.endsWith('/app/w/[slug]/fleet/page.tsx') && request === '@/components/workspaces/FleetOverview') {
     return {
       __esModule: true,
-      default: () => React.createElement('main', { 'aria-label': 'Fleet inventory' },
+      default: ({ slug }: { slug: string }) => React.createElement('main', { 'aria-label': 'Fleet overview' },
         React.createElement('h1', null, 'My Fleet'),
-        React.createElement('p', null, 'Vehicle inventory'),
-        React.createElement('button', null, 'Add vehicle'),
+        React.createElement('p', null, 'Vehicles'),
+        React.createElement('p', null, slug),
       ),
     };
   }
@@ -29,11 +29,11 @@ moduleApi._load = function loadFleetLandingDependencies(request, parent, isMain)
 const { default: FleetLandingPage } = require('../../app/w/[slug]/fleet/page') as typeof import('../../app/w/[slug]/fleet/page');
 moduleApi._load = originalLoad;
 
-test('fleet sidebar destination mounts the existing fleet inventory view', () => {
-  const markup = renderToStaticMarkup(React.createElement(FleetLandingPage));
+test('fleet sidebar destination mounts the authoritative scoped fleet overview', () => {
+  const markup = renderToStaticMarkup(React.createElement(FleetLandingPage, { params: { slug: 'acme' } }));
 
   assert.match(markup, /<h1>My Fleet<\/h1>/);
-  assert.match(markup, /Vehicle inventory/);
-  assert.match(markup, /Add vehicle/);
+  assert.match(markup, /Vehicles/);
+  assert.match(markup, /acme/);
   assert.doesNotMatch(markup, /planned for a future fleet milestone/);
 });

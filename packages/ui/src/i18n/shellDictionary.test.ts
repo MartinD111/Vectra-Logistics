@@ -33,7 +33,7 @@ test('no value is a bare deny-list label', () => {
 });
 
 test('the combined dictionary only contains the expected prefixes for these files', () => {
-  const allowed = /^(common|status|risk|a11y|shell|launch|auth)\./;
+  const allowed = /^(common|status|risk|a11y|shell|launch|auth|fleet)\./;
   for (const key of Object.keys(en)) assert.ok(allowed.test(key), `unexpected key ${key}`);
 });
 
