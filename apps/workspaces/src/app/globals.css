@@ -89,6 +89,45 @@ body.workspace-app :where(button, a, input, textarea, select) {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Legacy action markup still uses the primary palette; keep its buttons aligned with Vx per-workspace accents. */
+body.workspace-app :where(button, a).bg-primary-600,
+body.workspace-app :where(button, a).bg-primary,
+body.workspace-app :where(button, a).bg-emerald-600,
+body.workspace-app :where(button, a).bg-emerald-500 {
+  background-color: var(--vx-accent);
+  color: var(--vx-accent-fg);
+}
+
+body.workspace-app :where(button, a).saas-button:not([class*='bg-']) {
+  background-color: var(--vx-accent);
+  color: var(--vx-accent-fg);
+}
+
+body.workspace-app :where(button, a).bg-primary-600:hover,
+body.workspace-app :where(button, a).bg-primary:hover,
+body.workspace-app :where(button, a).bg-emerald-600:hover,
+body.workspace-app :where(button, a).bg-emerald-500:hover {
+  filter: brightness(0.95);
+}
+
+body.workspace-app :where(button, a).saas-button:not([class*='bg-']):hover {
+  filter: brightness(0.95);
+}
+
+body.workspace-app :where(button, a).bg-primary-600:focus-visible,
+body.workspace-app :where(button, a).bg-primary:focus-visible,
+body.workspace-app :where(button, a).bg-emerald-600:focus-visible,
+body.workspace-app :where(button, a).bg-emerald-500:focus-visible {
+  outline: 2px solid var(--vx-accent);
+  outline-offset: 2px;
+}
+
+body.workspace-app :where(button, a).saas-button:not([class*='bg-']):focus-visible {
+  --tw-ring-color: var(--vx-accent);
+  outline: 2px solid var(--vx-accent);
+  outline-offset: 2px;
+}
+
 body.workspace-app :where(input:not([type='checkbox']):not([type='radio']):not([type='file']), textarea, select) {
   border-radius: 10px;
 }
