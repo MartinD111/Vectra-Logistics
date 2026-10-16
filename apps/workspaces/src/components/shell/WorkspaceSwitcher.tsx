@@ -153,7 +153,7 @@ export function WorkspaceSwitcher({
   const trigger = compact ? (
     <button
       type="button"
-      aria-label={t('shell.header.switcher')}
+      aria-label={workspaceName ? `${t('shell.header.switcher')}: ${workspaceName}` : t('shell.header.switcher')}
       className="vx-touch inline-flex h-11 w-11 items-center justify-center rounded-vx-md bg-vx-accent-soft text-vx-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent"
     >
       <span className="flex h-6 w-6 items-center justify-center rounded-vx-sm bg-vx-accent text-vx-accent-fg">
@@ -163,6 +163,7 @@ export function WorkspaceSwitcher({
   ) : (
     <button
       type="button"
+      aria-label={workspaceName ? `${t('shell.header.switcher')}: ${workspaceName}` : t('shell.header.switcher')}
       className="inline-flex h-9 items-center gap-2 rounded-vx-md bg-vx-accent-soft px-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent"
     >
       <span className="flex h-6 w-6 items-center justify-center rounded-vx-sm bg-vx-accent text-vx-accent-fg">

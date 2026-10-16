@@ -60,12 +60,12 @@ export function ShellHeader(props: ShellHeaderProps) {
 
   return (
     <header className="shell-header shell-glass">
-      <button type="button" aria-label={t('shell.header.wordmark')} onClick={onWordmark} className="shrink-0 rounded-vx-sm">
+      <button type="button" aria-label={t('shell.header.wordmark')} onClick={onWordmark} className="shell-header-wordmark shrink-0 rounded-vx-sm">
         {/* Static public asset; next/image adds nothing for a fixed-size local logo. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/vectra-wordmark.png" alt="" className="shell-wordmark" height={28} />
       </button>
-      <span aria-hidden="true" className="h-6 w-px shrink-0 bg-vx-line-strong" />
+      <span aria-hidden="true" className="shell-header-divider h-6 w-px shrink-0 bg-vx-line-strong" />
       {switcher}
       {kind === 'delivery' ? (
         <span data-ws="delivery" className="inline-flex items-center gap-2">
@@ -73,7 +73,7 @@ export function ShellHeader(props: ShellHeaderProps) {
           <VxBadge variant="neutral">{t('shell.header.roadmapPreview')}</VxBadge>
         </span>
       ) : null}
-      <div className="flex flex-1 justify-center">
+      <div className="shell-header-search flex min-w-0 flex-1 justify-center">
         <SearchTrigger onOpen={onOpenPalette} />
       </div>
       {bell}
