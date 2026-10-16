@@ -2,31 +2,25 @@
 gsd_state_version: 1.0
 milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
-current_phase: 97.7
-current_plan: 1
-status: executing
-stopped_at: Phase 97.8 context gathered
-last_updated: "2026-10-16T10:26:00.226Z"
+current_phase: 97.8
+current_plan: 0
+status: planned
+stopped_at: Phase 97.8 existing plans reconciled; execution gated
+last_updated: "2026-10-16"
 last_activity: 2026-10-16
-progress:
-  total_phases: 19
-  completed_phases: 10
-  total_plans: 60
-  completed_plans: 61
-  percent: 53
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 97.7 (UI Redesign: Settings (General, Modules, Team invites and roles, Integrations)) — EXECUTING
-Plan: 2 of 2
-**Status:** Ready to execute
-**Current Phase:** 97.7
+Phase: 97.8 (UI Redesign: Programs AI chat builder) — PLANNED
+Plan: 0 of 2 executed (two existing plans; no duplication)
+**Status:** Planning reconciled; execution gated
+**Current Phase:** 97.8
 **Next Priority:** global 94.1 — Production Safety Baseline (UAT), then 97.1–97.13 UI Redesign, then 98 — persona workspaces (UI-SPEC revision needed)
 **Last Activity:** 2026-10-16
-**Last Activity Description:** Phase 97.8 planning complete — 2 plans ready
+**Last Activity Description:** Phase 97.8 existing plans reviewed and roadmap/context reconciled; 97.7 summaries recognized without claiming verification/UAT closure
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -40,7 +34,8 @@ Plan: 2 of 2
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** 1
+**Current Plan:** None executing; 97.8 has two unexecuted plans
+**Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
 
@@ -51,6 +46,10 @@ Plan: 2 of 2
 - Current browser/provider/production Docker/restore validation not performed. Green tests do not close pending UAT or source defects.
 
 ## Blockers / Concerns
+
+- 97.8 planning is independent of sibling 97.6 Fleet UAT, which remains partial (0/4 accepted). Its transitive dependency chain is 97.8 → 97.2 → 97.1 → 94.1; global 94.1 remains human_needed (1 passed, 3 pending, 1 provider-blocked). No UAT waiver or execution authorization is inferred.
+- 97.7 has 2/2 completed summaries but no final phase verification; 97.1 lacks a final VERIFICATION and 97.2 detailed HUMAN-UAT remains partial despite roadmap user acceptance. Preserve these evidence gaps.
+- 97.8 plan review retains open intent-to-proposal handoff and explicit browser acceptance checklist findings; review report records the execution preflight.
 
 - 97.2-13 UAT approved by the user on a quick glance only (auth, Launch, Dispatcher rail, Ctrl+K). NOT browser-verified: Alt+1..7, Spedition tabs, Delivery dock, mobile <768px, legacy redirects, light theme, /dev/vx, wrong password, ?next=//evil.com. Auth wordmark in dark theme unconfirmed (follow-up 97.10). Details: 97.2-13-SUMMARY.md
 - Dev DB has migrations 089/090/091 unapplied (091 is user-owned untracked); 092 applied manually 2026-10-12.
@@ -63,8 +62,8 @@ Plan: 2 of 2
 
 ## Session Continuity
 
-**Stopped At:** Phase 97.8 context gathered
-**Resume File:** .planning/phases/97.8-ui-redesign-programs-ai-chat-builder/97.8-CONTEXT.md
+**Stopped At:** Phase 97.8 existing plans reconciled; execution gated
+**Resume File:** .planning/phases/97.8-ui-redesign-programs-ai-chat-builder/97.8-PLANNING-RECONCILIATION.md
 
 ### Quick Tasks Completed
 

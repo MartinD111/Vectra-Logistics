@@ -48,7 +48,7 @@ This roadmap outlines the phases to build the Automated Load Tendering Waterfall
 
 ## Phase 94.1: Production Safety Baseline
 
-**Status:** Planned — execute before further operational feature rollout.
+**Status:** human_needed — 7/7 execution summaries; browser/provider acceptance remains open before further operational feature rollout.
 **Goal:** Zapreti potrjene varnostne in pravilnostne luknje, ki lahko razkrijejo drugega tenanta, ponaredijo dogodke ali obidejo dodelitev/kredit.
 **Requirements:** `SAFE-01`, `SAFE-02`, `SAFE-03`, `SAFE-04`, `SAFE-05`, fail-closed osnova `SAFE-07`, osnovni `QA-02`.
 **Success Criteria:**
@@ -200,20 +200,29 @@ Plans:
 **Goal:** Settings tabs General/Modules/Team/Integrations. Backend: locale/currency, per-workspace module toggle, email invite flow; vloge usklajene s fazo 98 permissions.
 **Requirements**: TBD
 **Depends on:** Phase 97.2
-**Plans:** 0 plans
+**Plans:** 2 plans (2/2 execution summaries; phase verification absent)
+**Status:** Executed; final verification and browser/provider acceptance outstanding. Summaries do not establish phase closure.
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 97.7 to break down)
+- [x] 97.7-01-PLAN.md — Settings and invitation backend
+- [x] 97.7-02-PLAN.md — Settings workspace and invite redemption
 
 ### Phase 97.8: UI Redesign: Programs AI chat builder (INSERTED)
 
 **Goal:** Programs start + chat build view (preview/code, desktop/mobile, izbira bloka) nad obstoječim MiniProgramBuilder runtime + aiPatch.
 **Requirements**: TBD
 **Depends on:** Phase 97.2
-**Plans:** 0 plans
+**Plans:** 2 plans (0/2 execution summaries)
+**Status:** Planned; existing plans reviewed 2026-10-16, execution gated. See [planning reconciliation](phases/97.8-ui-redesign-programs-ai-chat-builder/97.8-PLANNING-RECONCILIATION.md).
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 97.8 to break down)
+**Wave 1**
+- [ ] 97.8-01-PLAN.md — Workspace-scoped Programs launcher and explicit persisted creation
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 97.8-02-PLAN.md — Chat/review workbench over the existing AI patch and draft lifecycle
+
+Planning may proceed independently of sibling 97.6 browser UAT. Execution retains the transitive 94.1 safety acceptance gate and unresolved prerequisite evidence; this is not approval to implement.
 
 ### Phase 97.9: UI Redesign: Automations step builder (extended triggers, logic, actions, on-off) (INSERTED)
 
