@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { tenantWorkspaceApi, type BrandingUpdate } from '@/lib/api/tenantWorkspace.api';
+import { tenantWorkspaceApi, type BrandingUpdate, type SettingsUpdate } from '@/lib/api/tenantWorkspace.api';
 
 const qk = {
   current: ['workspace', 'current'] as const,
@@ -41,6 +41,17 @@ export function useUpdateBranding(workspaceId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (patch: BrandingUpdate) => tenantWorkspaceApi.updateBranding(workspaceId, patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.current });
+      qc.invalidateQueries({ queryKey: ['workspaces'] });
+    },
+  });
+}
+
+export function useUpdateWorkspaceSettings(workspaceId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: SettingsUpdate) => tenantWorkspaceApi.updateSettings(workspaceId, patch),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.current });
       qc.invalidateQueries({ queryKey: ['workspaces'] });

@@ -7,7 +7,7 @@ import { companyNameFrom, deriveTiles, missingKinds, tileAction } from './launch
 
 const ws = (slug: string, kind: WorkspaceListItem['kind'], created_at: string, name = slug): WorkspaceListItem => ({
   id: slug, slug, name, kind, enabled_modules: [], logo_url: null, primary_color: null,
-  accent_color: null, header_title: null, created_at,
+  accent_color: null, header_title: null, locale: 'en', currency: 'EUR', created_at,
 });
 const at = (h: number, m = 0) => new Date(2026, 0, 1, h, m);
 

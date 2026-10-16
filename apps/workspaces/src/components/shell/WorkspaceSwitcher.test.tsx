@@ -9,7 +9,7 @@ const noop = () => undefined;
 function ws(kind: WorkspaceListItem['kind'], slug: string, name: string): WorkspaceListItem {
   return {
     id: slug, slug, name, kind, enabled_modules: [], logo_url: null, primary_color: null,
-    accent_color: null, header_title: null, created_at: '2026-01-01T00:00:00Z',
+    accent_color: null, header_title: null, locale: 'en', currency: 'EUR', created_at: '2026-01-01T00:00:00Z',
   };
 }
 

@@ -52,6 +52,32 @@ export interface AddMemberInput {
   phone?: string;
 }
 
+export interface TeamInvitation {
+  id: string;
+  company_id: string;
+  email: string;
+  role: 'carrier' | 'shipper' | 'admin';
+  role_label: string | null;
+  status: 'pending' | 'accepted' | 'expired' | 'revoked';
+  delivery_status: 'pending' | 'sent' | 'failed';
+  delivery_error: string | null;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface PublicInvitation {
+  status: 'pending' | 'accepted' | 'expired' | 'revoked';
+  role_label: string | null;
+  expires_at: string;
+  email_hint: string;
+}
+
+export interface InvitationInput {
+  email: string;
+  role: 'carrier' | 'shipper' | 'admin';
+  role_label?: 'Admin' | 'Dispatcher' | 'Forwarder' | 'Fleet Manager' | 'Viewer' | null;
+}
+
 const BASE = '/api/v1/team';
 
 export const teamApi = {
@@ -64,6 +90,13 @@ export const teamApi = {
   updateCustomRoleTitle: (id: string, custom_role_title: string | null) =>
     apiFetch<{ member: TeamMember }>(`${BASE}/${id}/custom-role`, 'PATCH', { custom_role_title }).then((r) => r.member),
   remove: (id: string) => apiFetch<void>(`${BASE}/${id}`, 'DELETE'),
+  listInvitations: () => apiFetch<{ invitations: TeamInvitation[] }>(`${BASE}/invitations`).then((r) => r.invitations),
+  invite: (data: InvitationInput) => apiFetch<{ invitation: TeamInvitation }>(`${BASE}/invitations`, 'POST', data).then((r) => r.invitation),
+  resendInvitation: (id: string) => apiFetch<{ invitation: TeamInvitation }>(`${BASE}/invitations/${id}/resend`, 'POST').then((r) => r.invitation),
+  revokeInvitation: (id: string) => apiFetch<{ invitation: TeamInvitation }>(`${BASE}/invitations/${id}/revoke`, 'POST').then((r) => r.invitation),
+  inspectInvitation: (token: string) => apiFetch<{ invitation: PublicInvitation }>(`${BASE}/invitations/${token}`).then((r) => r.invitation),
+  acceptInvitation: (token: string, data: { first_name: string; last_name: string; password: string; phone?: string }) =>
+    apiFetch<{ member: TeamMember }>(`${BASE}/invitations/${token}/accept`, 'POST', data).then((r) => r.member),
 
   listAssignments: (id: string) =>
     apiFetch<{ assignments: ProjectAssignment[] }>(`${BASE}/${id}/assignments`).then((r) => r.assignments),

@@ -24,6 +24,8 @@ export interface Workspace {
   primary_color: string | null;
   accent_color: string | null;
   header_title: string | null;
+  locale: string;
+  currency: string;
   theme: Record<string, unknown>;
   kind: WorkspaceKind;
   enabled_modules: string[];
@@ -44,6 +46,8 @@ export interface WorkspaceListItem {
   primary_color: string | null;
   accent_color: string | null;
   header_title: string | null;
+  locale: string;
+  currency: string;
   created_at: string;
 }
 
@@ -54,6 +58,12 @@ export interface BrandingUpdate {
   accent_color?: string | null;
   header_title?: string | null;
   theme?: Record<string, unknown>;
+}
+
+export interface SettingsUpdate extends BrandingUpdate {
+  locale?: string;
+  currency?: string;
+  enabled_modules?: string[];
 }
 
 const BASE = '/api/v1/workspaces';
@@ -78,6 +88,9 @@ export const tenantWorkspaceApi = {
     apiFetch<{ workspace: Workspace }>(`${BASE}/${id}/branding`, 'PATCH', patch).then(
       (r) => r.workspace,
     ),
+
+  updateSettings: (id: string, patch: SettingsUpdate) =>
+    apiFetch<{ workspace: Workspace }>(`${BASE}/${id}/settings`, 'PATCH', patch).then((r) => r.workspace),
 
   applyPresets: (id: string, presetIds: string[]) =>
     apiFetch<{ workspace: WorkspaceWithPresets }>(`${BASE}/${id}/presets`, 'POST', {

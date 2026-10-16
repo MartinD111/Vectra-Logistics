@@ -5,7 +5,7 @@ import { resolveWorkspaceState } from './workspaceState';
 
 const w: WorkspaceListItem = {
   id: '1', slug: 'acme', name: 'Acme', kind: 'dispatcher', enabled_modules: [], logo_url: null,
-  primary_color: null, accent_color: null, header_title: null, created_at: '2026-01-01',
+  primary_color: null, accent_color: null, header_title: null, locale: 'en', currency: 'EUR', created_at: '2026-01-01',
 };
 const idle = { isLoading: false, isError: false };
 

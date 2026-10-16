@@ -2,13 +2,14 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { teamApi, type AddMemberInput } from '@/lib/api/team.api';
+import { teamApi, type AddMemberInput, type InvitationInput } from '@/lib/api/team.api';
 
 const qk = {
   team: ['team'] as const,
   memberStats: (id: string) => ['team', id, 'stats'] as const,
   assignments: (id: string) => ['team', id, 'assignments'] as const,
   projectMembers: (projectId: string) => ['team', 'by-project', projectId] as const,
+  invitations: ['team', 'invitations'] as const,
 };
 
 export function useProjectMembers(projectId: string) {
@@ -46,6 +47,26 @@ export function useAddMember() {
     mutationFn: (data: AddMemberInput) => teamApi.add(data),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.team }),
   });
+}
+
+export function useInvitations() {
+  const { user } = useAuth();
+  return useQuery({ queryKey: qk.invitations, queryFn: teamApi.listInvitations, enabled: !!user?.company_id && user.role === 'admin' });
+}
+
+export function useInviteMember() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (data: InvitationInput) => teamApi.invite(data), onSuccess: () => qc.invalidateQueries({ queryKey: qk.invitations }) });
+}
+
+export function useResendInvitation() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: string) => teamApi.resendInvitation(id), onSuccess: () => qc.invalidateQueries({ queryKey: qk.invitations }) });
+}
+
+export function useRevokeInvitation() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: string) => teamApi.revokeInvitation(id), onSuccess: () => qc.invalidateQueries({ queryKey: qk.invitations }) });
 }
 
 export function useUpdateMemberRole() {
