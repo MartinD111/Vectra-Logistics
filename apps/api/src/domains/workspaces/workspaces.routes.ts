@@ -7,6 +7,7 @@ import {
   getCurrentWorkspace,
   getWorkspace,
   updateBranding,
+  updateSettings,
   applyPresets,
   removePreset,
 } from './workspaces.controller';
@@ -32,6 +33,7 @@ router.get('/:id', getWorkspace);
 
 // Branding (admin of the owning company).
 router.patch('/:id/branding', updateBranding);
+router.patch('/:id/settings', updateSettings);
 
 // Applied presets (multi-select types).
 router.post('/:id/presets', applyPresets);

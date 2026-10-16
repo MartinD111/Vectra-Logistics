@@ -1,5 +1,6 @@
+import { PoolClient } from 'pg';
 import { db } from '../../core/db';
-import { TeamMember, TeamMemberActivity, MemberStats, ProjectAssignment, ProjectMember } from './team.types';
+import { TeamInvitation, TeamMember, TeamMemberActivity, MemberStats, ProjectAssignment, ProjectMember } from './team.types';
 
 const MEMBER_COLS = 'id, email, first_name, last_name, role, custom_role_title, phone, is_verified, created_at';
 
@@ -52,6 +53,105 @@ class TeamRepository {
   async emailExists(email: string): Promise<boolean> {
     const { rows } = await db.query(`SELECT 1 FROM users WHERE email = $1`, [email]);
     return rows.length > 0;
+  }
+
+  async emailExistsTx(client: PoolClient, email: string): Promise<boolean> {
+    const { rows } = await client.query('SELECT 1 FROM users WHERE email = $1', [email]);
+    return rows.length > 0;
+  }
+
+  async createMemberTx(
+    client: PoolClient,
+    companyId: string,
+    data: { email: string; password_hash: string; first_name: string; last_name: string; role: string; custom_role_title?: string | null; phone?: string | null },
+  ): Promise<TeamMember> {
+    const { rows } = await client.query<TeamMember>(
+      `INSERT INTO users (company_id, email, password_hash, first_name, last_name, role, custom_role_title, phone, is_verified)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE) RETURNING ${MEMBER_COLS}`,
+      [companyId, data.email, data.password_hash, data.first_name, data.last_name, data.role, data.custom_role_title ?? null, data.phone ?? null],
+    );
+    return rows[0];
+  }
+
+  async listInvitations(companyId: string): Promise<TeamInvitation[]> {
+    const { rows } = await db.query<TeamInvitation>(
+      `SELECT id, company_id, email, role, role_label, status, delivery_status, delivery_error,
+              expires_at, invited_by, accepted_by, accepted_at, revoked_at, last_resent_at, created_at, updated_at
+       FROM workspace_invitations WHERE company_id = $1 ORDER BY created_at DESC`,
+      [companyId],
+    );
+    return rows;
+  }
+
+  async findPendingInvitationByEmail(companyId: string, email: string): Promise<TeamInvitation | null> {
+    const { rows } = await db.query<TeamInvitation>(
+      `SELECT * FROM workspace_invitations WHERE company_id = $1 AND lower(email) = lower($2) AND status = 'pending'`,
+      [companyId, email],
+    );
+    return rows[0] ?? null;
+  }
+
+  async createInvitation(input: {
+    companyId: string; email: string; role: string; roleLabel: string | null; tokenHash: string; expiresAt: Date; actorId: string | null;
+  }): Promise<TeamInvitation> {
+    const { rows } = await db.query<TeamInvitation>(
+      `INSERT INTO workspace_invitations (company_id, email, role, role_label, token_hash, expires_at, invited_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [input.companyId, input.email, input.role, input.roleLabel, input.tokenHash, input.expiresAt, input.actorId],
+    );
+    return rows[0];
+  }
+
+  async findInvitationById(id: string, companyId: string): Promise<TeamInvitation | null> {
+    const { rows } = await db.query<TeamInvitation>(
+      'SELECT * FROM workspace_invitations WHERE id = $1 AND company_id = $2', [id, companyId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async replaceInvitationToken(id: string, companyId: string, tokenHash: string, expiresAt: Date): Promise<TeamInvitation | null> {
+    const { rows } = await db.query<TeamInvitation>(
+      `UPDATE workspace_invitations SET token_hash = $3, expires_at = $4, delivery_status = 'pending',
+              delivery_error = NULL, last_resent_at = NOW(), updated_at = NOW()
+       WHERE id = $1 AND company_id = $2 AND status = 'pending' RETURNING *`,
+      [id, companyId, tokenHash, expiresAt],
+    );
+    return rows[0] ?? null;
+  }
+
+  async setInvitationDelivery(id: string, companyId: string, sent: boolean): Promise<TeamInvitation | null> {
+    const { rows } = await db.query<TeamInvitation>(
+      `UPDATE workspace_invitations SET delivery_status = $3, delivery_error = $4, updated_at = NOW()
+       WHERE id = $1 AND company_id = $2 RETURNING *`,
+      [id, companyId, sent ? 'sent' : 'failed', sent ? null : 'Email delivery is unavailable'],
+    );
+    return rows[0] ?? null;
+  }
+
+  async revokeInvitation(id: string, companyId: string): Promise<TeamInvitation | null> {
+    const { rows } = await db.query<TeamInvitation>(
+      `UPDATE workspace_invitations SET status = 'revoked', revoked_at = NOW(), updated_at = NOW()
+       WHERE id = $1 AND company_id = $2 AND status = 'pending' RETURNING *`, [id, companyId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async findInvitationForUpdate(client: PoolClient, tokenHash: string): Promise<TeamInvitation | null> {
+    const { rows } = await client.query<TeamInvitation>(
+      'SELECT * FROM workspace_invitations WHERE token_hash = $1 FOR UPDATE', [tokenHash],
+    );
+    return rows[0] ?? null;
+  }
+
+  async expireInvitationTx(client: PoolClient, id: string): Promise<void> {
+    await client.query(`UPDATE workspace_invitations SET status = 'expired', updated_at = NOW() WHERE id = $1`, [id]);
+  }
+
+  async acceptInvitationTx(client: PoolClient, id: string, userId: string): Promise<void> {
+    await client.query(
+      `UPDATE workspace_invitations SET status = 'accepted', accepted_by = $2, accepted_at = NOW(), updated_at = NOW()
+       WHERE id = $1 AND status = 'pending'`, [id, userId],
+    );
   }
 
   async createMember(

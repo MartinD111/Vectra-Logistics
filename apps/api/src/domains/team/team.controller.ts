@@ -44,6 +44,40 @@ export const updateCustomRoleTitle = asyncHandler(async (req: AuthRequest, res: 
   res.json({ member });
 });
 
+export const listInvitations = asyncHandler(async (req: AuthRequest, res: Response) => {
+  res.json({ invitations: await teamService.listInvitations(companyOf(req), req.user?.role ?? '') });
+});
+
+export const createInvitation = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const invitation = await teamService.createInvitation(
+    companyOf(req), req.user?.role ?? '', req.user?.id ?? null, req.body,
+  );
+  res.status(201).json({ invitation });
+});
+
+export const resendInvitation = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const invitation = await teamService.resendInvitation(
+    req.params.id, companyOf(req), req.user?.role ?? '', req.user?.id ?? null,
+  );
+  res.json({ invitation });
+});
+
+export const revokeInvitation = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const invitation = await teamService.revokeInvitation(
+    req.params.id, companyOf(req), req.user?.role ?? '', req.user?.id ?? null,
+  );
+  res.json({ invitation });
+});
+
+export const inspectInvitation = asyncHandler(async (req, res: Response) => {
+  res.json({ invitation: await teamService.inspectInvitation(req.params.token) });
+});
+
+export const acceptInvitation = asyncHandler(async (req, res: Response) => {
+  const member = await teamService.acceptInvitation(req.params.token, req.body);
+  res.status(201).json({ member });
+});
+
 // ── Project assignments ────────────────────────────────────────────────────
 
 export const listAssignments = asyncHandler(async (req: AuthRequest, res: Response) => {

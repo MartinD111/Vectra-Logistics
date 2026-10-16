@@ -23,6 +23,8 @@ export interface Workspace {
   primary_color: string | null;
   accent_color: string | null;
   header_title: string | null;
+  locale: string;
+  currency: string;
   theme: Record<string, unknown>;
   created_at: Date;
   updated_at: Date;
@@ -55,6 +57,8 @@ export interface WorkspaceListItem {
   primary_color: string | null;
   accent_color: string | null;
   header_title: string | null;
+  locale: string;
+  currency: string;
   created_at: Date;
 }
 
@@ -65,4 +69,10 @@ export interface WorkspaceBrandingUpdate {
   accent_color?: string | null;
   header_title?: string | null;
   theme?: Record<string, unknown>;
+}
+
+export interface WorkspaceSettingsUpdate extends WorkspaceBrandingUpdate {
+  locale?: string;
+  currency?: string;
+  enabled_modules?: string[];
 }

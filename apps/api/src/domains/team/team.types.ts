@@ -13,6 +13,35 @@ export interface TeamMember {
   created_at: Date;
 }
 
+export type InvitationStatus = 'pending' | 'accepted' | 'expired' | 'revoked';
+export type InvitationDeliveryStatus = 'pending' | 'sent' | 'failed';
+
+export interface TeamInvitation {
+  id: string;
+  company_id: string;
+  email: string;
+  role: 'carrier' | 'shipper' | 'admin';
+  role_label: string | null;
+  status: InvitationStatus;
+  delivery_status: InvitationDeliveryStatus;
+  delivery_error: string | null;
+  expires_at: Date;
+  invited_by: string | null;
+  accepted_by: string | null;
+  accepted_at: Date | null;
+  revoked_at: Date | null;
+  last_resent_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface PublicInvitation {
+  status: InvitationStatus;
+  role_label: string | null;
+  expires_at: Date;
+  email_hint: string;
+}
+
 /** A project the member is assigned to, with their planned % of workday. */
 export interface ProjectAssignment {
   id: string;

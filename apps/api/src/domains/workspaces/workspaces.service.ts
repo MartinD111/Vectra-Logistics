@@ -14,6 +14,7 @@ import {
 import { CreateWorkspaceSchema } from './dto/create-workspace.dto';
 import { UpdateBrandingSchema } from './dto/update-branding.dto';
 import { ApplyPresetsSchema } from './dto/apply-presets.dto';
+import { UpdateSettingsSchema } from './dto/update-settings.dto';
 
 function slugify(input: string): string {
   return input
@@ -171,6 +172,25 @@ class WorkspacesService {
       objectType: 'workspace',
       objectId: workspaceId,
       payload: { fields: Object.keys(parsed.data) },
+    });
+    return updated;
+  }
+
+  async updateSettings(
+    workspaceId: string,
+    requestingCompanyId: string | null,
+    requestingRole: string,
+    actorId: string | null,
+    body: unknown,
+  ): Promise<Workspace> {
+    await this.assertAdminOwner(workspaceId, requestingCompanyId, requestingRole);
+    const parsed = UpdateSettingsSchema.safeParse(body);
+    if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+    const updated = await workspacesRepository.updateSettings(workspaceId, parsed.data);
+    if (!updated) throw new AppError(404, 'Workspace not found');
+    await recordEvent({
+      tenantId: updated.company_id, actorId, verb: 'workspace.settings.updated',
+      objectType: 'workspace', objectId: workspaceId, payload: { fields: Object.keys(parsed.data) },
     });
     return updated;
   }

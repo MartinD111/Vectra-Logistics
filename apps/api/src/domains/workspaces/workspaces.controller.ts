@@ -70,6 +70,13 @@ export const updateBranding = asyncHandler(async (req: AuthRequest, res: Respons
   res.status(200).json({ workspace: ws });
 });
 
+export const updateSettings = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const ws = await workspacesService.updateSettings(
+    req.params.id, req.user?.company_id ?? null, req.user?.role ?? '', req.user?.id ?? null, req.body,
+  );
+  res.status(200).json({ workspace: ws });
+});
+
 // POST /workspaces/:id/presets — apply one or more types (multi-select)
 export const applyPresets = asyncHandler(async (req: AuthRequest, res: Response) => {
   const ws = await workspacesService.applyPresets(

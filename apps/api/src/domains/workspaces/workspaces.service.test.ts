@@ -70,6 +70,16 @@ describe('workspaces service: kinds and preset sync', () => {
     assert.deepEqual(ws!.presets, []);
   });
 
+  it('updates persisted workspace defaults and module discovery for the owning admin', async () => {
+    const updated = await workspacesService.updateSettings(wsId, companyId, 'admin', adminId, {
+      locale: 'sl', currency: 'EUR', enabled_modules: ['records', 'metrics'], header_title: 'Operations',
+    });
+    assert.equal(updated.locale, 'sl');
+    assert.equal(updated.currency, 'EUR');
+    assert.deepEqual(updated.enabled_modules, ['records', 'metrics']);
+    assert.equal(updated.header_title, 'Operations');
+  });
+
   it('findWorkspaceByCompany prefers dispatcher even when a spedition row is older', async () => {
     await db.query(
       `INSERT INTO workspaces (company_id, name, slug, kind, created_at)
