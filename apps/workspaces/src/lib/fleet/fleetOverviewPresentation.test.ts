@@ -50,6 +50,24 @@ test('only server-authorized live health can render a labelled meter', () => {
   assert.equal(malformed.meterValue, null);
 });
 
+test('keeps a future-clock unavailable server response out of summary and meter paths', () => {
+  const futureVehicle = vehicle('unavailable', { state: 'available', percent: 99, reason: 'Telemetry source timestamp is in the future' });
+  (futureVehicle.telemetry as { reason: string }).reason = 'Telemetry source timestamp is in the future';
+  const overview = presentFleetOverview({
+    isLoading: false,
+    error: null,
+    data: { vehicles: [futureVehicle], drivers: [], generated_at: observedAt, summary: { vehicles: 1, drivers: 0, operational_vehicles: 0, attention_vehicles: 0 } },
+  });
+  const health = presentFleetHealth(futureVehicle);
+
+  assert.equal(overview.state, 'unavailable');
+  assert.equal(overview.summaryEligible, false);
+  assert.match(overview.detail, /future/i);
+  assert.equal(health.meterEligible, false);
+  assert.equal(health.meterValue, null);
+  assert.match(health.detail, /future/i);
+});
+
 test('driver evidence never becomes a safe score, compliant state, or zero warning conclusion without live values', () => {
   const driver = (provenance: string, values: Record<string, unknown> = {}) => ({
     compliance: { provenance, observed_at: observedAt, reason: `${provenance} compliance`, value: null, ...values },

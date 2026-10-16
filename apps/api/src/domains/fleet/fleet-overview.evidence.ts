@@ -18,6 +18,7 @@ export function normalizeTelemetryProvenance(
   if (!observedAt) return marker === null ? { provenance: 'empty', observed_at: null, reason: 'No persisted telemetry reading' } : unavailable('Telemetry source timestamp is missing');
   if (marker !== 'verified_live') return unavailable('Telemetry provenance is not verified live');
   if (!Number.isFinite(observedAt.getTime())) return unavailable('Telemetry source timestamp is invalid');
+  if (observedAt.getTime() > now) return unavailable('Telemetry source timestamp is in the future');
   if (now - observedAt.getTime() > FRESH_MS) return { provenance: 'stale', observed_at: observedAt.toISOString(), reason: 'Verified telemetry is stale' };
   return { provenance: 'live', observed_at: observedAt.toISOString(), reason: null };
 }

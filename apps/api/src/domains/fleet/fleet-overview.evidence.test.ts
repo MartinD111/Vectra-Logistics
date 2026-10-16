@@ -12,7 +12,15 @@ const row = (patch: Partial<FleetOverviewVehicleRow> = {}): FleetOverviewVehicle
 });
 
 describe('Fleet overview evidence policy', () => {
-  test('keeps empty, demo, unverified and stale telemetry distinct and non-operational', () => {
+  test('keeps exact-now live, future unavailable, and non-operational provenance states distinct', () => {
+    const exactNow = normalizeTelemetryProvenance('verified_live', new Date(now), now);
+    const oneMillisecondFuture = normalizeTelemetryProvenance('verified_live', new Date(now + 1), now);
+    const materiallyFuture = normalizeTelemetryProvenance('verified_live', new Date(now + 60 * 60_000), now);
+    assert.equal(exactNow.provenance, 'live');
+    assert.equal(oneMillisecondFuture.provenance, 'unavailable');
+    assert.match(oneMillisecondFuture.reason ?? '', /future/i);
+    assert.equal(materiallyFuture.provenance, 'unavailable');
+    assert.match(materiallyFuture.reason ?? '', /future/i);
     assert.equal(normalizeTelemetryProvenance(null, null, now).provenance, 'empty');
     assert.equal(normalizeTelemetryProvenance('demo', new Date(now), now).provenance, 'demo');
     assert.equal(normalizeTelemetryProvenance('unverified', new Date(now), now).provenance, 'unavailable');
@@ -31,5 +39,22 @@ describe('Fleet overview evidence policy', () => {
     assert.equal(normalizeDiagnostics([{ code: 'P1', severity: 'unknown', active: true }], telemetry).provenance, 'unavailable');
     assert.equal(normalizeDiagnostics([{ code: 'P1', severity: 'warning', active: false }], telemetry).active_dtcs.length, 0);
     assert.equal(normalizeMaintenance(row({ telemetry_odometer_km: null }), telemetry).provenance, 'unavailable');
+  });
+
+  test('does not derive diagnostics, maintenance, or health from future telemetry', () => {
+    const telemetry = normalizeTelemetryProvenance('verified_live', new Date(now + 1), now);
+    const diagnostics = normalizeDiagnostics([{ code: 'P1', severity: 'critical', active: true }], telemetry);
+    const maintenance = normalizeMaintenance(row({ maintenance_status: 'overdue' }), telemetry);
+    const health = deriveVehicleHealth(telemetry, diagnostics, maintenance);
+
+    assert.equal(telemetry.provenance, 'unavailable');
+    assert.equal(diagnostics.provenance, 'unavailable');
+    assert.deepEqual(diagnostics.active_dtcs, []);
+    assert.equal(maintenance.provenance, 'unavailable');
+    assert.equal(maintenance.state, null);
+    assert.deepEqual(health, {
+      state: 'unavailable', percent: null, reason: 'Telemetry source timestamp is in the future',
+      inputs: { active_dtcs: [], service_state: null },
+    });
   });
 });
