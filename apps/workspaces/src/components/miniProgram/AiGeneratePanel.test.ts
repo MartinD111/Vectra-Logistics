@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import Module from 'node:module';
 import React from 'react';
 import { emptyMiniProgram } from '../../lib/miniProgram/blocks';
+import { translate, translatePlural } from '../../../../../packages/ui/src/i18n/translate';
 
 type Element = { type: unknown; props: Record<string, any> };
 function nodes(tree: unknown): Element[] {
@@ -24,6 +25,7 @@ function setup() {
   const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown };
   const originalLoad = loader._load;
   loader._load = (name, parent, main) => {
+    if (name === '@vectra/ui') return { useT: () => ({ t: translate, tn: translatePlural }) };
     if (name === '@/lib/hooks/useAi') return { useAiComplete: () => { throw new Error('Presentation seam must not invoke real capability.'); } };
     if (name === '@/lib/miniProgram/blocks') return require('../../lib/miniProgram/blocks');
     if (name === '@/lib/miniProgram/aiPatch') return require('../../lib/miniProgram/aiPatch');
@@ -31,9 +33,9 @@ function setup() {
   };
   const Panel = require('./AiGeneratePanel').InlineAiCopilot;
   const requests: { signal: AbortSignal; resolve: (reply: { text: string }) => void; reject: (error: Error) => void }[] = [];
-  let applyCount = 0, closed = 0;
-  const props: any = { config: emptyMiniProgram('Initial'), revision: 0, selectedId: null,
-    onClose: () => { closed++; }, onApply: () => { applyCount++; return null; },
+  let applyCount = 0, closed = 0, resolved = 0;
+  const props: any = { config: emptyMiniProgram('Initial'), revision: 0, selectedId: null, initialPrompt: 'Initial request',
+    onClose: () => { closed++; }, onIntentResolved: () => { resolved++; }, onApply: () => { applyCount++; return null; },
     capability: { config: { provider: 'openai', hasApiKey: true }, isLoading: false, error: null, refetch: async () => null,
       complete: (_req: unknown, options: { signal: AbortSignal; timeoutMs: number }) => { assert.equal(options.timeoutMs, 60000); return new Promise((resolve, reject) => requests.push({ signal: options.signal, resolve, reject })); } },
   };
@@ -43,7 +45,7 @@ function setup() {
   const flush = () => new Promise(resolve => setImmediate(resolve));
   const reply = JSON.stringify({ version: 1, operations: [{ op: 'metadata', changes: { title: 'Proposed' } }] });
   const cleanup = () => effects.forEach(effect => effect?.cleanup?.());
-  return { props, render, click, prompt, requests, flush, reply, counts: () => ({ applyCount, closed }), cleanup,
+  return { props, render, click, prompt, requests, flush, reply, counts: () => ({ applyCount, closed, resolved }), cleanup,
     restore() { cleanup(); loader._load = originalLoad; Object.assign(hooks, originalHooks); } };
 }
 
@@ -78,7 +80,7 @@ test('cancel, supersede, close and unmount forward abort and ignore late success
     s.requests[1].reject(new Error('OLD_FAILURE')); await s.flush();
     assert.ok(!s.render().some(n => String(n.props.children).includes('OLD_FAILURE')));
     assert.equal(s.render().find(n => n.props.children === 'Change selected block')!.props['aria-pressed'], true);
-    s.click('Generate proposal'); s.click('Close copilot'); assert.equal(s.requests[2].signal.aborted, true);
+    s.click('Generate proposal'); s.click('Close AI conversation'); assert.equal(s.requests[2].signal.aborted, true);
     s.requests[2].resolve({ text: s.reply }); await s.flush(); assert.equal(s.counts().applyCount, 0);
     s.click('Generate proposal'); s.cleanup(); assert.equal(s.requests[3].signal.aborted, true);
     s.requests[3].reject(new Error('UNMOUNT')); await s.flush(); assert.equal(s.counts().applyCount, 0);
@@ -91,7 +93,7 @@ test('loading, capability error and unavailable remain distinct; executable edit
     s.props.capability.isLoading = true;
     assert.ok(s.render().some(n => n.props.children === 'Checking AI availability…'));
     s.props.capability.isLoading = false; s.props.capability.error = new Error('lookup');
-    assert.ok(s.render().some(n => n.props.children === 'Retry checking availability'));
+    assert.ok(s.render().some(n => n.props.children === 'Check AI availability again'));
     s.props.capability.error = null; s.props.capability.config = null;
     assert.ok(s.render().some(n => n.props.children === 'AI is not available in this workspace. Ask an administrator to enable it.'));
     s.props.capability.config = { provider: 'local', localEndpoint: 'http://synthetic.local' };
@@ -121,5 +123,27 @@ test('an invalid unchecked suggestion does not prevent applying a valid independ
     assert.equal(s.render().find(n => n.props.children === 'Apply selected changes')!.props.disabled, false);
     s.click('Apply selected changes');
     assert.equal(s.counts().applyCount, 1);
+  } finally { s.restore(); }
+});
+
+test('handoff prompt remains through cancellation and provider failure, then clears on full reject or explicit dismissal', async () => {
+  const s = setup();
+  try {
+    assert.equal(s.render().find(node => node.type === 'textarea')!.props.value, 'Initial request');
+    s.prompt(); s.click('Generate proposal'); s.click('Cancel generation');
+    assert.equal(s.counts().resolved, 0);
+
+    s.click('Generate proposal'); s.requests[1].reject(new Error('offline')); await s.flush();
+    assert.equal(s.counts().resolved, 0);
+    assert.equal(s.render().find(node => node.type === 'textarea')!.props.value, 'Rename the title');
+
+    s.click('Generate proposal'); s.requests[2].resolve({ text: s.reply }); await s.flush();
+    s.click('Reject all changes');
+    assert.equal(s.counts().resolved, 1);
+    assert.equal(s.counts().applyCount, 0);
+
+    s.click('Close AI conversation');
+    assert.equal(s.counts().resolved, 2);
+    assert.equal(s.counts().closed, 1);
   } finally { s.restore(); }
 });

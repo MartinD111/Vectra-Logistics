@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import Module from 'node:module';
 import React from 'react';
 import { emptyMiniProgram, type MiniProgramConfig } from '../../lib/miniProgram/blocks';
+import { translate } from '../../../../../packages/ui/src/i18n/translate';
 
 type Element = { type: unknown; key?: string; props: Record<string, any> };
 function elements(tree: unknown): Element[] {
@@ -39,6 +40,8 @@ test('single canvas renders once per block, settings require request, and slash 
   const blocks = require('../../lib/miniProgram/blocks');
   const palette = [{ key: 'text', group: 'layout', title: 'Text / heading', description: 'Instructions', icon: 'Type', create: () => ({ id: 'new-text', kind: 'text', html: '<p>New</p>' }) }];
   loader._load = (name, parent, main) => {
+    if (name === '@vectra/ui') return { useT: () => ({ t: translate }) };
+    if (name === '@/lib/miniProgram/programIntentHandoff') return { readProgramIntentHandoff: () => null, clearProgramIntentHandoff: () => true };
     if (name === '@/lib/miniProgram/blocks') return blocks;
     if (name === '@/lib/miniProgram/editorCommands') return require('../../lib/miniProgram/editorCommands');
     if (name === '@/lib/miniProgram/aiPatch') return require('../../lib/miniProgram/aiPatch');
@@ -95,13 +98,15 @@ test('single canvas renders once per block, settings require request, and slash 
 test('builder session guards native undo, keys identity and keeps newer edits dirty after snapshot save/retry', async () => {
   const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown };
   const original = loader._load, harness = hookHarness();
-  const Builder = () => null;
+  const Builder = () => null, Chat = () => null;
   let company = 'company-a';
   let token = 'token';
   const requests: { data: unknown; resolve: () => void; reject: (error: Error) => void }[] = [];
   const originalWindow = globalThis.window;
   globalThis.window = { addEventListener() {}, removeEventListener() {}, confirm: () => true } as unknown as Window & typeof globalThis;
   loader._load = (name, parent, main) => {
+    if (name === '@vectra/ui') return { useT: () => ({ t: translate }) };
+    if (name === '@/lib/miniProgram/programIntentHandoff') return { readProgramIntentHandoff: () => null, clearProgramIntentHandoff: () => true };
     if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 'u', company_id: company }, token }) };
     if (name === '@vectra/auth') return { sessionIdentity: (user: unknown) => JSON.stringify(user) };
     if (name === '@/lib/hooks/useProjects') return { useUpdateProgram: () => ({ mutateAsync: (data: unknown) => new Promise<void>((resolve, reject) => requests.push({ data, resolve, reject })) }) };
@@ -109,14 +114,14 @@ test('builder session guards native undo, keys identity and keeps newer edits di
     if (name === '@/lib/miniProgram/editorCommands') return require('../../lib/miniProgram/editorCommands');
     if (name === '@/lib/miniProgram/aiPatch') return require('../../lib/miniProgram/aiPatch');
     if (name === './MiniProgramBuilder') return { __esModule: true, default: Builder };
-    if (name === './AiGeneratePanel') return { __esModule: true, default: () => null };
+    if (name === './AiChatBuilder') return { __esModule: true, default: Chat };
     if (name === 'next/link') return { __esModule: true, default: () => null };
     return original(name, parent, main);
   };
   try {
     const Wrapper = require('./MiniProgramBuilderView').default;
     const program = { id: 'program', name: 'Initial', config: emptyMiniProgram('Initial'), project_id: null };
-    const session = Wrapper({ program });
+    const session = Wrapper({ program, workspaceSlug: 'dispatch' });
     company = 'company-b';
     assert.notEqual(Wrapper({ program }).key, session.key);
     company = 'company-a';
@@ -167,7 +172,7 @@ test('builder session guards native undo, keys identity and keeps newer edits di
     // AI acceptance uses the real shared history; edit+Undo may look identical
     // but the captured request revision remains obsolete.
     tree.find(node => node.type === 'button' && node.props.children === 'Ask AI')!.props.onClick({ currentTarget: { focus() {}, isConnected: true } });
-    const panel = render().find(node => node.type === Builder)!.props.headerSlot;
+    const panel = render().find(node => node.type === Chat)!;
     const beforeAi = render().find(node => node.type === Builder)!.props.config;
     assert.equal(panel.props.onApply([{ op: 'metadata', changes: { title: 'AI title', subtitle: 'AI subtitle' } }], panel.props.revision, null), null);
     render().find(node => node.props['aria-label'] === 'Undo')!.props.onClick();
@@ -180,9 +185,15 @@ test('AI host batches history without saving, rejects edited-then-undone revisio
   const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown };
   const original = loader._load, harness = hookHarness(), originalWindow = globalThis.window;
   const Builder = () => null, Copilot = () => null;
-  let saved = 0;
+  let saved = 0, clearedScope: unknown = null, readScope: unknown = null;
+  const pendingPrompt = 'Create a CSV shipment checker';
   globalThis.window = { addEventListener() {}, removeEventListener() {} } as unknown as Window & typeof globalThis;
   loader._load = (name, parent, main) => {
+    if (name === '@vectra/ui') return { useT: () => ({ t: translate }) };
+    if (name === '@/lib/miniProgram/programIntentHandoff') return {
+      readProgramIntentHandoff: (scope: unknown) => { readScope = scope; return { prompt: pendingPrompt, createdAt: Date.now() }; },
+      clearProgramIntentHandoff: (scope: unknown) => { clearedScope = scope; return true; },
+    };
     if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 'u', company_id: 'company' }, token: 'token' }) };
     if (name === '@vectra/auth') return { sessionIdentity: () => 'user-company' };
     if (name === '@/lib/hooks/useProjects') return { useUpdateProgram: () => ({ mutateAsync: async () => { saved++; } }) };
@@ -190,20 +201,23 @@ test('AI host batches history without saving, rejects edited-then-undone revisio
     if (name === '@/lib/miniProgram/editorCommands') return require('../../lib/miniProgram/editorCommands');
     if (name === '@/lib/miniProgram/aiPatch') return require('../../lib/miniProgram/aiPatch');
     if (name === './MiniProgramBuilder') return { __esModule: true, default: Builder };
-    if (name === './AiGeneratePanel') return { __esModule: true, default: Copilot };
+    if (name === './AiChatBuilder') return { __esModule: true, default: Copilot };
     if (name === 'next/link') return { __esModule: true, default: () => null };
     return original(name, parent, main);
   };
   try {
     delete require.cache[require.resolve('./MiniProgramBuilderView')];
     const FreshWrapper = require('./MiniProgramBuilderView').default;
-    const session = FreshWrapper({ program: { id: 'program', name: 'Initial', config: emptyMiniProgram('Initial'), project_id: null } });
+    const session = FreshWrapper({ program: { id: 'program', name: 'Initial', config: emptyMiniProgram('Initial'), project_id: null }, workspaceSlug: 'dispatch' });
     const render = () => elements(harness.render(() => session.type(session.props)));
     const builder = () => render().find(node => node.type === Builder)!;
     const initiator = { isConnected: true, focus() {} };
     render().find(node => node.type === 'button' && node.props.children === 'Ask AI')!.props.onClick({ currentTarget: initiator });
-    const first = builder().props.headerSlot;
+    const first = render().find(node => node.type === Copilot)!;
     assert.equal(first.type, Copilot);
+    assert.equal(first.props.initialPrompt, pendingPrompt);
+    assert.equal(first.props.initialTask, 'create');
+    assert.deepEqual(readScope, { userId: 'u', companyId: 'company', workspaceSlug: 'dispatch', programId: 'program' });
     assert.equal(first.props.onApply([{ op: 'metadata', changes: { title: 'AI title', subtitle: 'AI subtitle' } }], first.props.revision, null), null);
     assert.equal(builder().props.config.meta.title, 'AI title');
     assert.equal(saved, 0);
@@ -213,10 +227,12 @@ test('AI host batches history without saving, rejects edited-then-undone revisio
     assert.match(first.props.onApply([{ op: 'metadata', changes: { title: 'Stale' } }], first.props.revision, null), /draft changed/);
     builder().props.onChange({ ...builder().props.config, blocks: [{ id: 'input', kind: 'paste-input', label: 'Paste', delimiter: 'auto', hasHeader: true }] });
     builder().props.onAskAi('input', initiator);
-    const selected = builder().props.headerSlot;
+    const selected = render().find(node => node.type === Copilot)!;
     assert.equal(selected.props.initialTask, 'selected');
     builder().props.onAskAi('input', initiator);
-    assert.notEqual(builder().props.headerSlot.key, selected.key, 'same-task explicit launch must cancel/remount previous request');
+    assert.notEqual(render().find(node => node.type === Copilot)!.key, selected.key, 'same-task explicit launch must cancel/remount previous request');
+    selected.props.onIntentResolved();
+    assert.deepEqual(clearedScope, { userId: 'u', companyId: 'company', workspaceSlug: 'dispatch', programId: 'program' });
     assert.equal(saved, 0);
   } finally { loader._load = original; harness.restore(); globalThis.window = originalWindow; }
 });
