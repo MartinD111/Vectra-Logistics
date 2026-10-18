@@ -2,24 +2,27 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Save, Play, Loader2, Undo2, Redo2 } from 'lucide-react';
+import { ArrowLeft, Loader2, Play, Redo2, Save, Undo2 } from 'lucide-react';
 import { sessionIdentity } from '@vectra/auth';
+import { useT } from '@vectra/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useUpdateProgram } from '@/lib/hooks/useProjects';
 import type { Program } from '@/lib/api/projects.api';
 import { isMiniProgramConfig, emptyMiniProgram, type MiniProgramConfig } from '@/lib/miniProgram/blocks';
 import { ConfigHistory, sameConfig } from '@/lib/miniProgram/editorCommands';
 import { applyPatch, type AiTask, type PatchOperation } from '@/lib/miniProgram/aiPatch';
+import { clearProgramIntentHandoff, readProgramIntentHandoff, type ProgramIntentHandoff, type ProgramIntentScope } from '@/lib/miniProgram/programIntentHandoff';
 import MiniProgramBuilder from './MiniProgramBuilder';
-import AiGeneratePanel from './AiGeneratePanel';
+import AiChatBuilder from './AiChatBuilder';
 
-export default function MiniProgramBuilderView({ program }: { program: Program }) {
+export default function MiniProgramBuilderView({ program, workspaceSlug }: { program: Program; workspaceSlug: string }) {
   const { user } = useAuth();
-  return <MiniProgramSession key={`${program.id}:${sessionIdentity(user)}`} program={program} />;
+  return <MiniProgramSession key={`${program.id}:${sessionIdentity(user)}`} program={program} workspaceSlug={workspaceSlug} />;
 }
 
-function MiniProgramSession({ program }: { program: Program }) {
+function MiniProgramSession({ program, workspaceSlug }: { program: Program; workspaceSlug: string }) {
   const auth = useAuth();
+  const { t } = useT();
   const activeAuth = useRef(auth);
   activeAuth.current = auth;
   const update = useUpdateProgram(program.id);
@@ -33,18 +36,37 @@ function MiniProgramSession({ program }: { program: Program }) {
   const [revision, setRevision] = useState(0);
   const revisionRef = useRef(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [aiOpen, setAiOpen] = useState(false);
-  const [aiTask, setAiTask] = useState<AiTask>('change');
+  const [aiOpen, setAiOpen] = useState(true);
+  const [aiTask, setAiTask] = useState<AiTask>(config.blocks.length ? 'change' : 'create');
   const [aiIntent, setAiIntent] = useState(0);
+  const [intentHandoff, setIntentHandoff] = useState<ProgramIntentHandoff | null>(null);
   const aiButton = useRef<HTMLButtonElement>(null);
   const aiInitiator = useRef<HTMLButtonElement | null>(null);
   const alive = useRef(true);
   const saveSequence = useRef(0);
   const saveLock = useRef(false);
   const lastStatus = useRef<'draft' | 'published'>('draft');
+  const previousToken = useRef(auth.token);
   const dirty = !sameConfig(config, savedConfig);
+  const buttonClass = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-vx-md border border-vx-line px-3 text-vx-label font-semibold text-vx-ink hover:bg-vx-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent disabled:opacity-40';
+
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => { setAiOpen(false); }, [auth.token]);
+  useEffect(() => {
+    if (previousToken.current !== auth.token) setAiOpen(false);
+    previousToken.current = auth.token;
+  }, [auth.token]);
+  useEffect(() => {
+    const user = auth.user;
+    if (!user?.id || !user.company_id || !workspaceSlug) return;
+    const scope: ProgramIntentScope = { userId: user.id, companyId: user.company_id, workspaceSlug, programId: program.id };
+    const handoff = readProgramIntentHandoff(scope);
+    setIntentHandoff(handoff);
+    if (handoff) {
+      setAiTask('create');
+      setAiOpen(true);
+      setAiIntent(value => value + 1);
+    }
+  }, [auth.user?.id, auth.user?.company_id, program.id, workspaceSlug]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -60,17 +82,22 @@ function MiniProgramSession({ program }: { program: Program }) {
     if (applied !== previous) bumpRevision();
     setConfig(applied);
   };
-  const undo = () => { setConfig(history.current!.undo()); bumpRevision(); setAnnouncement('Change undone.'); };
-  const redo = () => { setConfig(history.current!.redo()); bumpRevision(); setAnnouncement('Change restored.'); };
-  const closeAi = () => { setAiOpen(false); (aiInitiator.current?.isConnected ? aiInitiator.current : aiButton.current)?.focus(); };
+  const undo = () => { setConfig(history.current!.undo()); bumpRevision(); setAnnouncement(t('programs.builder.announcementUndone')); };
+  const redo = () => { setConfig(history.current!.redo()); bumpRevision(); setAnnouncement(t('programs.builder.announcementRestored')); };
+  const resolveIntent = () => {
+    const user = activeAuth.current.user;
+    if (user?.id && user.company_id) clearProgramIntentHandoff({ userId: user.id, companyId: user.company_id, workspaceSlug, programId: program.id });
+    setIntentHandoff(null);
+  };
+  const closeAi = () => { setAiOpen(false); aiInitiator.current?.isConnected ? aiInitiator.current.focus() : aiButton.current?.focus(); };
   const applyAi = (operations: PatchOperation[], baseRevision: number, target: string | null): string | null => {
-    if (revisionRef.current !== baseRevision || !alive.current) return 'Your draft changed after this request. Generate a new proposal before applying changes.';
+    if (revisionRef.current !== baseRevision || !alive.current) return t('programs.ai.stale');
     try {
       const next = applyPatch(history.current!.current, operations, target);
       history.current!.commit(); change(next);
       if (revisionRef.current === baseRevision) bumpRevision();
       return null;
-    } catch (error) { return error instanceof Error ? error.message : 'These changes cannot be applied together.'; }
+    } catch (error) { return error instanceof Error ? error.message : t('programs.ai.cannotApplyPrefix'); }
   };
   async function save(status: 'draft' | 'published') {
     if (saveLock.current) return;
@@ -84,43 +111,59 @@ function MiniProgramSession({ program }: { program: Program }) {
       await update.mutateAsync({ config: snapshot as unknown as Record<string, unknown>, status, name: snapshot.meta.title });
       if (alive.current && sequence === saveSequence.current) {
         if (identity === sessionIdentity(activeAuth.current.user) && token === activeAuth.current.token) setSavedConfig(snapshot);
-        else setSaveError('Session changed. Reopen this program before saving.');
+        else setSaveError(t('programs.builder.sessionChanged'));
       }
-    } catch (error) {
-      if (alive.current && sequence === saveSequence.current) setSaveError(error instanceof Error ? error.message : 'Changes could not be saved. Your draft is still here. Try again.');
+    } catch {
+      if (alive.current && sequence === saveSequence.current) setSaveError(t('programs.builder.saveFailure'));
     } finally {
       if (alive.current && sequence === saveSequence.current) { setSaving(false); saveLock.current = false; }
     }
   }
-  const buttonClass = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded px-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800';
-  return <section aria-label="Mini program editor" className="workspace-program-editor min-h-[calc(100vh-64px)] bg-white text-slate-900 dark:bg-dark-bg dark:text-slate-100" onKeyDown={event => {
+
+  return <section aria-label={t('programs.builder.editorLabel')} className="min-h-[calc(100vh-64px)] bg-vx-canvas text-vx-ink" onKeyDown={event => {
     const target = event.target as HTMLElement;
     if (target.isContentEditable || target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]') || event.nativeEvent.isComposing || !(event.ctrlKey || event.metaKey)) return;
     if (event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) redo(); else undo(); }
     else if (event.ctrlKey && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); }
   }}>
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-6">
-      <div className="workspace-program-toolbar flex flex-wrap items-center justify-between gap-4">
-        {program.project_id && <Link href={`/projects/${program.project_id}`} className={buttonClass}><ArrowLeft className="h-4 w-4" aria-hidden="true" />Project</Link>}
+    <div className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-vx-line pb-4">
+        {program.project_id && <Link href={`/w/${encodeURIComponent(workspaceSlug)}/projects/${encodeURIComponent(program.project_id)}`} className={buttonClass}><ArrowLeft className="h-4 w-4" aria-hidden="true" />{t('programs.builder.project')}</Link>}
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span role="status" aria-live="polite" className="text-sm text-slate-600 dark:text-slate-300">{saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}</span>
-          <button type="button" aria-label="Undo" className={buttonClass} disabled={!history.current.canUndo} onClick={undo}><Undo2 className="h-4 w-4" aria-hidden="true" />Undo</button>
-          <button type="button" aria-label="Redo" className={buttonClass} disabled={!history.current.canRedo} onClick={redo}><Redo2 className="h-4 w-4" aria-hidden="true" />Redo</button>
-          <button type="button" ref={aiButton} className={buttonClass} aria-expanded={aiOpen} aria-controls={aiOpen ? 'inline-ai-copilot' : undefined} onClick={event => {
+          <span role="status" aria-live="polite" className="mr-1 text-vx-label text-vx-ink-2">{saving ? t('programs.builder.saving') : dirty ? t('programs.builder.unsaved') : t('programs.builder.saved')}</span>
+          <button type="button" aria-label={t('programs.builder.undo')} className={buttonClass} disabled={!history.current.canUndo} onClick={undo}><Undo2 className="h-4 w-4" aria-hidden="true" />{t('programs.builder.undo')}</button>
+          <button type="button" aria-label={t('programs.builder.redo')} className={buttonClass} disabled={!history.current.canRedo} onClick={redo}><Redo2 className="h-4 w-4" aria-hidden="true" />{t('programs.builder.redo')}</button>
+          <button type="button" ref={aiButton} className={`${buttonClass} bg-vx-accent text-vx-accent-fg`} aria-expanded={aiOpen} aria-controls={aiOpen ? 'program-ai-heading' : undefined} onClick={event => {
             aiInitiator.current = event.currentTarget; setAiIntent(value => value + 1); setAiTask(config.blocks.length ? 'change' : 'create'); setAiOpen(true);
-          }}>Ask AI</button>
-          <Link href={`/programs/${program.id}/run`} target="_blank" rel="noopener noreferrer" aria-label="Open saved version — opens the last saved version in a new tab" className={buttonClass}><Play className="h-4 w-4" aria-hidden="true" />Open saved version</Link>
-          <button type="button" onClick={() => void save('draft')} disabled={saving} className={`${buttonClass} bg-primary-600 !text-white hover:!bg-primary-700`}>
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}Save draft
+          }}>{t('programs.builder.askAi')}</button>
+          <Link href={`/w/${encodeURIComponent(workspaceSlug)}/programs/${encodeURIComponent(program.id)}/run`} target="_blank" rel="noopener noreferrer" aria-label={`${t('programs.builder.openSaved')} — ${t('programs.builder.openSavedDescription')}`} className={buttonClass}><Play className="h-4 w-4" aria-hidden="true" />{t('programs.builder.openSaved')}</Link>
+          <button type="button" onClick={() => void save('draft')} disabled={saving} className={buttonClass}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}{t('programs.builder.saveDraft')}
           </button>
-          <button type="button" onClick={() => void save('published')} disabled={saving || !config.blocks.length} className={buttonClass}>Publish</button>
+          <button type="button" onClick={() => void save('published')} disabled={saving || !config.blocks.length} className={buttonClass}>{t('programs.builder.publish')}</button>
         </div>
       </div>
-      <p role="status" aria-live="polite" className="mb-4 text-sm text-slate-600 dark:text-slate-300">{announcement}</p>
-      {saveError && <div role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400"><p>Changes could not be saved. Your draft is still here. Try again.</p><p>{saveError}</p><button type="button" className={buttonClass} disabled={saving} onClick={() => void save(lastStatus.current)}>Retry save</button></div>}
-      <MiniProgramBuilder config={config} onChange={change} onCommit={() => history.current!.commit()} onSelectionChange={setSelectedId}
-        onAskAi={(id, initiator) => { aiInitiator.current = initiator; setAiIntent(value => value + 1); setSelectedId(id); setAiTask('selected'); setAiOpen(true); }}
-        headerSlot={aiOpen ? <AiGeneratePanel key={aiIntent} config={config} revision={revision} selectedId={selectedId} initialTask={aiTask} onClose={closeAi} onApply={applyAi} /> : null} />
+      <p role="status" aria-live="polite" className="min-h-6 py-2 text-vx-label text-vx-ink-2">{announcement}</p>
+      {saveError && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-vx-md border border-vx-danger bg-vx-surface p-3 text-vx-label text-vx-danger">
+        <p>{saveError}</p><button type="button" className={buttonClass} disabled={saving} onClick={() => void save(lastStatus.current)}>{t('programs.builder.saveRetry')}</button>
+      </div>}
+      <div className="grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(320px,0.84fr)_minmax(0,1.16fr)]">
+        <div className="min-w-0" aria-label={t('programs.ai.panelLabel')}>
+          {aiOpen ? <AiChatBuilder key={aiIntent} config={config} revision={revision} selectedId={selectedId}
+            initialTask={aiTask} initialPrompt={intentHandoff?.prompt ?? ''} onClose={closeAi}
+            onIntentResolved={resolveIntent} onApply={applyAi} /> : (
+            <div className="rounded-vx-lg border border-vx-line bg-vx-surface p-5">
+              <p className="text-vx-body text-vx-ink-2">{t('programs.ai.intro')}</p>
+              <button type="button" className={`${buttonClass} mt-3 bg-vx-accent text-vx-accent-fg`} onClick={() => { setAiIntent(value => value + 1); setAiTask(config.blocks.length ? 'change' : 'create'); setAiOpen(true); }}>{t('programs.builder.askAi')}</button>
+            </div>
+          )}
+        </div>
+        <section aria-labelledby="program-builder-heading" className="min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 sm:p-6">
+          <h2 id="program-builder-heading" className="mb-5 text-vx-heading font-semibold text-vx-ink">{t('programs.builder.title')}</h2>
+          <MiniProgramBuilder config={config} onChange={change} onCommit={() => history.current!.commit()} onSelectionChange={setSelectedId}
+            onAskAi={(id, initiator) => { aiInitiator.current = initiator; setAiIntent(value => value + 1); setSelectedId(id); setAiTask('selected'); setAiOpen(true); }} />
+        </section>
+      </div>
     </div>
   </section>;
 }

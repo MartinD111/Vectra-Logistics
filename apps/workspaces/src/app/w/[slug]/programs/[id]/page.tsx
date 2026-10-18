@@ -58,7 +58,8 @@ function newStep(op: TransformOp, col: string): TransformStep {
 }
 
 export default function ProgramBuilderPage() {
-  const params = useParams<{ id: string }>();
+  const params = useParams<{ slug: string; id: string }>();
+  const slug = params?.slug ?? '';
   const id = params?.id as string;
   const { data: program, isLoading } = useProgram(id);
   const update = useUpdateProgram(id);
@@ -161,12 +162,12 @@ export default function ProgramBuilderPage() {
     return <div className="flex items-center gap-2 text-gray-400 py-20 justify-center"><Loader2 className="w-5 h-5 animate-spin" /> Loading program…</div>;
   }
   if (!program) {
-    return <div className="max-w-3xl mx-auto px-6 py-16 text-gray-500">Program not found. <Link href="/projects" className="text-primary-600 underline">Back</Link></div>;
+    return <div className="max-w-3xl mx-auto px-6 py-16 text-gray-500">Program not found. <Link href={`/w/${encodeURIComponent(slug)}/programs`} className="text-primary-600 underline">Back</Link></div>;
   }
 
   // v2 (block-based mini program) → new builder; v1/legacy → the linear builder below.
   if (isMiniProgramConfig(program.config)) {
-    return <MiniProgramBuilderView program={program} />;
+    return <MiniProgramBuilderView program={program} workspaceSlug={slug} />;
   }
 
   return (
