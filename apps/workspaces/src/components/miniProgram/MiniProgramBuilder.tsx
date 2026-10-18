@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Trash2, Search, Settings2, ArrowUp, ArrowDown, X } from 'lucide-react';
+import { useT } from '@vectra/ui';
 import { blockDef, uid, type Block, type MiniProgramConfig } from '@/lib/miniProgram/blocks';
 import { changedField, moveBlock, removeBlock } from '@/lib/miniProgram/editorCommands';
 import { RuntimeProvider } from '@/lib/miniProgram/runtime';
@@ -24,8 +25,12 @@ function createPluginBlock(manifest: PluginBlockManifest): Block {
   for (const field of manifest.settingsSchema) if (field.default !== undefined) config[field.key] = field.default;
   return { id: uid(), kind: 'plugin', pluginId: manifest.id, version: manifest.version, config };
 }
-const buttonClass = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded px-3 text-sm text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800';
-const groups = [['input', 'Inputs'], ['process', 'Process'], ['output', 'Outputs'], ['layout', 'Layout'], ['plugins', 'Plugins']];
+const buttonClass = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-vx-md px-3 text-vx-label text-vx-ink hover:bg-vx-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent disabled:opacity-40';
+const groups = [
+  ['input', 'programs.builder.group.input'], ['process', 'programs.builder.group.process'],
+  ['output', 'programs.builder.group.output'], ['layout', 'programs.builder.group.layout'],
+  ['plugins', 'programs.builder.group.plugins'],
+] as const;
 
 export default function MiniProgramBuilder({ config, onChange, onCommit, headerSlot, onSelectionChange, onAskAi }: {
   config: MiniProgramConfig;
@@ -35,6 +40,7 @@ export default function MiniProgramBuilder({ config, onChange, onCommit, headerS
   onSelectionChange?: (id: string | null) => void;
   onAskAi?: (id: string, initiator: HTMLButtonElement) => void;
 }) {
+  const { t } = useT();
   const plugins = usePlugins();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [settingsId, setSettingsId] = useState<string | null>(null);
@@ -76,39 +82,39 @@ export default function MiniProgramBuilder({ config, onChange, onCommit, headerS
   const insert = (block: Block, index: number) => {
     onChange({ ...config, blocks: [...config.blocks.slice(0, index), block, ...config.blocks.slice(index)] });
     setInsertion(null); setSearch(''); setSelectedId(block.id); setSettingsId(null); pendingFocus.current = block.id;
-    setAnnouncement(`${blockMeta(block)?.title ?? block.kind} added.`);
+    setAnnouncement(t('programs.builder.added', { name: blockMeta(block)?.title ?? block.kind }));
   };
   const remove = (block: Block, index: number) => {
     const result = removeBlock(config, block.id);
     const nextId = result.config.blocks[index]?.id ?? result.config.blocks[index - 1]?.id ?? null;
     onChange(result.config); setSelectedId(nextId); setSettingsId(null); pendingFocus.current = nextId;
-    setAnnouncement(result.repaired ? 'Source block removed. Dependent blocks now use their previous input. Undo to restore the source and links.' : 'Block removed. Undo to restore it.');
+    setAnnouncement(result.repaired ? t('programs.builder.sourceRemoved') : t('programs.builder.blockRemoved'));
     if (!nextId) pendingEmptyFocus.current = true;
   };
   const move = (block: Block, direction: -1 | 1) => {
     const result = moveBlock(config, block.id, direction);
     if (result.error) { setAnnouncement(result.error); return; }
     onChange(result.config); pendingFocus.current = block.id;
-    setAnnouncement('Block moved.');
+    setAnnouncement(t('programs.builder.blockMoved'));
   };
   const boundary = (index: number) => (
     <div className="py-1" key={`insert-${index}`}>
       <SlashInsertTrigger
         ref={node => { if (node) insertTargets.current.set(index, node); else insertTargets.current.delete(index); }}
-        label={`Type slash to add a block at position ${index + 1}`}
+        label={t('programs.builder.addBlockAt', { position: index + 1 })}
         expanded={insertion === index}
         onSlash={() => { onCommit?.(); setInsertion(index); setSearch(''); setActivePaletteIndex(0); }}
         onClose={closePalette}
       />
-      {insertion === index && <section id="block-palette" aria-label="Choose a program block" className="workspace-block-picker workspace-mini-block-picker">
+      {insertion === index && <section id="block-palette" aria-label={t('programs.builder.chooseBlock')} className="workspace-block-picker workspace-mini-block-picker">
         <div className="workspace-block-picker-heading">
-          <div><p className="workspace-block-picker-eyebrow">PROGRAM BLOCKS</p><h2>Add a step</h2></div>
-          <button type="button" className="workspace-block-picker-close" aria-label="Close block palette" onClick={closePalette}><X className="h-4 w-4" aria-hidden="true" /></button>
+          <div><p className="workspace-block-picker-eyebrow">{t('programs.builder.paletteEyebrow')}</p><h2>{t('programs.builder.addStep')}</h2></div>
+          <button type="button" className="workspace-block-picker-close" aria-label={t('programs.builder.closePalette')} onClick={closePalette}><X className="h-4 w-4" aria-hidden="true" /></button>
         </div>
         <label className="workspace-block-picker-search">
           <Search className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only">Search blocks</span>
-          <input ref={searchRef} value={search} onChange={event => { setSearch(event.target.value); setActivePaletteIndex(0); }} placeholder="Search inputs, steps, and outputs…"
+          <span className="sr-only">{t('programs.builder.searchBlocks')}</span>
+          <input ref={searchRef} value={search} onChange={event => { setSearch(event.target.value); setActivePaletteIndex(0); }} placeholder={t('programs.builder.searchPlaceholder')}
             onKeyDown={event => {
               if (event.key === 'Escape') { event.preventDefault(); closePalette(); }
               else if (event.key === 'ArrowDown') { event.preventDefault(); setActivePaletteIndex(index => Math.min(index + 1, Math.max(filtered.length - 1, 0))); }
@@ -116,10 +122,10 @@ export default function MiniProgramBuilder({ config, onChange, onCommit, headerS
               else if (event.key === 'Enter' && filtered[activePaletteIndex]) { event.preventDefault(); insert(filtered[activePaletteIndex].create(), index); }
             }} />
         </label>
-        {!filtered.length && <p className="workspace-block-picker-empty">No blocks match that search. Try another term.</p>}
-        {groups.map(([group, label]) => {
+        {!filtered.length && <p className="workspace-block-picker-empty">{t('programs.builder.noBlocksMatch')}</p>}
+        {groups.map(([group, labelKey]) => {
           const options = filtered.filter(item => item.group === group);
-          return options.length ? <div key={group} className="workspace-block-picker-group"><h3>{label}</h3>
+          return options.length ? <div key={group} className="workspace-block-picker-group"><h3>{t(labelKey)}</h3>
             <div className="workspace-block-picker-grid">{options.map(item => {
               const itemIndex = filtered.findIndex(option => option.key === item.key);
               return <button type="button" key={item.key} onClick={() => insert(item.create(), index)} onMouseEnter={() => setActivePaletteIndex(itemIndex)}
@@ -137,53 +143,53 @@ export default function MiniProgramBuilder({ config, onChange, onCommit, headerS
   return <RuntimeProvider config={config} debounceMs={200}>
     <PluginTransformRunner blocks={config.blocks} />
     <header className="workspace-program-document-header mb-8 space-y-4">
-      <label className="block text-sm text-slate-600 dark:text-slate-300">Program title
+      <label className="block text-vx-body text-vx-ink-2">{t('programs.builder.titleLabel')}
         <input value={config.meta.title} onChange={event => onChange({ ...config, meta: { ...config.meta, title: event.target.value } }, 'meta.title')} onBlur={onCommit}
-          className="mt-2 w-full min-w-0 border-0 bg-transparent text-[28px] font-semibold leading-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-100" />
+          className="mt-2 w-full min-w-0 border-0 bg-transparent text-vx-display font-semibold text-vx-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent" />
       </label>
-      <label className="block text-sm text-slate-600 dark:text-slate-300">Subtitle (optional)
-        <input value={config.meta.subtitle ?? ''} placeholder="Add a short subtitle…" onChange={event => onChange({ ...config, meta: { ...config.meta, subtitle: event.target.value } }, 'meta.subtitle')} onBlur={onCommit}
-          className="mt-2 w-full min-w-0 border-0 bg-transparent text-base text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-100" />
+      <label className="block text-vx-body text-vx-ink-2">{t('programs.builder.subtitleLabel')}
+        <input value={config.meta.subtitle ?? ''} placeholder={t('programs.builder.subtitlePlaceholder')} onChange={event => onChange({ ...config, meta: { ...config.meta, subtitle: event.target.value } }, 'meta.subtitle')} onBlur={onCommit}
+          className="mt-2 w-full min-w-0 border-0 bg-transparent text-vx-body text-vx-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent" />
       </label>
     </header>
     {headerSlot}
     <p role="status" aria-live="polite" className="text-sm text-slate-600 dark:text-slate-300">{announcement}</p>
-    {!config.blocks.length && <div className="workspace-program-empty py-12"><h2 className="text-xl font-semibold">Start your mini program</h2><p className="mt-3 text-base">Add an input, a processing step, or an output. Edit and try each block here.</p></div>}
+    {!config.blocks.length && <div className="workspace-program-empty py-12"><h2 className="text-vx-heading font-semibold">{t('programs.builder.startTitle')}</h2><p className="mt-3 text-vx-body text-vx-ink-2">{t('programs.builder.startBody')}</p></div>}
     {config.blocks.map((block, index) => {
-      const meta = blockMeta(block), title = meta?.title ?? `Unavailable block: ${block.kind}`;
+      const meta = blockMeta(block), title = meta?.title ?? t('programs.builder.unavailableBlock', { kind: block.kind });
       const selected = selectedId === block.id, editing = settingsId === block.id;
       return <Fragment key={block.id}>
         {boundary(index)}
-        <section aria-label={`${title} block ${index + 1}`} onPointerDown={() => select(block.id)} onFocusCapture={() => select(block.id)} className={`workspace-program-block min-w-0 border-l-2 py-4 pl-4 ${selected ? 'border-primary-600' : 'border-transparent'}`}>
+        <section aria-label={t('programs.builder.blockLabel', { name: title, index: index + 1 })} onPointerDown={() => select(block.id)} onFocusCapture={() => select(block.id)} className={`workspace-program-block min-w-0 border-l-2 py-4 pl-4 ${selected ? 'border-vx-accent' : 'border-transparent'}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="min-w-0 text-xl font-semibold">
               <button type="button" ref={node => { if (node) targets.current.set(block.id, node); else targets.current.delete(block.id); }}
-                aria-pressed={selected} aria-label={`Select ${title} block ${index + 1}`} className="min-h-[44px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                aria-pressed={selected} aria-label={t('programs.builder.selectBlock', { name: title, index: index + 1 })} className="min-h-[44px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent"
                 onFocus={() => select(block.id)} onClick={() => select(block.id)} onKeyDown={event => {
                   if (event.nativeEvent.isComposing) return;
                   if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); const adjacent = config.blocks[index + (event.key === 'ArrowUp' ? -1 : 1)]; if (adjacent) targets.current.get(adjacent.id)?.focus(); }
                   else if (event.key === 'Enter') { event.preventDefault(); setSettingsId(block.id); }
                   else if (event.key === 'Escape') { event.preventDefault(); onCommit?.(); setSettingsId(null); }
                   else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); remove(block, index); }
-                }}>{title}{selected && <span className="sr-only">, selected</span>}</button>
+                }}>{title}{selected && <span className="sr-only">{t('programs.builder.selectedSuffix')}</span>}</button>
             </h2>
-            {selected && <div className="flex flex-wrap gap-1" aria-label={`${title} actions`}>
-              {onAskAi && <button type="button" className={buttonClass} aria-controls="inline-ai-copilot" onClick={event => onAskAi(block.id, event.currentTarget)}>Ask AI about this block</button>}
-              <button type="button" className={buttonClass} aria-expanded={editing} onClick={() => { onCommit?.(); setSettingsId(editing ? null : block.id); }}><Settings2 className="h-4 w-4" aria-hidden="true" />{editing ? 'Close settings' : 'Edit block'}</button>
-              <button type="button" className={buttonClass} disabled={index === 0} aria-label={`Move ${title} block up`} onClick={() => move(block, -1)}><ArrowUp className="h-4 w-4" aria-hidden="true" /></button>
-              <button type="button" className={buttonClass} disabled={index === config.blocks.length - 1} aria-label={`Move ${title} block down`} onClick={() => move(block, 1)}><ArrowDown className="h-4 w-4" aria-hidden="true" /></button>
-              <button type="button" className={`${buttonClass} hover:text-red-700 dark:hover:text-red-400`} aria-label={`Remove ${title} block`} onClick={() => remove(block, index)}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+            {selected && <div className="flex flex-wrap gap-1" aria-label={t('programs.builder.blockActions', { name: title })}>
+              {onAskAi && <button type="button" className={buttonClass} aria-controls="program-ai-heading" onClick={event => onAskAi(block.id, event.currentTarget)}>{t('programs.builder.askSelected')}</button>}
+              <button type="button" className={buttonClass} aria-expanded={editing} onClick={() => { onCommit?.(); setSettingsId(editing ? null : block.id); }}><Settings2 className="h-4 w-4" aria-hidden="true" />{editing ? t('programs.builder.closeSettings') : t('programs.builder.editBlock')}</button>
+              <button type="button" className={buttonClass} disabled={index === 0} aria-label={t('programs.builder.moveBlockUp', { name: title })} onClick={() => move(block, -1)}><ArrowUp className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" className={buttonClass} disabled={index === config.blocks.length - 1} aria-label={t('programs.builder.moveBlockDown', { name: title })} onClick={() => move(block, 1)}><ArrowDown className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" className={`${buttonClass} text-vx-danger`} aria-label={t('programs.builder.removeBlock', { name: title })} onClick={() => remove(block, index)}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
             </div>}
           </div>
-          <div className="mt-4 min-w-0 overflow-x-auto" aria-label={`${title} content`}>
+          <div className="mt-4 min-w-0 overflow-x-auto" aria-label={t('programs.builder.blockContent', { name: title })}>
             {meta && <BlockView block={block} />}
-            {meta?.group === 'process' && <p className="text-base text-slate-600 dark:text-slate-300">{meta.description} Use Edit block to configure this step.</p>}
-            {!meta && <p className="text-base">This block is unavailable. Its saved configuration is retained.</p>}
+            {meta?.group === 'process' && <p className="text-vx-body text-vx-ink-2">{meta.description} {t('programs.builder.processHint')}</p>}
+            {!meta && <p className="text-vx-body text-vx-ink-2">{t('programs.builder.unavailableRetained')}</p>}
           </div>
           {editing && <div className="workspace-program-block-settings mt-4 border-t border-slate-200 bg-slate-50 p-4 [&_.grid-cols-2]:grid-cols-1 md:[&_.grid-cols-2]:grid-cols-2 dark:border-dark-border dark:bg-slate-800" onBlurCapture={onCommit} onKeyDown={event => {
             if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); onCommit?.(); setSettingsId(null); targets.current.get(block.id)?.focus(); }
           }}>
-            <h3 className="mb-4 text-sm font-semibold">{title} settings</h3>
+            <h3 className="mb-4 text-vx-body font-semibold">{t('programs.builder.blockSettings', { name: title })}</h3>
             <BlockSettings block={block} allBlocks={config.blocks} onChange={next => {
               const field = changedField(block, next);
               onChange({ ...config, blocks: config.blocks.map(item => item.id === block.id ? next : item) }, field ? `block:${block.id}${field}` : undefined);
