@@ -2,25 +2,25 @@
 gsd_state_version: 1.0
 milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
-current_phase: 97.8
-current_plan: 0
-status: planned
-stopped_at: Phase 97.8 existing plans reconciled; execution gated
-last_updated: "2026-10-16"
-last_activity: 2026-10-16
+current_phase: 97.10
+current_plan: 3
+status: verifying
+stopped_at: Phase 97.10 implemented; human_needed; login and supported provider model required
+last_updated: "2026-10-19"
+last_activity: 2026-10-19
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 97.8 (UI Redesign: Programs AI chat builder) — PLANNED
-Plan: 0 of 2 executed (two existing plans; no duplication)
-**Status:** Planning reconciled; execution gated
-**Current Phase:** 97.8
-**Next Priority:** global 94.1 — Production Safety Baseline (UAT), then 97.1–97.13 UI Redesign, then 98 — persona workspaces (UI-SPEC revision needed)
-**Last Activity:** 2026-10-16
-**Last Activity Description:** Phase 97.8 existing plans reviewed and roadmap/context reconciled; 97.7 summaries recognized without claiming verification/UAT closure
+Phase: 97.10 (Vectra AI project pages) — IMPLEMENTED; HUMAN VERIFICATION PENDING
+Plan: 3 of 3 implemented; successful provider review and remaining browser UAT pending
+**Status:** 58 focused tests + 4 API tests, workspace build/typecheck/scoped lint green; human_needed
+**Current Phase:** 97.10
+**Next Priority:** Finish 97.10 login/recovery and supported-provider UAT, then 97.8 real task/save/run closure and narrow 97.9 automation for 110A. Deferred modules remain out of scope.
+**Last Activity:** 2026-10-19
+**Last Activity Description:** Implemented project-page AI/chat and slash block proposals on the existing canvas; partial real browser evidence, model test 404 and login/recovery follow-ups recorded.
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -34,7 +34,7 @@ Plan: 0 of 2 executed (two existing plans; no duplication)
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** None executing; 97.8 has two unexecuted plans
+**Current Plan:** Three implementation summaries; acceptance pending in 97.10-HUMAN-UAT.md
 **Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
@@ -62,8 +62,8 @@ Plan: 0 of 2 executed (two existing plans; no duplication)
 
 ## Session Continuity
 
-**Stopped At:** Phase 97.8 existing plans reconciled; execution gated
-**Resume File:** .planning/phases/97.8-ui-redesign-programs-ai-chat-builder/97.8-PLANNING-RECONCILIATION.md
+**Stopped At:** 97.10 implemented, human_needed; fresh login and supported provider model required. User cannot sign in now; preserve same-tab recovery and existing 94.1/97.8 evidence gaps.
+**Resume File:** .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-NEXT-CHAT.md
 
 ### Quick Tasks Completed
 
@@ -124,3 +124,9 @@ Plan: 0 of 2 executed (two existing plans; no duplication)
 ### Roadmap Evolution
 
 - Phase 97.1 inserted after Phase 97: UI Redesign block 97.1–97.13 (prototype Complete program redesign brief) inserted before phase 98; 98-UI-SPEC and WS-01 UI-SPEC need revision
+
+## Phase 97.10 execution record — 2026-10-19
+
+Three plans implemented; verification remains human_needed. Reused canvas/history/save/provider and typed review, added safe page proposals, slash one-block insertion, null-program spaces and scoped unsaved recovery. 58 focused web + 4 API tests pass; workspace build/typecheck/scoped lint pass. Full web snapshot 694/698 (four unchanged shell/dictionary failures); combined frontend typecheck has unchanged CMR archive-test errors.
+
+Actual browser: scoped synthetic page entry, real Gemini failure with prompt preserved, manual title/text Save/refresh and Undo/Redo, slash insertion context and Escape focus return. Existing development migration 094 applied transactionally to unblock workspace loading. Gemini model `test` returns 404. Later save failure retained draft, then refresh required login; user cannot sign in now. Successful AI proposal/acceptance and same-tab recovery/retry remain pending. See .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-VALIDATION.md and 97.10-NEXT-CHAT.md. No phase/MVP sign-off, operational-data edits or deferred module work. Pre-existing 97.8/94.1 gaps remain.

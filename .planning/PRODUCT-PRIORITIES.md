@@ -23,7 +23,7 @@ Marketplace skladišč ni celoten freight marketplace. SPOT kalkulator ni LTL en
 
 | Tok | Kaj že obstaja | Kaj manjka do uporabnega pilota |
 |---|---|---|
-| Projekti in strani | projects/page API; LivePageCanvas; inline bloki, zgodovina in save queue; omejen canvas browser handoff | avtentičen save/reopen/error/retry UAT; Vectra AI za CELO projektno stran in kontekst izbrane strani/projekta še ni dostavljen |
+| Projekti in strani | projects/page API; LivePageCanvas; zgodovina/save queue; implementiran Vectra AI page chat in `/` opis bloka s pregledom, eksplicitnim sprejemom ter scoped recovery | 97.10 human_needed: veljaven provider predlog/sprejem, browser recovery/retry in celoten isolation/responsive UAT; konfigurirani Gemini model `test` vrne 404. Ročni save/reopen in slash vstop opažena v aplikaciji. Glej 97.10-VALIDATION.md. |
 | AI mini programi | AiChatBuilder, AiGeneratePanel, tipiziran aiPatch, review/apply/reject/undo; scoped ProgramsWorkspace; 97.8 checkpoint approved | real-provider kakovost za dejanske naloge, authenticated save/run/reopen in zavrnitev zastarelega predloga; 97.8 browser matrika ostaja pending/blocked |
 | Avtomatizacije | persisted workflows/runs, ročni in dispatch trigger, notification action, zgodovina; service omeji graf na 1 trigger + 1 notification | uporabna projekt/program povezava in izbrano poslovno dejanje; splošni program.run, urniki in večstopenjska logika niso dokazano podprti |
 | Špedicija/dispečer | intake, CRM, records, stari dispatch in assignment/credit osnova | /pipeline in /tower sta roadmap placeholderja; 97.3/97.4/97.11 brez izvedbenih načrtov; 99/100 operativni zaključek odprt |
@@ -53,4 +53,4 @@ Ocene »90 % pomembnih funkcij« ne pretvarjamo v odstotek dokončane implementa
 
 ## Takoj naslednje delo
 
-Plan/spec 97.10 za zgornji Vectra AI page rez s ponovnim pregledom obstoječega workstreama in 97.8, nato zapiranje save/provider dokazov na teh istih poteh. 97.9 razrezati na eno uporabno avtomatizacijo za 110A. Obstoječi varnostni blokatorji ostanejo zapisani; nedelujoči/deferred ponudniki ne blokirajo razvoja page AI, vendar ne smejo biti vključeni v operativni pilot.
+97.10 ima tri implementirane načrte nad obstoječim canvas/AI/save temeljem. Naslednji korak je sveža prijava, dokončanje browser recovery/retry in podprt provider model za resničen proposal → review → accept/reject → Undo → save/reopen. Uporabnik je dodatno potrdil chat za navodila projektne strani in `/` opis izpolnjenega bloka; oboje je implementirano v istem review/canvas toku. Mini-programski prostori ostanejo nekonfigurirani; live boardi se v prvem rezu dodajo ročno. Faza ostane human_needed. Nato 97.8 real-provider/save/run dokazi in ena uporabna 97.9 avtomatizacija za 110A. Obstoječi varnostni blokatorji ostanejo zapisani; deferred moduli ne širijo tega obsega.

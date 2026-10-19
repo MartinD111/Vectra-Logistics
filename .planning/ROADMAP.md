@@ -234,15 +234,22 @@ Planning may proceed independently of sibling 97.6 browser UAT. Execution retain
 Plans:
 - [ ] TBD (run /gsd-plan-phase 97.9 to break down)
 
-### Phase 97.10: UI Redesign: Projects and pages restyle (INSERTED)
+### Phase 97.10: Vectra AI project pages and editable Notion-style projects (P1 — FIRST)
 
-**Goal:** Restyle projektnih strani (tree, todo, Table/Board view, slash meni z Vectra bloki) v prototipov videz.
-**Requirements**: TBD
+**Goal:** Uporabnik v projektu opiše želeno stran; Vectra AI uporabi dovoljeni kontekst strani/projekta, pripravi validiran predlog in ga po sprejemu shrani v pravi projekt. Uporabnik stran normalno ročno ureja na obstoječem canvasu. Funkcionalni rez pred kozmetičnim restyle.
+**Requirements**: `MVP-AI-01..03`; obstoječi STAB/CANVAS/AI kriteriji.
 **Depends on:** Phase 97.2
-**Plans:** 0 plans
+**Coordination:** workspace-notion-ai-rework / 01–05 in 106; ne podvajaj 97.8 ali canvas engine-a. Relevantna avtorizacija/izolacija ostaneta gate za ta tok.
+**Success Criteria:** create/update z eksplicitnim projektom/stranjo; review/apply/reject/undo; ročno urejanje in save/reopen; cancel/provider error/retry brez izgube dela; stale rezultat ne spremeni druge strani/projekta/tenanta; sprejem s pravo nalogo in providerjem. Obstoječi varni bloki; brez obljubljanja nepodprtih widgetov/akcij.
+**Plans:** 3 plans (3 implemented; phase acceptance pending)
+**Status:** human_needed — valid provider proposal and remaining browser/recovery/isolation UAT pending; see 97.10-VALIDATION.md.
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 97.10 to break down)
+- [x] 97.10-01-PLAN.md — Shared typed review and bounded page adapter
+- [x] 97.10-02-PLAN.md — Existing canvas/history/save integration and scoped recovery
+- [x] 97.10-03-PLAN.md — Slash-to-filled-block intent and honest mini-program spaces
+
+Implementation checkboxes do not imply phase verification. Actual Gemini models/test returned 404; manual browser save/reopen and slash entry observed. Fresh login and successful-provider acceptance remain required.
 
 ### Phase 97.11: UI Redesign: Spedition pipeline (modes, stages, required documents) (INSERTED)
 

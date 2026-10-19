@@ -52,3 +52,9 @@ See: `.planning/workstreams/workspace-notion-ai-rework/PROJECT.md`
 
 **Stopped At:** Phase01 4/4 plans implemented; verification human_needed; autosave browser UAT pending
 **Resume File:** .planning/workstreams/workspace-notion-ai-rework/phases/01-correctness-persistence-ai-access-baseline/01-HUMAN-UAT.md
+
+## Global 97.10 delivery update — 2026-10-19
+
+Global 97.10 now has three implemented plans over this workstream's existing canvas/history/save/AI seams: safe page chat, explicit typed review, slash-to-one-filled-block at a captured position, unconfigured mini-program spaces and user/company/project/page-scoped unsaved recovery. No parallel builder/canvas. Static board planning only; live-board provisioning remains manual. Root namespace remains active; no WS phase or requirement automatically closed.
+
+58 focused tests + 4 existing API behaviors, workspace typecheck/lint/production build passed. Actual browser observed synthetic page entry, Gemini provider failure (configured models/test 404) with retained prompt, manual title/text Save/refresh and Undo/Redo, slash entry and Escape focus return. Existing dev migration 094 applied to unblock workspace resolution. Later save failure retained a local edit; refresh required login and user cannot sign in now. Recovery/retry and successful-provider acceptance remain human_needed, as do the broader WS-01 and 97.8 matrices. Evidence and continuation: `.planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-VALIDATION.md` and `97.10-NEXT-CHAT.md`.
