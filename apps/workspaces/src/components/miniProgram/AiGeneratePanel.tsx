@@ -5,6 +5,7 @@ import { useT } from '@vectra/ui';
 import { useAiComplete } from '@/lib/hooks/useAi';
 import { blockDef, type MiniProgramConfig } from '@/lib/miniProgram/blocks';
 import { applyPatch, buildPatchRequest, describeOperation, parseProposal, type AiTask, type PatchOperation } from '@/lib/miniProgram/aiPatch';
+import type { AiCompleteRequest } from '@/lib/api/ai.api';
 
 interface Props {
   config: MiniProgramConfig;
@@ -16,8 +17,28 @@ interface Props {
   onIntentResolved?: () => void;
   onApply: (operations: PatchOperation[], baseRevision: number, selectedTarget: string | null) => string | null;
 }
-type Capability = ReturnType<typeof useAiComplete>;
-type Review = { base: MiniProgramConfig; revision: number; target: string | null; rows: { text: string; checked: boolean; editing: boolean }[] };
+export type AiCapability = ReturnType<typeof useAiComplete>;
+type Capability = AiCapability;
+export interface PatchReviewAdapter<C, O> {
+  selected: (config: C, id: string | null) => { name: string } | undefined;
+  buildRequest: (config: C, task: AiTask, prompt: string, selectedId: string | null) => AiCompleteRequest;
+  parse: (text: string) => { operations: O[] };
+  apply: (config: C, operations: O[], selectedId: string | null) => C;
+  describe: (config: C, operation: O) => ReturnType<typeof describeOperation>;
+  copy?: Record<string, string>;
+}
+interface PatchReviewProps<C, O> extends Omit<Props, 'config' | 'onApply'> {
+  config: C;
+  onApply: (operations: O[], baseRevision: number, selectedTarget: string | null) => string | null;
+  adapter: PatchReviewAdapter<C, O>;
+  capability: Capability;
+  contextLabel?: string;
+}
+type Review<C> = { base: C; revision: number; target: string | null; rows: { text: string; checked: boolean; editing: boolean }[] };
+const miniProgramAdapter: PatchReviewAdapter<MiniProgramConfig, PatchOperation> = {
+  selected: (config, id) => { const block = config.blocks.find(b => b.id === id); return block ? { name: blockDef(block.kind)?.title ?? block.kind } : undefined; },
+  buildRequest: buildPatchRequest, parse: parseProposal, apply: applyPatch, describe: describeOperation,
+};
 const button = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-vx-md px-3 text-vx-body font-semibold text-vx-ink hover:bg-vx-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent disabled:opacity-40';
 const input = 'mt-2 w-full min-w-0 rounded-vx-md border border-vx-line-strong bg-vx-surface p-3 text-vx-body text-vx-ink placeholder:text-vx-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent';
 
@@ -26,14 +47,21 @@ export default function AiGeneratePanel(props: Props) {
 }
 
 /** Injection seam is presentational only: production always uses the company completion hook. */
-export function InlineAiCopilot({ config, revision, selectedId, initialTask = 'change', initialPrompt = '', onClose, onIntentResolved, onApply, capability }: Props & { capability: Capability }) {
-  const { t, tn } = useT();
+export function InlineAiCopilot(props: Props & { capability: Capability }) {
+  return InlinePatchCopilot({ ...props, adapter: miniProgramAdapter });
+}
+
+/** Shared review/lifecycle for typed document adapters; never renders proposed blocks. */
+export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initialTask = 'change', initialPrompt = '', onClose, onIntentResolved, onApply, capability, adapter, contextLabel }: PatchReviewProps<C, O>) {
+  const translations = useT();
+  const t: typeof translations.t = (key, ...args) => adapter.copy?.[key] ?? translations.t(key, ...args);
+  const tn = translations.tn;
   const [task, setTask] = useState<AiTask>(initialTask);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
-  const [review, setReview] = useState<Review | null>(null);
+  const [review, setReview] = useState<Review<C> | null>(null);
   const [contextName, setContextName] = useState<string | null>(null);
   const request = useRef(0);
   const openerTask = useRef(initialTask);
@@ -41,7 +69,7 @@ export function InlineAiCopilot({ config, revision, selectedId, initialTask = 'c
   const controller = useRef<AbortController | null>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const liveRevision = useRef(revision); liveRevision.current = revision;
-  const selected = config.blocks.find(b => b.id === selectedId);
+  const selected = adapter.selected(config, selectedId);
   const configured = !!capability.config && (capability.config.provider === 'local' ? !!capability.config.localEndpoint : capability.config.hasApiKey);
   const invalidate = () => { request.current++; controller.current?.abort(); controller.current = null; };
   useEffect(() => { const owner = request, transport = controller; promptRef.current?.focus(); return () => { owner.current++; transport.current?.abort(); }; }, []);
@@ -63,15 +91,15 @@ export function InlineAiCopilot({ config, revision, selectedId, initialTask = 'c
   async function generate() {
     invalidate(); const current = request.current;
     const base = config, baseRevision = revision, target = task === 'selected' ? selectedId : null;
-    setError(null); setReview(null); setContextName(target && selected ? blockDef(selected.kind)?.title ?? selected.kind : t('programs.ai.contextProgram'));
+    setError(null); setReview(null); setContextName(target && selected ? selected.name : t('programs.ai.contextProgram'));
     try {
-      const req = buildPatchRequest(base, task, prompt, target);
+      const req = adapter.buildRequest(base, task, prompt, target);
       const abort = new AbortController(); controller.current = abort;
       setBusy(true); setStatus(t('programs.ai.generating'));
       const response = await capability.complete(req, { signal: abort.signal, timeoutMs: 60_000 });
       if (request.current !== current || abort.signal.aborted) return;
-      const proposal = parseProposal(response.text);
-      applyPatch(base, proposal.operations, target);
+      const proposal = adapter.parse(response.text);
+      adapter.apply(base, proposal.operations, target);
       setReview({ base, revision: baseRevision, target, rows: proposal.operations.map(op => ({ text: JSON.stringify(op, null, 2), checked: true, editing: false })) });
       setStatus(liveRevision.current === baseRevision
         ? tn('programs.ai.proposalReady', proposal.operations.length, { count: proposal.operations.length })
@@ -86,22 +114,22 @@ export function InlineAiCopilot({ config, revision, selectedId, initialTask = 'c
       setStatus('');
     } finally { if (request.current === current) { setBusy(false); controller.current = null; } }
   }
-  function parsedRows(rows: Review['rows']) { return parseProposal(JSON.stringify({ version: 1, operations: rows.map(row => JSON.parse(row.text)) })).operations; }
+  function parsedRows(rows: Review<C>['rows']) { return adapter.parse(JSON.stringify({ version: 1, operations: rows.map(row => JSON.parse(row.text)) })).operations; }
   let editedError: string | null = null;
   let selectedError: string | null = null;
   const operations = review?.rows.map(row => {
     try { return parsedRows([row])[0]; } catch { return undefined; }
   }) ?? [];
   if (review) {
-    try { applyPatch(review.base, parsedRows(review.rows), review.target); } catch (e) { editedError = e instanceof Error ? e.message : t('programs.ai.invalidJson'); }
+    try { adapter.apply(review.base, parsedRows(review.rows), review.target); } catch (e) { editedError = e instanceof Error ? e.message : t('programs.ai.invalidJson'); }
     const checked = review.rows.filter(row => row.checked);
-    if (checked.length) try { applyPatch(review.base, parsedRows(checked), review.target); } catch (e) { selectedError = e instanceof Error ? e.message : t('programs.ai.invalidSelection'); }
+    if (checked.length) try { adapter.apply(review.base, parsedRows(checked), review.target); } catch (e) { selectedError = e instanceof Error ? e.message : t('programs.ai.invalidSelection'); }
   }
   function apply(all: boolean) {
     if (!review || stale || (all ? editedError : selectedError)) return;
     try {
       const batch = parsedRows(review.rows.filter(row => all || row.checked));
-      applyPatch(config, batch, review.target);
+      adapter.apply(config, batch, review.target);
       const result = onApply(batch, review.revision, review.target);
       if (result) { setError(result); return; }
       const remaining = all ? [] : review.rows.filter(row => !row.checked);
@@ -120,14 +148,14 @@ export function InlineAiCopilot({ config, revision, selectedId, initialTask = 'c
     if (!rows.length) { onIntentResolved?.(); promptRef.current?.focus(); }
   }
   const selectedCount = review?.rows.filter(row => row.checked).length ?? 0;
-  const displayContext = contextName ?? (task === 'selected' && selected ? blockDef(selected.kind)?.title ?? selected.kind : t('programs.ai.contextProgram'));
+  const displayContext = contextName ?? (task === 'selected' && selected ? selected.name : t('programs.ai.contextProgram'));
   const tasks: [AiTask, string][] = [
     ['create', t('programs.ai.task.create')],
     ['change', t('programs.ai.task.change')],
     ...(selected ? [['selected', t('programs.ai.task.selected')] as [AiTask, string]] : []),
   ];
   const provider = capability.config?.provider === 'local' ? t('programs.ai.localConfigured') : t('programs.ai.cloudConfigured');
-  return <section id="inline-ai-copilot" aria-label={t('programs.ai.panelLabel')} className="min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 text-vx-ink sm:p-5">
+  return <section id="inline-ai-copilot" aria-label={t('programs.ai.panelLabel')} onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); close(); } }} className="min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 text-vx-ink sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-vx-heading font-semibold">{t('programs.ai.conversationTitle')}</h2>
       <button type="button" className={button} onClick={close}>{t('programs.ai.close')}</button>
@@ -138,6 +166,7 @@ export function InlineAiCopilot({ config, revision, selectedId, initialTask = 'c
         onClick={() => { setTask(key); if (!review) setContextName(null); }}>{label}</button>)}
     </div>
     <p className="mt-4 text-vx-label text-vx-ink-2">{t('programs.ai.context', { name: displayContext })}</p>
+    {contextLabel && <p className="mt-2 break-words text-vx-label text-vx-ink-2">{contextLabel}</p>}
     <label className="mt-4 block text-vx-body font-semibold">{t('programs.ai.promptLabel')}
       <textarea ref={promptRef} rows={4} maxLength={4000} value={prompt} onChange={event => setPrompt(event.target.value)}
         className={input} placeholder={t('programs.ai.promptPlaceholder')} />
@@ -168,7 +197,7 @@ export function InlineAiCopilot({ config, revision, selectedId, initialTask = 'c
       {selectedError && selectedError !== editedError && <p role="alert" className="mt-4 text-vx-label text-vx-danger">{t('programs.ai.selectedCannotApply', { message: selectedError })}</p>}
       {review.rows.map((row, index) => {
         const op = operations[index];
-        const description = op ? describeOperation(review.base, op) : null;
+        const description = op ? adapter.describe(review.base, op) : null;
         const label = description?.label ?? t('programs.ai.changeLabel', { index: index + 1 });
         return <div key={index} className="mt-4 min-w-0 border-t border-vx-line py-4">
           <label className="flex min-h-[44px] items-center gap-3 text-vx-label font-semibold [overflow-wrap:anywhere]"><input type="checkbox" className="h-4 w-4 shrink-0 accent-vx-accent" checked={row.checked} onChange={event => setReview({ ...review, rows: review.rows.map((item, i) => i === index ? { ...item, checked: event.target.checked } : item) })} /><span className="min-w-0">{t('programs.ai.selectChange', { index: index + 1, label })}</span></label>

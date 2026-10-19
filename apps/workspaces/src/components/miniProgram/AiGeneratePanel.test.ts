@@ -11,7 +11,7 @@ function nodes(tree: unknown): Element[] {
   if (!tree || typeof tree !== 'object' || !('props' in tree)) return [];
   const node = tree as Element; return [node, ...nodes(node.props.children)];
 }
-function setup() {
+function setup(pageMode = false) {
   const hooks = React as unknown as Record<string, any>;
   const originalHooks = { useState: hooks.useState, useRef: hooks.useRef, useEffect: hooks.useEffect };
   const slots: any[] = [], effects: { deps?: unknown[]; cleanup?: () => void }[] = [];
@@ -29,16 +29,24 @@ function setup() {
     if (name === '@/lib/hooks/useAi') return { useAiComplete: () => { throw new Error('Presentation seam must not invoke real capability.'); } };
     if (name === '@/lib/miniProgram/blocks') return require('../../lib/miniProgram/blocks');
     if (name === '@/lib/miniProgram/aiPatch') return require('../../lib/miniProgram/aiPatch');
+    if (name === '@/lib/projectPage/aiPatch') return require('../../lib/projectPage/aiPatch');
+    if (name === '@/lib/projectPage/blocks') return require('../../lib/projectPage/blocks');
+    if (name === '@/components/miniProgram/AiGeneratePanel') return require('./AiGeneratePanel');
     return originalLoad(name, parent, main);
   };
-  const Panel = require('./AiGeneratePanel').InlineAiCopilot;
-  const requests: { signal: AbortSignal; resolve: (reply: { text: string }) => void; reject: (error: Error) => void }[] = [];
+  const Panel = pageMode ? require('./AiGeneratePanel').InlinePatchCopilot : require('./AiGeneratePanel').InlineAiCopilot;
+  const requests: { req: unknown; signal: AbortSignal; resolve: (reply: { text: string }) => void; reject: (error: Error) => void }[] = [];
   let applyCount = 0, closed = 0, resolved = 0;
   const props: any = { config: emptyMiniProgram('Initial'), revision: 0, selectedId: null, initialPrompt: 'Initial request',
     onClose: () => { closed++; }, onIntentResolved: () => { resolved++; }, onApply: () => { applyCount++; return null; },
     capability: { config: { provider: 'openai', hasApiKey: true }, isLoading: false, error: null, refetch: async () => null,
-      complete: (_req: unknown, options: { signal: AbortSignal; timeoutMs: number }) => { assert.equal(options.timeoutMs, 60000); return new Promise((resolve, reject) => requests.push({ signal: options.signal, resolve, reject })); } },
+      complete: (req: unknown, options: { signal: AbortSignal; timeoutMs: number }) => { assert.equal(options.timeoutMs, 60000); return new Promise((resolve, reject) => requests.push({ req, signal: options.signal, resolve, reject })); } },
   };
+  if (pageMode) {
+    props.adapter = require('../projectPage/ProjectPageAiPanel').pageReviewAdapter;
+    props.config = { projectId: 'project', pageId: 'page', title: 'Handover', config: { version: 1, blocks: [] } };
+    props.contextLabel = 'Destination: Handover · Project project · Page page';
+  }
   const render = () => { cursor = 0; return nodes(Panel(props)); };
   const click = (label: string) => { const node = render().find(n => n.type === 'button' && n.props.children === label); assert.ok(node, label); node.props.onClick(); };
   const prompt = (text = 'Rename the title') => render().find(n => n.type === 'textarea')!.props.onChange({ target: { value: text } });
@@ -65,6 +73,41 @@ test('inline proposal is inert, invalid edited JSON retains text, revision confl
     assert.equal(s.render().find(n => n.props.children === 'Apply all changes')!.props.disabled, true);
     s.click('Apply all changes'); assert.equal(s.counts().applyCount, 0);
     s.click('Reject all changes'); assert.equal(s.counts().applyCount, 0);
+  } finally { s.restore(); }
+});
+
+test('page adapter uses the same inert review; explicit acceptance is separate from generation and rejection', async () => {
+  const s = setup(true);
+  try {
+    s.prompt('Draft a heading'); s.click('Generate proposal');
+    const req = s.requests[0].req as { prompt: string };
+    assert.equal(JSON.parse(req.prompt).context.pageId, 'page');
+    const reply = JSON.stringify({ version: 1, operations: [{ op: 'insert', index: 0, block: { id: 'heading', kind: 'heading', span: 'full', text: 'Handover', level: 1 } }] });
+    s.requests[0].resolve({ text: reply }); await s.flush();
+    assert.equal(s.counts().applyCount, 0);
+    assert.ok(s.render().some(n => n.props.children === 'Destination: Handover · Project project · Page page'));
+    s.click('Apply all changes'); assert.equal(s.counts().applyCount, 1);
+    s.click('Generate proposal'); s.requests[1].resolve({ text: reply }); await s.flush();
+    s.click('Reject all changes'); assert.equal(s.counts().applyCount, 1);
+  } finally { s.restore(); }
+});
+
+test('page timeout/unsupported provider result retains prompt and draft, and retry can be cancelled safely', async () => {
+  const s = setup(true);
+  try {
+    s.prompt('Draft project tasks'); s.click('Generate proposal');
+    const timeout = new Error('timeout'); timeout.name = 'TimeoutError';
+    s.requests[0].reject(timeout); await s.flush();
+    assert.equal(s.render().find(n => n.type === 'textarea')!.props.value, 'Draft project tasks');
+    assert.equal(s.counts().applyCount, 0);
+    s.click('Generate proposal');
+    s.requests[1].resolve({ text: JSON.stringify({ version: 1, operations: [{ op: 'insert', index: 0, block: { id: 'bad', kind: 'spot-quote', span: 'full' } }] }) }); await s.flush();
+    assert.ok(s.render().some(n => n.props.role === 'alert'));
+    assert.equal(s.render().find(n => n.type === 'textarea')!.props.value, 'Draft project tasks');
+    s.click('Generate proposal'); s.click('Cancel generation');
+    s.requests[2].resolve({ text: s.reply }); await s.flush();
+    assert.equal(s.counts().applyCount, 0);
+    assert.equal(s.props.config.config.blocks.length, 0);
   } finally { s.restore(); }
 });
 

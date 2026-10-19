@@ -1,5 +1,6 @@
 import { BLOCK_REGISTRY, blockDef, type Block, type BlockKind, type MiniProgramConfig } from './blocks';
 import { generatedBlockFields, validateGeneratedBlock } from './validation';
+import { parsePatchEnvelope, patchObject as object, patchIdentifier as identifier, patchFail as fail, patchKeys as keys, safePatchValue as safe } from '../ai/patchProtocol';
 
 type Obj = Record<string, unknown>;
 export type AiTask = 'create' | 'change' | 'selected';
@@ -52,20 +53,6 @@ export function describeOperation(config: MiniProgramConfig, operation: PatchOpe
   const dependentCount = operation.op === 'remove' ? config.blocks.filter(b => (b as unknown as { dataSource?: { blockId: string } }).dataSource?.blockId === operation.targetId).length : 0;
   return { label, changes, note: operation.op === 'remove' ? `Remove this block. ${dependentCount} explicit dependent links require repairs in the same batch; no links are repaired automatically.` : operation.op === 'move' ? 'Move only; block settings remain unchanged. Data sources must still be earlier.' : '' };
 }
-const object = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
-const identifier = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(v);
-function fail(message: string): never { throw new Error(message); }
-function keys(value: Obj, allowed: string[]) {
-  for (const key of Object.keys(value)) if (!allowed.includes(key)) fail(`Unsupported field "${key}".`);
-}
-function safe(value: unknown, depth = 0): void {
-  if (depth > 30) fail('Proposal nesting is too deep.');
-  if (Array.isArray(value)) value.forEach(v => safe(v, depth + 1));
-  else if (object(value)) for (const [key, v] of Object.entries(value)) {
-    if (['__proto__', 'prototype', 'constructor'].includes(key)) fail('Unsafe object key.');
-    safe(v, depth + 1);
-  }
-}
 const stepKeys: Record<string, string[]> = {
   trim: ['column'], case: ['column', 'mode'], replace: ['column', 'find', 'replace', 'regex'],
   extract: ['column', 'pattern', 'into'], split: ['column', 'delimiter', 'into'],
@@ -99,15 +86,7 @@ function fields(kind: BlockKind, value: Obj) {
 }
 
 export function parseProposal(raw: string): PatchProposal {
-  if (raw.length > 64_000) fail('Proposal is too large. Ask for fewer changes.');
-  let value: unknown;
-  try { value = JSON.parse(raw); } catch { return fail('Proposal must be a complete JSON object.'); }
-  safe(value);
-  if (!object(value)) fail('Invalid proposal envelope.');
-  keys(value, ['version', 'operations']);
-  if (value.version !== 1 || !Array.isArray(value.operations) || !value.operations.length || value.operations.length > 30) fail('Proposal must contain 1–30 version 1 operations.');
-  for (const item of value.operations) validateOperation(item);
-  return value as unknown as PatchProposal;
+  return parsePatchEnvelope<PatchOperation>(raw, validateOperation);
 }
 export function validateOperation(value: unknown): asserts value is PatchOperation {
   safe(value);
