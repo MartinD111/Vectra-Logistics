@@ -27,7 +27,9 @@ export class SaveQueue<T extends object> {
   private pending: T | null = null;
   private running: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private failureMessage: string | null = null;
   private state: SaveState = { revision: 0, savedRevision: 0, status: 'idle' };
+  get errorMessage() { return this.failureMessage; }
 
   constructor(
     private readonly save: (patch: T) => Promise<unknown>,
@@ -63,12 +65,14 @@ export class SaveQueue<T extends object> {
       const patch = this.pending;
       const revision = this.state.revision;
       this.pending = null;
+      this.failureMessage = null;
       this.publish('saving');
       try {
         await this.save(patch);
         this.state.savedRevision = revision;
         this.publish(this.pending ? 'pending' : 'saved');
-      } catch {
+      } catch (error) {
+        this.failureMessage = error instanceof Error ? error.message : 'Saving failed. Please try again.';
         // New values win, but fields present only in the failed request survive.
         this.pending = this.pending ? this.merge(patch, this.pending) : patch;
         if (this.timer) clearTimeout(this.timer);

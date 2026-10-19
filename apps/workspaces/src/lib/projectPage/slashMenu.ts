@@ -21,6 +21,8 @@ export interface SlashMenuItem {
   icon: string;
   group: PageBlockGroup;
   create: () => PageBlock;
+  /** A host-owned action, never a persisted block or a nested insertion. */
+  action?: 'ask-ai';
 }
 
 const EXTRA_KEYWORDS: Partial<Record<PageBlockKind, string[]>> = {
@@ -65,8 +67,14 @@ const EXTRA_KEYWORDS: Partial<Record<PageBlockKind, string[]>> = {
   'columns': ['layout', 'side-by-side', 'lanes', 'grid'],
 };
 
-export function buildSlashMenuItems(): SlashMenuItem[] {
+export function buildSlashMenuItems(options: { includeAi?: boolean } = {}): SlashMenuItem[] {
   const items: SlashMenuItem[] = [];
+  if (options.includeAi) items.push({
+    id: 'ask-page-ai', kind: 'rich-text', action: 'ask-ai', title: 'Describe a block with Vectra AI',
+    description: 'Describe one filled block, then review it before inserting.',
+    keywords: ['ai', 'chat', 'describe', 'generate', 'prompt'], icon: 'Sparkles', group: 'content',
+    create: () => { throw new Error('AI is an action. Review a proposal before inserting content.'); },
+  });
 
   // Heading variants replace the single registry "heading" entry.
   ([1, 2, 3] as const).forEach((level) => {
@@ -120,10 +128,10 @@ export function filterSlashMenuItems(items: SlashMenuItem[], query: string): Sla
 
 /** Content kinds may transform the current (empty) text block in place; widgets always insert below. */
 export function isContentItem(item: SlashMenuItem): boolean {
-  return item.group === 'content';
+  return !item.action && item.group === 'content';
 }
 
 /** Blocks insertable as a nested child of a toggle/columns block — reads PageBlockDef.nestable, not group. */
 export function isNestableItem(item: SlashMenuItem): boolean {
-  return pageBlockDef(item.kind)?.nestable === true;
+  return !item.action && pageBlockDef(item.kind)?.nestable === true;
 }

@@ -35,6 +35,8 @@ export function LivePageCanvasSession({ config, projectId, clientId, pageId, onC
   if (!history.current || (history.current.current !== config && JSON.stringify(history.current.current) !== JSON.stringify(config))) { history.current = new PageConfigHistory(config); revision.current++; }
   const [aiOpen, setAiOpen] = useState(aiContext?.initiallyOpen ?? false);
   const aiOpener = useRef<HTMLButtonElement>(null);
+  const [aiIntent, setAiIntent] = useState<{ id: number; insertionIndex?: number }>({ id: 0 });
+  const aiReturnFocus = useRef<HTMLElement | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [settingsId, setSettingsId] = useState<string | null>(null);
@@ -45,7 +47,8 @@ export function LivePageCanvasSession({ config, projectId, clientId, pageId, onC
   const insertionTargets = useRef(new Map<number, HTMLInputElement>());
   const emptyEditorTarget = useRef<HTMLDivElement | null>(null);
   const emptyFocus = useRef(false);
-  const slashItems = useMemo(buildSlashMenuItems, []);
+  const pageAiEnabled = !!aiContext && !!projectId && !!pageId && !clientId;
+  const slashItems = useMemo(() => buildSlashMenuItems({ includeAi: pageAiEnabled }), [pageAiEnabled]);
   const nestableSlashItems = useMemo(() => slashItems.filter(isNestableItem), [slashItems]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   useEffect(() => {
@@ -63,11 +66,18 @@ export function LivePageCanvasSession({ config, projectId, clientId, pageId, onC
   const acceptAi = (operations: PagePatchOperation[], baseRevision: number, target: string | null): string | null => {
     if (!alive.current || baseRevision !== revision.current + pageRevision.current) return 'Your page changed after this request. Generate a new proposal.';
     try {
-      const next = applyPagePatch(history.current!.current, operations, target);
+      const next = applyPagePatch(history.current!.current, operations, target, aiIntent.insertionIndex);
       history.current!.commit(); emit(next); history.current!.commit();
       setAnnouncement('AI changes accepted. Undo restores the previous page content.');
       return null;
     } catch (error) { return error instanceof Error ? error.message : 'These changes cannot be applied.'; }
+  };
+  const openAi = (insertionIndex?: number, returnFocus?: HTMLElement | null) => {
+    if (!pageAiEnabled) return;
+    history.current!.commit(); revision.current++;
+    aiReturnFocus.current = returnFocus ?? aiOpener.current;
+    setAiIntent(previous => ({ id: previous.id + 1, insertionIndex }));
+    setInsertIndex(null); setAiOpen(true);
   };
   const updateBlock = (block: PageBlock) => {
     const current = history.current!.current, previous = current.blocks.find(b => b.id === block.id);
@@ -89,11 +99,17 @@ export function LivePageCanvasSession({ config, projectId, clientId, pageId, onC
     if (initiator) requestAnimationFrame(() => { if (initiator.isConnected) initiator.focus(); });
   };
   const insertAt = (index: number, item: SlashMenuItem) => {
+    if (item.action === 'ask-ai') { openAi(index, insertionTargets.current.get(index)); return; }
     history.current!.commit(); const created = item.create(), current = history.current!.current;
     const blocks = [...current.blocks]; blocks.splice(index, 0, created);
     emit({ ...current, blocks }); setInsertIndex(null); setSelectedId(created.id); setFocus({ id: created.id, editor: true }); setAnnouncement(`${item.title} added.`);
   };
   const handleSlashSelect = (index: number, item: SlashMenuItem, context: SlashSelectContext) => {
+    if (item.action === 'ask-ai') {
+      const current = history.current!.current, host = current.blocks[index];
+      if (host && (host.kind === 'rich-text' || host.kind === 'list')) emit({ ...current, blocks: current.blocks.map(block => block.id === host.id ? { ...host, html: context.cleanHtml } : block) });
+      openAi(index + 1, host ? selectionTargets.current.get(host.id) : null); return;
+    }
     history.current!.commit(); const result = slashChange(history.current!.current, index, item.create(), context, isContentItem(item));
     emit(result.config); setSelectedId(result.focusId); setFocus({ id: result.focusId, editor: true }); setAnnouncement(`${item.title} added.`);
   };
@@ -122,17 +138,17 @@ export function LivePageCanvasSession({ config, projectId, clientId, pageId, onC
     <div className="workspace-canvas-toolbar">
       <span className="workspace-canvas-toolbar-label">PAGE CONTENT</span>
       <div className="workspace-canvas-history">
-        {aiContext && projectId && pageId && !clientId && <button ref={aiOpener} type="button" className={action} aria-expanded={aiOpen} aria-controls="inline-ai-copilot" onClick={() => setAiOpen(value => !value)}>Vectra AI</button>}
+        {pageAiEnabled && <button ref={aiOpener} type="button" className={action} aria-expanded={aiOpen} aria-controls="inline-ai-copilot" onClick={() => { if (aiOpen) setAiOpen(false); else openAi(); }}>Vectra AI</button>}
         <button type="button" className={action} aria-label="Undo block changes" title="Undo" disabled={!history.current.canUndo} onClick={() => historyStep(false)}><Undo2 className="h-4 w-4" aria-hidden="true" />Undo</button>
         <button type="button" className={action} aria-label="Redo block changes" title="Redo" disabled={!history.current.canRedo} onClick={() => historyStep(true)}><Redo2 className="h-4 w-4" aria-hidden="true" />Redo</button>
       </div>
     </div>
-    {aiOpen && aiContext && projectId && pageId && !clientId && <ProjectPageAiPanel document={{ config, projectId, pageId, title: aiContext.title }} revision={revision.current + pageRevision.current} selectedId={selectedId} onApply={acceptAi}
-      onClose={() => { setAiOpen(false); requestAnimationFrame(() => aiOpener.current?.focus()); }} />}
+    {aiOpen && aiContext && projectId && pageId && !clientId && <ProjectPageAiPanel key={aiIntent.id} document={{ config, projectId, pageId, title: aiContext.title, insertionIndex: aiIntent.insertionIndex }} revision={revision.current + pageRevision.current} selectedId={selectedId} onApply={acceptAi}
+      onClose={() => { setAiOpen(false); requestAnimationFrame(() => { const target = aiReturnFocus.current; (target?.isConnected ? target : aiOpener.current)?.focus(); }); }} />}
     <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
     {!config.blocks.length && <div className="workspace-canvas-empty"><h2>Start your page</h2><p>Write naturally, or type <kbd>/</kbd> on a new line to add a block.</p><EditableRichText editorRef={node => { emptyEditorTarget.current = node; }} html="" placeholder="Write something, or type / for a block…" slashItems={slashItems}
       onChange={html => { if (!html.trim() || history.current!.current.blocks.length) return; const block: PageBlock = { id: uid(), kind: 'rich-text', span: 'full', html }; emit({ ...config, blocks: [block] }); setSelectedId(block.id); setFocus({ id: block.id, editor: true }); }}
-      onSlashSelect={(item, context) => { const blocks: PageBlock[] = []; if (!context.isEmpty) blocks.push({ id: uid(), kind: 'rich-text', span: 'full', html: context.cleanHtml }); const created = item.create(); blocks.push(created); emit({ ...config, blocks }); setSelectedId(created.id); setFocus({ id: created.id, editor: true }); }} /></div>}
+      onSlashSelect={(item, context) => { const blocks: PageBlock[] = []; if (!context.isEmpty) blocks.push({ id: uid(), kind: 'rich-text', span: 'full', html: context.cleanHtml }); if (item.action === 'ask-ai') { if (blocks.length) emit({ ...config, blocks }); openAi(blocks.length); return; } const created = item.create(); blocks.push(created); emit({ ...config, blocks }); setSelectedId(created.id); setFocus({ id: created.id, editor: true }); }} /></div>}
     {!!config.blocks.length && insertion(0)}
     {!!config.blocks.length && palette(0)}
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={(event: DragStartEvent) => setActiveDragId(String(event.active.id))} onDragEnd={onDragEnd} onDragCancel={() => setActiveDragId(null)}>

@@ -91,3 +91,25 @@ test('supported content inserts and ordering are bounded; review shows removed c
   assert.ok(describePageOperation(doc(), removal).changes.some(change => change.before === 'Handover' && change.after === 'Removed'));
   assert.throws(() => applyPagePatch(page(), [{ op: 'move', targetId: 'heading', index: 50 }]), /outside/);
 });
+
+test('slash scope stages exactly one filled insert at the captured position', () => {
+  const d = { ...doc(), insertionIndex: 1 };
+  const req = buildPagePatchRequest(d, 'create', 'Add a handover checklist here', null);
+  assert.equal(JSON.parse(req.prompt).context.insertionIndex, 1);
+  const insert = parse([{ op: 'insert', index: 1, block: { id: 'note', kind: 'callout', span: 'full', text: 'Filled guidance' } }]);
+  assert.equal(applyPagePatch(d.config, insert, null, 1).blocks[1].id, 'note');
+  assert.throws(() => applyPagePatch(d.config, [{ ...insert[0], index: 0 } as PagePatchOperation], null, 1), /captured position/);
+  assert.throws(() => applyPagePatch(d.config, [...insert, ...insert], null, 1), /one block/);
+  assert.throws(() => applyPagePatch(d.config, parse([{ op: 'remove', targetId: 'heading' }]), null, 1), /only insert/);
+  assert.throws(() => buildPagePatchRequest(d, 'change', 'Change elsewhere', null), /scope/);
+});
+
+test('AI mini-program spaces stay unconfigured; linked programs and live board provisioning are refused', () => {
+  const insert = parse([{ op: 'insert', index: 0, block: { id: 'space', kind: 'mini-program', span: 'full', programId: null } }]);
+  const result = applyPagePatch(page(), insert);
+  assert.equal((result.blocks[0] as { programId: string | null }).programId, null);
+  assert.match(describePageOperation(doc(), insert[0]).note, /Unconfigured/);
+  assert.throws(() => parse([{ op: 'insert', index: 0, block: { id: 'space', kind: 'mini-program', span: 'full', programId: 'invented-program' } }]), /unconfigured/);
+  assert.throws(() => applyPagePatch(page(), [{ op: 'remove', targetId: 'widget' }]), /Linked mini programs/);
+  assert.throws(() => parse([{ op: 'insert', index: 0, block: { id: 'board', kind: 'collection-view', span: 'full', collectionId: null, viewId: null } }]), /Unsupported field/);
+});

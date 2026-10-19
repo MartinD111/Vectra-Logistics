@@ -45,9 +45,11 @@ test('failed save retains fields and latest edits for explicit retry', async () 
   first.reject();
   await saving;
   assert.deepEqual(states.at(-1), { revision: 2, savedRevision: 0, status: 'error' });
+  assert.equal(queue.errorMessage, 'offline');
   await queue.flush();
   assert.deepEqual(calls[1], { config: 'latest', title: 'retained' });
   assert.equal(states.at(-1)?.status, 'saved');
+  assert.equal(queue.errorMessage, null);
 });
 
 test('independent page queues never send a previous draft to the new page', async () => {

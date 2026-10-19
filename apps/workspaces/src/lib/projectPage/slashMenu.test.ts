@@ -32,7 +32,7 @@ moduleApi._load = function loadSlashMenuDependencies(request, parent, isMain) {
   return originalLoad.call(this, request, parent, isMain);
 };
 
-const { buildSlashMenuItems, filterSlashMenuItems } = require('./slashMenu') as typeof import('./slashMenu');
+const { buildSlashMenuItems, filterSlashMenuItems, isNestableItem } = require('./slashMenu') as typeof import('./slashMenu');
 moduleApi._load = originalLoad;
 
 test('slash search exposes the maintained Kanban board, not the legacy block', () => {
@@ -42,4 +42,12 @@ test('slash search exposes the maintained Kanban board, not the legacy block', (
   assert.equal(board?.title, 'Kanban board');
   assert.equal(board?.create().kind, 'collection-view');
   assert.equal(matches.some((item) => item.kind === 'kanban'), false);
+});
+
+test('AI slash entry is an explicit top-level host action, never a persisted or nested block', () => {
+  assert.equal(buildSlashMenuItems().some(item => item.action === 'ask-ai'), false);
+  const action = filterSlashMenuItems(buildSlashMenuItems({ includeAi: true }), 'describe').find(item => item.action === 'ask-ai');
+  assert.ok(action);
+  assert.equal(isNestableItem(action), false);
+  assert.throws(() => action.create(), /Review/);
 });

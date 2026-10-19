@@ -29,6 +29,7 @@ function setup() {
   const AiPanel = () => null;
   let tenant = 'a', editorCalls = 0;
   const item = { id: 'new', kind: 'heading', title: 'Heading', group: 'content', create: () => ({ id: 'new', kind: 'heading', span: 'full', text: '', level: 1 }) };
+  const aiItem = { ...item, id: 'ask-page-ai', action: 'ask-ai', title: 'Describe a block with Vectra AI', create: () => { throw new Error('Must not create before acceptance'); } };
   loader._load = (name, parent, main) => {
     if (name === '@vectra/auth') return { sessionIdentity: (user: unknown) => JSON.stringify(user) };
     if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 'user', company_id: tenant } }) };
@@ -39,7 +40,7 @@ function setup() {
     if (name === '@/lib/projectPage/canvasCommands') return require('../../lib/projectPage/canvasCommands');
     if (name === '@/lib/projectPage/aiPatch') return require('../../lib/projectPage/aiPatch');
     if (name === './ProjectPageAiPanel') return { __esModule: true, default: AiPanel };
-    if (name === '@/lib/projectPage/slashMenu') return { buildSlashMenuItems: () => [item], isContentItem: () => true, isNestableItem: () => true };
+    if (name === '@/lib/projectPage/slashMenu') return { buildSlashMenuItems: (options?: { includeAi?: boolean }) => options?.includeAi ? [aiItem, item] : [item], isContentItem: (entry: typeof item & { action?: string }) => !entry.action, isNestableItem: (entry: typeof item & { action?: string }) => !entry.action };
     if (name === '@/lib/projectPage/registry') return { pageBlockRegistry: { renderEditor: () => { editorCalls++; return React.createElement('div', { 'data-editor': true }); } } };
     if (name === './PageBlockSettings') return { PageBlockSettings: Settings };
     if (name === './EditableRichText') return { EditableRichText: Editable };
@@ -59,7 +60,7 @@ function setup() {
   const render = () => nodes(h.render('session', () => canvas.LivePageCanvasSession(props())));
   const shells = () => render().filter(n => n.props.block && n.props.selectionRef);
   const shell = (id: string) => { const element = shells().find(n => n.props.block.id === id)!; return nodes(h.render(`shell-${id}`, () => element.type(element.props))); };
-  return { render, shell, shells, canvas, props, Inline, Settings, Dnd, Overlay, SlashInsertTrigger, AiPanel, enableAi() { ai = true; }, item, config: () => config, emitted: () => emitted, editors: () => editorCalls, tenant(value: string) { tenant = value; },
+  return { render, shell, shells, canvas, props, Inline, Settings, Dnd, Overlay, SlashInsertTrigger, AiPanel, Editable, aiItem, enableAi() { ai = true; }, replaceConfig(next: PageConfig) { config = next; }, item, config: () => config, emitted: () => emitted, editors: () => editorCalls, tenant(value: string) { tenant = value; },
     restore() { loader._load = originalLoad; h.restore(); globalThis.requestAnimationFrame = originalRaf; globalThis.cancelAnimationFrame = originalCancel; } };
 }
 test('collapsed insertion stays inside saved-span shells; settings are explicit and inline; drag preview is inert', () => {
@@ -106,6 +107,42 @@ test('page AI uses existing history; acceptance is atomic and edit plus Undo sta
     s.shells()[0].props.onUpdate({ ...s.config().blocks[0], text: 'Manual' });
     s.render().find(n => n.props['aria-label'] === 'Undo block changes')!.props.onClick();
     assert.match(latest.props.onApply(operations, revision, null), /changed/);
+  } finally { s.restore(); }
+});
+
+test('slash AI captures one insertion without eager mutation; new intent rejects the old callback', () => {
+  const s = setup();
+  try {
+    s.enableAi(); const original = s.config();
+    s.render().find(n => n.type === s.SlashInsertTrigger && n.props.label === 'Type slash to add a block at position 1')!.props.onSlash();
+    const picker = s.render().find(n => n.type === s.Inline)!;
+    assert.ok(picker.props.items.some((item: { action?: string }) => item.action === 'ask-ai'));
+    picker.props.onSelect(s.aiItem);
+    assert.equal(s.emitted(), 0); assert.deepEqual(s.config(), original);
+    const panel = s.render().find(n => n.type === s.AiPanel)!;
+    assert.equal(panel.props.document.insertionIndex, 0);
+    assert.match(panel.props.onApply([{ op: 'update', targetId: 'a', changes: { text: 'Wrong scope' } }], panel.props.revision, null), /only insert/);
+    assert.deepEqual(s.config(), original);
+    const insert = [{ op: 'insert', index: 0, block: { id: 'filled', kind: 'callout', span: 'full', text: 'Prepared project guidance' } }];
+    assert.equal(panel.props.onApply(insert, panel.props.revision, null), null);
+    s.render().find(n => n.props['aria-label'] === 'Undo block changes')!.props.onClick();
+    assert.deepEqual(s.config(), original);
+    s.render().find(n => n.type === s.SlashInsertTrigger && n.props.label === 'Type slash to add a block at position 3')!.props.onSlash();
+    s.render().find(n => n.type === s.Inline)!.props.onSelect(s.aiItem);
+    const later = s.render().find(n => n.type === s.AiPanel)!;
+    assert.notEqual(later.key, panel.key);
+    assert.equal(later.props.document.insertionIndex, 2);
+    assert.match(panel.props.onApply(insert, panel.props.revision, null), /changed/);
+  } finally { s.restore(); }
+});
+
+test('empty-page caret slash opens the same AI chat without creating a phantom block', () => {
+  const s = setup();
+  try {
+    s.enableAi(); s.replaceConfig(emptyPageConfig());
+    s.render().find(n => n.type === s.Editable)!.props.onSlashSelect(s.aiItem, { cleanHtml: '', isEmpty: true });
+    assert.equal(s.config().blocks.length, 0); assert.equal(s.emitted(), 0);
+    assert.equal(s.render().find(n => n.type === s.AiPanel)!.props.document.insertionIndex, 0);
   } finally { s.restore(); }
 });
 test('insertion/removal/move/span Undo route through one onChange; stale departing editor and identity cannot revive data', () => {

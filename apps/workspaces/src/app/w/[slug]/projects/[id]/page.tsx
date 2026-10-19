@@ -63,17 +63,21 @@ export default function ProjectDetailPage() {
   const [pageStarterOpen, setPageStarterOpen] = useState(false);
   const [addingUnder, setAddingUnder] = useState<string | null>(null);
   const [aiPageError, setAiPageError] = useState<string | null>(null);
-  const aiCreateOwner = useRef(0);
-  useEffect(() => { aiCreateOwner.current++; return () => { aiCreateOwner.current++; }; }, [id]);
+  const aiCreateOwner = useRef({ revision: 0 });
+  useEffect(() => {
+    const owner = aiCreateOwner.current;
+    owner.revision++;
+    return () => { owner.revision++; };
+  }, [id]);
 
   async function createAiPage() {
     setAiPageError(null);
-    const owner = ++aiCreateOwner.current;
+    const owner = ++aiCreateOwner.current.revision;
     try {
       const created = await createPage.mutateAsync({ title: 'Untitled', config: emptyPageConfig() as unknown as Record<string, unknown> });
-      if (owner !== aiCreateOwner.current) return;
+      if (owner !== aiCreateOwner.current.revision) return;
       router.push(buildWsHref(params.slug, `/projects/${id}/pages/${created.id}?ai=1`));
-    } catch { if (owner === aiCreateOwner.current) setAiPageError('The blank page could not be created. Try again. No AI request was sent.'); }
+    } catch { if (owner === aiCreateOwner.current.revision) setAiPageError('The blank page could not be created. Try again. No AI request was sent.'); }
   }
 
   const { isCustomerView } = useCustomerView();

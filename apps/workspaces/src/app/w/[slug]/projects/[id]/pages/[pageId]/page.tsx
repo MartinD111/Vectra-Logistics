@@ -194,7 +194,7 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
           </div>
         </div>
 
-        {saveState.status === 'error' && <div role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400"><p>Changes could not be saved. Your draft is still here. Retry saving.</p><button type="button" className="mt-2 min-h-[44px] min-w-[44px] rounded px-3 font-semibold text-primary-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400" onClick={saveNow}>Retry save</button></div>}
+        {saveState.status === 'error' && <div role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400"><p>Changes could not be saved. Your draft is still here. Retry saving.</p>{queue.errorMessage && <p className="mt-2">{queue.errorMessage}</p>}<button type="button" className="mt-2 min-h-[44px] min-w-[44px] rounded px-3 font-semibold text-primary-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400" onClick={saveNow}>Retry save</button></div>}
         {recovered && <p role="status" className="mb-4 text-sm text-amber-700 dark:text-amber-300">Recovered unsaved changes in this tab. Review your draft, then choose Save now.</p>}
         {recoveryWarning && <p role="alert" className="mb-4 text-sm text-amber-700 dark:text-amber-300">Browser recovery storage is unavailable. Keep this tab open until saving succeeds.</p>}
         <PageHeader page={displayPage} onUpdate={changeHeader} />

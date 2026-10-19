@@ -26,6 +26,7 @@ export interface PatchReviewAdapter<C, O> {
   apply: (config: C, operations: O[], selectedId: string | null) => C;
   describe: (config: C, operation: O) => ReturnType<typeof describeOperation>;
   copy?: Record<string, string>;
+  tasks?: AiTask[];
 }
 interface PatchReviewProps<C, O> extends Omit<Props, 'config' | 'onApply'> {
   config: C;
@@ -149,11 +150,11 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
   }
   const selectedCount = review?.rows.filter(row => row.checked).length ?? 0;
   const displayContext = contextName ?? (task === 'selected' && selected ? selected.name : t('programs.ai.contextProgram'));
-  const tasks: [AiTask, string][] = [
+  const tasks = ([
     ['create', t('programs.ai.task.create')],
     ['change', t('programs.ai.task.change')],
     ...(selected ? [['selected', t('programs.ai.task.selected')] as [AiTask, string]] : []),
-  ];
+  ] as [AiTask, string][]).filter(([key]) => !adapter.tasks || adapter.tasks.includes(key));
   const provider = capability.config?.provider === 'local' ? t('programs.ai.localConfigured') : t('programs.ai.cloudConfigured');
   return <section id="inline-ai-copilot" aria-label={t('programs.ai.panelLabel')} onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); close(); } }} className="min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 text-vx-ink sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
