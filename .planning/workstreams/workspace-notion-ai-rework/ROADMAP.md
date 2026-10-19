@@ -6,6 +6,8 @@
 
 ## Overview
 
+**Product priority override 2026-10-19:** Root [PRODUCT-PRIORITIES.md](../../PRODUCT-PRIORITIES.md) makes editable Vectra AI project pages the first deliverable (global 97.10, coordinated by 106). Extend the existing canvas and typed mini-program AI seams; project-page AI is a distinct missing slice, not already delivered by Phase 4. Reconcile implemented work before more generic polish. Relevant save/auth/tenant safety remains mandatory; deferred LTL/yard/Delivery/provider completion is not a predecessor for the limited workspace pilot. 97.8 mini programs and narrow 97.9 automations complete 110A.
+
 Prenova se izvaja od najnižjega tveganja proti največji uporabniški spremembi: najprej pravilnost in obstojnost, nato podatkovna/bundle zmogljivost, nato enotni canvas, AI copilot in na koncu cross-device/a11y polish. Vsaka faza pusti aplikacijo v preverljivem, uporabnem stanju.
 
 ## Phase 1: Correctness, Persistence & AI Access Baseline
@@ -50,6 +52,8 @@ Prenova se izvaja od najnižjega tveganja proti največji uporabniški spremembi
 ## Phase 4: Inline AI Copilot & Safe Patch Workflow
 
 **Goal:** AI prestaviti iz modalnega whole-config generatorja v kontekstualen, preklicljiv in validiran copilot tok.
+
+**Added scope 2026-10-19:** `MVP-AI-01..03` from root production requirements: page-level prompt in the selected project, allowed current-page/project context, create/update proposal, manual editing, review/undo/save/reopen, lifecycle/tenant guards. Existing mini-program implementation is reused, not treated as page-AI completion. Coordinate delivery with global 97.10.
 **Requirements:** `AI-01`, `AI-02`, `AI-03`, `AI-04`, `AI-05`, `AI-06`
 **Success Criteria:**
 1. Uporabnik sproži AI iz canvasa in izbira namen, ne providerja/modela.

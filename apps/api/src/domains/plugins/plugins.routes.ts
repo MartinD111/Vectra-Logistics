@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { NextFunction, Response } from 'express';
 import { authenticateToken } from '../../core/auth/middleware';
 import { requireCapability } from '../../core/capabilities';
+import { blockMarketplaceRemoved } from '../../core/capabilities/product-scope';
 import { requireMarketplaceReviewerMw } from '../../core/auth/marketplaceReviewer';
 import { requireRequestContext, type RequestWithContext } from '../../core/auth/request-context';
 import { AppError } from '../../core/errors/AppError';
@@ -47,6 +48,8 @@ function requireOnPremImport(req: RequestWithContext, _res: Response, next: Next
 
 const router = Router();
 router.use(authenticateToken);
+router.use('/marketplace', blockMarketplaceRemoved);
+router.post('/installs/:id/submit', blockMarketplaceRemoved);
 
 // `/installs`-prefixed literal routes must be registered before the generic
 // `/:id/...` wildcard routes below, or Express would greedily match

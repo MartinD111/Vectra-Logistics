@@ -6,10 +6,12 @@
 // which was deleted along with the unauthenticated /:provider catch-all (D-01).
 
 import { Router } from 'express';
+import { comingSoon } from '../../core/capabilities/product-scope';
 import { anprWebhook, ocrWebhook } from './gate.controller';
 import { asyncHandler } from '../../core/errors/asyncHandler';
 
 const router = Router();
+router.use(comingSoon('Yard gate check-in'));
 
 router.post('/anpr', asyncHandler(anprWebhook));
 router.post('/ocr', asyncHandler(ocrWebhook));

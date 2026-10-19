@@ -615,7 +615,7 @@ export const PAGE_BLOCK_REGISTRY: PageBlockDef[] = [
   },
   {
     kind: 'yard-map', group: 'widget', title: 'Yard map', icon: 'Warehouse',
-    description: '2D yard floor plan: zones and slots, with live gate check-ins you can drag onto slots.', available: true,
+    description: 'Coming soon.', available: false,
     create: () => ({ id: uid(), kind: 'yard-map', span: 'full', title: 'Yard map' }),
   },
   {
@@ -650,7 +650,7 @@ export const PAGE_BLOCK_REGISTRY: PageBlockDef[] = [
   },
   {
     kind: 'ltl-matches', group: 'widget', title: 'LTL matches', icon: 'Sparkles',
-    description: 'Silent engine: fits unassigned partial loads onto active FTL routes, ranked by margin.', available: true,
+    description: 'Coming soon.', available: false,
     create: () => ({ id: uid(), kind: 'ltl-matches', span: 'half', title: 'LTL matches' }),
   },
   {

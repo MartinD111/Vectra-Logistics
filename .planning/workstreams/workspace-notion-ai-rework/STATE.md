@@ -34,6 +34,8 @@ See: `.planning/workstreams/workspace-notion-ai-rework/PROJECT.md`
 **Core value:** Uporabnik sestavi in požene mini program na enem hitrem canvasu brez izgube sprememb.
 **Current focus:** Phase 1 — Correctness, Persistence & AI Access Baseline
 
+**Product reprioritization 2026-10-19:** first deliverable is Vectra AI project pages in global 97.10, using this workstream's save/canvas/AI foundation and coordination 106. Autosave UAT remains pending; mini-program AI is already bounded implementation, whole-page AI remains a missing slice. Next reconcile page context/create-update/manual edit/save-reopen against root PRODUCT-PRIORITIES.md, then mini-program quality and one useful automation for 110A. Do not switch root namespace or spend on deferred LTL/yard/warehouse modules.
+
 ## Decisions
 
 - Ohraniti obstoječi persisted page/mini-program schema format.

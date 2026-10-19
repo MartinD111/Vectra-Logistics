@@ -7,6 +7,10 @@
 
 ## v1 Requirements
 
+### Prvi produktni rez — Vectra AI projektne strani (2026-10-19)
+
+Root `PRODUCT-PRIORITIES.md` in global 97.10 določata prvi cilj; mini-program copilot sam ne dokazuje page-AI podpore. Root `MVP-AI-01..03` se tukaj ponovno uporabi brez podvojenega engine-a: prompt s kontekstom izbrane strani/projekta; create/update s pregledom; ročno urejanje/undo; save/reopen; cancel/stale/error/tenant varovala. Obstoječe odprte zahteve ostanejo odprte do dokazov. 97.8 mini programi in ozki 97.9 workflow dopolnijo prvi 110A uporabniški pilot; LTL/yard/warehouses/Delivery ga ne blokirajo.
+
 ### Stabilnost in pravilnost
 
 - [x] **STAB-01**: Razvijalec lahko požene workspace typecheck, kritični lint in web teste brez potrjenih regresijskih napak v Control Tower in AI generatorju.

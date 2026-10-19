@@ -2,6 +2,21 @@
 
 Datum: 2026-10-08. Vse spodnje zahteve so odprte. To je spremljevalni register k obstoječim v15 in WS zahtevam; zgodovinski register se ne nadomesti.
 
+## Aktualni pilotni obseg — odločitev 2026-10-19
+
+[PRODUCT-PRIORITIES.md](PRODUCT-PRIORITIES.md) določa aktivno prioriteto. LTL/konsolidacija/yard/skladišča/marketplace skladišč so Coming soon; marketplace blokov je odstranjen iz produkta. Obstoječe zahteve spodaj ohranijo zgodovino, vendar deferred funkcije ne blokirajo 110A/110B in jih ne označimo kot opravljene. Delivery je P2, driver-first PWA P1. Zahteve za izolacijo, podatke in kredit veljajo za vključene poti.
+
+- [ ] **MVP-AI-01** — Vectra AI iz prompta in dovoljenega konteksta pripravi novo stran ali predlaga spremembo v eksplicitno izbranem projektu/strani.
+- [ ] **MVP-AI-02** — Uporabnik pregleda/uporabi/zavrne predlog ter vse ročno ureja, razveljavi in shrani; reopen ohrani sprejeto vsebino brez izmišljenih delujočih widgetov.
+- [ ] **MVP-AI-03** — Cancel/timeout/provider error/save retry in menjava projekta/strani/tenanta ne izgubijo vsebine ali uporabijo stale odgovora; potrjeno s pravo nalogo in providerjem.
+- [ ] **MVP-PROG-01** — Obstoječi prompt-based mini program na pravih podatkih doseže uporaben rezultat; edit/run/save/reopen in provider failure so sprejeti v browserju.
+- [ ] **MVP-AUTO-01** — Ena ozka uporabna projekt/program avtomatizacija ima dejanski trigger/action rezultat, trajen run log, failure/retry in dovoljenja. Notification-only MVP sam ne dokazuje program.run ali urnikov.
+- [ ] **MVP-SPOT-01** — SPOT kalkulator pokaže izvor in predpostavke stroškov, break-even/maržo, veljavnost vhoda ter jasno loči oceno od providerjeve tržne cene; ni odvisen od LTL vključitve.
+- [ ] **MVP-PWA-01** — Driver-first PWA je namestljiva, driver/tenant-scoped, podpira dodeljene naloge/status/POD in varen dogovorjeni offline/retry/cache/logout obseg, ne da bi zahtevala celotni Vectra Delivery.
+- [ ] **PILOT-CORE-01** — 110A: pravi uporabnik opravi project → AI page → manual edit/save/reopen → mini program → uporabna avtomatizacija. Tenant/data/recovery gate za vključene poti; ni odprtega P0/P1.
+
+Traceability: MVP-AI → 97.10 + workspace / 01–05 + 106; MVP-PROG → 97.8; MVP-AUTO → 97.9 + pilotni 105; MVP-SPOT → SPOT del 104; MVP-PWA → 101; PILOT-CORE → 110A. Širši Delivery → 101.1 (P2); javni GA → 111.
+
 ## Varnost in pravilnost
 
 - [ ] **SAFE-01** — Tenant administrator ne more brati/pisati drugega podjetja; preklic članstva/pravic velja tudi za že izdane seje in socket.
@@ -54,7 +69,8 @@ Datum: 2026-10-08. Vse spodnje zahteve so odprte. To je spremljevalni register k
 | 98 | ROLE-01..04, fine-grained del SAFE-01 |
 | 99 | DISP-01..03, SAFE-07 |
 | 100 | LOG-01, CRM-01 |
-| 101 | DEL-01..02 |
+| 101 | MVP-PWA-01, driver del DEL-01..02 |
+| 101.1 | operaterski Delivery del DEL-01..02 (P2) |
 | 102 | DOC-01, dokončanje SAFE-05 |
 | 103 | FIN-01..02, finančni del SAFE-03 |
 | 104 | INT-01..03 |
@@ -63,7 +79,7 @@ Datum: 2026-10-08. Vse spodnje zahteve so odprte. To je spremljevalni register k
 | 107 | UX-01..02 |
 | 108 | SAFE-06, QA-01..02 |
 | 109 | OPS-01..02 |
-| 110 | PILOT-01 |
+| 110 | PILOT-CORE-01 (110A); relevantni PILOT-01 (110B) |
 | 111 | GA-01 |
 
 Večfazna zahteva se ne zaključi, dokler niso zaključeni vsi navedeni deli. Originalni v15 CORE/RANK/FALL/UI ostanejo odprti, če niso potrjeni z ustrezno verifikacijo; planiranje po številkah ni dokaz dokončanosti.

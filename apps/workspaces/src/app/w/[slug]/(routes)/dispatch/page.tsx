@@ -45,8 +45,6 @@ import { useTelematics } from '@/lib/hooks/useFleet';
 import { LoadAssignmentModal } from '@/components/projectPage/LoadAssignmentModal';
 import { LoadBuilderDrawer } from '@/components/dispatch/LoadBuilderDrawer';
 import { DispatchAutomationsDrawer } from '@/components/dispatch/DispatchAutomationsDrawer';
-import { ConsolidationHubDrawer } from '@/components/dispatch/ConsolidationHubDrawer';
-import { LtlPlaybookDrawer } from '@/components/ltl/LtlPlaybookDrawer';
 import { filterUnlocatedLoads } from '@/components/maps/tracking.utils';
 import { EdiImportModal } from '@/components/edi/EdiImportModal';
 import { EdiTransactionsDrawer } from '@/components/edi/EdiTransactionsDrawer';
@@ -106,8 +104,6 @@ export default function DispatchPage() {
   const [invoiceModalLoad, setInvoiceModalLoad] = useState<CollectionRecord | null>(null);
   const [isInvoiceImportModalOpen, setIsInvoiceImportModalOpen] = useState(false);
   const [isAutomationsDrawerOpen, setIsAutomationsDrawerOpen] = useState(false);
-  const [isHubOpen, setIsHubOpen] = useState(false);
-  const [isPlaybookOpen, setIsPlaybookOpen] = useState(false);
   const [previewRoute, setPreviewRoute] = useState<RoutePreviewData | null>(null);
   const { data: clients } = useClients();
   const { data: telematicsData } = useTelematics();
@@ -361,22 +357,22 @@ export default function DispatchPage() {
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => setIsHubOpen(true)}
+              disabled
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition shadow-sm"
-              title="Open LTL Consolidation Hub"
+              title="Coming soon"
             >
               <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-              <span>LTL Consolidation Hub</span>
+              <span>LTL Consolidation — Coming soon</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setIsPlaybookOpen(true)}
+              disabled
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-xs font-semibold transition shadow-sm"
-              title="Open LTL Consolidation Operational Playbook & Runbook"
+              title="Coming soon"
             >
               <BookOpen className="w-3.5 h-3.5 text-primary" />
-              <span>LTL Playbook</span>
+              <span>LTL Playbook — Coming soon</span>
             </button>
 
             <button
@@ -819,7 +815,6 @@ export default function DispatchPage() {
                   }}
                   previewRoute={previewRoute}
                   onClearPreview={() => setPreviewRoute(null)}
-                  onCommitPreview={() => setIsHubOpen(true)}
                   className="h-[650px] shadow-sm rounded-xl border-border"
                 />
               </div>
@@ -1060,7 +1055,6 @@ export default function DispatchPage() {
                 }}
                 previewRoute={previewRoute}
                 onClearPreview={() => setPreviewRoute(null)}
-                onCommitPreview={() => setIsHubOpen(true)}
                 className="h-[750px] w-full"
               />
             </div>
@@ -1198,31 +1192,6 @@ export default function DispatchPage() {
         onClose={() => setIsAutomationsDrawerOpen(false)}
       />
 
-      {/* LTL Consolidation Hub Drawer */}
-      <ConsolidationHubDrawer
-        isOpen={isHubOpen}
-        onClose={() => setIsHubOpen(false)}
-        activePreviewId={previewRoute?.id}
-        onPreviewRoute={(preview) => {
-          setPreviewRoute(preview);
-          if (activeTab !== 'map' && !isSplitView) {
-            setIsSplitView(true);
-          }
-        }}
-        onClearPreview={() => setPreviewRoute(null)}
-        onCommitSuccess={() => {
-          loadsQuery.refetch();
-          shipmentsQuery.refetch();
-          stopsQuery.refetch();
-          setPreviewRoute(null);
-        }}
-      />
-
-      {/* LTL Consolidation Operational Playbook Drawer */}
-      <LtlPlaybookDrawer
-        isOpen={isPlaybookOpen}
-        onClose={() => setIsPlaybookOpen(false)}
-      />
     </div>
   );
 }

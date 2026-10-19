@@ -5,32 +5,31 @@
 Vectra je workspace platforma, v kateri se projekti, podatki, mini programi, avtomatizacije in AI združijo v en operativni tok.
 
 Platforma združuje:
-1. AI Project Program Builder & Command Center dashboard.
-2. Operativni logistični modul za dispečiranje, prevozniški EDI (204, 990, 214, 210) ter neposredno telematiko vozil z AETR tahografom.
-3. Inteligentni LTL (Less-Than-Truckload) matching in optimizacijski sistem za konsolidacijo tovora ter avtomatizirano zmanjševanje praznih kilometrov.
+1. Notion-style projekte z Vectra AI za pripravo in ročno urejanje strani, prompt-based mini programe in uporabne avtomatizacije — prva prioriteta.
+2. Špediterska opravila, dispečerski center, SPOT izračune in driver-first PWA — visoka prioriteta.
+3. Vectra Delivery — srednja prioriteta. LTL/konsolidacija, skladišča, yard in marketplace skladišč ostanejo Coming soon. Marketplace blokov je odstranjen iz produkta.
+
+**Odločitev uporabnika 2026-10-19:** [PRODUCT-PRIORITIES.md](PRODUCT-PRIORITIES.md) določa aktualni obseg pred starejšimi milestone cilji. Zgodovinske implementacije ne pomenijo aktivnega release obsega.
 
 ## Core Value
 
-Stranka lahko iz neurejenega poslovnega vnosa in prilog hitro pride do preverjenega, uporabnega programa, katerega rezultat je merljiv. Dispečerji lahko varno upravljajo tovore ob neprebojnem finančnem varovalu (credit-risk guard) ter z algoritemsko LTL konsolidacijo maksimizirajo izkoriščenost voznega parka in dobičkonosnost prevozov.
+Stranka opiše želeno projektno stran, program ali opravilo, Vectra AI pripravi uporaben predlog, uporabnik ga ročno dopolni in shrani ter rezultat uporabi pri delu. Prvi pilot dokazujejo projekti + mini programi + uporabna avtomatizacija. Operativno dispečiranje uporablja obstoječe strežniško kreditno varovalo.
 
 ## Current State: v15.0 Automated Load Tendering Waterfall
 
 **Production audit 2026-10-08:** Substantial implementation, not release-ready. Global94 has three summaries and pending UAT, not final verification. Workspace Notion/AI phase01 is a separate local namespace with human autosave UAT pending. Authoritative continuation: root `ROADMAP.md`/`STATE.md`; production requirements/evidence: `PRODUCTION-REQUIREMENTS.md`, `audits/2026-10-08-PRODUCTION-READINESS.md`.
 
-**Immediate priority:** global94.1 safety, then98 persona workspaces and99–111 operational completion/pilot/GA. Dispatcher, logist, Delivery operator and driver need distinct task views and server capabilities over shared tenant data. Delivery last-mile meaning is a working assumption pending spec.
+**Immediate priority (2026-10-19):** 97.10 Vectra AI projektne strani + obstoječi workspace/106 zaključek → 97.8 real-provider/save/run dokazi → 97.9 ena uporabna avtomatizacija → 110A workspace pilot. Špedicija, dispatch, SPOT in driver PWA sestavijo nadaljnji 110B operativni pilot. 94.1 in relevantna varnost ostajata gate za vključene operativne poti; celotni Delivery, LTL, yard in vsi providerji ne blokirajo 110A.
 
-**Goal:** Automate sequential load offerings to carriers (waterfall) to reduce manual assignment effort, seamlessly integrating with existing EDI pipelines and the Spot Market fallback.
+**Aktualni cilj:** čim prej izpopolniti in v praksi preizkusiti projekt → AI stran → mini program → avtomatizacija. v15 waterfall ostaja zgodovinski milestone in odložena razširitev.
 
-**Target features:**
-- Dispatcher-selectable ranking criteria for the carrier waterfall.
-- Sequential EDI 204 tendering triggered by explicit EDI 990 rejects.
-- Automated fallback to the Spot Market (Timocom/Transporeon) and dispatcher alert on sequence exhaustion.
+**Cilji prvega reza:** AI uporabi izbrani projektni kontekst; pripravi stran; omogoči pregled, ročno urejanje, undo in save/reopen; mini program se zažene s pravimi podatki; podprta avtomatizacija ima trajen rezultat in error/retry.
 
 *Zgodovina: Milestone v14.0 arhiviran 2026-09-29. Milestone v13.0 arhiviran 2026-09-28. Milestone v12.0 arhiviran 2026-09-28. Milestone v11.0 arhiviran 2026-09-27.*
 
 ## Next Milestone Goals (v16.0 Candidates)
 
-- **Driver Mobile App MVP**: Native ali PWA aplikacija za voznike za chat in potrjevanje dokumentov (če ne uporabljamo EDI).
+- **Driver PWA MVP (P1)**: namestljiva aplikacija najprej za voznika na terenu, njegove naloge, dokumente/POD in varen retry; ločena od širšega Vectra Delivery (P2). Uporabnik potrdil 2026-10-19.
 
 ## Historically Delivered Foundations — Reverify for Production
 

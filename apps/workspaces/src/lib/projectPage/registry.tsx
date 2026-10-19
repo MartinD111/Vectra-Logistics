@@ -20,8 +20,8 @@ import type {
   PeopleBlock, StatCardsBlock, KpiGridBlock,
   ChartBlock, ActivityTimelineBlock, ProgramLinkBlock, MiniProgramBlock, KanbanBlock, CollectionViewBlock,
   FleetTelematicsBlock, SpotQuoteBlock, ExceptionRadarBlock, OmniChatBlock, SmartInboxBlock,
-  DraftsKanbanBlock, YardMapBlock, RailwayTerminalBlock, PodTrackerBlock, OmniDocsBlock,
-  CrmClientsBlock, VatMatrixBlock, InvoicesBlock, LtlMatchesBlock,
+  DraftsKanbanBlock, RailwayTerminalBlock, PodTrackerBlock, OmniDocsBlock,
+  CrmClientsBlock, VatMatrixBlock, InvoicesBlock,
   ClientCurrentSituationBlock, ClientTimelineBlock,
 } from './blocks';
 import { pageBlockDef } from './blocks';
@@ -59,14 +59,13 @@ import { ExceptionRadarView } from '@/components/projectPage/ExceptionRadarBlock
 import { OmniChatView } from '@/components/projectPage/OmniChatBlock';
 import { SmartInboxView } from '@/components/projectPage/SmartInboxBlock';
 import { DraftsKanbanView } from '@/components/projectPage/DraftsKanbanBlock';
-import { YardMapView } from '@/components/projectPage/YardMapBlock';
+import { DeferredFeatureNotice } from '@/components/common/DeferredFeatureNotice';
 import { RailwayTerminalView } from '@/components/projectPage/RailwayTerminalBlock';
 import { PodTrackerView } from '@/components/projectPage/PodTrackerBlock';
 import { OmniDocsView } from '@/components/projectPage/OmniDocsBlock';
 import { CrmClientsView } from '@/components/projectPage/CrmClientsBlock';
 import { VatMatrixView } from '@/components/projectPage/VatMatrixBlock';
 import { InvoicesView } from '@/components/projectPage/InvoicesBlock';
-import { LtlMatchesView } from '@/components/projectPage/LtlMatchesBlock';
 import { ClientCurrentSituationBlockView } from '@/components/projectPage/ClientCurrentSituationBlock';
 import { ClientTimelineBlockView } from '@/components/projectPage/ClientTimelineBlock';
 
@@ -253,14 +252,14 @@ const entries: Record<PageBlockKind, WorkspaceBlockPlugin<PageBlock, PageCtx>> =
   'exception-radar': entry('exception-radar', ({ block }) => <ExceptionRadarView block={block as ExceptionRadarBlock} />),
   'smart-inbox': entry('smart-inbox', ({ block, ctx }) => <SmartInboxView block={block as SmartInboxBlock} projectId={ctx.projectId as string} />),
   'drafts-kanban': entry('drafts-kanban', ({ block, ctx }) => <DraftsKanbanView block={block as DraftsKanbanBlock} projectId={ctx.projectId as string} />),
-  'yard-map': entry('yard-map', ({ block, ctx }) => <YardMapView block={block as YardMapBlock} projectId={ctx.projectId as string} />),
+  'yard-map': entry('yard-map', () => <DeferredFeatureNotice title="Yard & warehouses" />),
   'railway-terminal': entry('railway-terminal', ({ block }) => <RailwayTerminalView block={block as RailwayTerminalBlock} />),
   'pod-tracker': entry('pod-tracker', ({ block }) => <PodTrackerView block={block as PodTrackerBlock} />),
   'omni-docs': entry('omni-docs', ({ block }) => <OmniDocsView block={block as OmniDocsBlock} />),
   'crm-clients': entry('crm-clients', ({ block }) => <CrmClientsView block={block as CrmClientsBlock} />),
   'vat-matrix': entry('vat-matrix', ({ block }) => <VatMatrixView block={block as VatMatrixBlock} />),
   'invoices': entry('invoices', ({ block }) => <InvoicesView block={block as InvoicesBlock} />),
-  'ltl-matches': entry('ltl-matches', ({ block }) => <LtlMatchesView block={block as LtlMatchesBlock} />),
+  'ltl-matches': entry('ltl-matches', () => <DeferredFeatureNotice title="LTL matching & consolidation" />),
   'omni-chat': entry('omni-chat', ({ block, ctx }) => <OmniChatView block={block as OmniChatBlock} projectId={ctx.projectId as string} />),
   'calendar': entry('calendar', ({ ctx }) => <CalendarView projectId={ctx.projectId as string} />),
   'email-campaign': entry('email-campaign', ({ ctx }) => <EmailCampaignView projectId={ctx.projectId as string} />),

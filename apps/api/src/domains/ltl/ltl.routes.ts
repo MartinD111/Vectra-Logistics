@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticateToken, requireRole } from '../../core/auth/middleware';
+import { comingSoon } from '../../core/capabilities/product-scope';
 import {
   listSuggestions, listPartials, createPartial, scan, acceptSuggestion, dismissSuggestion,
   bundle, applyBundle, applySuggestion,
@@ -7,6 +8,7 @@ import {
 
 const router = Router();
 router.use(authenticateToken, requireRole(['carrier', 'admin']));
+router.use(comingSoon('LTL matching and shipment consolidation'));
 
 router.get('/suggestions', listSuggestions);
 router.get('/partials', listPartials);

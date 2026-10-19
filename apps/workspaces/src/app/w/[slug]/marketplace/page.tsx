@@ -7,10 +7,10 @@ import { ComingSoonPlaceholder } from '@/components/common/ComingSoonPlaceholder
 export default function MarketplacePage() {
   return (
     <ComingSoonPlaceholder
-      title="Marketplace Intelligence & LTL Matching"
-      description="Freight marketplace capacity exchange, LTL matching engine, and predictive rate analytics are part of future logistics milestones."
+      title="Warehouse Marketplace & LTL Matching"
+      description="Warehouse marketplace, LTL matching and shipment consolidation are planned for a later release."
       icon={BarChart3}
-      targetMilestone="Milestone v10.0"
+      targetMilestone="Later release"
     />
   );
 }
