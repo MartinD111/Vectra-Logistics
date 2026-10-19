@@ -26,6 +26,7 @@ function setup() {
   const originalRaf = globalThis.requestAnimationFrame, originalCancel = globalThis.cancelAnimationFrame;
   globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
   const Dnd = () => null, Overlay = () => null, Sortable = () => null, Editable = () => null, Settings = () => null, Inline = () => null, SlashInsertTrigger = () => null;
+  const AiPanel = () => null;
   let tenant = 'a', editorCalls = 0;
   const item = { id: 'new', kind: 'heading', title: 'Heading', group: 'content', create: () => ({ id: 'new', kind: 'heading', span: 'full', text: '', level: 1 }) };
   loader._load = (name, parent, main) => {
@@ -36,6 +37,8 @@ function setup() {
     if (name === '@dnd-kit/utilities') return { CSS: { Transform: { toString: () => undefined } } };
     if (name === '@/lib/projectPage/blocks') return require('../../lib/projectPage/blocks');
     if (name === '@/lib/projectPage/canvasCommands') return require('../../lib/projectPage/canvasCommands');
+    if (name === '@/lib/projectPage/aiPatch') return require('../../lib/projectPage/aiPatch');
+    if (name === './ProjectPageAiPanel') return { __esModule: true, default: AiPanel };
     if (name === '@/lib/projectPage/slashMenu') return { buildSlashMenuItems: () => [item], isContentItem: () => true, isNestableItem: () => true };
     if (name === '@/lib/projectPage/registry') return { pageBlockRegistry: { renderEditor: () => { editorCalls++; return React.createElement('div', { 'data-editor': true }); } } };
     if (name === './PageBlockSettings') return { PageBlockSettings: Settings };
@@ -51,11 +54,12 @@ function setup() {
     { id: 'b', kind: 'heading', span: 'half', text: 'B', level: 2 },
   ] };
   let emitted = 0;
-  const props = () => ({ config, projectId: 'project', pageId: 'page', onChange: (next: PageConfig) => { config = next; emitted++; } });
+  let ai = false;
+  const props = () => ({ config, projectId: 'project', pageId: 'page', aiContext: ai ? { title: 'Handover', editRevision: 0 } : undefined, onChange: (next: PageConfig) => { config = next; emitted++; } });
   const render = () => nodes(h.render('session', () => canvas.LivePageCanvasSession(props())));
   const shells = () => render().filter(n => n.props.block && n.props.selectionRef);
   const shell = (id: string) => { const element = shells().find(n => n.props.block.id === id)!; return nodes(h.render(`shell-${id}`, () => element.type(element.props))); };
-  return { render, shell, shells, canvas, props, Inline, Settings, Dnd, Overlay, SlashInsertTrigger, item, config: () => config, emitted: () => emitted, editors: () => editorCalls, tenant(value: string) { tenant = value; },
+  return { render, shell, shells, canvas, props, Inline, Settings, Dnd, Overlay, SlashInsertTrigger, AiPanel, enableAi() { ai = true; }, item, config: () => config, emitted: () => emitted, editors: () => editorCalls, tenant(value: string) { tenant = value; },
     restore() { loader._load = originalLoad; h.restore(); globalThis.requestAnimationFrame = originalRaf; globalThis.cancelAnimationFrame = originalCancel; } };
 }
 test('collapsed insertion stays inside saved-span shells; settings are explicit and inline; drag preview is inert', () => {
@@ -79,6 +83,29 @@ test('collapsed insertion stays inside saved-span shells; settings are explicit 
     tree = s.render(); assert.equal(s.editors() - calls, 2);
     const overlay = tree.find(n => n.type === s.Overlay)!;
     assert.ok(nodes(overlay).some(n => n.type === 'div' && Array.isArray(n.props.children) && n.props.children.includes('Moving ')));
+  } finally { s.restore(); }
+});
+
+test('page AI uses existing history; acceptance is atomic and edit plus Undo stays stale', () => {
+  const s = setup();
+  try {
+    s.enableAi();
+    s.render().find(n => n.props.children === 'Vectra AI')!.props.onClick();
+    const proposal = s.render().find(n => n.type === s.AiPanel)!;
+    const original = s.config();
+    const operations = [{ op: 'update', targetId: 'a', changes: { text: 'Accepted' } }, { op: 'insert', index: 1, block: { id: 'ai', kind: 'divider', span: 'full' } }];
+    assert.equal(proposal.props.onApply(operations, proposal.props.revision, null), null);
+    assert.equal(s.config().blocks.length, 3);
+    s.render().find(n => n.props['aria-label'] === 'Undo block changes')!.props.onClick();
+    assert.deepEqual(s.config(), original);
+    const emitted = s.emitted();
+    assert.match(proposal.props.onApply(operations, proposal.props.revision, null), /changed/);
+    assert.equal(s.emitted(), emitted);
+    const latest = s.render().find(n => n.type === s.AiPanel)!;
+    const revision = latest.props.revision;
+    s.shells()[0].props.onUpdate({ ...s.config().blocks[0], text: 'Manual' });
+    s.render().find(n => n.props['aria-label'] === 'Undo block changes')!.props.onClick();
+    assert.match(latest.props.onApply(operations, revision, null), /changed/);
   } finally { s.restore(); }
 });
 test('insertion/removal/move/span Undo route through one onChange; stale departing editor and identity cannot revive data', () => {

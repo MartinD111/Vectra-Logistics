@@ -15,8 +15,10 @@ import { PageBlockSettings } from './PageBlockSettings';
 import { EditableRichText, type SlashSelectContext } from './EditableRichText';
 import { InlineInsertBlockMenu } from './SlashMenu';
 import { SlashInsertTrigger } from '@/components/common/SlashInsertTrigger';
+import ProjectPageAiPanel from './ProjectPageAiPanel';
+import { applyPagePatch, type PagePatchOperation } from '@/lib/projectPage/aiPatch';
 
-type Props = { config: PageConfig; projectId?: string; clientId?: string; pageId?: string; onChange: (config: PageConfig) => void };
+type Props = { config: PageConfig; projectId?: string; clientId?: string; pageId?: string; onChange: (config: PageConfig) => void; aiContext?: { title: string; editRevision: number; initiallyOpen?: boolean } };
 const action = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded px-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800';
 
 export default function LivePageCanvas(props: Props) {
@@ -24,9 +26,15 @@ export default function LivePageCanvas(props: Props) {
   return <LivePageCanvasSession key={`${props.projectId ?? ''}:${props.pageId ?? ''}:${props.clientId ?? ''}:${sessionIdentity(user)}`} {...props} />;
 }
 
-export function LivePageCanvasSession({ config, projectId, clientId, pageId, onChange }: Props) {
+export function LivePageCanvasSession({ config, projectId, clientId, pageId, onChange, aiContext }: Props) {
+  const revision = useRef(0);
+  const pageRevision = useRef(aiContext?.editRevision ?? 0); pageRevision.current = aiContext?.editRevision ?? 0;
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const history = useRef<PageConfigHistory | null>(null);
-  if (!history.current || (history.current.current !== config && JSON.stringify(history.current.current) !== JSON.stringify(config))) history.current = new PageConfigHistory(config);
+  if (!history.current || (history.current.current !== config && JSON.stringify(history.current.current) !== JSON.stringify(config))) { history.current = new PageConfigHistory(config); revision.current++; }
+  const [aiOpen, setAiOpen] = useState(aiContext?.initiallyOpen ?? false);
+  const aiOpener = useRef<HTMLButtonElement>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [settingsId, setSettingsId] = useState<string | null>(null);
@@ -50,7 +58,16 @@ export function LivePageCanvasSession({ config, projectId, clientId, pageId, onC
   }, [config.blocks, settingsId, selectedId]);
   const emit = (next: PageConfig, field?: string) => {
     const previous = history.current!.current, updated = history.current!.apply(next, field);
-    if (updated !== previous) onChange(updated);
+    if (updated !== previous) { revision.current++; onChange(updated); }
+  };
+  const acceptAi = (operations: PagePatchOperation[], baseRevision: number, target: string | null): string | null => {
+    if (!alive.current || baseRevision !== revision.current + pageRevision.current) return 'Your page changed after this request. Generate a new proposal.';
+    try {
+      const next = applyPagePatch(history.current!.current, operations, target);
+      history.current!.commit(); emit(next); history.current!.commit();
+      setAnnouncement('AI changes accepted. Undo restores the previous page content.');
+      return null;
+    } catch (error) { return error instanceof Error ? error.message : 'These changes cannot be applied.'; }
   };
   const updateBlock = (block: PageBlock) => {
     const current = history.current!.current, previous = current.blocks.find(b => b.id === block.id);
@@ -87,7 +104,9 @@ export function LivePageCanvasSession({ config, projectId, clientId, pageId, onC
     history.current!.commit(); emit({ ...current, blocks: arrayMove(current.blocks, from, to) }); setFocus({ id: String(active.id), editor: false }); setAnnouncement('Block moved.');
   };
   const historyStep = (redo: boolean) => {
-    const next = redo ? history.current!.redo() : history.current!.undo(); onChange(next);
+    const previous = history.current!.current;
+    const next = redo ? history.current!.redo() : history.current!.undo();
+    if (next !== previous) { revision.current++; onChange(next); }
     setInsertIndex(null); setAnnouncement(redo ? 'Canvas change restored.' : 'Canvas change undone.');
   };
   const insertion = (index: number) => <SlashInsertTrigger key={`insert-${index}`}
@@ -103,10 +122,13 @@ export function LivePageCanvasSession({ config, projectId, clientId, pageId, onC
     <div className="workspace-canvas-toolbar">
       <span className="workspace-canvas-toolbar-label">PAGE CONTENT</span>
       <div className="workspace-canvas-history">
+        {aiContext && projectId && pageId && !clientId && <button ref={aiOpener} type="button" className={action} aria-expanded={aiOpen} aria-controls="inline-ai-copilot" onClick={() => setAiOpen(value => !value)}>Vectra AI</button>}
         <button type="button" className={action} aria-label="Undo block changes" title="Undo" disabled={!history.current.canUndo} onClick={() => historyStep(false)}><Undo2 className="h-4 w-4" aria-hidden="true" />Undo</button>
         <button type="button" className={action} aria-label="Redo block changes" title="Redo" disabled={!history.current.canRedo} onClick={() => historyStep(true)}><Redo2 className="h-4 w-4" aria-hidden="true" />Redo</button>
       </div>
     </div>
+    {aiOpen && aiContext && projectId && pageId && !clientId && <ProjectPageAiPanel document={{ config, projectId, pageId, title: aiContext.title }} revision={revision.current + pageRevision.current} selectedId={selectedId} onApply={acceptAi}
+      onClose={() => { setAiOpen(false); requestAnimationFrame(() => aiOpener.current?.focus()); }} />}
     <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
     {!config.blocks.length && <div className="workspace-canvas-empty"><h2>Start your page</h2><p>Write naturally, or type <kbd>/</kbd> on a new line to add a block.</p><EditableRichText editorRef={node => { emptyEditorTarget.current = node; }} html="" placeholder="Write something, or type / for a block…" slashItems={slashItems}
       onChange={html => { if (!html.trim() || history.current!.current.blocks.length) return; const block: PageBlock = { id: uid(), kind: 'rich-text', span: 'full', html }; emit({ ...config, blocks: [block] }); setSelectedId(block.id); setFocus({ id: block.id, editor: true }); }}

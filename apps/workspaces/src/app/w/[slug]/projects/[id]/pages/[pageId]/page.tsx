@@ -5,7 +5,7 @@
 // unmount); header metadata saves immediately via partial PATCH.
 
 import { useEffect, useRef, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { sessionIdentity } from '@vectra/auth';
 import { useAuth } from '@/context/AuthContext';
@@ -23,6 +23,7 @@ import { SaveQueue, serializeSaveGroup, waitForSaveGroup, type SaveState } from 
 import { PageTree } from '@/components/projectPage/PageTree';
 import { NewClientPageModal } from '@/components/projectPage/NewClientPageModal';
 import Breadcrumbs from '@/components/shared/Breadcrumbs';
+import { PageDraftRecovery, pageRecoveryKey, type RecoverySnapshot } from '@/lib/projectPage/draftRecovery';
 
 export default function ProjectPagePage() {
   const params = useParams<{ id: string; pageId: string }>();
@@ -36,6 +37,7 @@ export default function ProjectPagePage() {
 
 function ProjectPageSession({ projectId, pageId, identity }: { projectId: string; pageId: string; identity: string }) {
   const router = useRouter();
+  const search = useSearchParams();
   const queryClient = useQueryClient();
 
   const { data: page, isLoading } = useProjectPage(pageId);
@@ -60,10 +62,15 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
   const [seeded, setSeeded] = useState(false);
   const [headerDraft, setHeaderDraft] = useState<PageHeaderUpdate>({});
   const [saveState, setSaveState] = useState<SaveState>({ revision: 0, savedRevision: 0, status: 'idle' });
+  const [recovered, setRecovered] = useState(false);
+  const [recoveryWarning, setRecoveryWarning] = useState(false);
   const mounted = useRef(true);
   const pageRef = useRef(page);
   pageRef.current = page;
   type Patch = PageHeaderUpdate & { config?: Record<string, unknown> };
+  const saveGroup = pageRecoveryKey(identity, projectId, pageId);
+  const [recovery] = useState(() => new PageDraftRecovery<Patch>(saveGroup));
+  const recoverySnapshot = useRef<RecoverySnapshot<Patch> | null>(null);
   const [queue] = useState(() => new SaveQueue<Patch>(
     (patch) => update.mutateAsync(patch),
     (older, newer) => ({ ...older, ...newer,
@@ -71,23 +78,31 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
         header_settings: { ...older.header_settings, ...newer.header_settings },
       } : {}),
     }),
-    (state) => { if (mounted.current) setSaveState(state); },
-    (work) => serializeSaveGroup(pageId, work),
+    (state) => {
+      if (state.status === 'saved' && state.revision === state.savedRevision && recoverySnapshot.current) { recovery.acknowledge(recoverySnapshot.current.id); recoverySnapshot.current = null; }
+      if (mounted.current) { setSaveState(state); if (state.status === 'saved') setRecovered(false); }
+    },
+    (work) => serializeSaveGroup(saveGroup, work),
   ));
 
   useEffect(() => {
-    if (!page || seeded) return;
+    if (!page || page.project_id !== projectId || seeded) return;
     let cancelled = false;
     // Revisiting a page must not seed from cache before its leaving-session
     // flush updates that cache. Observe the newest response after the drain.
-    void waitForSaveGroup(pageId).then(() => {
+    void waitForSaveGroup(saveGroup).then(() => {
       const current = queryClient.getQueryData<ProjectPage>(projectPageQueryKeys.page(pageId, identity)) ?? pageRef.current;
-      if (cancelled || !current) return;
-      setConfig(isPageConfig(current.config) ? current.config : emptyPageConfig());
+      if (cancelled || !current || current.project_id !== projectId) return;
+      const snapshot = recovery.read();
+      recoverySnapshot.current = snapshot;
+      const draft = snapshot?.patch;
+      setConfig(isPageConfig(draft?.config) ? draft.config : isPageConfig(current.config) ? current.config : emptyPageConfig());
+      if (draft) { const { config: _config, ...header } = draft; setHeaderDraft(header); setRecovered(true); }
+      setRecoveryWarning(!recovery.durable);
       setSeeded(true);
     });
     return () => { cancelled = true; };
-  }, [page, pageId, identity, queryClient, seeded]);
+  }, [page, pageId, projectId, identity, queryClient, seeded, recovery, saveGroup]);
 
   useEffect(() => {
     mounted.current = true;
@@ -99,7 +114,7 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
   }, [queue]);
 
   useEffect(() => {
-    if (saveState.revision <= saveState.savedRevision) return;
+    if (saveState.revision <= saveState.savedRevision && !recovered) return;
     const warnBeforeExit = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
@@ -107,29 +122,43 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
     };
     window.addEventListener('beforeunload', warnBeforeExit);
     return () => window.removeEventListener('beforeunload', warnBeforeExit);
-  }, [queue, saveState.revision, saveState.savedRevision]);
+  }, [queue, saveState.revision, saveState.savedRevision, recovered]);
+
+  function remember(patch: Patch) {
+    const prior = recoverySnapshot.current?.patch ?? {};
+    recoverySnapshot.current = recovery.write({ ...prior, ...patch,
+      ...(prior.header_settings || patch.header_settings ? { header_settings: { ...prior.header_settings, ...patch.header_settings } } : {}),
+    });
+    setRecoveryWarning(!recovery.durable);
+    return recoverySnapshot.current.patch;
+  }
+  function saveNow() {
+    if (recovered && recoverySnapshot.current) { queue.enqueue(recoverySnapshot.current.patch, 0); setRecovered(false); }
+    void queue.flush();
+  }
 
   function changeConfig(next: PageConfig) {
     setConfig(next);
-    queue.enqueue({ config: next as unknown as Record<string, unknown> });
+    queue.enqueue(remember({ config: next as unknown as Record<string, unknown> }));
   }
 
   function changeHeader(patch: PageHeaderUpdate) {
+    const pendingPatch = remember(patch);
     setHeaderDraft((previous) => ({ ...previous, ...patch,
       ...(previous.header_settings || patch.header_settings ? {
         header_settings: { ...previous.header_settings, ...patch.header_settings },
       } : {}),
     }));
-    queue.enqueue(patch, 0);
+    queue.enqueue(pendingPatch, 0);
   }
 
-  if (isLoading || (page && !seeded)) {
+  if (isLoading || (page && page.project_id === projectId && !seeded)) {
     return <div className="flex items-center gap-2 text-gray-400 py-20 justify-center"><Loader2 className="w-5 h-5 animate-spin" /> Loading page…</div>;
   }
-  if (!page) {
+  if (!page || page.project_id !== projectId) {
     return (
       <div className="max-w-3xl mx-auto px-6 py-16">
-        <p className="text-gray-500">Page not found.</p>
+        <p className="text-gray-500">Page not found in this project.</p>
         <Link href={`/projects/${projectId}`} className="text-primary-600 text-sm underline mt-2 inline-block">← Back to project</Link>
       </div>
     );
@@ -152,6 +181,8 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
               {saveState.status === 'pending' && 'Unsaved changes'}
               {saveState.status === 'error' && <span className="text-red-600">Unsaved changes</span>}
             </span>
+            <button type="button" onClick={saveNow} disabled={!recovered && saveState.revision <= saveState.savedRevision}
+              className="min-h-[44px] rounded px-3 text-sm font-semibold text-primary-700 focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-40 dark:text-primary-400">Save now</button>
             <button onClick={() => setNewClientPageOpen(true)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white text-sm font-semibold hover:bg-gray-50 disabled:opacity-60">
               <Building2 className="w-4 h-4" /> New client page
@@ -163,11 +194,14 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
           </div>
         </div>
 
-        {saveState.status === 'error' && <div role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400"><p>Changes could not be saved. Your draft is still here. Retry saving.</p><button type="button" className="mt-2 min-h-[44px] min-w-[44px] rounded px-3 font-semibold text-primary-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400" onClick={() => void queue.flush()}>Retry save</button></div>}
+        {saveState.status === 'error' && <div role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400"><p>Changes could not be saved. Your draft is still here. Retry saving.</p><button type="button" className="mt-2 min-h-[44px] min-w-[44px] rounded px-3 font-semibold text-primary-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400" onClick={saveNow}>Retry save</button></div>}
+        {recovered && <p role="status" className="mb-4 text-sm text-amber-700 dark:text-amber-300">Recovered unsaved changes in this tab. Review your draft, then choose Save now.</p>}
+        {recoveryWarning && <p role="alert" className="mb-4 text-sm text-amber-700 dark:text-amber-300">Browser recovery storage is unavailable. Keep this tab open until saving succeeds.</p>}
         <PageHeader page={displayPage} onUpdate={changeHeader} />
 
         <div className="workspace-project-content min-w-0">
-          <LivePageCanvas config={config} projectId={projectId} pageId={pageId} onChange={changeConfig} />
+          <LivePageCanvas config={config} projectId={projectId} pageId={pageId} onChange={changeConfig}
+            aiContext={{ title: displayPage.title, editRevision: saveState.revision, initiallyOpen: search?.get('ai') === '1' }} />
         </div>
 
         {(allPages ?? []).some((p) => p.parent_page_id === pageId) && (

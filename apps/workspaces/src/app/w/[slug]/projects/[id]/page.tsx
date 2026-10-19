@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -27,6 +27,7 @@ import { MetricCardGrid, DashboardMetric } from '@/components/dashboard/MetricCa
 import { OperatingModelWidgets } from '@/components/dashboard/OperatingModelWidgets';
 import { InspectorDrawer } from '@/components/dashboard/InspectorDrawer';
 import { useDashboardSummary } from '@/lib/hooks/useDashboard';
+import { buildWsHref } from '@/lib/shell/wsPath';
 
 type Tab = 'overview' | 'pages' | 'dashboard';
 
@@ -42,7 +43,7 @@ function timeAgo(iso: string | null): string {
 }
 
 export default function ProjectDetailPage() {
-  const params = useParams<{ id: string }>();
+  const params = useParams<{ id: string; slug: string }>();
   const id = params?.id as string;
   const router = useRouter();
 
@@ -61,6 +62,19 @@ export default function ProjectDetailPage() {
   const [templateId, setTemplateId] = useState('extractor');
   const [pageStarterOpen, setPageStarterOpen] = useState(false);
   const [addingUnder, setAddingUnder] = useState<string | null>(null);
+  const [aiPageError, setAiPageError] = useState<string | null>(null);
+  const aiCreateOwner = useRef(0);
+  useEffect(() => { aiCreateOwner.current++; return () => { aiCreateOwner.current++; }; }, [id]);
+
+  async function createAiPage() {
+    setAiPageError(null);
+    const owner = ++aiCreateOwner.current;
+    try {
+      const created = await createPage.mutateAsync({ title: 'Untitled', config: emptyPageConfig() as unknown as Record<string, unknown> });
+      if (owner !== aiCreateOwner.current) return;
+      router.push(buildWsHref(params.slug, `/projects/${id}/pages/${created.id}?ai=1`));
+    } catch { if (owner === aiCreateOwner.current) setAiPageError('The blank page could not be created. Try again. No AI request was sent.'); }
+  }
 
   const { isCustomerView } = useCustomerView();
   const filters = useMemo(() => ({ projects: [id] }), [id]);
@@ -184,6 +198,12 @@ export default function ProjectDetailPage() {
     <div className="min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
       <div className="max-w-5xl mx-auto px-4 lg:px-8 py-8">
         <Breadcrumbs nodeType="project" id={id} />
+        <div className="my-4 flex flex-wrap items-center gap-3">
+          <button type="button" onClick={() => void createAiPage()} disabled={createPage.isPending}
+            className="min-h-[44px] rounded-vx-md bg-vx-accent px-4 text-sm font-semibold text-vx-accent-fg focus-visible:ring-2 focus-visible:ring-vx-accent disabled:opacity-40">New page with Vectra AI</button>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Create a blank page in {project.name}, then review AI content before applying it.</p>
+        </div>
+        {aiPageError && <p role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400">{aiPageError}</p>}
 
         <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
           <div className="flex items-center gap-3">

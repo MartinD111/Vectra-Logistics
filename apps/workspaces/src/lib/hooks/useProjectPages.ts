@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { projectsApi, type ProjectPage } from '@/lib/api/projects.api';
@@ -17,7 +17,7 @@ const qk = projectPageQueryKeys;
 export function useProjectPages(projectId: string) {
   const { user } = useAuth();
   return useQuery({
-    queryKey: qk.pages(projectId),
+    queryKey: [...qk.pages(projectId), sessionIdentity(user)],
     queryFn: () => projectsApi.listPages(projectId),
     enabled: !!user?.company_id && !!projectId,
     staleTime: 1000 * 30,
@@ -28,7 +28,7 @@ export function useProjectPages(projectId: string) {
 export function useAllProjectPages() {
   const { user } = useAuth();
   return useQuery({
-    queryKey: qk.allPages,
+    queryKey: [...qk.allPages, sessionIdentity(user)],
     queryFn: projectsApi.listAllPages,
     enabled: !!user?.company_id,
     staleTime: 1000 * 30,
@@ -46,7 +46,7 @@ export function useProjectPage(pageId: string) {
 
 export function useCreateProjectPage(projectId: string) {
   const qc = useQueryClient();
-  return useMutation({
+  return useSessionMutation({
     mutationFn: (data: { title?: string; icon?: string | null; is_default?: boolean; parent_page_id?: string | null; config?: Record<string, unknown>; cover_image_url?: string | null; header_settings?: Record<string, unknown> }) =>
       projectsApi.createPage(projectId, data),
     onSuccess: () => {
@@ -81,7 +81,7 @@ export function useUpdateProjectPage(pageId: string, projectId: string) {
 
 export function useDeleteProjectPage(projectId: string) {
   const qc = useQueryClient();
-  return useMutation({
+  return useSessionMutation({
     mutationFn: (pageId: string) => projectsApi.removePage(pageId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['navigation-summary'] });
