@@ -1,10 +1,20 @@
 'use client';
 
-import { useState, useMemo, Fragment } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { marketplaceApi, Shipment } from '@vectra/data';
 import { useAuth } from '@vectra/auth';
-import { crossAppUrl } from '@vectra/ui';
+import { AlertTriangle, ArrowRight, PackageOpen } from 'lucide-react';
+import {
+  crossAppUrl,
+  VxBadge,
+  VxButton,
+  VxCard,
+  VxEmptyState,
+  VxSearchInput,
+  VxSelect,
+  VxTabs,
+} from '@vectra/ui';
 import { useAssignmentNotifier } from '@/app/hooks/useAssignmentNotifier';
 import { getFreightBoardEmptyState } from './emptyState';
 
@@ -72,10 +82,10 @@ function StatusBadge({ status }: { status: string }) {
 
 function SkeletonRow() {
   return (
-    <tr className="border-b border-white/5">
+    <tr className="border-b border-vx-line">
       {[...Array(6)].map((_, i) => (
         <td key={i} className="px-4 py-3.5">
-          <div className="h-4 rounded-md bg-white/5 animate-pulse" style={{ width: `${60 + (i * 17) % 40}%` }} />
+          <div className="h-4 rounded-vx-sm bg-vx-surface-2 animate-pulse" style={{ width: `${60 + (i * 17) % 40}%` }} />
         </td>
       ))}
     </tr>
@@ -317,17 +327,25 @@ function ShipmentRow({ shipment, isSelected, onClick }: RowProps) {
   return (
     <tr
       onClick={onClick}
-      className={`border-b border-white/5 cursor-pointer transition-colors duration-100 group ${
-        isSelected ? 'bg-indigo-500/10' : 'hover:bg-white/[0.03]'
+      className={`border-b border-vx-line cursor-pointer transition-colors duration-100 group ${
+        isSelected ? 'bg-vx-accent-soft' : 'hover:bg-vx-surface-2'
       }`}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onClick();
+        }
+      }}
+      aria-label={`View shipment from ${pickup.city} to ${delivery.city}`}
     >
       {/* Pickup */}
       <td className="px-4 py-3.5">
         <div className="flex items-center gap-2.5">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0" />
           <div className="min-w-0">
-            <p className="text-sm font-medium text-white truncate">{pickup.city}</p>
-            <p className="text-xs text-white/40">{pickup.country}</p>
+            <p className="text-sm font-medium text-vx-ink truncate">{pickup.city}</p>
+            <p className="text-xs text-vx-ink-2">{pickup.country}</p>
           </div>
         </div>
       </td>
@@ -337,14 +355,14 @@ function ShipmentRow({ shipment, isSelected, onClick }: RowProps) {
         <div className="flex items-center gap-2.5">
           <span className="w-1.5 h-1.5 rounded-full bg-red-400 flex-shrink-0" />
           <div className="min-w-0">
-            <p className="text-sm font-medium text-white truncate">{delivery.city}</p>
-            <p className="text-xs text-white/40">{delivery.country}</p>
+            <p className="text-sm font-medium text-vx-ink truncate">{delivery.city}</p>
+            <p className="text-xs text-vx-ink-2">{delivery.country}</p>
           </div>
         </div>
       </td>
 
       {/* Pickup date */}
-      <td className="px-4 py-3.5 text-sm text-white/70 whitespace-nowrap">
+      <td className="px-4 py-3.5 text-sm text-vx-ink-2 whitespace-nowrap">
         {formatDate(shipment.pickup_window_start)}
       </td>
 
@@ -352,12 +370,12 @@ function ShipmentRow({ shipment, isSelected, onClick }: RowProps) {
       <td className="px-4 py-3.5">
         <div className="flex flex-col gap-1">
           <CargoBadge type={shipment.cargo_type ?? 'general'} />
-          <p className="text-xs text-white/40">{formatWeight(shipment.cargo_weight_kg)}</p>
+          <p className="text-xs text-vx-ink-2">{formatWeight(shipment.cargo_weight_kg)}</p>
         </div>
       </td>
 
       {/* Pallets */}
-      <td className="px-4 py-3.5 text-sm text-white/70">
+      <td className="px-4 py-3.5 text-sm text-vx-ink-2">
         {shipment.pallet_count != null ? `${shipment.pallet_count} EUR` : '—'}
       </td>
 
@@ -367,7 +385,7 @@ function ShipmentRow({ shipment, isSelected, onClick }: RowProps) {
       </td>
 
       {/* Arrow */}
-      <td className="px-4 py-3.5 text-white/20 group-hover:text-white/50 transition-colors text-right">
+      <td className="px-4 py-3.5 text-vx-ink-3 group-hover:text-vx-accent transition-colors text-right">
         <svg className="w-4 h-4 inline-block" viewBox="0 0 16 16" fill="none">
           <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -395,7 +413,7 @@ export default function FreightBoardPage() {
   const queryClient = useQueryClient();
   const { notify }  = useAssignmentNotifier();
 
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['shipments'],
     queryFn:  () => marketplaceApi.getShipments(),
     staleTime: 30_000,
@@ -483,188 +501,145 @@ export default function FreightBoardPage() {
   ];
 
   return (
-    <div className="flex flex-col min-h-[calc(100dvh-4rem)] bg-[#080a10] text-white">
+    <div data-ws="dispatcher" className="min-h-[calc(100dvh-4rem)] bg-vx-canvas text-vx-ink transition-colors">
 
       {/* ── Page header ───────────────────────────────────────────────────── */}
-      <div className="px-6 pt-8 pb-6 border-b border-white/6"
-           style={{ background: 'linear-gradient(180deg, rgba(99,102,241,0.06) 0%, transparent 100%)' }}>
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div>
-              <p className="text-[11px] font-mono text-indigo-400 uppercase tracking-widest mb-1">VECTRA Marketplace</p>
-              <h1 className="text-2xl font-bold text-white">Freight Board</h1>
-              <p className="text-sm text-white/40 mt-1">Browse and book available freight loads</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-xs text-white/50">
-                {isLoading ? 'Loading…' : `${filtered.length} loads visible`}
-              </span>
-            </div>
+      <header className="border-b border-vx-line bg-vx-surface">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <div>
+            <p className="text-vx-label font-semibold uppercase tracking-[0.16em] text-vx-accent">Vectra Marketplace</p>
+            <h1 className="mt-1 text-vx-display font-bold text-vx-ink">Freight Board</h1>
+            <p className="mt-1 text-vx-body text-vx-ink-2">Browse and book available freight loads</p>
           </div>
+          <VxBadge variant="neutral" className="self-start px-3 py-2 sm:self-center">
+            <span className="tabular-nums">{isLoading ? 'Loading…' : `${filtered.length} loads visible`}</span>
+          </VxBadge>
         </div>
-      </div>
+      </header>
 
-      <div className="max-w-7xl mx-auto w-full px-6 flex-1 flex flex-col">
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
 
         {/* ── Control bar ───────────────────────────────────────────────────── */}
-        <div className="py-4 flex flex-wrap items-center gap-3">
-          {/* Search */}
-          <div className="relative flex-1 min-w-[220px] max-w-sm">
-            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" viewBox="0 0 16 16" fill="none">
-              <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M10.5 10.5l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
-            <input
-              type="text"
+        <VxCard padding="md" className="space-y-5 shadow-vx-1 sm:p-5">
+          <div className="grid items-end gap-3 md:grid-cols-[minmax(14rem,1fr)_minmax(11rem,14rem)_minmax(11rem,14rem)]">
+            <VxSearchInput
+              aria-label="Search pickup and delivery locations"
+              placeholder="Search cities or ZIP codes"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search cities, ZIP codes…"
-              className="w-full pl-9 pr-4 py-2 rounded-lg bg-white/5 border border-white/8 text-sm text-white placeholder-white/30 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-colors"
+              onValueChange={setSearch}
+              className="min-h-11"
             />
+            <VxSelect
+              aria-label="Filter by cargo type"
+              value={cargoFilter}
+              onChange={(event) => setCargoFilter(event.target.value)}
+              className="min-h-11"
+            >
+              {CARGO_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+            </VxSelect>
+            <label className="flex w-full flex-col gap-1 text-vx-label font-medium text-vx-ink-2">
+              <span>Pickup date</span>
+              <input
+                type="date"
+                aria-label="Filter by pickup date"
+                value={dateFilter}
+                onChange={(event) => setDateFilter(event.target.value)}
+                className="min-h-11 w-full rounded-vx-md border border-vx-line-strong bg-vx-surface px-3 text-vx-body text-vx-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent [color-scheme:light] dark:[color-scheme:dark]"
+              />
+            </label>
           </div>
-
-          {/* Cargo type */}
-          <select
-            value={cargoFilter}
-            onChange={(e) => setCargoFilter(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-white/5 border border-white/8 text-sm text-white/70 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 transition-colors appearance-none cursor-pointer"
-            style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23ffffff50' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E\")", backgroundRepeat: 'no-repeat', backgroundPosition: 'right 10px center', paddingRight: '28px' }}
-          >
-            {CARGO_TYPES.map((t) => <option key={t} value={t} style={{ background: '#0f111a' }}>{t}</option>)}
-          </select>
-
-          {/* Date */}
-          <input
-            type="date"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-white/5 border border-white/8 text-sm text-white/70 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 transition-colors [color-scheme:dark]"
-          />
 
           {hasActiveFilters && (
-            <button
-              onClick={clearFilters}
-              className="px-3 py-2 rounded-lg bg-white/5 border border-white/8 text-xs text-white/50 hover:text-white hover:bg-white/10 transition-colors"
-            >
-              Clear filters
-            </button>
+            <div className="flex justify-end border-t border-vx-line pt-3">
+              <VxButton variant="ghost" onClick={clearFilters}>Clear filters</VxButton>
+            </div>
           )}
-        </div>
 
         {/* ── Tabs ──────────────────────────────────────────────────────────── */}
-        <div className="flex gap-1 border-b border-white/6 mb-0 pb-0">
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
-              className={`px-4 py-2.5 text-sm font-medium transition-colors relative ${
-                activeTab === tab.key
-                  ? 'text-white'
-                  : 'text-white/40 hover:text-white/70'
-              }`}
-            >
-              {tab.label}
-              {activeTab === tab.key && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-indigo-500 rounded-t-full" />
-              )}
-            </button>
-          ))}
+        <div className="border-t border-vx-line pt-4">
+          <VxTabs
+            tabs={tabs.map(({ key, label }) => ({ id: key, label }))}
+            value={activeTab}
+            onValueChange={(value) => setActiveTab(value as Tab)}
+            variant="underline"
+            aria-label="Shipment views"
+            className="min-w-0 overflow-x-auto"
+          />
         </div>
 
-        {/* ── Table ─────────────────────────────────────────────────────────── */}
-        <div className="flex-1 overflow-x-auto">
-          <table className="w-full min-w-[700px] border-collapse">
-            <thead>
-              <tr className="border-b border-white/8">
-                {['Pickup', 'Delivery', 'Date', 'Cargo', 'Pallets', 'Status', ''].map((h) => (
-                  <th
-                    key={h}
-                    className="px-4 py-3 text-left text-[11px] font-mono font-semibold text-white/35 uppercase tracking-widest whitespace-nowrap"
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-
-            <tbody>
-              {/* Loading skeleton */}
-              {isLoading && [...Array(6)].map((_, i) => <SkeletonRow key={i} />)}
-
-              {/* Error state */}
-              {isError && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-16 text-center">
-                    <div className="flex flex-col items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-red-500/10 flex items-center justify-center">
-                        <svg className="w-5 h-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z" clipRule="evenodd" />
-                        </svg>
-                      </div>
-                      <p className="text-sm text-white/50">Failed to load shipments</p>
-                      <p className="text-xs text-white/25">{(error as Error)?.message ?? 'Unknown error'}</p>
-                    </div>
-                  </td>
-                </tr>
-              )}
-
-              {/* Empty state */}
-              {!isLoading && !isError && filtered.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-20 text-center">
-                    <div className="flex flex-col items-center gap-3">
-                      <div className="w-12 h-12 rounded-xl bg-white/4 border border-white/8 flex items-center justify-center">
-                        <svg className="w-6 h-6 text-white/20" viewBox="0 0 24 24" fill="none">
-                          <path d="M3 12h18M3 6h18M3 18h18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                        </svg>
-                      </div>
-                      <p className="text-sm font-medium text-white/60">{emptyState.title}</p>
-                      <p className="text-xs text-white/35">{emptyState.description}</p>
-                      {emptyState.action === 'clear-filters' && (
-                        <button
-                          onClick={clearFilters}
-                          className="mt-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 transition-colors"
-                        >
-                          Clear filters
-                        </button>
-                      )}
-                      {emptyState.action === 'browse-available' && (
-                        <button
-                          onClick={() => setActiveTab('available')}
-                          className="mt-1 px-3 py-2 rounded-lg bg-indigo-500/15 border border-indigo-400/20 text-xs font-medium text-indigo-200 hover:bg-indigo-500/25 transition-colors"
-                        >
-                          Browse available loads
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              )}
-
-              {/* Data rows */}
-              {!isLoading && filtered.map((shipment) => (
-                <ShipmentRow
-                  key={shipment.id}
-                  shipment={shipment}
-                  isSelected={selected?.id === shipment.id}
-                  onClick={() => setSelected(shipment)}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* ── Pagination hint ────────────────────────────────────────────────── */}
-        {!isLoading && filtered.length > 0 && (
-          <div className="py-4 flex items-center justify-between border-t border-white/6 text-xs text-white/30">
-            <span>Showing {filtered.length} load{filtered.length !== 1 ? 's' : ''}</span>
-            <span>Click any row for details</span>
+        {isError ? (
+          <VxEmptyState
+            variant="error"
+            title="Shipments could not be loaded"
+            body="Check your connection and try again."
+            icon={<AlertTriangle className="h-8 w-8 text-vx-danger" strokeWidth={1.75} aria-hidden="true" />}
+            onRetry={() => { void refetch(); }}
+            className="rounded-vx-lg border border-vx-line bg-vx-canvas px-4"
+          />
+        ) : isLoading ? (
+          <div role="status" aria-label="Loading shipments" className="overflow-hidden rounded-vx-md border border-vx-line">
+            <p className="sr-only">Loading shipments…</p>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] border-collapse">
+                <thead>
+                  <tr className="border-b border-vx-line bg-vx-surface-2">
+                    {['Pickup', 'Delivery', 'Date', 'Cargo', 'Pallets', 'Status'].map((heading) => (
+                      <th key={heading} scope="col" className="px-4 py-3 text-left text-vx-label font-semibold uppercase tracking-wide text-vx-ink-2">{heading}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>{[...Array(4)].map((_, index) => <SkeletonRow key={index} />)}</tbody>
+              </table>
+            </div>
+          </div>
+        ) : filtered.length === 0 ? (
+          <VxEmptyState
+            variant="empty"
+            title={emptyState.title}
+            body={emptyState.description}
+            icon={<PackageOpen className="h-8 w-8 text-vx-accent" strokeWidth={1.75} aria-hidden="true" />}
+            action={emptyState.action === 'clear-filters' ? (
+              <VxButton variant="secondary" onClick={clearFilters}>Clear filters</VxButton>
+            ) : emptyState.action === 'browse-available' ? (
+              <VxButton variant="secondary" leftIcon={<ArrowRight className="h-4 w-4" />} onClick={() => setActiveTab('available')}>
+                Browse available loads
+              </VxButton>
+            ) : undefined}
+            className="rounded-vx-lg border border-vx-line bg-vx-canvas px-4"
+          />
+        ) : (
+          <div className="overflow-hidden rounded-vx-md border border-vx-line">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-vx-line bg-vx-surface-2">
+                    {['Pickup', 'Delivery', 'Date', 'Cargo', 'Pallets', 'Status', ''].map((heading) => (
+                      <th key={heading} scope="col" className="whitespace-nowrap px-4 py-3 text-left text-vx-label font-semibold uppercase tracking-wide text-vx-ink-2">{heading}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((shipment) => (
+                    <ShipmentRow
+                      key={shipment.id}
+                      shipment={shipment}
+                      isSelected={selected?.id === shipment.id}
+                      onClick={() => setSelected(shipment)}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-vx-line px-4 py-3 text-vx-label text-vx-ink-2">
+              <span>Showing {filtered.length} load{filtered.length !== 1 ? 's' : ''}</span>
+              <span>Select a row to view shipment details</span>
+            </div>
           </div>
         )}
-      </div>
+        </VxCard>
+      </main>
 
-      {/* ── Slide-over drawer ────────────────────────────────────────────────── */}
+      {/* Slide-over drawer */}
       <DetailDrawer
         shipment={selected}
         onClose={() => { setSelected(null); setBookError(null); }}
