@@ -40,7 +40,7 @@ export default function ProjectPageAiPanel({ document, revision, selectedId, onA
     },
   };
   return <InlinePatchCopilot config={document} revision={revision} selectedId={selectedId}
-    initialTask={initialTask} adapter={adapter}
+    initialTask={initialTask} adapter={adapter} presentation="page"
     capability={useAiComplete()} onApply={onApply} onClose={onClose}
-    contextLabel={`Destination: ${document.title || 'Untitled'} · Project ${document.projectId} · Page ${document.pageId}`} />;
+    contextLabel={`Destination: ${document.title || 'Untitled'}`} />;
 }

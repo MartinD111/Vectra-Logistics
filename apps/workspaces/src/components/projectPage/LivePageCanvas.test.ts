@@ -91,7 +91,7 @@ test('page AI uses existing history; acceptance is atomic and edit plus Undo sta
   const s = setup();
   try {
     s.enableAi();
-    s.render().find(n => n.props.children === 'Vectra AI')!.props.onClick();
+    s.render().find(n => n.type === 'button' && n.props['aria-controls'] === 'inline-ai-copilot')!.props.onClick();
     const proposal = s.render().find(n => n.type === s.AiPanel)!;
     const original = s.config();
     const operations = [{ op: 'update', targetId: 'a', changes: { text: 'Accepted' } }, { op: 'insert', index: 1, block: { id: 'ai', kind: 'divider', span: 'full' } }];

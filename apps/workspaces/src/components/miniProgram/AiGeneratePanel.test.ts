@@ -6,6 +6,12 @@ import { emptyMiniProgram } from '../../lib/miniProgram/blocks';
 import { translate, translatePlural } from '../../../../../packages/ui/src/i18n/translate';
 
 type Element = { type: unknown; props: Record<string, any> };
+function textContent(tree: unknown): string {
+  if (typeof tree === 'string' || typeof tree === 'number') return String(tree);
+  if (Array.isArray(tree)) return tree.map(textContent).join('');
+  if (tree && typeof tree === 'object' && 'props' in tree) return textContent((tree as Element).props.children);
+  return '';
+}
 function nodes(tree: unknown): Element[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   if (!tree || typeof tree !== 'object' || !('props' in tree)) return [];
@@ -43,12 +49,13 @@ function setup(pageMode = false) {
       complete: (req: unknown, options: { signal: AbortSignal; timeoutMs: number }) => { assert.equal(options.timeoutMs, 60000); return new Promise((resolve, reject) => requests.push({ req, signal: options.signal, resolve, reject })); } },
   };
   if (pageMode) {
+    props.presentation = 'page';
     props.adapter = require('../projectPage/ProjectPageAiPanel').pageReviewAdapter;
     props.config = { projectId: 'project', pageId: 'page', title: 'Handover', config: { version: 1, blocks: [] } };
     props.contextLabel = 'Destination: Handover · Project project · Page page';
   }
   const render = () => { cursor = 0; return nodes(Panel(props)); };
-  const click = (label: string) => { const node = render().find(n => n.type === 'button' && n.props.children === label); assert.ok(node, label); node.props.onClick(); };
+  const click = (label: string) => { const node = render().find(n => n.type === 'button' && (textContent(n.props.children) === label || n.props['aria-label'] === label)); assert.ok(node, label); node.props.onClick(); };
   const prompt = (text = 'Rename the title') => render().find(n => n.type === 'textarea')!.props.onChange({ target: { value: text } });
   const flush = () => new Promise(resolve => setImmediate(resolve));
   const reply = JSON.stringify({ version: 1, operations: [{ op: 'metadata', changes: { title: 'Proposed' } }] });

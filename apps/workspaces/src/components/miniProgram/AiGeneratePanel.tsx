@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, ChevronDown, FileText, Loader2, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { useT } from '@vectra/ui';
 import { useAiComplete } from '@/lib/hooks/useAi';
 import { blockDef, type MiniProgramConfig } from '@/lib/miniProgram/blocks';
@@ -34,6 +35,7 @@ interface PatchReviewProps<C, O> extends Omit<Props, 'config' | 'onApply'> {
   adapter: PatchReviewAdapter<C, O>;
   capability: Capability;
   contextLabel?: string;
+  presentation?: 'default' | 'page';
 }
 type Review<C> = { base: C; revision: number; target: string | null; rows: { text: string; checked: boolean; editing: boolean }[] };
 const miniProgramAdapter: PatchReviewAdapter<MiniProgramConfig, PatchOperation> = {
@@ -53,7 +55,7 @@ export function InlineAiCopilot(props: Props & { capability: Capability }) {
 }
 
 /** Shared review/lifecycle for typed document adapters; never renders proposed blocks. */
-export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initialTask = 'change', initialPrompt = '', onClose, onIntentResolved, onApply, capability, adapter, contextLabel }: PatchReviewProps<C, O>) {
+export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initialTask = 'change', initialPrompt = '', onClose, onIntentResolved, onApply, capability, adapter, contextLabel, presentation = 'default' }: PatchReviewProps<C, O>) {
   const translations = useT();
   const t: typeof translations.t = (key, ...args) => adapter.copy?.[key] ?? translations.t(key, ...args);
   const tn = translations.tn;
@@ -156,41 +158,61 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
     ...(selected ? [['selected', t('programs.ai.task.selected')] as [AiTask, string]] : []),
   ] as [AiTask, string][]).filter(([key]) => !adapter.tasks || adapter.tasks.includes(key));
   const provider = capability.config?.provider === 'local' ? t('programs.ai.localConfigured') : t('programs.ai.cloudConfigured');
-  return <section id="inline-ai-copilot" aria-label={t('programs.ai.panelLabel')} onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); close(); } }} className="min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 text-vx-ink sm:p-5">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-vx-heading font-semibold">{t('programs.ai.conversationTitle')}</h2>
-      <button type="button" className={button} onClick={close}>{t('programs.ai.close')}</button>
+  const pagePresentation = presentation === 'page';
+  return <section id="inline-ai-copilot" aria-label={t('programs.ai.panelLabel')} aria-busy={busy} onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); close(); } }} className={`min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 text-vx-ink sm:p-5 ${pagePresentation ? 'workspace-page-copilot' : ''}`}>
+    <div className="copilot-header flex flex-wrap items-center justify-between gap-2">
+      <div className="copilot-brand">
+        {pagePresentation && <span className="copilot-mark" aria-hidden="true"><Sparkles size={21} /></span>}
+        <div><h2 className="text-vx-heading font-semibold">{t('programs.ai.conversationTitle')}</h2>
+          {pagePresentation && <p className="copilot-subtitle">A little direction. A page full of possibilities.</p>}
+        </div>
+      </div>
+      <button type="button" className={`${button} ${pagePresentation ? 'copilot-close' : ''}`} aria-label={t('programs.ai.close')} title={t('programs.ai.close')} onClick={close}>{pagePresentation ? <X size={18} aria-hidden="true" /> : t('programs.ai.close')}</button>
     </div>
-    <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label={t('programs.ai.panelLabel')}>
+    {pagePresentation && <div className="copilot-intro"><span>YOUR IDEAS, TAKING SHAPE</span><h3>{task === 'create' ? 'Start with an idea.' : 'Make room for your next idea.'}</h3><p>Describe what you need. Review every change. Make it yours.</p></div>}
+    <div className="copilot-modes mt-4 flex flex-wrap gap-2" role="group" aria-label={t('programs.ai.panelLabel')}>
       {tasks.map(([key, label]) => <button type="button" key={key} aria-pressed={task === key} disabled={busy}
         className={`${button} ${task === key ? 'bg-vx-accent-soft text-vx-accent' : ''}`}
         onClick={() => { setTask(key); if (!review) setContextName(null); }}>{label}</button>)}
     </div>
-    <p className="mt-4 text-vx-label text-vx-ink-2">{t('programs.ai.context', { name: displayContext })}</p>
-    {contextLabel && <p className="mt-2 break-words text-vx-label text-vx-ink-2">{contextLabel}</p>}
-    <label className="mt-4 block text-vx-body font-semibold">{t('programs.ai.promptLabel')}
+    <div className="copilot-scope">
+    <p className="mt-4 text-vx-label text-vx-ink-2">{pagePresentation && <FileText size={13} aria-hidden="true" />}{t('programs.ai.context', { name: displayContext })}</p>
+    {contextLabel && <p className="copilot-destination mt-2 break-words text-vx-label text-vx-ink-2">{contextLabel}</p>}
+    </div>
+    <label className="copilot-composer mt-4 block text-vx-body font-semibold"><span>{t('programs.ai.promptLabel')}</span>
       <textarea ref={promptRef} rows={4} maxLength={4000} value={prompt} onChange={event => setPrompt(event.target.value)}
         className={input} placeholder={t('programs.ai.promptPlaceholder')} />
     </label>
-    <p className="mt-4 text-vx-label text-vx-ink-2">{t('programs.ai.privacy')}</p>
-    <p className="mt-2 text-vx-label text-vx-ink-2">{t('programs.ai.sensitive')}</p>
+    {pagePresentation ? <details className="copilot-details"><summary><ShieldCheck size={14} aria-hidden="true" /><span>Only this page is shared with your workspace AI</span><ChevronDown size={14} aria-hidden="true" /></summary><p>{t('programs.ai.privacy')}</p><p>{t('programs.ai.sensitive')}</p></details> : <>
+      <p className="mt-4 text-vx-label text-vx-ink-2">{t('programs.ai.privacy')}</p>
+      <p className="mt-2 text-vx-label text-vx-ink-2">{t('programs.ai.sensitive')}</p>
+    </>}
+    <div className="copilot-footer">
+    <div className="copilot-availability">
     {capability.isLoading ? <p className="mt-4 text-vx-label text-vx-ink-2">{t('programs.ai.checking')}</p>
       : capability.error ? <div role="alert" className="mt-4 text-vx-label text-vx-danger"><p>{t('programs.ai.checkFailed')}</p><button type="button" className={button} onClick={() => void capability.refetch()}>{t('programs.ai.retryAvailability')}</button></div>
         : !configured ? <p className="mt-4 text-vx-label text-vx-ink-2">{t('programs.ai.unavailable')}</p>
           : <p className="mt-4 text-vx-label text-vx-ink-2">{t('programs.ai.workspaceProvider', { provider, note: t('programs.ai.availabilityNote') })}</p>}
-    <div className="mt-4 flex flex-wrap gap-2">
-      <button type="button" className={`${button} bg-vx-accent text-vx-accent-fg hover:brightness-95`}
+    </div>
+    <div className="copilot-actions mt-4 flex flex-wrap gap-2">
+      <button type="button" className={`${button} copilot-generate bg-vx-accent text-vx-accent-fg hover:brightness-95`}
         disabled={busy || !configured || capability.isLoading || !!capability.error || !prompt.trim() || (task === 'selected' && !selected)} onClick={() => void generate()}>
+        {pagePresentation && busy && <Loader2 className="copilot-spinner" size={16} aria-hidden="true" />}
         {stale ? t('programs.ai.generateNew') : t('programs.ai.generate')}
+        {pagePresentation && !busy && <ArrowUpRight size={17} aria-hidden="true" />}
       </button>
       {busy && <button type="button" className={button} onClick={cancel}>{t('programs.ai.cancelGeneration')}</button>}
     </div>
-    <p role="status" aria-live="polite" className="mt-4 text-vx-label text-vx-ink-2">{status}</p>
+    </div>
+    <p role="status" aria-live="polite" className="copilot-status mt-4 text-vx-label text-vx-ink-2">{status}</p>
     {error && <p role="alert" className="mt-4 text-vx-label text-vx-danger">{error}</p>}
-    {!review ? <div className="mt-6 border-t border-vx-line pt-5">
+    {!review ? <div className="copilot-empty mt-6 border-t border-vx-line pt-5">
+      {pagePresentation && <span className="copilot-empty-icon" aria-hidden="true"><Sparkles size={17} /></span>}
+      <div>
       <h3 className="text-vx-heading font-semibold">{t('programs.ai.noProposalTitle')}</h3>
       <p className="mt-2 text-vx-body text-vx-ink-2">{t('programs.ai.noProposalBody')}</p>
-    </div> : <div className="mt-6 min-w-0 border-t border-vx-line pt-5">
+      </div>
+    </div> : <div className="copilot-review mt-6 min-w-0 border-t border-vx-line pt-5">
       <h3 className="text-vx-heading font-semibold">{t('programs.ai.reviewTitle')}</h3>
       <p className="mt-2 text-vx-label text-vx-ink-2">{t('programs.ai.reviewBody')}</p>
       {stale && <p role="alert" className="mt-4 text-vx-label text-vx-danger">{staleMessage}</p>}

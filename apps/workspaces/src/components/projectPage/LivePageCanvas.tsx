@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { DndContext, DragOverlay, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, ArrowUp, ArrowDown, Undo2, Redo2, Trash2 } from 'lucide-react';
+import { GripVertical, ArrowUp, ArrowDown, Undo2, Redo2, Trash2, Sparkles } from 'lucide-react';
 import { pageBlockDef, uid, type BlockSpan, type PageBlock, type PageConfig } from '@/lib/projectPage/blocks';
 import { PageConfigHistory, movePageBlock, removePageBlock, slashChange, spanClass, pageFieldChange } from '@/lib/projectPage/canvasCommands';
 import { buildSlashMenuItems, isContentItem, isNestableItem, type SlashMenuItem } from '@/lib/projectPage/slashMenu';
@@ -138,7 +138,7 @@ export function LivePageCanvasSession({ config, projectId, clientId, pageId, onC
     <div className="workspace-canvas-toolbar">
       <span className="workspace-canvas-toolbar-label">PAGE CONTENT</span>
       <div className="workspace-canvas-history">
-        {pageAiEnabled && <button ref={aiOpener} type="button" className={action} aria-expanded={aiOpen} aria-controls="inline-ai-copilot" onClick={() => { if (aiOpen) setAiOpen(false); else openAi(); }}>Vectra AI</button>}
+        {pageAiEnabled && <button ref={aiOpener} type="button" className={`${action} workspace-page-ai-toggle`} aria-expanded={aiOpen} aria-controls="inline-ai-copilot" onClick={() => { if (aiOpen) setAiOpen(false); else openAi(); }}><Sparkles className="h-4 w-4" aria-hidden="true" />Vectra AI</button>}
         <button type="button" className={action} aria-label="Undo block changes" title="Undo" disabled={!history.current.canUndo} onClick={() => historyStep(false)}><Undo2 className="h-4 w-4" aria-hidden="true" />Undo</button>
         <button type="button" className={action} aria-label="Redo block changes" title="Redo" disabled={!history.current.canRedo} onClick={() => historyStep(true)}><Redo2 className="h-4 w-4" aria-hidden="true" />Redo</button>
       </div>

@@ -69,6 +69,7 @@ Plan: 3 of 3 implemented; successful provider review and remaining browser UAT p
 
 | # | Description | Date | Directory |
 |---|---|---|---|
+| 261019-ket | Premium project-page AI presentation and accessible motion | 2026-10-19 | [261019-ket-polish-project-page-and-vectra-ai-panel-](./quick/261019-ket-polish-project-page-and-vectra-ai-panel-/) |
 | 261019-anf | Restyle Marketplace Freight Board to match the Vx interface | 2026-10-19 | [261019-anf-restyle-marketplace-freight-board-to-mat](./quick/261019-anf-restyle-marketplace-freight-board-to-mat/) |
 | 261015-qj8 | Align primary action buttons throughout Workspaces with Vx accents | 2026-10-15 | [261015-qj8-align-primary-action-buttons-throughout-](./quick/261015-qj8-align-primary-action-buttons-throughout-/) |
 | 261013-8rw | Preserve and organize the existing working tree | 2026-10-13 | [261013-8rw-safely-organize-the-existing-dirty-worki](./quick/261013-8rw-safely-organize-the-existing-dirty-worki/) |
