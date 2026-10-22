@@ -83,6 +83,21 @@ jobs:
         run: npm run test:setup
       - run: npm test
 
+  migrations:
+    name: Migration fresh install / legacy upgrade
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:migrations
+
   python:
     name: Matching engine / Python 3.11
     runs-on: ubuntu-latest

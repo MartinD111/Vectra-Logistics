@@ -21,6 +21,7 @@
     "typecheck:web": "tsc --noEmit --incremental false -p apps/workspaces/tsconfig.json && tsc --noEmit --incremental false -p apps/marketplace/tsconfig.json && tsc --noEmit --incremental false -p apps/cmr/tsconfig.json",
     "typecheck:ui": "node scripts/typecheck-ui-vx.mjs",
     "test:setup": "node scripts/test-environment.mjs setup",
+    "test:migrations": "npm run build:api && node --test scripts/test-migrations.mjs",
     "test": "node scripts/test-api.mjs",
     "test:web": "node --test scripts/test-web.test.mjs && node scripts/test-web.mjs",
     "migrate": "npm run migrate --workspace @vectra/api",

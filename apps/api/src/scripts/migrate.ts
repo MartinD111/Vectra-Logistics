@@ -16,13 +16,22 @@ export async function runMigrations(): Promise<void> {
     await client.query("SELECT pg_advisory_lock(hashtext('vectra.schema_migrations'))");
     await client.query('BEGIN');
     await applyBaseSchema(client);
-    await client.query(fs.readFileSync(EXTENSIONS_PATH, 'utf8'));
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         filename TEXT PRIMARY KEY,
         applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
+    const { rows: bootstrapRows } = await client.query<{ reconciled: boolean }>(`
+      SELECT EXISTS (
+        SELECT 1 FROM schema_migrations WHERE filename = '034_connector_reconciliation.sql'
+      ) AS reconciled
+    `);
+    // 034 retires integration_credentials. Replaying the older bootstrap after
+    // that migration would recreate the legacy table on every deployment.
+    if (!bootstrapRows[0].reconciled) {
+      await client.query(fs.readFileSync(EXTENSIONS_PATH, 'utf8'));
+    }
     await client.query('COMMIT');
 
     const files = fs.readdirSync(MIGRATIONS_DIR)

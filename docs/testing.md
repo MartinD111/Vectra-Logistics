@@ -2,7 +2,7 @@
 
 Run from the repository root after `npm ci`, using Node 24. CI is defined in
 `.github/workflows/regression.yml` for pushes, pull requests and manual runs.
-Each frontend build, the combined frontend tests, API and Python run as independent
+Each frontend build, the combined frontend tests, API, migrations and Python run as independent
 jobs; failure in one job does not cancel the other frontend matrix entries.
 
 ## Frontends
@@ -59,6 +59,43 @@ Applying current migrations on the test database is not evidence that an old
 production schema upgrades correctly, that restore works, or that every business
 mutation has a real-database concurrency test.
 
+## Migration contracts
+
+With Docker running, from the repository root:
+
+```sh
+npm run test:migrations
+```
+
+This builds the API and runs its actual compiled migration CLI against four
+databases (fresh, base-only, upgrade and concurrent) in a new PostgreSQL 15 container
+on a dynamic loopback port. The command
+generates credentials in memory, ignores inherited `DATABASE_URL`, and removes
+only its own container and anonymous volumes after verifying its unique label
+and immutable container ID. The existing API test environment stays separate.
+`DOCKER_BINARY` can select the Docker executable.
+
+The four real-database checks cover:
+
+- Empty install: exact release filename ledger, both 081 files, exclusion of the
+  development admin seed, and schema/ledger timestamp stability on rerun. The
+  runner must not recreate the credentials table retired by migration 034.
+- Preexisting base-only schema: bootstrap extensions still apply when needed,
+  and its final schema matches an empty install.
+- Reconstructed pre-087 upgrade: historical `021_tendering_edi_correlation.sql`
+  ledger retained; two tenants' credit balances, page/config data and tender/EDI
+  links preserved; workspace module/settings defaults backfilled. An injected
+  failure on the 088 ledger insert must roll back both its DDL and ledger entry,
+  preserve committed 087 and allow retry. Later tenant settings survive rerun.
+- Two deployments: both CLI processes are observed waiting on the advisory lock,
+  then every migration is applied exactly once. Fresh, upgraded and concurrently
+  installed schema dumps must match, including indexes, constraints and triggers.
+
+Fixture provenance and its synthetic baseline limitations are recorded in
+`scripts/fixtures/migrations/README.md`. This gate does not prove every deployed
+historical schema, real production data or backup restore compatibility. CI runs
+the same command independently of the API suite; hosted results need a real run.
+
 ## Matching engine
 
 Use a Python 3.11 virtual environment, then from `services/matching-engine`:
@@ -79,5 +116,5 @@ TestClient; installing only runtime requirements is insufficient to collect the 
 Phase 108 starts with automated coverage slice 108-01. A locally validated workflow
 does not prove a hosted Actions run passed or enable required branch checks.
 First hosted execution, browser/tenant E2E, concurrency coverage reconciliation,
-fresh/upgrade migration tests, dependency remediation and performance evidence
+broader historical upgrade/restore tests, dependency remediation and performance evidence
 remain open. Phase 97.10 and 97.8 real-world acceptance remain pending separately.
