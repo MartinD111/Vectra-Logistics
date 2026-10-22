@@ -52,4 +52,15 @@ At the 108-01 stop, remaining worker paths were `domains/tendering/control-tower
 
 Raw local logs: `%TEMP%/vectra-108-web.log`, `vectra-108-typecheck.log`, `vectra-108-api-build.log`, `vectra-108-build-{workspaces,marketplace,cmr}.log`, `vectra-108-lint-fixed.log`, `vectra-108-api-setup.log`, `vectra-108-api-tests.log`, `vectra-108-python-clean-fixed.log`. These are local diagnostics, not uploaded artifacts.
 
-Full Phase 108 remains open: authenticated browser E2E, real-DB concurrency/tenant coverage reconciliation, migration fresh+upgrade, dependency remediation, performance and hosted CI evidence. 97.10/97.8 human acceptance remains pending.
+## 108-03 migration verification
+
+- `npm run test:migrations`: API build PASS; 4/4 real PostgreSQL 15 scenarios PASS, no failures/cancellations/skips, natural exit 0. Final database-check duration 38.9 seconds; `%TEMP%/vectra-108-03-migrations-final.log`.
+- Command deliberately inherited `postgres://must-not-be-used.invalid/production`; the harness ignored it and used only its newly created loopback container. Unique ownership label/immutable ID checked before removal; no remaining migration-run containers.
+- Exact ledger for 64 release SQL files; both 081 entries present; 017 development seed and default admin excluded. Fresh/base-only/legacy-upgraded/concurrently-installed schema dumps match. Reruns preserve schema and ledger timestamps.
+- Historical 021 tender file copied from `246b1fb^`, provenance byte-checked, old ledger retained while 087 applies. Two synthetic tenants' complete selected rows, credit balances, page/config data, current/retired connector values and tender/EDI links survive. Workspace backfill and later settings preservation asserted.
+- Test-only failure on 088 ledger insert: actual CLI exits 1 with injected error, both 088 tables and ledger roll back, 087 remains committed; normal retry succeeds without reapplying 087. Two real deployment CLIs observed waiting on the advisory lock before release; exact-once application and one no-pending completion.
+- First two reproductions: 0/3, schema drift exposed. Root cause was unconditional extensions replay recreating integration_credentials after its 034 retirement. Plan amended before narrow migrate.ts fix; no historical SQL rewrite, schema deletion or removal of existing data. Added base-only case to protect required initial bootstrap.
+- Focused installer/connector/API regressions: 60/60 across nine files, no failures/skips/cancellations, natural exit 0. Syntax, CI YAML/independent job and diff checks pass. Hosted CI remains unobserved.
+- Fixture is reconstructed, not a production dump or restore. It does not cover every historical release or validate provider connectivity. Full unrelated API/frontend/Python suites were not repeated; prior 108-01/02 evidence retained.
+
+Full Phase 108 remains open: authenticated browser E2E, real-DB business concurrency/tenant coverage reconciliation, broader historical upgrade/restore, dependency remediation, performance and hosted CI evidence. 97.10/97.8 human acceptance remains pending.

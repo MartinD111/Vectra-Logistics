@@ -19,4 +19,8 @@ Start with 108-01, an independently verifiable infrastructure slice. Default fro
 
 ## Deferred phase scope
 
-Authenticated browser E2E and tenant/concurrency coverage, fresh/upgrade migration contract testing, dependency reachability/upgrades, reproducible Python transitive locking, performance evidence, and the first hosted CI execution remain separate evidence. Do not mark all of Phase 108 or QA-01/QA-02/SAFE-06 complete after 108-01.
+Authenticated browser E2E and tenant/business-concurrency coverage, broader historical upgrade/restore, dependency reachability/upgrades, reproducible Python transitive locking, performance evidence, and the first hosted CI execution remain separate evidence. Do not mark all of Phase 108 or QA-01/QA-02/SAFE-06 complete after these automated slices.
+
+## 108-03 authorized continuation
+
+User requested the next automated step after 108-02. Add isolated fresh/base-only/legacy-upgrade migration contracts, failure/retry, no-op and advisory-lock concurrency using the real deployment CLI and a new disposable container. Historical 021 tender filename compatibility is a reconstructed fixture; no real production/restore claim. The checks reproduced bootstrap SQL recreating the table retired by 034. Scope was amended before the narrow runner fix, retaining historical SQL and existing data. Four database checks, API build and 60 focused regressions pass. 97.10/97.8 UAT stays pending; next suggested automated work is dependency triage/remediation.
