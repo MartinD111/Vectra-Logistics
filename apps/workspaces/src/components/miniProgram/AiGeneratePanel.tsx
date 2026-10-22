@@ -14,6 +14,7 @@ interface Props {
   selectedId: string | null;
   initialTask?: AiTask;
   initialPrompt?: string;
+  promptMaxLength?: number;
   onClose: () => void;
   onIntentResolved?: () => void;
   onApply: (operations: PatchOperation[], baseRevision: number, selectedTarget: string | null) => string | null;
@@ -55,7 +56,7 @@ export function InlineAiCopilot(props: Props & { capability: Capability }) {
 }
 
 /** Shared review/lifecycle for typed document adapters; never renders proposed blocks. */
-export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initialTask = 'change', initialPrompt = '', onClose, onIntentResolved, onApply, capability, adapter, contextLabel, presentation = 'default' }: PatchReviewProps<C, O>) {
+export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initialTask = 'change', initialPrompt = '', promptMaxLength = 4_000, onClose, onIntentResolved, onApply, capability, adapter, contextLabel, presentation = 'default' }: PatchReviewProps<C, O>) {
   const translations = useT();
   const t: typeof translations.t = (key, ...args) => adapter.copy?.[key] ?? translations.t(key, ...args);
   const tn = translations.tn;
@@ -180,9 +181,10 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
     {contextLabel && <p className="copilot-destination mt-2 break-words text-vx-label text-vx-ink-2">{contextLabel}</p>}
     </div>
     <label className="copilot-composer mt-4 block text-vx-body font-semibold"><span>{t('programs.ai.promptLabel')}</span>
-      <textarea ref={promptRef} rows={4} maxLength={4000} value={prompt} onChange={event => setPrompt(event.target.value)}
+      <textarea ref={promptRef} rows={4} maxLength={promptMaxLength} value={prompt} onChange={event => setPrompt(event.target.value)}
         className={input} placeholder={t('programs.ai.promptPlaceholder')} />
     </label>
+    {promptMaxLength > 4_000 && <p className="mt-2 text-vx-label text-vx-ink-2">{t('programs.ai.promptCount', { count: prompt.length.toLocaleString(), max: promptMaxLength.toLocaleString() })}</p>}
     {pagePresentation ? <details className="copilot-details"><summary><ShieldCheck size={14} aria-hidden="true" /><span>Only this page is shared with your workspace AI</span><ChevronDown size={14} aria-hidden="true" /></summary><p>{t('programs.ai.privacy')}</p><p>{t('programs.ai.sensitive')}</p></details> : <>
       <p className="mt-4 text-vx-label text-vx-ink-2">{t('programs.ai.privacy')}</p>
       <p className="mt-2 text-vx-label text-vx-ink-2">{t('programs.ai.sensitive')}</p>

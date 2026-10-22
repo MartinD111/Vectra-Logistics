@@ -10,6 +10,7 @@ import { usePrograms, useCreateProgram, useUpdateProgram } from '@/lib/hooks/use
 import { useFolderTree } from '@/lib/hooks/useFolders';
 import { isMiniProgramConfig, emptyMiniProgram } from '@/lib/miniProgram/blocks';
 import { availableStarterId, STARTERS } from '@/lib/miniProgram/templates';
+import { MAX_PROGRAM_PROMPT_CHARS } from '@/lib/miniProgram/aiPatch';
 import { writeProgramIntentHandoff, type ProgramIntentScope } from '@/lib/miniProgram/programIntentHandoff';
 import { BlockIcon } from '@/components/miniProgram/icon';
 import { FolderIcon } from '@/components/icons/IconPicker';
@@ -223,7 +224,7 @@ export default function ProgramsWorkspace() {
               {mode === 'intent' ? (
                 <label className="block text-vx-body font-semibold text-vx-ink">
                   {t('programs.launcher.requestLabel')}
-                  <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={4000} rows={5}
+                  <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={MAX_PROGRAM_PROMPT_CHARS} rows={5}
                     aria-describedby="program-request-hint"
                     className="mt-2 min-h-32 w-full resize-y rounded-vx-md border border-vx-line-strong bg-vx-surface px-4 py-3 text-vx-body font-normal text-vx-ink placeholder:text-vx-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent"
                     placeholder={t('programs.launcher.requestPlaceholder')} />

@@ -1,7 +1,7 @@
 'use client';
 
 import { useT } from '@vectra/ui';
-import type { AiTask, PatchOperation } from '@/lib/miniProgram/aiPatch';
+import { MAX_PROGRAM_PROMPT_CHARS, type AiTask, type PatchOperation } from '@/lib/miniProgram/aiPatch';
 import type { MiniProgramConfig } from '@/lib/miniProgram/blocks';
 import AiGeneratePanel from './AiGeneratePanel';
 
@@ -24,7 +24,7 @@ export default function AiChatBuilder(props: AiChatBuilderProps) {
         <h2 id="program-ai-heading" className="text-vx-heading font-semibold text-vx-ink">{t('programs.ai.title')}</h2>
         <p className="mt-1 text-vx-label text-vx-ink-2">{t('programs.ai.intro')}</p>
       </header>
-      <AiGeneratePanel {...props} />
+      <AiGeneratePanel {...props} promptMaxLength={MAX_PROGRAM_PROMPT_CHARS} />
     </section>
   );
 }

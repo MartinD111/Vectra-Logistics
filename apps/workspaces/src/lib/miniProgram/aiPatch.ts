@@ -4,6 +4,7 @@ import { parsePatchEnvelope, patchObject as object, patchIdentifier as identifie
 
 type Obj = Record<string, unknown>;
 export type AiTask = 'create' | 'change' | 'selected';
+export const MAX_PROGRAM_PROMPT_CHARS = 12_000;
 export type PatchOperation =
   | { op: 'insert'; index: number; block: Obj }
   | { op: 'update'; targetId: string; changes: Obj }
@@ -158,7 +159,7 @@ export function applyPatch(config: MiniProgramConfig, operations: PatchOperation
 }
 
 export function buildPatchRequest(config: MiniProgramConfig, task: AiTask, prompt: string, selectedId: string | null) {
-  if (!prompt.trim() || prompt.length > 4_000) fail('Use a prompt of 1–4,000 characters.');
+  if (!prompt.trim() || prompt.length > MAX_PROGRAM_PROMPT_CHARS) fail(`Use a prompt of 1–${MAX_PROGRAM_PROMPT_CHARS.toLocaleString()} characters.`);
   if (task === 'selected' && !config.blocks.some(b => b.id === selectedId)) fail('Select a valid block first.');
   const catalogue = BLOCK_REGISTRY.filter(b => !['code', 'plugin'].includes(b.kind)).map(b => {
     const { id, ...example } = b.create(); return { kind: b.kind, fields: generatedBlockFields(b.kind), example };
