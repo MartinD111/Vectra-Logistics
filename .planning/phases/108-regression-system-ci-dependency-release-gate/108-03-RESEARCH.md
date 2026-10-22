@@ -1,0 +1,15 @@
+# 108-03 migration verification research
+
+2026-10-22, repository inspection; no external services required.
+
+- `apps/api/src/scripts/migrate.ts` takes a PostgreSQL advisory lock, bootstraps `init.sql` only if companies is absent, reapplies idempotent extensions, sorts SQL by numeric prefix plus filename, excludes `017_seed_admin_user.sql`, and commits each SQL file with its filename ledger insert. The deployed CommonJS CLI closes its pool naturally on both success and failure.
+- There are two intentional 081 files. Test the exact full eligible list instead of a maximum migration number. A rerun must preserve ledger timestamps as well as filenames.
+- Commit `246b1fb` renamed historical `021_tendering_edi_correlation.sql` to 087. Its parent contains the original SQL. Store that historical file as a test fixture with provenance so CI does not depend on deep Git history. The 087 SQL is idempotent, so the expected contract is retaining the old ledger row and tender/correlation data while recording 087 separately.
+- Reconstruct the upgrade baseline from base + extensions and current files through 086, then apply historical 021 and record that old name. This is a synthetic compatibility fixture, not a dump of a deployed production version. Seed before current CLI upgrade; compare all selected preexisting rows and schema dumps after upgrade. Migration 092 intentionally backfills workspace kind/modules and needs a specific expectation, not a blanket unchanged-row assertion.
+- 088 creates archive_logs/settlements. A test-only BEFORE INSERT trigger on schema_migrations can fail its ledger insert after its actual DDL runs. The normal CLI must exit nonzero and roll back both tables and ledger, retain earlier committed 087, then retry successfully after removing the trigger. No production path injection or migration-directory override is necessary.
+- Run the real compiled CLI twice concurrently on a third empty database. Advisory lock serialization should produce exactly one full set of Applied lines and one no-pending completion, without duplicate ledger entries or schema differences.
+- The existing API test environment is reusable and must remain untouched. Create a separate PostgreSQL 15 container with unique label/immutable ID, random credentials through environment and dynamic loopback port. Never consume inherited DATABASE_URL. Bound subprocess/readiness times; close clients and remove only the verified owned container in finally. Compare normalized pg_dump schema output, omitting only dump comments, empty lines and PostgreSQL random restrict tokens.
+
+## Inline plan review
+
+PASS: scope has concrete database assertions for each intended guarantee, uses the real deployment CLI and independent expected ledger, includes a negative path and no-op proof, and does not require human UAT. Fixture limitations are explicit. No product runtime changes are planned. Broader browser/tenant business concurrency, backup restore, dependency remediation, hosted CI and performance remain open. Subagent work is performed inline per the installed Codex skill adapter.
