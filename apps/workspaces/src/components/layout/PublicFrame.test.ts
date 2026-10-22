@@ -7,7 +7,6 @@ const resolver = Module as unknown as { _resolveFilename: (request: string, ...r
 const originalResolve = resolver._resolveFilename;
 resolver._resolveFilename = (request, ...rest) =>
   originalResolve.call(resolver, request.startsWith('@/') ? path.resolve(__dirname, '../..', request.slice(2)) : request, ...rest);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { isShellPath } = require('./PublicFrame') as typeof import('./PublicFrame');
 
 test('isShellPath is true only for /w/{slug} paths', () => {

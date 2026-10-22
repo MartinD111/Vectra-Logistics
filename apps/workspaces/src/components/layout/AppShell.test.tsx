@@ -13,7 +13,6 @@ const resolver = Module as unknown as { _resolveFilename: (request: string, ...r
 const originalResolve = resolver._resolveFilename;
 resolver._resolveFilename = (request, ...rest) =>
   originalResolve.call(resolver, request.startsWith('@/') ? path.resolve(__dirname, '../..', request.slice(2)) : request, ...rest);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { AppShellView } = require('./AppShell') as typeof import('./AppShell');
 
 function base(over: Partial<AppShellViewProps> = {}): AppShellViewProps {

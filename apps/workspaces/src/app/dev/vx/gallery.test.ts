@@ -5,7 +5,6 @@ import test from 'node:test'
 import { CONTRAST_ROWS } from '@vectra/ui/src/vx/contrast.generated'
 import { KEYFRAMES, SWATCH_GROUPS, TYPE_SCALE, WORKSPACES, deliveryVsWhite, groupContrast } from './galleryData'
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const preset = require('@vectra/config/tailwind.preset.js') as {
   theme: { extend: { colors: { vx: Record<string, string> }; animation: Record<string, string>; keyframes: Record<string, unknown> } }
 }
