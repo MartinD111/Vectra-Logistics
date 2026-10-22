@@ -167,11 +167,12 @@ test('findGrant issues a tenant+kind-scoped SELECT and returns null on no match'
 });
 
 test('findGrant returns the row when a match exists', async () => {
-  mock.method(db, 'query', async () => ({ rows: [grant()] }));
+  const row = grant();
+  mock.method(db, 'query', async () => ({ rows: [row] }));
 
   const result = await actionsRepository.findGrant('tenant-1', 'action.notification.create');
 
-  assert.deepEqual(result, grant());
+  assert.equal(result, row);
 });
 
 test('repository tenant scoping is present on action read/write SQL paths', async () => {

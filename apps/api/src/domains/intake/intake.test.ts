@@ -7,6 +7,7 @@ import { IntakeService, isSupportedAttachment, MAX_ATTACHMENT_BYTES } from './in
 import router from './intake.routes';
 import { AppError } from '../../core/errors/AppError';
 import { errorHandler } from '../../core/errors/errorHandler';
+import { db } from '../../core/db';
 
 const empty = JSON.stringify({ extracted_data: {}, confidence_scores: {}, citations: {} });
 const file = (name: string, content: string, mime = 'text/plain') => ({
@@ -60,9 +61,15 @@ test('malformed model outputs, out of range confidence and fabricated citations 
   assert.equal((await service.analyzeIntake('a', { text: 'Alice' })).extracted_data.client, 'Alice');
 });
 
-test('route authenticates and checks company before attachment parsing; uploads are bounded memory only', async () => {
+test('route authenticates and checks company before attachment parsing; uploads are bounded memory only', async (t) => {
   process.env.JWT_SECRET = 'intake-test-only-secret';
   process.env.DEPLOYMENT_MODE = 'cloud';
+  const unscopedUserId = '11111111-1111-4111-8111-111111111111';
+  const memberUserId = '22222222-2222-4222-8222-222222222222';
+  t.mock.method(db, 'query', async (sql: string, values: unknown[]) => {
+    assert.match(sql, /FROM users WHERE id = \$1/);
+    return { rows: [{ id: values[0], role: 'dispatcher', company_id: values[0] === unscopedUserId ? null : 'a', is_verified: true }] };
+  });
   const app = express();
   app.use('/intake', router);
   app.use(errorHandler);
@@ -73,11 +80,11 @@ test('route authenticates and checks company before attachment parsing; uploads 
     const send = (company?: string | null, bytes = 1, name = 'file.txt') => {
       const data = new FormData();
       data.append('attachment', new Blob(['x'.repeat(bytes)], { type: 'text/plain' }), name);
-      return fetch(url, { method: 'POST', body: data, headers: company === undefined ? {} : { Authorization: `Bearer ${jwt.sign({ id: 'u', role: 'dispatcher', company_id: company }, process.env.JWT_SECRET!)}` } });
+      return fetch(url, { method: 'POST', body: data, headers: company === undefined ? {} : { Authorization: `Bearer ${jwt.sign({ id: company === null ? unscopedUserId : memberUserId, role: 'dispatcher', company_id: 'forged-company' }, process.env.JWT_SECRET!)}` } });
     };
     assert.equal((await send(undefined, 1, 'file.pdf')).status, 401);
     assert.equal((await send(null, 1, 'file.pdf')).status, 403);
     assert.equal((await send('a', 1, 'file.pdf')).status, 400);
     assert.equal((await send('a', MAX_ATTACHMENT_BYTES + 1)).status, 413);
-  } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+  } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
 });

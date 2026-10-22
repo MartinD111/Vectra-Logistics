@@ -4,12 +4,19 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import type { AddressInfo } from 'node:net';
 import { errorHandler } from '../../core/errors/errorHandler';
+import { db } from '../../core/db';
 
-test('shipment history is authenticated, company-scoped, and matched before shipment IDs', async () => {
+test('shipment history is authenticated, company-scoped, and matched before shipment IDs', async (t) => {
   const priorSecret = process.env.JWT_SECRET;
   const priorMode = process.env.DEPLOYMENT_MODE;
   process.env.JWT_SECRET = 'marketplace-history-route-regression-test-secret';
   process.env.DEPLOYMENT_MODE = 'cloud';
+  const unscopedUserId = '11111111-1111-4111-8111-111111111111';
+  const memberUserId = '22222222-2222-4222-8222-222222222222';
+  t.mock.method(db, 'query', async (sql: string, values: unknown[]) => {
+    assert.match(sql, /FROM users WHERE id = \$1/);
+    return { rows: [{ id: values[0], role: 'dispatcher', company_id: values[0] === unscopedUserId ? null : 'company-a', is_verified: true }] };
+  });
 
   try {
     const [{ marketplaceRepository }, { marketplaceService }, { default: router }] = await Promise.all([
@@ -50,7 +57,7 @@ test('shipment history is authenticated, company-scoped, and matched before ship
       await new Promise<void>((resolve) => server.once('listening', resolve));
       const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/marketplace/shipments/history`;
       const auth = (company_id?: string) => ({
-        Authorization: `Bearer ${jwt.sign({ id: 'dispatcher', role: 'dispatcher', company_id }, process.env.JWT_SECRET!)}`,
+        Authorization: `Bearer ${jwt.sign({ id: company_id ? memberUserId : unscopedUserId, role: 'admin', company_id: 'forged-company' }, process.env.JWT_SECRET!)}`,
       });
 
       try {

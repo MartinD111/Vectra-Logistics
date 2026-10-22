@@ -45,7 +45,17 @@ test('summary HTTP route authenticates and rejects absent tenant before queries;
   process.env.JWT_SECRET = 'navigation-summary-test-secret';
   process.env.DEPLOYMENT_MODE = 'cloud';
   const queries: unknown[][] = [];
-  mock.method(db, 'query', async (_sql: string, values: unknown[]) => { queries.push(values); return { rows: [] }; });
+  const unscopedUserId = '11111111-1111-4111-8111-111111111111';
+  const memberUserId = '22222222-2222-4222-8222-222222222222';
+  const membershipReads: unknown[] = [];
+  mock.method(db, 'query', async (sql: string, values: unknown[]) => {
+    if (sql.includes('FROM users WHERE id = $1')) {
+      membershipReads.push(values[0]);
+      return { rows: [{ id: values[0], role: 'dispatcher', company_id: values[0] === unscopedUserId ? null : 'company-a', is_verified: true }] };
+    }
+    queries.push(values);
+    return { rows: [] };
+  });
   assert.throws(() => projectsService.navigationSummary(''), error => (error as { status: number }).status === 403);
   const app = express();
   app.use('/projects', router);
@@ -55,12 +65,13 @@ test('summary HTTP route authenticates and rejects absent tenant before queries;
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/projects/navigation-summary`;
   try {
     assert.equal((await fetch(url)).status, 401);
-    const authorization = (company: string | null) => ({ Authorization: `Bearer ${jwt.sign({ id: 'u', role: 'dispatcher', company_id: company }, process.env.JWT_SECRET!)}` });
+    const authorization = (company: string | null) => ({ Authorization: `Bearer ${jwt.sign({ id: company === null ? unscopedUserId : memberUserId, role: 'admin', company_id: 'forged-company' }, process.env.JWT_SECRET!)}` });
     assert.equal((await fetch(url, { headers: authorization(null) })).status, 403);
     assert.equal(queries.length, 0);
     const response = await fetch(url, { headers: authorization('company-a') });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { navigation: { projects: [], programs: [], pages: [], folders: [] } });
     assert.deepEqual(queries, Array(4).fill(['company-a']));
-  } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+    assert.deepEqual(membershipReads, [unscopedUserId, memberUserId]);
+  } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
 });

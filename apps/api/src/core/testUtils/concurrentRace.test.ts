@@ -30,10 +30,6 @@ function makeFakePool(clients: FakeClient[]): { connect: () => Promise<FakeClien
   };
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 test('both connect() calls happen before either txnA/txnB body starts executing', async () => {
   const callOrder: string[] = [];
   const clientA = makeFakeClient();
@@ -71,29 +67,40 @@ test('both connect() calls happen before either txnA/txnB body starts executing'
   assert.ok(connectIdxB < txnBIdx);
 });
 
-test('bStartedAt is recorded before txnB resolves even when txnA is deliberately slower', async () => {
+test('bStartedAt precedes B completion while A remains blocked on an explicit gate', { timeout: 1000 }, async (t) => {
   const clientA = makeFakeClient();
   const clientB = makeFakeClient();
   const pool = makeFakePool([clientA, clientB]);
 
   let bResolvedAt = 0;
+  let clock = 0;
+  t.mock.method(Date, 'now', () => ++clock);
+  let releaseA!: () => void;
+  let bReturned!: () => void;
+  const holdA = new Promise<void>(resolve => { releaseA = resolve; });
+  const completedB = new Promise<void>(resolve => { bReturned = resolve; });
 
-  const result = await raceLockedTransactions(
+  const pending = raceLockedTransactions(
     pool as any,
     async () => {
-      await delay(50);
+      await holdA;
       return 'A';
     },
     async () => {
-      await delay(10);
       bResolvedAt = Date.now();
+      bReturned();
       return 'B';
     },
   );
+  await completedB;
+  // Let B's completion continuation run before releasing A, without wall-clock delays.
+  await Promise.resolve();
+  releaseA();
+  const result = await pending;
 
   assert.ok(result.bStartedAt <= bResolvedAt);
   assert.ok(result.bFinishedAt >= bResolvedAt);
-  // Proves concurrency: txnB resolved well before txnA's 50ms delay elapsed.
+  // The logical clock distinguishes completions even within one millisecond.
   assert.ok(result.bFinishedAt < result.aFinishedAt);
 });
 
