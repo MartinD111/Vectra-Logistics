@@ -2,25 +2,25 @@
 gsd_state_version: 1.0
 milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
-current_phase: 97.10
-current_plan: 3
-status: verifying
-stopped_at: Phase 97.10 implemented; human_needed; login and supported provider model required
-last_updated: "2026-10-19"
-last_activity: 2026-10-19
+current_phase: 108
+current_plan: 2
+status: in_progress
+stopped_at: 108-01 infrastructure implemented; API gate red; 108-02 ready; 97.10 UAT deferred by user
+last_updated: "2026-10-22"
+last_activity: 2026-10-22
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 97.10 (Vectra AI project pages) — IMPLEMENTED; HUMAN VERIFICATION PENDING
-Plan: 3 of 3 implemented; successful provider review and remaining browser UAT pending
-**Status:** 58 focused tests + 4 API tests, workspace build/typecheck/scoped lint green; human_needed
-**Current Phase:** 97.10
-**Next Priority:** Finish 97.10 login/recovery and supported-provider UAT, then 97.8 real task/save/run closure and narrow 97.9 automation for 110A. Deferred modules remain out of scope.
-**Last Activity:** 2026-10-19
-**Last Activity Description:** Implemented project-page AI/chat and slash block proposals on the existing canvas; partial real browser evidence, model test 404 and login/recovery follow-ups recorded.
+Phase: 108 (Regression System, CI & Dependency Release Gate) — FIRST SLICE IMPLEMENTED; PHASE OPEN
+Plan: 108-01 implemented; 108-02 API baseline repair planned; wider release checks open
+**Status:** 716 frontend tests + 3 runner checks and 55 clean Python 3.11 tests pass; frontend/API builds and frontend typechecks pass; full API gate is red
+**Current Phase:** 108
+**Next Priority:** Execute 108-02: diagnose existing API failures and non-exiting workers using isolated automated tests. User requested independent work while 97.10 real-world UAT waits; 97.10/97.8 remain human_needed. Product/deferred-module priorities are unchanged.
+**Last Activity:** 2026-10-22
+**Last Activity Description:** Added all-surface strict frontend discovery, failure-propagation tests and independent CI; repaired baseline test/type/lint/routes and Python test dependency. API failures and remaining workers recorded for 108-02.
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -34,7 +34,7 @@ Plan: 3 of 3 implemented; successful provider review and remaining browser UAT p
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** Three implementation summaries; acceptance pending in 97.10-HUMAN-UAT.md
+**Current Plan:** 108-01 summary committed; 108-02 unexecuted. 97.10 acceptance remains pending in 97.10-HUMAN-UAT.md.
 **Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
@@ -44,6 +44,13 @@ Plan: 3 of 3 implemented; successful provider review and remaining browser UAT p
 - API/frontend typechecks, Workspaces lint and production build for all three frontends passed. Lint warnings remain.
 - npm audit: 32 entries (2 critical, 22 high, 8 moderate); remediation/reachability open.
 - Current browser/provider/production Docker/restore validation not performed. Green tests do not close pending UAT or source defects.
+
+## Phase 108 automated evidence — 2026-10-22
+
+- 108-01: 716 frontend tests + 3 subprocess runner checks; 55 clean Python 3.11 tests; all three frontend typechecks/builds, API build and Workspaces lint pass (warnings remain).
+- API full run emitted seven failure reports and retained four workers; stopped only this task's test process tree. No green aggregate claimed. 108-02 targets fixture/timing/teardown diagnosis without weakening auth/credit.
+- CI YAML validated locally; hosted CI and branch protection unobserved. QA-01/QA-02 partial, SAFE-06 open; broader Phase 108 E2E/concurrency/migrations/dependency/performance checks still required.
+- User explicitly requested moving to independent work while 97.10 waits for real-world tests. No human/provider acceptance waived.
 
 ## Blockers / Concerns
 
@@ -62,8 +69,9 @@ Plan: 3 of 3 implemented; successful provider review and remaining browser UAT p
 
 ## Session Continuity
 
-**Stopped At:** 97.10 implemented, human_needed; fresh login and supported provider model required. User cannot sign in now; preserve same-tab recovery and existing 94.1/97.8 evidence gaps.
-**Resume File:** .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-NEXT-CHAT.md
+**Stopped At:** 108-01 infrastructure implementation complete; API gate red and 108-02 ready for automated diagnosis. Preserve 97.10 same-tab recovery and all existing 94.1/97.8/97.10 human/provider evidence gaps.
+**Resume File:** .planning/phases/108-regression-system-ci-dependency-release-gate/108-02-PLAN.md
+**Deferred UAT Handoff:** .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-NEXT-CHAT.md
 
 ### Quick Tasks Completed
 

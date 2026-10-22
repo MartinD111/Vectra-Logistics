@@ -283,7 +283,7 @@ Plans:
 
 ## Produkcijska priprava v16.0 (predlagan milestone, še ni izveden)
 
-Vse faze spodaj imajo status **planned**. Pred vsakim execute nastanejo spec/context, načrt z nalogami in fazni verification kriteriji. Audit ne pomeni implementacije.
+Faze spodaj so načrtovane; faza 108 ima izveden prvi avtomatizirani rez in ostaja odprta. Pred vsakim execute nastanejo spec/context, načrt z nalogami in fazni verification kriteriji. Audit ne pomeni implementacije.
 
 ## Phase 98: Persona Workspaces, Onboarding & Permissions
 
@@ -380,6 +380,14 @@ Plans:
 **Success Criteria:** Preverjen pri 360/390/768/1280/1440 px; brez izgubljenih ključnih dejanj ali vodoravnega page overflow; modal upravlja fokus/Escape/return focus; semafor uporablja razlog/ikono/besedilo; nov uporabnik prepozna naslednjo nalogo brez razlage arhitekture.
 
 ## Phase 108: Regression System, CI & Dependency Release Gate
+
+**Status 2026-10-22:** In progress. User requested automated work while 97.10 real-world testing waits. 108-01 infrastructure implemented; API baseline remains red; no phase or requirement closure.
+
+**Plans:**
+- [x] 108-01-PLAN.md — All-surface frontend discovery, strict baseline repair and independent CI; 716 frontend + 3 runner and 55 clean Python tests pass; builds/typechecks pass.
+- [ ] 108-02-PLAN.md — Diagnose API failure reports and non-exiting workers; retain auth/credit invariants.
+
+Hosted CI, browser E2E, real-DB concurrency/tenant coverage, migration fresh+upgrade, dependency remediation and performance gates remain open. Evidence: `phases/108-regression-system-ci-dependency-release-gate/108-VALIDATION.md`. 97.10 and 97.8 remain human_needed.
 
 **Goal:** Release gate odkrije napake uporabniških tokov, pravic in infrastrukture.
 **Requirements:** `SAFE-06`, `QA-01..02`.
