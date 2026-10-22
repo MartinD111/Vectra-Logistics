@@ -22,7 +22,7 @@
     "typecheck:ui": "node scripts/typecheck-ui-vx.mjs",
     "test:setup": "node scripts/test-environment.mjs setup",
     "test": "node scripts/test-api.mjs",
-    "test:web": "node scripts/test-web.mjs",
+    "test:web": "node --test scripts/test-web.test.mjs && node scripts/test-web.mjs",
     "migrate": "npm run migrate --workspace @vectra/api",
     "install:on-prem": "npm run install:on-prem --workspace @vectra/api"
   }
