@@ -10,6 +10,7 @@ import { errorHandler } from '../../core/errors/errorHandler';
 import actionsRoutes from '../actions/actions.routes';
 import fleetRoutes from '../fleet/fleet.routes';
 import ltlRoutes from '../ltl/ltl.routes';
+import { ltlService } from '../ltl/ltl.service';
 import recordsRoutes from '../records/records.routes';
 import billingRoutes from './billing.routes';
 import { invoicingService } from './invoicing.service';
@@ -394,7 +395,7 @@ test('Quick Assign API rejects missing IDs, scopes the persisted target, and pre
   assert.equal(Number(blockedEvent[0]?.count), 0);
 });
 
-test('direct dispatch, Records create/update, and LTL bundle APIs share the overdue credit decision', async () => {
+test('active assignment APIs share overdue credit; deferred LTL routes stay closed and services retain the guard', async () => {
   const dispatcherToken = token(dispatcherUserId, companyAId);
   const allowedClientId = await makeClient(companyAId);
   const allowedLoadId = await makeLoad(companyAId, allowedClientId, 'LOAD-DIRECT-OK');
@@ -512,8 +513,12 @@ test('direct dispatch, Records create/update, and LTL bundle APIs share the over
     'POST',
     { shipment_ids: [shipmentId], vehicle_id: 'vehicle-1', metrics: { total_revenue: 100 } },
   );
-  assert.equal(ltlBlocked.status, 403);
-  assert.equal(ltlBlocked.body.code, 'credit_overdue');
+  assert.equal(ltlBlocked.status, 503);
+  assert.match(String(ltlBlocked.body.error), /Coming soon/);
+  await assert.rejects(
+    ltlService.applyBundle({ shipment_ids: [shipmentId], vehicle_id: 'vehicle-1', metrics: { total_revenue: 100 } }, companyAId, dispatcherUserId),
+    (error: unknown) => error instanceof AppError && error.status === 403 && error.code === 'credit_overdue',
+  );
   const { rows: loadCountAfterLtl } = await db.query<{ count: string }>(
     `SELECT COUNT(*) FROM collection_records WHERE company_id = $1 AND collection_id = $2`,
     [companyAId, loadCollectionId],
@@ -544,8 +549,12 @@ test('direct dispatch, Records create/update, and LTL bundle APIs share the over
     'POST',
     {},
   );
-  assert.equal(suggestionBlocked.status, 403);
-  assert.equal(suggestionBlocked.body.code, 'credit_overdue');
+  assert.equal(suggestionBlocked.status, 503);
+  assert.match(String(suggestionBlocked.body.error), /Coming soon/);
+  await assert.rejects(
+    ltlService.applySuggestion(suggestionId, companyAId, dispatcherUserId),
+    (error: unknown) => error instanceof AppError && error.status === 403 && error.code === 'credit_overdue',
+  );
   const { rows: suggestionShipment } = await db.query<{ props: Record<string, unknown> }>(
     `SELECT props FROM collection_records WHERE id = $1`, [shipmentId],
   );

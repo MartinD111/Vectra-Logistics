@@ -36,7 +36,8 @@ Node/React unit and contract checks, not authenticated browser or provider UAT.
 
 ## API and database
 
-With Docker running:
+With Docker running and Python 3.11 development dependencies installed (see
+Matching engine below):
 
 ```sh
 npm run test:setup
@@ -50,6 +51,9 @@ port. It applies the existing migration runner to `vectra_test`. Random test
 credentials stay in ignored `.env.test.local`; never commit or upload that file.
 The API runner refuses nonlocal databases and names other than `vectra_test`.
 CI uses exactly these commands; no development or production credentials are needed.
+The API CI job installs Python separately because one retained internal controller
+integration launches the local matching engine. Its tests do not enable the
+production LTL routes, which remain Coming soon and are checked separately.
 
 Applying current migrations on the test database is not evidence that an old
 production schema upgrades correctly, that restore works, or that every business

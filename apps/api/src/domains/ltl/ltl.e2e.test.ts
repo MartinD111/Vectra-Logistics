@@ -14,7 +14,9 @@ import express, { Express } from 'express';
 import jwt from 'jsonwebtoken';
 import axios from 'axios';
 import ltlRoutes from './ltl.routes';
-import { candidatePoolCache } from './ltl.service';
+import * as ltlController from './ltl.controller';
+import { authenticateToken, requireRole } from '../../core/auth/middleware';
+import { candidatePoolCache, ltlService as ltlServiceForGate } from './ltl.service';
 import { ltlRepository, LtlSuggestion } from './ltl.repository';
 import { recordsRepository } from '../records/records.repository';
 import { invoicingService } from '../billing/invoicing.service';
@@ -52,7 +54,7 @@ function mockRecord(
   };
 }
 
-describe('LTL End-to-End API & Matching Engine Integration Suite', () => {
+describe('Deferred LTL internal controller / Python integration (production routes remain closed)', () => {
   const companyId = '11111111-1111-4111-8111-111111111111';
   const userId = '22222222-2222-4222-8222-222222222222';
   const shipmentsCollId = 'coll-e2e-shipments';
@@ -144,7 +146,15 @@ describe('LTL End-to-End API & Matching Engine Integration Suite', () => {
     // 2. Setup Express test app
     const app: Express = express();
     app.use(express.json());
-    app.use('/api/v1/ltl', ltlRoutes);
+    app.use('/production/ltl', ltlRoutes);
+    // Retained internal regression coverage; this harness does not enable production LTL.
+    const internal = express.Router();
+    internal.use(authenticateToken, requireRole(['carrier', 'admin']));
+    internal.post('/scan', ltlController.scan);
+    internal.post('/bundle', ltlController.bundle);
+    internal.post('/bundle/apply', ltlController.applyBundle);
+    internal.post('/suggestions/:id/apply', ltlController.applySuggestion);
+    app.use('/api/v1/ltl', internal);
     app.use(errorHandler);
 
     // 3. Start test HTTP server
@@ -175,9 +185,17 @@ describe('LTL End-to-End API & Matching Engine Integration Suite', () => {
     } as any);
   });
 
-  after(() => {
-    if (server) server.close();
-    if (engineProc) engineProc.kill();
+  after(async () => {
+    if (server) {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+    if (engineProc && engineProc.exitCode === null && engineProc.signalCode === null) {
+      const exited = new Promise<void>(resolve => engineProc!.once('exit', () => resolve()));
+      engineProc.kill();
+      await exited;
+    }
+    await db.end();
   });
 
   let savedSuggestions: LtlSuggestion[] = [];
@@ -216,6 +234,16 @@ describe('LTL End-to-End API & Matching Engine Integration Suite', () => {
       }
       return { rows: [] };
     };
+  });
+
+  it('production routes return Coming soon before any matching or assignment effect', async (t) => {
+    const scan = t.mock.method(ltlServiceForGate, 'scan', async () => { throw new Error('Production gate was bypassed'); });
+    const response = await fetch(`${baseUrl.replace('/api/v1/ltl', '/production/ltl')}/scan`, {
+      method: 'POST', headers: { Authorization: `Bearer ${authToken}` },
+    });
+    assert.equal(response.status, 503);
+    assert.match(String((await response.json() as { error: string }).error), /Coming soon/);
+    assert.equal(scan.mock.callCount(), 0);
   });
 
   it('1. POST /api/v1/ltl/scan triggers matching engine and returns ranked suggestions', async () => {
