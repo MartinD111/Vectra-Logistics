@@ -69,7 +69,7 @@ test('trigger shows the name or a skeleton; compact is an icon trigger', () => {
   const skeleton = renderToStaticMarkup(<WorkspaceSwitcher {...base} defaultOpen={false} workspaceName={null} />);
   assert.match(skeleton, /animate-vx-shimmer/);
   const compact = renderToStaticMarkup(<WorkspaceSwitcher {...base} defaultOpen={false} compact />);
-  assert.match(compact, /aria-label="Switch workspace"/);
+  assert.match(compact, /aria-label="Switch workspace: Acme"/);
   assert.match(compact, /vx-touch/);
-  assert.doesNotMatch(compact, /Acme/);
+  assert.doesNotMatch(compact, />Acme</);
 });

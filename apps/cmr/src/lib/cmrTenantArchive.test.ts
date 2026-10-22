@@ -1,5 +1,5 @@
-const assert = require('node:assert/strict') as typeof import('node:assert/strict');
-const test = require('node:test') as typeof import('node:test');
+const assert: typeof import('node:assert/strict') = require('node:assert/strict');
+const test: typeof import('node:test') = require('node:test');
 const {
   cmrTenantPdfKey,
   cmrTenantStateKey,
@@ -92,16 +92,22 @@ test('signed-out archive operations make zero storage calls', async () => {
 
 test('a delayed archive read cannot return data under a changed user, company, or token', async () => {
   let current = signedIn('user-a', 'company-a', 'token-a');
-  let resolveRequest!: (value: { history: string[] }) => void;
+  let resolveRequest!: () => void;
+  const delayed = new Promise<void>(resolve => { resolveRequest = resolve; });
+  const memory = createMemoryStorage();
+  memory.values.set(cmrTenantStateKey('company-a'), { history: ['private'] });
   const storage: CmrArchiveStorage = {
-    get: () => new Promise(resolve => { resolveRequest = resolve; }),
+    async get<T>(key: string): Promise<T | undefined> {
+      await delayed;
+      return memory.storage.get<T>(key);
+    },
     set: async () => undefined,
   };
   const archive = createCmrTenantArchive(current, () => current, storage);
   const pending = archive.getState<{ history: string[] }>();
 
   current = signedIn('user-b', 'company-b', 'token-b');
-  resolveRequest({ history: ['private'] });
+  resolveRequest();
   await assert.rejects(pending, /session changed/i);
   assert.equal(archive.guard.isCurrent(), false);
 });

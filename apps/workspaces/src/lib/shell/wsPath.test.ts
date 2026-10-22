@@ -19,11 +19,12 @@ test('buildWsHref', () => {
 test('legacyTarget preserves path, query and hash', () => {
   assert.equal(legacyTarget('/projects/42', '?tab=2', '#c', 'acme'), '/w/acme/projects/42?tab=2#c');
   assert.equal(legacyTarget('/projects/42', 'tab=2', 'c', 'acme'), '/w/acme/projects/42');
+  assert.equal(legacyTarget('/clients/42', '?tab=emails', '', 'acme'), '/w/acme/clients/42?tab=emails');
 });
 
 test('legacyTarget rejects unsafe or unknown input (evil.com payloads)', () => {
   const bad = [
-    '/auth', '/w/x/fleet', '/unknown', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com',
+    '/auth', '/invite/token', '/w/x/fleet', '/unknown', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com',
     '/\t/evil.com', '/fleet\\x', 'evil.com', '/Fleet',
   ];
   for (const p of bad) assert.equal(legacyTarget(p, '', '', 'acme'), null, p);

@@ -1,11 +1,11 @@
 import type { NavItemDef } from './navModel';
 
 /** First segments that stay at the flat root (never redirected into /w/{slug}). */
-export const STAY_FLAT = ['auth', 'setup', 'how-it-works', 'dev', 'mini-program-sandbox', 'w'] as const;
+export const STAY_FLAT = ['auth', 'invite', 'setup', 'how-it-works', 'dev', 'mini-program-sandbox', 'w'] as const;
 
 /** Allowlist of first segments the legacy catch-all redirects under /w/{slug}. */
 export const FLAT_PREFIXES: readonly string[] = [
-  'dashboard', 'archive', 'automations', 'billing', 'records', 'fleet', 'projects', 'programs',
+  'dashboard', 'archive', 'automations', 'billing', 'records', 'clients', 'fleet', 'projects', 'programs',
   'settings', 'team', 'notifications', 'vehicles', 'drivers', 'company', 'collections',
   'integrations', 'plugins', 'profile', 'routes', 'workspaces', 'marketplace', 'dispatch',
   'management', 'tower', 'pipeline', 'today',
