@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import {
   Satellite,
   Package,
@@ -318,6 +320,7 @@ function ArchitectureCard({ item }: { item: ArchitectureItem }) {
 
 export default function IntegrationsPage() {
   const [activeTabId, setActiveTabId] = useState<string>('telematics');
+  const { slug } = useParams<{ slug: string }>();
 
   const activeCategory = TAB_CATEGORIES.find((t) => t.id === activeTabId)!;
   const ActiveIcon = activeCategory.icon;
@@ -345,6 +348,24 @@ export default function IntegrationsPage() {
             </p>
           </div>
         </div>
+
+        {/* ── AI provider credentials ── */}
+        <section className="saas-card mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex flex-1 min-w-0 items-start gap-3">
+            <div className="p-2 rounded-xl bg-primary-50 dark:bg-primary-900/20 border border-primary-100 dark:border-primary-900/40">
+              <KeyRound className="w-5 h-5 text-primary-600 dark:text-primary-400" />
+            </div>
+            <div>
+              <h2 className="font-bold text-gray-900 dark:text-white">AI provider API key</h2>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                Configure OpenAI, Gemini, or a local model for Vectra AI features.
+              </p>
+            </div>
+          </div>
+          <Link href={`/w/${encodeURIComponent(slug)}/settings?tab=ai`} className="saas-button w-full sm:w-auto items-center gap-2 shrink-0">
+            <KeyRound className="w-4 h-4" /> Configure AI provider
+          </Link>
+        </section>
 
         {/* ── Live connections ── */}
         <OutlookCard />
