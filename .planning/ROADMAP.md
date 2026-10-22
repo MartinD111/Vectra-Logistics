@@ -381,13 +381,14 @@ Plans:
 
 ## Phase 108: Regression System, CI & Dependency Release Gate
 
-**Status 2026-10-22:** In progress. User requested automated work while 97.10 real-world testing waits. 108-01 and 108-02 implemented; full API gate 820/820 passes with natural exit and zero skips. Broader Phase 108 and requirement closure remain open.
+**Status 2026-10-22:** In progress. User requested automated work while 97.10 real-world testing waits. 108-01 through 108-03 implemented; full API baseline 820/820, migration gate 4/4, focused installer/connector 60/60 and builds pass. Broader Phase 108 and requirement closure remain open.
 
 **Plans:**
 - [x] 108-01-PLAN.md — All-surface frontend discovery, strict baseline repair and independent CI; 716 frontend + 3 runner and 55 clean Python tests pass; builds/typechecks pass.
 - [x] 108-02-PLAN.md — API fixture/timing/teardown repair; 820 tests pass, no failures/skips or forced-success exits; API build passes; production auth/credit/deferred gates preserved.
+- [x] 108-03-PLAN.md — Real CLI fresh/base-only/legacy-upgrade/concurrent migration checks; 4/4 pass. Fixed retired-table bootstrap replay; 60 focused regressions and API build pass.
 
-Hosted CI, browser E2E, real-DB concurrency/tenant coverage, migration fresh+upgrade, dependency remediation and performance gates remain open. Evidence: `phases/108-regression-system-ci-dependency-release-gate/108-VALIDATION.md`. 97.10 and 97.8 remain human_needed.
+Hosted CI, browser E2E, real-DB business concurrency/tenant coverage, broader historical upgrade/restore, dependency remediation and performance gates remain open. Next automated slice: plan dependency reachability triage and bounded remediation. Evidence: `phases/108-regression-system-ci-dependency-release-gate/108-VALIDATION.md`. 97.10 and 97.8 remain human_needed.
 
 **Goal:** Release gate odkrije napake uporabniških tokov, pravic in infrastrukture.
 **Requirements:** `SAFE-06`, `QA-01..02`.

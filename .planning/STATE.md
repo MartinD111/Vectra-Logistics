@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
 current_phase: 108
-current_plan: 2
+current_plan: 3
 status: planning
-stopped_at: 108-02 complete; API 820/820 naturally exits; remaining Phase 108 checks need planning; 97.10 UAT deferred
+stopped_at: 108-03 complete; four isolated migration contracts pass; remaining Phase 108 checks need planning; 97.10 UAT deferred
 last_updated: "2026-10-22"
 last_activity: 2026-10-22
 ---
@@ -14,13 +14,13 @@ last_activity: 2026-10-22
 
 ## Current Position
 
-Phase: 108 (Regression System, CI & Dependency Release Gate) — TWO AUTOMATED SLICES IMPLEMENTED; PHASE OPEN
-Plan: 108-01 and 108-02 implemented and locally verified; wider release checks need planning
-**Status:** Full API gate passes: 820/820, zero failures/skips/cancellations, natural exit. API build passes. Prior 108-01 frontend/Python/build evidence retained; hosted CI unobserved.
+Phase: 108 (Regression System, CI & Dependency Release Gate) — THREE AUTOMATED SLICES IMPLEMENTED; PHASE OPEN
+Plan: 108-01 through 108-03 implemented and locally verified; wider release checks need planning
+**Status:** Migration gate passes 4/4, focused installer/connector tests 60/60 and API build passes. Prior full API 820/820 and frontend/Python/build evidence retained; hosted CI unobserved.
 **Current Phase:** 108
-**Next Priority:** Plan the next automated Phase 108 slice, starting with isolated migration fresh+upgrade checks; browser/tenant/concurrency coverage, dependency remediation, performance and hosted CI evidence remain open. 97.10/97.8 real-world UAT stays deferred; product/deferred-module priorities are unchanged.
+**Next Priority:** Plan dependency reachability triage and bounded remediation as the next automated Phase 108 slice; browser/tenant/business-concurrency coverage, broader historical upgrade/restore, performance and hosted CI evidence remain open. 97.10/97.8 real-world UAT stays deferred; product/deferred-module priorities are unchanged.
 **Last Activity:** 2026-10-22
-**Last Activity Description:** Repaired API membership/transaction fixtures, deterministic assertions, internal deferred-module regression coverage and cleanup; removed all forced-success exits and activated the former skipped EDI error test. Full API command and build pass.
+**Last Activity Description:** Added real CLI fresh/base-only/legacy-upgrade/concurrent migration checks and independent CI. Fixed bootstrap replay recreating a credentials table retired by 034; failure/retry, data preservation and no-op checks pass.
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -34,7 +34,7 @@ Plan: 108-01 and 108-02 implemented and locally verified; wider release checks n
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** 108-01 and 108-02 summaries committed; remaining Phase 108 release checks unplanned. 97.10 acceptance remains pending in 97.10-HUMAN-UAT.md.
+**Current Plan:** 108-01 through 108-03 summaries committed; remaining Phase 108 release checks unplanned. 97.10 acceptance remains pending in 97.10-HUMAN-UAT.md.
 **Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
@@ -49,7 +49,8 @@ Plan: 108-01 and 108-02 implemented and locally verified; wider release checks n
 
 - 108-01: 716 frontend tests + 3 subprocess runner checks; 55 clean Python 3.11 tests; all three frontend typechecks/builds, API build and Workspaces lint pass (warnings remain).
 - 108-02 resolved the earlier API baseline: 820 passed, 0 failed/skipped/cancelled; normal npm test exits naturally. Both forced-success test exits removed. No production auth/credit/business logic or product-scope gate changed.
-- CI YAML validated locally; hosted CI and branch protection unobserved. QA-01/QA-02 partial, SAFE-06 open; broader Phase 108 E2E/concurrency/migrations/dependency/performance checks still required.
+- 108-03: 4/4 isolated PostgreSQL 15 migration contracts; 60/60 focused installer/connector regressions and API build pass. Fixed obsolete bootstrap replay; preserved historical SQL/data. Synthetic legacy fixture is not production restore evidence.
+- CI YAML validated locally; hosted CI and branch protection unobserved. QA-01/QA-02 partial, SAFE-06 open; broader Phase 108 E2E/business-concurrency/historical-upgrade/restore/dependency/performance checks still required.
 - User explicitly requested moving to independent work while 97.10 waits for real-world tests. No human/provider acceptance waived.
 
 ## Blockers / Concerns
