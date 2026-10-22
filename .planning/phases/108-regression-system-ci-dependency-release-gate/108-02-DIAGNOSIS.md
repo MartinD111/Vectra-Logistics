@@ -16,3 +16,9 @@
 Focused initial six-file repro: 25 tests, 17 passed, 8 failed. Corrected auth/clock group: 12 passed. Corrected real-DB credit plus internal Python group: 14 passed. Vertical slice now passes. Control Tower: 7 passed after fixtures supplied durable-event acknowledgement. Full API gate is being rerun to a natural exit.
 
 No production auth, business service, SQL migration, credit policy or product-scope gate changed. API CI job must provision the Python 3.11 requirements used by the retained internal integration; the independent Python job does not share its installation.
+
+First full rerun also exposed a pre-existing flaky actions repository assertion: `findGrant` constructed its database row and expected row in separate calls to a helper containing `new Date()`. Reuse one row and assert exact return identity, eliminating elapsed-time sensitivity while strengthening the repository return assertion. File added to plan scope.
+
+The first full run finished naturally in 263.6 seconds: 820 tests, 814 passed, 6 failed, 0 skipped. The remaining reports were the timestamp assertion, three Phase 93 fixtures missing the same transaction seams, and two Yard security tests expecting active production routes. Corrected all of them, retained Yard handler token/auth checks in a named internal harness, and asserted production 503/no-write separately. Removed the last remaining forced-success test exit in Phase 93. Its correlation assertions now follow the actual authority: tender row transaction ID and the load's active_tender_id link. Focused results: actions repository 16/16; Phase 93 9/9; Yard 2/2. Ordinary full API rerun remains the final gate.
+
+Final gate passed: ordinary npm test naturally exited status 0 in 244.3 seconds, 820 passed / 0 failed / 0 cancelled / 0 skipped across 113 suites. API build also passed. See `%TEMP%/vectra-108-02-full-api-final.log` and `vectra-108-02-build-final.log` for local raw output.

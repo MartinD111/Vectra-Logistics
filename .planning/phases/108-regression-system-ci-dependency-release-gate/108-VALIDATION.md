@@ -17,13 +17,15 @@ Date: 2026-10-22. 108-01 requires no human/provider UAT. Local Node 24.14.0; Win
 | `npm run build:workspaces`, `build:marketplace`, `build:cmr` | All PASS |
 | `npm run lint --workspace @vectra/workspaces` | PASS after removing four invalid rule suppression comments; existing image/hook/a11y warnings remain |
 | `npm run test:setup` | PASS using existing labeled isolated `vectra_test`; no pending migrations; this was not a fresh-install/upgrade test |
-| `npm test` | NOT GREEN: seven failure reports, then four remaining workers did not exit; stopped only this task's runner/process descendants. No aggregate passing count or completed full-suite result claimed |
+| `npm test` — latest 108-02 | PASS: 820 tests / 113 suites, 820 passed, 0 failed/cancelled/skipped; ordinary command naturally exited with status 0 in 244.3 seconds. Earlier 108-01 baseline failed; see history below |
 | Python host 3.14.4 / pytest 9.0.3 | 55 tests + 25 subtests PASS; host dependencies newer than requirements, so insufficient as CI evidence alone |
 | Clean Python 3.11 / pinned dev requirements | First failed collection because httpx was absent. After dev-only compatible pin: 55 PASS, 7 TestClient deprecation warnings, in disposable `python:3.11-slim` with service sources mounted read-only |
 | `npm ci --dry-run --ignore-scripts` | PASS: current npm lock/manifests accepted; not a full clean install |
 | Workflow configuration | Parsed with js-yaml; push/PR/manual triggers and four job definitions (frontend job has three matrix entries); read-only permissions, immutable action SHAs verified against official v6.0.0 tags, bounded jobs, no continue-on-error |
 
-## API follow-up (108-02)
+## API baseline history — resolved by 108-02
+
+**Latest:** 108-02 is complete. All original failures and unresolved workers have been addressed or clarified; final full API command and build pass. See `108-02-DIAGNOSIS.md`, `108-02-REVIEW.md` and `108-02-SUMMARY.md`. No production business/auth/credit/scope changes were needed.
 
 The API source/runner and these tests were unchanged by 108-01. Failure reports in `%TEMP%/vectra-108-api-tests.log`:
 
@@ -35,7 +37,18 @@ The API source/runner and these tests were unchanged by 108-01. Failure reports 
 6. Shipment-history authenticated/company-scoped route test.
 7. `domains/projects/navigation-summary.test.ts` — authenticated summary route.
 
-At stop, remaining worker paths were `domains/tendering/control-tower.test.ts`, `domains/tendering/tendering-phase94.test.ts`, `routes/authRoutes.ratelimit.test.ts`, `scripts/install.test.ts`. Do not infer those assertions failed; inspect their handles/timers/pools and teardown. CI's API job remains blocking/red until baseline repair. No unsupported provider/UAT acceptance is inferred.
+At the 108-01 stop, remaining worker paths were `domains/tendering/control-tower.test.ts`, `domains/tendering/tendering-phase94.test.ts`, `routes/authRoutes.ratelimit.test.ts`, `scripts/install.test.ts`. 108-02 confirmed stale transaction fakes stalled the tender suites; the auth-rate-limit and installer files already exited normally in an isolated diagnostic and needed no changes. Both forced-success exits in Phase 93/94 were removed, and the former skipped EDI failure check is enabled. The final suite has zero skips. No unsupported provider/UAT acceptance is inferred.
+
+## 108-02 final verification
+
+- Ordinary `npm test`: 820/820, zero failures/cancellations/skips, natural status 0; `%TEMP%/vectra-108-02-full-api-final.log`.
+- `npm run build:api`: PASS; `%TEMP%/vectra-108-02-build-final.log`.
+- CI YAML parsed and API job checked for Python 3.11 setup and normal `npm test`; hosted Actions remains unobserved.
+- Original focused six-file reproduction: 17 passed / 8 failed. First full rerun exited naturally with 814 passed / 6 failed and revealed additional obsolete/timing-sensitive fixtures. Those were repaired before the final green run.
+- Current membership, active API 403 credit blocks, real-DB no-write/outbox checks and internal service credit guards retained. Production LTL/Yard routes explicitly tested as 503/no-effect; internal controller harnesses are not evidence of enabled modules.
+- Transaction fixture concurrency remains unit protocol evidence; existing real-DB safety suites passed as part of the full run. This does not complete the broader concurrency/tenant coverage reconciliation requirement.
+- No test process.exit, it.skip or test.skip remains in API test sources. Task test runner, worker and local Python engine processes exited; no test process was forced to succeed in the final run.
+- Frontend and standalone Python checks from 108-01 were not rerun because this slice changes API tests, CI and documentation only.
 
 Raw local logs: `%TEMP%/vectra-108-web.log`, `vectra-108-typecheck.log`, `vectra-108-api-build.log`, `vectra-108-build-{workspaces,marketplace,cmr}.log`, `vectra-108-lint-fixed.log`, `vectra-108-api-setup.log`, `vectra-108-api-tests.log`, `vectra-108-python-clean-fixed.log`. These are local diagnostics, not uploaded artifacts.
 
