@@ -163,6 +163,16 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
     mock.method(billingRepository, 'findClient', async (id: string, cid: string) => {
       return inMemoryClients.get(id) || null;
     });
+    mock.method(billingRepository, 'findCreditClient', async (id: string, cid: string) => {
+      const client = inMemoryClients.get(id);
+      return client?.company_id === cid ? client : null;
+    });
+    mock.method(billingRepository, 'listCreditInvoices', async () => []);
+    inMemoryClients.set('client-acme-eu', {
+      id: 'client-acme-eu', company_id: companyId, name: 'Acme European Shipper', country: 'SI',
+      vat_id: 'SI12345678', email: 'billing@acme.si', credit_limit: 25000, outstanding_balance: 9000,
+      default_rate_eur: 2450, notes: null, created_at: new Date(), updated_at: new Date(),
+    });
 
     mock.method(billingRepository, 'createInvoice', async (data: any) => {
       return {
@@ -201,6 +211,13 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
     // Mock db client & query for durable outbox & company queries
     const mockDbClient = {
       query: mock.fn(async (sql: string, params?: any[]) => {
+        if (sql.includes('FROM collection_records r')) {
+          const record = inMemoryRecords.get(params?.[0]);
+          return { rows: record?.company_id === params?.[1] ? [record] : [] };
+        }
+        if (sql.includes('FROM load_tenders') && sql.includes('FOR UPDATE')) {
+          return { rows: inMemoryLoadTenders.filter(row => row.company_id === params?.[0] && row.load_id === params?.[1]).map(row => ({ ...row })) };
+        }
         if (sql.includes('SELECT * FROM load_tenders WHERE id = $1')) {
           const tender = inMemoryLoadTenders.find(
             (row) => row.id === params?.[0] && row.company_id === params?.[1]
@@ -233,6 +250,10 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
 
     mock.method(db, 'connect', async () => mockDbClient);
     mock.method(db, 'query', async (sql: string, params?: any[]) => {
+      if (sql.includes('SELECT company_id, load_id FROM load_tenders')) {
+        const tender = inMemoryLoadTenders.find(row => row.id === params?.[0] && row.company_id === params?.[1]);
+        return { rows: tender ? [tender] : [] };
+      }
       if (sql.includes('SELECT * FROM load_tenders')) {
         const [tenantId, loadId, carrierScac, carrierId] = params || [];
         const matching = inMemoryLoadTenders.filter(
@@ -309,6 +330,8 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
     assert.ok(createdLoad, 'Load must be persisted in records');
     assert.equal(createdLoad.props.status, 'draft', 'New inbound tender starts in draft status');
     assert.equal(createdLoad.props.tender_status, 'tendered', 'Tender status set to tendered');
+    // Acceptance now enforces the same credit guard inside the load transaction.
+    createdLoad.props.client = 'client-acme-eu';
 
     const pickupStopId = importResult.stop_ids[0];
     const deliveryStopId = importResult.stop_ids[1];
@@ -404,7 +427,8 @@ describe('Vertical Slice End-to-End Integration Test Suite (Phase 72 / VERIF-01)
       (err: any) => {
         assert.ok(err instanceof AppError, 'Error must be AppError instance');
         assert.equal(err.status, 403, 'Must throw HTTP 403 Forbidden on credit limit violation');
-        assert.match(err.message, /Credit limit exceeded/i);
+        assert.equal(err.code, 'credit_limit_exceeded');
+        assert.match(err.message, /credit limit.*exceeded/i);
         return true;
       },
       'Dispatch service must block over-limit client with HTTP 403',

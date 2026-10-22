@@ -1,4 +1,4 @@
-import { describe, it, after } from 'node:test';
+import { describe, it, after, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs';
 import path from 'path';
@@ -11,9 +11,22 @@ import { recordsRepository } from '../records/records.repository';
 import { edi204Service } from '../edi/edi204.service';
 import { db } from '../../core/db';
 import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
+import type { PoolClient } from 'pg';
+import * as outbox from '../../core/events/outbox';
+import { dispatchPacketService } from './dispatch-packet.service';
 
 describe('Phase 93: Tendering Schema, Ranking Config & Bridge Suite', () => {
-  (tenderingWorker as any).scheduleTenderTimeout = async () => ({ id: 'mock-job-id' });
+  beforeEach(() => {
+    mock.method(tenderingWorker, 'scheduleTenderTimeout', async () => ({ id: 'mock-job-id' }));
+    mock.method(db, 'connect', async () => ({
+      query: (sql: string, values: unknown[]) => db.query(sql, values),
+      release: () => undefined,
+    }) as unknown as PoolClient);
+    mock.method(recordsRepository, 'lockRecord', async (_client: PoolClient, id: string, companyId: string) => recordsRepository.findRecord(id, companyId));
+    mock.method(outbox, 'insertDurableEvent', async () => 'outbox-phase93-test');
+    mock.method(dispatchPacketService, 'generateAndTransmitPacket', async () => ({}));
+  });
+  afterEach(() => mock.restoreAll());
   describe('Task 93-01: Migration & Schema Contract', () => {
     it('verifies 087_tendering_edi_correlation.sql migration file exists and is valid', () => {
       const candidates = [
@@ -318,6 +331,7 @@ describe('Phase 93: Tendering Schema, Ranking Config & Bridge Suite', () => {
             return { rows: [insertedTenderData] };
           }
           if (text.includes('UPDATE load_tenders SET edi_204_transaction_id')) {
+            assert.deepEqual(params?.slice(1), ['tender-phase93-1', companyId]);
             updatedTenderEdiId = params![0];
             insertedTenderData.edi_204_transaction_id = params![0];
             return { rows: [insertedTenderData] };
@@ -359,7 +373,10 @@ describe('Phase 93: Tendering Schema, Ranking Config & Bridge Suite', () => {
         // Verify load props persisted ranking profile (D-03)
         assert.equal(savedProps.ranking_profile.preset, 'cost');
         assert.equal(savedProps.tender_status, 'tendered');
-        assert.equal(savedProps.edi_204_transaction_id, 'tx-edi-204-phase93');
+        // Correlation belongs to the tenant-scoped tender row; the load links its active tender.
+        assert.equal(updatedTenderEdiId, 'tx-edi-204-phase93');
+        assert.equal(savedProps.active_tender_id, result.tender.id);
+        assert.equal(savedProps.edi_204_transaction_id, null);
       } finally {
         recordsRepository.findRecord = origFindRecord;
         recordsRepository.updateRecord = origUpdateRecord;
@@ -572,9 +589,5 @@ describe('Phase 93: Tendering Schema, Ranking Config & Bridge Suite', () => {
     });
   });
 
-  after(() => {
-    setTimeout(() => {
-      process.exit(0);
-    }, 50);
-  });
+  after(async () => { await db.end(); });
 });

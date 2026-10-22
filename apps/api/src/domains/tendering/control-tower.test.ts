@@ -6,11 +6,27 @@ import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
 import { db } from '../../core/db';
 import { CollectionRecordRow } from '../records/records.types';
 import { LoadTender } from './tendering.types';
+import type { PoolClient } from 'pg';
+import * as outbox from '../../core/events/outbox';
 
 describe('Control Tower & Manual Overrides (MONITOR-01)', () => {
   beforeEach(() => {
     mock.method(tenderingWorker, 'scheduleTenderTimeout', async () => ({ id: 'mock-job-1' } as any));
     mock.method(tenderingWorker, 'cancelTenderTimeout', async () => true);
+    mock.method(outbox, 'insertDurableEvent', async () => 'outbox-control-test');
+    mock.method(db, 'query', async (sql: string) => {
+      if (sql.includes('FROM load_tenders')) return { rows: [mockTender] };
+      return { rows: [] };
+    });
+    mock.method(db, 'connect', async () => ({
+      query: (sql: string, values: unknown[]) => db.query(sql, values),
+      release: () => undefined,
+    }) as unknown as PoolClient);
+    mock.method(recordsRepository, 'lockRecord', async (client: PoolClient, id: string, companyId: string) => {
+      await client.query('SELECT id FROM collection_records WHERE id = $1 AND company_id = $2 FOR UPDATE', [id, companyId]);
+      return id === mockLoad.id && companyId === mockLoad.company_id ? mockLoad : null;
+    });
+    mock.method(recordsRepository, 'updateRecord', async (_id: string, _companyId: string, patch: Parameters<typeof recordsRepository.updateRecord>[2]) => ({ ...mockLoad, props: patch.props ?? mockLoad.props }));
   });
 
   afterEach(() => {
@@ -135,6 +151,7 @@ describe('Control Tower & Manual Overrides (MONITOR-01)', () => {
 
       let cancelledTender = false;
       mock.method(db, 'query', async (sql: string) => {
+        if (sql.includes('FROM load_tenders')) return { rows: [mockTender] };
         if (sql.includes('UPDATE load_tenders')) {
           cancelledTender = true;
           return { rows: [{ ...mockTender, status: 'cancelled' }] };
@@ -172,7 +189,7 @@ describe('Control Tower & Manual Overrides (MONITOR-01)', () => {
   describe('extendTimeout', () => {
     it('extends active offer expires_at, reschedules BullMQ job, and returns tender', async () => {
       mock.method(db, 'query', async (sql: string, params: any[]) => {
-        if (sql.includes('SELECT * FROM load_tenders')) {
+        if (sql.includes('FROM load_tenders')) {
           return { rows: [mockTender] };
         }
         if (sql.includes('UPDATE load_tenders')) {

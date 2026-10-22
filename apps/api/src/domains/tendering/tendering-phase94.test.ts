@@ -1,496 +1,190 @@
-import { ediRepository } from '../edi/edi.repository';
-import { describe, it, mock, after, beforeEach, afterEach } from 'node:test';
+import { afterEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import type { PoolClient } from 'pg';
 import { db } from '../../core/db';
 import { withTransaction } from '../../core/db/transaction';
-import { waterfallTenderingService } from './waterfall.service';
 import { AppError } from '../../core/errors/AppError';
-import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
-import { recordsRepository } from '../records/records.repository';
-import { spotPublishingService } from '../spot-market/spot-publishing.service';
+import { waterfallTenderingService } from './waterfall.service';
+import { carrierRankingService } from './carrier-ranking.service';
 import { dispatchPacketService } from './dispatch-packet.service';
+import type { LoadTender, RankCarriersResponse } from './tendering.types';
+import type { CollectionRecordRow } from '../records/records.types';
+import { recordsRepository } from '../records/records.repository';
+import { billingRepository } from '../billing/billing.repository';
+import { spotPublishingService } from '../spot-market/spot-publishing.service';
+import { ediRepository } from '../edi/edi.repository';
 import { edi204Service } from '../edi/edi204.service';
+import { edi990Service } from '../edi/edi990.service';
+import * as tenderingWorker from '../../workers/tenderingTimeout.worker';
 
-describe('Phase 94: Closed-Loop EDI Cascade & Atomic Transitions', () => {
-  // Mock worker
-  (tenderingWorker as any).scheduleTenderTimeout = async () => ({ id: 'mock-job-id' });
-  (tenderingWorker as any).cancelTenderTimeout = async () => true;
+afterEach(() => mock.restoreAll());
 
-  describe('Task 94-01: withTransaction Helper', () => {
-    it('executes queries within BEGIN and COMMIT, and releases client', async () => {
-      const logs: string[] = [];
-      const mockClient = {
-        query: async (q: string) => { logs.push(q); return { rows: [] }; },
-        release: () => logs.push('RELEASE'),
-      };
-      const origConnect = db.connect;
-      db.connect = async () => mockClient as any;
-
-      try {
-        const result = await withTransaction(async (client) => {
-          logs.push('CALLBACK');
-          return 'success';
-        });
-
-        assert.equal(result, 'success');
-        assert.deepEqual(logs, ['BEGIN', 'CALLBACK', 'COMMIT', 'RELEASE']);
-      } finally {
-        db.connect = origConnect;
-      }
-    });
-
-    it('rolls back and rethrows if the callback rejects', async () => {
-      const logs: string[] = [];
-      const mockClient = {
-        query: async (q: string) => { logs.push(q); return { rows: [] }; },
-        release: () => logs.push('RELEASE'),
-      };
-      const origConnect = db.connect;
-      db.connect = async () => mockClient as any;
-
-      try {
-        await withTransaction(async (client) => {
-          logs.push('CALLBACK');
-          throw new Error('Callback failed');
-        });
-        assert.fail('Should have thrown');
-      } catch (err: any) {
-        assert.equal(err.message, 'Callback failed');
-        assert.deepEqual(logs, ['BEGIN', 'CALLBACK', 'ROLLBACK', 'RELEASE']);
-      } finally {
-        db.connect = origConnect;
-      }
-    });
+// Repository protocol model only; real PostgreSQL concurrency is tested separately.
+function fixture() {
+  const queries: string[] = [];
+  const companyId = 'company-94', loadId = 'load-94';
+  const record: CollectionRecordRow = {
+    id: loadId, company_id: companyId, collection_id: 'loads-94', parent_record_id: null,
+    props: { load_number: 'LD-1', status: 'draft', tender_status: 'tendered', approval_status: 'approved', client: 'client-94', agreed_rate: 100 },
+    body: {}, sort_order: 0, created_by: null, created_at: new Date(), updated_at: new Date(),
+  };
+  const makeTender = (id: string, scac: string, rank = 1): LoadTender => ({
+    id, company_id: companyId, load_id: loadId, carrier_id: `carrier-${rank}`, carrier_scac: scac,
+    rank_order: rank, status: 'offered', offered_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 1800000).toISOString(), timeout_minutes: 30,
+    dispatch_channel: 'edi', created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
   });
-
-  describe('Task 94-02: Transactional Row Locking & Late Response Handling', () => {
-    it('handleTimeout locks row with FOR UPDATE', async () => {
-      const queries: string[] = [];
-      const mockClient = {
-        // @ts-ignore
-      // @ts-ignore
-      query: async (text: string, params: any[]) => {
-          queries.push(text.trim().replace(/\s+/g, ' '));
-          if (text.includes('SELECT * FROM load_tenders')) {
-             return { rows: [{ id: 't1', status: 'offered', company_id: 'c1', load_id: 'l1' }] };
-          }
-          if (text.includes('UPDATE load_tenders')) {
-             return { rows: [{ id: 't1', status: 'expired', company_id: 'c1', load_id: 'l1' }] };
-          }
-          return { rows: [] };
-        },
-        release: () => {},
-      };
-      const origConnect = db.connect;
-      db.connect = async () => mockClient as any;
-
-      const origStart = waterfallTenderingService.startWaterfall;
-      waterfallTenderingService.startWaterfall = async () => ({ status: 'exhausted' } as any);
-
-      try {
-        await waterfallTenderingService.handleTimeout('t1', 'c1', 'l1');
-        assert.ok(queries.some(q => q.includes('FOR UPDATE')), 'Should use FOR UPDATE');
-        assert.ok(queries.includes('BEGIN'), 'Should start transaction');
-        assert.ok(queries.includes('COMMIT'), 'Should commit transaction');
-      } finally {
-        db.connect = origConnect;
-        waterfallTenderingService.startWaterfall = origStart;
-      }
-    });
-
-    it('acceptTender throws 409 if status is already expired', async () => {
-      const mockClient = {
-        query: async (text: string) => {
-          if (text.includes('SELECT * FROM load_tenders')) {
-             return { rows: [{ id: 't1', status: 'expired', company_id: 'c1', load_id: 'l1' }] };
-          }
-          return { rows: [] };
-        },
-        release: () => {},
-      };
-      const origConnect = db.connect;
-      db.connect = async () => mockClient as any;
-
-      try {
-        await waterfallTenderingService.acceptTender('c1', 't1');
-        assert.fail('Should have thrown AppError 409');
-      } catch (err: any) {
-        assert.ok(err instanceof AppError);
-        assert.equal(err.status, 409);
-      } finally {
-        db.connect = origConnect;
-      }
-    });
-
-    it('simulates concurrency exactly one succeeds', async () => {
-      let state = 'offered';
-      
-      const createClient = () => ({
-        query: async (text: string) => {
-          if (text === 'BEGIN' || text === 'COMMIT' || text === 'ROLLBACK') return { rows: [] };
-          if (text.includes('SELECT * FROM load_tenders')) {
-             await new Promise(r => setTimeout(r, 10));
-             return { rows: [{ id: 't1', status: state, company_id: 'c1', load_id: 'l1' }] };
-          }
-          if (text.includes('UPDATE load_tenders') && text.includes('expired')) {
-             state = 'expired';
-             return { rows: [{ id: 't1', status: state, company_id: 'c1', load_id: 'l1' }] };
-          }
-          if (text.includes('UPDATE load_tenders') && text.includes('accepted')) {
-             state = 'accepted';
-             return { rows: [{ id: 't1', status: state, company_id: 'c1', load_id: 'l1' }] };
-          }
-          return { rows: [] };
-        },
-        release: () => {},
-      });
-
-      const origConnect = db.connect;
-      db.connect = async () => createClient() as any;
-
-      const origStart = waterfallTenderingService.startWaterfall;
-      waterfallTenderingService.startWaterfall = async () => ({ status: 'exhausted' } as any);
-      
-      const origTx = ediRepository.createTransaction;
-      (ediRepository as any).createTransaction = async () => ({ id: 'tx-123' }) as any;
-      const origListCollections = recordsRepository.listCollections;
-      recordsRepository.listCollections = async () => [{ id: 'col-loads', name: 'Loads' }] as any;
-      (recordsRepository as any).listRecords = async () => [{ id: 'load-1', props: { load_number: 'LD-1', tender_carrier_scac: 'CARR1', tender_status: 'tendered' } }] as any;
-      const origFindRecord = recordsRepository.findRecord;
-      recordsRepository.findRecord = async () => ({ props: {} } as any);
-      const origUpdateRecord = recordsRepository.updateRecord;
-      recordsRepository.updateRecord = async () => ({ props: {} } as any);
-      
-      const origWithdraw = spotPublishingService.withdrawLoadFromSpot;
-      spotPublishingService.withdrawLoadFromSpot = async () => ({} as any);
-      
-      const origGenerate = dispatchPacketService.generateAndTransmitPacket;
-      dispatchPacketService.generateAndTransmitPacket = async () => ({} as any);
-
-      try {
-        const p1 = waterfallTenderingService.handleTimeout('t1', 'c1', 'l1');
-        const p2 = waterfallTenderingService.acceptTender('c1', 't1');
-        
-        const [res1, res2] = await Promise.allSettled([p1, p2]);
-console.log(res1, res2);
-        
-        let successCount = 0;
-        let rejectCount = 0;
-        
-        if (res1.status === 'fulfilled' && res1.value) successCount++;
-        else if (res1.status === 'fulfilled' && res1.value === null) rejectCount++;
-        
-        if (res2.status === 'fulfilled' && res2.value) successCount++;
-        else if (res2.status === 'rejected' && res2.reason.status === 409) rejectCount++;
-
-        assert.equal(successCount, 1, 'Exactly one should succeed');
-        assert.equal(rejectCount, 1, 'Exactly one should be rejected/null');
-      } finally {
-        db.connect = origConnect;
-        waterfallTenderingService.startWaterfall = origStart;
-        (ediRepository as any).createTransaction = origTx;
-        recordsRepository.listCollections = origListCollections;
-        recordsRepository.findRecord = origFindRecord;
-        recordsRepository.updateRecord = origUpdateRecord;
-        spotPublishingService.withdrawLoadFromSpot = origWithdraw;
-        dispatchPacketService.generateAndTransmitPacket = origGenerate;
-      }
-    });
+  const tenders = [makeTender('t1', 'CARR1')];
+  let lockTail = Promise.resolve();
+  const execute = async (sql: string, values: unknown[] = []): Promise<{ rows: unknown[] }> => {
+    queries.push(sql.trim().replace(/\s+/g, ' '));
+    if (sql.includes('FROM collection_records r')) return { rows: values[0] === loadId && values[1] === companyId ? [{ ...record, props: { ...record.props } }] : [] };
+    if (sql.includes('SELECT company_id, load_id FROM load_tenders')) return { rows: tenders.filter(row => row.id === values[0] && row.company_id === values[1]).map(row => ({ ...row })) };
+    if (sql.includes('SELECT * FROM load_tenders')) {
+      return { rows: tenders.filter(row => row.company_id === values[0] && row.load_id === values[1]
+        && (!sql.includes('carrier_scac = $3') || row.carrier_scac === values[2] || row.carrier_id === values[3])
+        && (!sql.includes("status = 'offered'") || row.status === 'offered')).map(row => ({ ...row })) };
+    }
+    if (sql.includes('INSERT INTO load_tenders')) {
+      const row = makeTender(`t${tenders.length + 1}`, String(values[3]), Number(values[4]));
+      row.carrier_id = String(values[2]);
+      tenders.push(row);
+      return { rows: [{ ...row }] };
+    }
+    if (sql.includes('UPDATE load_tenders')) {
+      const status = sql.match(/SET status = '([a-z_]+)'/)?.[1] as LoadTender['status'] | undefined;
+      if (!status) return { rows: [] };
+      const row = tenders.find(item => item.id === values[0] && item.company_id === values[1]);
+      if (!row || row.status !== 'offered') return { rows: [] };
+      row.status = status;
+      return { rows: [{ ...row }] };
+    }
+    if (sql.includes('INSERT INTO event_outbox')) return { rows: [{ id: 'outbox-94' }] };
+    if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
+    throw new Error(`Unhandled fixture SQL: ${sql}`);
+  };
+  mock.method(db, 'query', execute);
+  mock.method(db, 'connect', async () => {
+    let unlock: (() => void) | undefined;
+    return {
+      query: async (sql: string, values?: unknown[]) => {
+        if (sql.includes('FOR UPDATE OF r')) {
+          const prior = lockTail;
+          lockTail = new Promise<void>(resolve => { unlock = resolve; });
+          await prior;
+        }
+        return execute(sql, values);
+      },
+      release: () => { queries.push('RELEASE'); unlock?.(); },
+    } as unknown as PoolClient;
   });
-
-  describe('Task 94-03: EDI 204 Cancellation Wiring', () => {
-    let ediCalls: any[] = [];
-    let origGenerate: any;
-
-    beforeEach(() => {
-      ediCalls = [];
-      origGenerate = edi204Service.generateOutbound204;
-      edi204Service.generateOutbound204 = async (companyId, loadId, options) => {
-        ediCalls.push({ companyId, loadId, options });
-        return { success: true } as any;
-      };
-    });
-
-    afterEach(() => {
-      edi204Service.generateOutbound204 = origGenerate;
-    });
-
-    it('handleTimeout sends 204 Cancel (01) if dispatch_channel is edi', async () => {
-      const mockClient = {
-        query: async (text: string) => {
-          if (text.includes('SELECT * FROM load_tenders')) {
-             return { rows: [{ id: 't1', status: 'offered', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
-          }
-          if (text.includes('UPDATE load_tenders')) {
-             return { rows: [{ id: 't1', status: 'expired', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
-          }
-          return { rows: [] };
-        },
-        release: () => {},
-      };
-      const origConnect = db.connect;
-      db.connect = async () => mockClient as any;
-      const origStart = waterfallTenderingService.startWaterfall;
-      waterfallTenderingService.startWaterfall = async () => ({ status: 'exhausted' } as any);
-
-      try {
-        await waterfallTenderingService.handleTimeout('t1', 'c1', 'l1');
-        assert.equal(ediCalls.length, 1);
-        assert.equal(ediCalls[0].options.purposeCode, '01');
-      } finally {
-        db.connect = origConnect;
-        waterfallTenderingService.startWaterfall = origStart;
-      }
-    });
-
-    it('forceTimeout sends 204 Cancel (01) if dispatch_channel is edi', async () => {
-      const mockClient = {
-        query: async (text: string) => {
-          if (text.includes('SELECT * FROM load_tenders')) {
-             return { rows: [{ id: 't1', status: 'offered', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
-          }
-          if (text.includes('UPDATE load_tenders')) {
-             return { rows: [{ id: 't1', status: 'expired', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
-          }
-          return { rows: [] };
-        },
-        release: () => {},
-      };
-      const origConnect = db.connect;
-      db.connect = async () => mockClient as any;
-      const origStart = waterfallTenderingService.startWaterfall;
-      waterfallTenderingService.startWaterfall = async () => ({ status: 'exhausted' } as any);
-
-      try {
-        await waterfallTenderingService.forceTimeout('c1', 't1');
-        assert.equal(ediCalls.length, 1);
-        assert.equal(ediCalls[0].options.purposeCode, '01');
-      } finally {
-        db.connect = origConnect;
-        waterfallTenderingService.startWaterfall = origStart;
-      }
-    });
-
-    it('withdrawTender sends 204 Cancel (01) if dispatch_channel is edi', async () => {
-      const origQuery = db.query;
-      db.query = async (text: any) => {
-        if (text.includes('UPDATE load_tenders')) {
-          return { rows: [{ id: 't1', status: 'cancelled', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] } as any;
-        }
-        return { rows: [] } as any;
-      };
-
-      const origTx = ediRepository.createTransaction;
-      (ediRepository as any).createTransaction = async () => ({ id: 'tx-123' }) as any;
-      const origListCollections = recordsRepository.listCollections;
-      recordsRepository.listCollections = async () => [{ id: 'col-loads', name: 'Loads' }] as any;
-      (recordsRepository as any).listRecords = async () => [{ id: 'load-1', props: { load_number: 'LD-1', tender_carrier_scac: 'CARR1', tender_status: 'tendered' } }] as any;
-      const origFindRecord = recordsRepository.findRecord;
-      recordsRepository.findRecord = async () => ({ props: {} } as any);
-      const origUpdateRecord = recordsRepository.updateRecord;
-      recordsRepository.updateRecord = async () => ({ props: {} } as any);
-      
-      const origWithdraw = spotPublishingService.withdrawLoadFromSpot;
-      spotPublishingService.withdrawLoadFromSpot = async () => ({} as any);
-
-      try {
-        await waterfallTenderingService.withdrawTender('c1', 'l1');
-        assert.equal(ediCalls.length, 1);
-        assert.equal(ediCalls[0].options.purposeCode, '01');
-      } finally {
-        db.query = origQuery;
-        (ediRepository as any).createTransaction = origTx;
-        recordsRepository.listCollections = origListCollections;
-        recordsRepository.findRecord = origFindRecord;
-        recordsRepository.updateRecord = origUpdateRecord;
-        spotPublishingService.withdrawLoadFromSpot = origWithdraw;
-      }
-    });
-    
-    it.skip('handleTimeout gracefully catches EDI error and logs without throwing', async () => {
-      edi204Service.generateOutbound204 = async () => {
-        console.log('Fake EDI Error thrown!'); throw new Error('Fake EDI Error');
-      };
-      
-      const queries: string[] = [];
-      const mockClient = {
-        query: async (text: string) => {
-          if (text.includes('SELECT * FROM load_tenders')) {
-             return { rows: [{ id: 't1', status: 'offered', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
-          }
-          if (text.includes('UPDATE load_tenders SET status')) {
-             return { rows: [{ id: 't1', status: 'expired', company_id: 'c1', load_id: 'l1', dispatch_channel: 'edi', carrier_scac: 'TEST' }] };
-          }
-          return { rows: [] };
-        },
-        release: () => {},
-      };
-      const origConnect = db.connect;
-      db.connect = async () => mockClient as any;
-      
-      const origQuery = db.query;
-      db.query = async (text: any) => {
-        queries.push(text);
-        return { rows: [] } as any;
-      };
-
-      const origStart = waterfallTenderingService.startWaterfall;
-      waterfallTenderingService.startWaterfall = async () => ({ status: 'exhausted' } as any);
-
-      try {
-        await waterfallTenderingService.handleTimeout('t1', 'c1', 'l1');
-        assert.ok(queries.some(q => q.includes('UPDATE load_tenders SET error_message = $1')));
-      } finally {
-        db.connect = origConnect;
-        db.query = origQuery;
-        waterfallTenderingService.startWaterfall = origStart;
-      }
-    });
+  mock.method(recordsRepository, 'findRecord', async (id: string) => id === loadId ? record : { ...record, id, props: {} });
+  mock.method(recordsRepository, 'listCollections', async () => [{ id: 'loads-94', name: 'Loads' }]);
+  mock.method(recordsRepository, 'listRecords', async () => [record]);
+  mock.method(recordsRepository, 'updateRecord', async (id: string, company: string, patch: Parameters<typeof recordsRepository.updateRecord>[2]) => {
+    assert.equal(id, loadId);
+    assert.equal(company, companyId);
+    record.props = patch.props ?? record.props;
+    return record;
   });
+  const client = { id: 'client-94', company_id: companyId, credit_limit: 1000, outstanding_balance: 0, default_rate_eur: 100 };
+  mock.method(billingRepository, 'findCreditClient', async () => client);
+  mock.method(billingRepository, 'findClient', async () => client);
+  mock.method(billingRepository, 'listCreditInvoices', async () => []);
+  const scheduled = mock.method(tenderingWorker, 'scheduleTenderTimeout', async () => ({ id: 'job-94' }));
+  const cancelled = mock.method(tenderingWorker, 'cancelTenderTimeout', async () => true);
+  const sent = mock.method(edi204Service, 'generateOutbound204', async (_company: string, _load: string, _options: { carrierScac: string; purposeCode?: string }) => ({ transaction_id: 'tx-204' }));
+  mock.method(ediRepository, 'createTransaction', async () => ({ id: 'tx-990' }));
+  mock.method(spotPublishingService, 'withdrawLoadFromSpot', async () => ({}));
+  mock.method(dispatchPacketService, 'generateAndTransmitPacket', async () => ({}));
+  mock.method(carrierRankingService, 'rankCarriersForLoad', async () => ({
+    load_id: loadId, exploration_triggered: false,
+    ranked_carriers: [2, 3].map(rank => ({ carrier_id: `carrier-${rank}`, scac: `CARR${rank}`, rank, disqualified: false })),
+  } as RankCarriersResponse));
+  return { companyId, loadId, record, tenders, queries, sent, cancelled, scheduled };
+}
 
-  after(() => {
-    setTimeout(() => {
-      process.exit(0);
-    }, 50);
+function response990(action: 'A' | 'D'): string {
+  return [
+    'ISA*00*          *00*          *ZZ*CARR1          *ZZ*VECTRAPLATFORM *260904*1230*U*00401*000000001*0*P*:~',
+    'GS*GF*CARR1*VECTRAPLATFORM*20260904*1230*1*X*004010~',
+    'ST*990*0001~', `B1*CARR1*LD-1*20260904*${action}~`,
+    'SE*4*0001~', 'GE*1*1~', 'IEA*1*000000001~',
+  ].join('\n');
+}
+
+describe('Phase 94: retained closed-loop transaction contracts', { timeout: 10000 }, () => {
+  it('executes BEGIN and COMMIT and releases the checked-out client', async () => {
+    const f = fixture();
+    assert.equal(await withTransaction(async () => 'success'), 'success');
+    assert.deepEqual(f.queries, ['BEGIN', 'COMMIT', 'RELEASE']);
   });
-
-  describe('Task 94-03: End-to-End Closed-Loop Integration Suite', () => {
-    it('executes full cascade: decline -> timeout -> late accept', async () => {
-      const dbQueries: string[] = [];
-      const mockClient = {
-        // @ts-ignore
-      // @ts-ignore
-      query: async (text: string, params: any[]) => {
-          dbQueries.push(text.trim().replace(/\s+/g, ' '));
-          
-          if (text.includes('SELECT * FROM load_tenders')) {
-             return { rows: [{ id: 't1', status: 'offered', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR1' }] };
-          }
-          if (text.includes('UPDATE load_tenders') && text.includes('rejected')) {
-             return { rows: [{ id: 't1', status: 'rejected', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR1' }] };
-          }
-          if (text.includes('UPDATE load_tenders') && text.includes('expired')) {
-             return { rows: [{ id: 't2', status: 'expired', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR2', dispatch_channel: 'edi' }] };
-          }
-          return { rows: [] };
-        },
-        release: () => {},
-      };
-      const origConnect = db.connect;
-      db.connect = async () => mockClient as any;
-
-      const origDbQuery = db.query;
-      // @ts-ignore
-      db.query = async (text: string, params: any[]) => {
-        dbQueries.push(text.trim().replace(/\s+/g, ' '));
-        if (text.includes('INSERT INTO load_tenders')) {
-          const scac = params[3];
-          return { rows: [{ id: `t_${scac}`, status: 'offered', company_id: 'comp-1', load_id: 'load-1', carrier_scac: scac }] } as any;
-        }
-        if (text.includes('SELECT * FROM load_tenders')) {
-          console.log('SELECT PARAMS:', params); if (params.includes('CARR1')) return { rows: [{ id: 't1', status: 'offered', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR1' }] } as any;
-          if (params.includes('CARR2')) return { rows: [{ id: 't2', status: 'offered', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR2' }] } as any;
-        }
-        return { rows: [] } as any;
-      };
-
-      const origTx = ediRepository.createTransaction;
-      (ediRepository as any).createTransaction = async () => ({ id: 'tx-123' }) as any;
-      const origListCollections = recordsRepository.listCollections;
-      recordsRepository.listCollections = async () => [{ id: 'col-loads', name: 'Loads' }] as any;
-      (recordsRepository as any).listRecords = async () => [{ id: 'load-1', props: { load_number: 'LD-1', tender_carrier_scac: 'CARR1', tender_status: 'tendered' } }] as any;
-      const origFindRecord = recordsRepository.findRecord;
-      recordsRepository.findRecord = async (id) => ({ id, props: { tender_status: 'tendered', approval_status: 'approved' } } as any);
-      
-      const origUpdateRecord = recordsRepository.updateRecord;
-      recordsRepository.updateRecord = async () => ({} as any);
-
-      const { carrierRankingService } = require('./carrier-ranking.service');
-      const origRank = carrierRankingService.rankCarriersForLoad;
-      let rankCallCount = 0;
-      carrierRankingService.rankCarriersForLoad = async () => {
-        rankCallCount++;
-        if (rankCallCount === 1) return { ranked_carriers: [{ carrier_id: 'c2', scac: 'CARR2' }] };
-        if (rankCallCount === 2) return { ranked_carriers: [{ carrier_id: 'c3', scac: 'CARR3' }] };
-        return { ranked_carriers: [] };
-      };
-
-      const { edi990Service } = require('../edi/edi990.service');
-      const sample990Decline = [
-        'ISA*00*          *00*          *ZZ*CARR1          *ZZ*VECTRAPLATFORM *260904*1230*U*00401*000000001*0*P*:~',
-        'GS*GF*CARR1*VECTRAPLATFORM*20260904*1230*1*X*004010~',
-        'ST*990*0001~',
-        'B1*CARR1*LD-1*20260904*D~',
-        'SE*4*0001~',
-        'GE*1*1~',
-        'IEA*1*000000001~',
-      ].join('\n');
-
-      let cancelCalled = false;
-      (tenderingWorker as any).cancelTenderTimeout = async () => { cancelCalled = true; return true; };
-
-      let edi204Calls: any[] = [];
-      const orig204 = edi204Service.generateOutbound204;
-      edi204Service.generateOutbound204 = async (cid, lid, opts) => {
-        edi204Calls.push(opts);
-        return { transaction_id: 'tx123' } as any;
-      };
-
-      try {
-        // Step 1: 990 Decline arrives for CARR1
-        const resDecline = await edi990Service.processInbound990('comp-1', sample990Decline);
-        assert.equal(resDecline.action, 'D');
-        assert.equal(cancelCalled, true);
-        
-        // This should trigger waterfall to CARR2. Let's check 204 calls
-        assert.equal(edi204Calls.length, 1);
-        assert.equal(edi204Calls[0].carrierScac, 'CARR2');
-
-        // Step 2: Timeout for CARR2
-        cancelCalled = false;
-        await waterfallTenderingService.handleTimeout('t2', 'comp-1', 'load-1');
-        
-        // This should trigger 204 Cancel for CARR2, and then cascade to CARR3 (which sends 204 Original)
-        assert.ok(edi204Calls.some(c => c.carrierScac === 'CARR2' && c.purposeCode === '01'));
-        assert.ok(edi204Calls.some(c => c.carrierScac === 'CARR3' && !c.purposeCode)); // original
-
-        // Step 3: Late 990 Accept arrives for CARR2
-        const sample990AcceptLate = [
-          'ISA*00*          *00*          *ZZ*CARR2          *ZZ*VECTRAPLATFORM *260904*1230*U*00401*000000002*0*P*:~',
-          'GS*GF*CARR2*VECTRAPLATFORM*20260904*1230*2*X*004010~',
-          'ST*990*0001~',
-          'B1*CARR1*LD-1*20260904*A~',
-          'SE*4*0001~',
-          'GE*1*2~',
-          'IEA*1*000000002~',
-        ].join('\n');
-
-        // Modify db query so CARR2's active tender is NOT found (it's expired)
-        // @ts-ignore
-        db.query = async (text: string, params: any[]) => {
-          if (text.includes('SELECT * FROM load_tenders')) {
-             if (params.includes('CARR2')) return { rows: [{ id: 't2', status: 'expired', company_id: 'comp-1', load_id: 'load-1', carrier_scac: 'CARR2' }] } as any;
-          }
-          return { rows: [] } as any;
-        };
-
-        try {
-          await edi990Service.processInbound990('comp-1', sample990AcceptLate);
-          assert.fail('Should throw 409');
-        } catch (err: any) {
-          assert.equal(err.status, 409);
-        }
-
-      } finally {
-        db.connect = origConnect;
-        db.query = origDbQuery;
-        (ediRepository as any).createTransaction = origTx;
-        recordsRepository.listCollections = origListCollections;
-        recordsRepository.findRecord = origFindRecord;
-        recordsRepository.updateRecord = origUpdateRecord;
-        carrierRankingService.rankCarriersForLoad = origRank;
-        edi204Service.generateOutbound204 = orig204;
-      }
+  it('rolls back, rethrows the original error and releases the client', async () => {
+    const f = fixture(), error = new Error('Callback failed');
+    await assert.rejects(withTransaction(async () => { throw error; }), value => value === error);
+    assert.deepEqual(f.queries, ['BEGIN', 'ROLLBACK', 'RELEASE']);
+  });
+  it('handleTimeout locks the load then tenders with FOR UPDATE and commits', async () => {
+    const f = fixture();
+    mock.method(waterfallTenderingService, 'startWaterfall', async () => ({ status: 'exhausted' }));
+    await waterfallTenderingService.handleTimeout('t1', f.companyId, f.loadId);
+    const loadLock = f.queries.findIndex(sql => sql.includes('FOR UPDATE OF r'));
+    const tenderLock = f.queries.findIndex(sql => sql.includes('FROM load_tenders') && sql.includes('FOR UPDATE'));
+    assert.ok(loadLock > f.queries.indexOf('BEGIN'));
+    assert.ok(tenderLock > loadLock);
+    assert.ok(f.queries.includes('COMMIT'));
+    assert.equal(f.tenders[0].status, 'expired');
+  });
+  it('acceptTender rejects an already expired offer with 409', async () => {
+    const f = fixture();
+    f.tenders[0].status = 'expired';
+    await assert.rejects(waterfallTenderingService.acceptTender(f.companyId, 't1'), error => error instanceof AppError && error.status === 409);
+    assert.ok(f.queries.includes('ROLLBACK'));
+  });
+  it('a simulated shared load lock allows exactly one timeout/accept outcome', async () => {
+    const f = fixture();
+    mock.method(waterfallTenderingService, 'startWaterfall', async () => ({ status: 'exhausted' }));
+    const outcomes = await Promise.allSettled([
+      waterfallTenderingService.handleTimeout('t1', f.companyId, f.loadId),
+      waterfallTenderingService.acceptTender(f.companyId, 't1'),
+    ]);
+    assert.equal(outcomes.filter(result => result.status === 'fulfilled' && result.value).length, 1);
+    assert.equal(outcomes.filter(result => result.status === 'fulfilled' ? result.value === null : result.reason instanceof AppError && result.reason.status === 409).length, 1);
+  });
+  for (const operation of ['handleTimeout', 'forceTimeout', 'withdrawTender'] as const) {
+    it(`${operation} sends EDI 204 cancellation for the offered EDI carrier`, async () => {
+      const f = fixture();
+      mock.method(waterfallTenderingService, 'startWaterfall', async () => ({ status: 'exhausted' }));
+      if (operation === 'handleTimeout') await waterfallTenderingService.handleTimeout('t1', f.companyId, f.loadId);
+      else if (operation === 'forceTimeout') await waterfallTenderingService.forceTimeout(f.companyId, 't1');
+      else await waterfallTenderingService.withdrawTender(f.companyId, f.loadId);
+      assert.equal(f.sent.mock.callCount(), 1);
+      assert.deepEqual(f.sent.mock.calls[0].arguments, [f.companyId, f.loadId, { carrierScac: 'CARR1', purposeCode: '01' }]);
+      if (operation === 'handleTimeout') assert.equal(f.cancelled.mock.callCount(), 0);
+      else assert.deepEqual(f.cancelled.mock.calls[0].arguments, ['t1']);
     });
+  }
+  it('handleTimeout records failed EDI cancellation while preserving the expired transition', async () => {
+    const f = fixture();
+    mock.method(waterfallTenderingService, 'startWaterfall', async () => ({ status: 'exhausted' }));
+    mock.method(edi204Service, 'generateOutbound204', async () => { throw new Error('Synthetic EDI failure'); });
+    await waterfallTenderingService.handleTimeout('t1', f.companyId, f.loadId);
+    assert.equal(f.tenders[0].status, 'expired');
+    assert.ok(f.queries.some(sql => sql.includes('UPDATE load_tenders SET error_message = $1')));
+  });
+  it('executes decline → next carrier → timeout cancellation → next carrier and rejects a late accept', async () => {
+    const f = fixture();
+    const declined = await edi990Service.processInbound990(f.companyId, response990('D'));
+    assert.equal(declined.action, 'D');
+    assert.equal(f.tenders[0].status, 'rejected');
+    assert.deepEqual(f.cancelled.mock.calls[0].arguments, ['t1']);
+    assert.deepEqual(f.sent.mock.calls[0].arguments, [f.companyId, f.loadId, { carrierScac: 'CARR2' }]);
+    await waterfallTenderingService.handleTimeout('t2', f.companyId, f.loadId);
+    const options = f.sent.mock.calls.map(call => call.arguments[2]);
+    assert.ok(options.some(value => value?.carrierScac === 'CARR2' && value.purposeCode === '01'));
+    assert.ok(options.some(value => value?.carrierScac === 'CARR3' && !value.purposeCode));
+    assert.equal(f.scheduled.mock.callCount(), 2);
+    await assert.rejects(edi990Service.processInbound990(f.companyId, response990('A')), error => error instanceof AppError && error.status === 409);
+    assert.equal(f.tenders.filter(row => row.status === 'offered').length, 1);
   });
 });
