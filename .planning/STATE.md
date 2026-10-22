@@ -4,8 +4,8 @@ milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
 current_phase: 108
 current_plan: 2
-status: in_progress
-stopped_at: 108-01 infrastructure implemented; API gate red; 108-02 ready; 97.10 UAT deferred by user
+status: planning
+stopped_at: 108-02 complete; API 820/820 naturally exits; remaining Phase 108 checks need planning; 97.10 UAT deferred
 last_updated: "2026-10-22"
 last_activity: 2026-10-22
 ---
@@ -14,13 +14,13 @@ last_activity: 2026-10-22
 
 ## Current Position
 
-Phase: 108 (Regression System, CI & Dependency Release Gate) — FIRST SLICE IMPLEMENTED; PHASE OPEN
-Plan: 108-01 implemented; 108-02 API baseline repair planned; wider release checks open
-**Status:** 716 frontend tests + 3 runner checks and 55 clean Python 3.11 tests pass; frontend/API builds and frontend typechecks pass; full API gate is red
+Phase: 108 (Regression System, CI & Dependency Release Gate) — TWO AUTOMATED SLICES IMPLEMENTED; PHASE OPEN
+Plan: 108-01 and 108-02 implemented and locally verified; wider release checks need planning
+**Status:** Full API gate passes: 820/820, zero failures/skips/cancellations, natural exit. API build passes. Prior 108-01 frontend/Python/build evidence retained; hosted CI unobserved.
 **Current Phase:** 108
-**Next Priority:** Execute 108-02: diagnose existing API failures and non-exiting workers using isolated automated tests. User requested independent work while 97.10 real-world UAT waits; 97.10/97.8 remain human_needed. Product/deferred-module priorities are unchanged.
+**Next Priority:** Plan the next automated Phase 108 slice, starting with isolated migration fresh+upgrade checks; browser/tenant/concurrency coverage, dependency remediation, performance and hosted CI evidence remain open. 97.10/97.8 real-world UAT stays deferred; product/deferred-module priorities are unchanged.
 **Last Activity:** 2026-10-22
-**Last Activity Description:** Added all-surface strict frontend discovery, failure-propagation tests and independent CI; repaired baseline test/type/lint/routes and Python test dependency. API failures and remaining workers recorded for 108-02.
+**Last Activity Description:** Repaired API membership/transaction fixtures, deterministic assertions, internal deferred-module regression coverage and cleanup; removed all forced-success exits and activated the former skipped EDI error test. Full API command and build pass.
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -34,7 +34,7 @@ Plan: 108-01 implemented; 108-02 API baseline repair planned; wider release chec
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** 108-01 summary committed; 108-02 unexecuted. 97.10 acceptance remains pending in 97.10-HUMAN-UAT.md.
+**Current Plan:** 108-01 and 108-02 summaries committed; remaining Phase 108 release checks unplanned. 97.10 acceptance remains pending in 97.10-HUMAN-UAT.md.
 **Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
@@ -48,7 +48,7 @@ Plan: 108-01 implemented; 108-02 API baseline repair planned; wider release chec
 ## Phase 108 automated evidence — 2026-10-22
 
 - 108-01: 716 frontend tests + 3 subprocess runner checks; 55 clean Python 3.11 tests; all three frontend typechecks/builds, API build and Workspaces lint pass (warnings remain).
-- API full run emitted seven failure reports and retained four workers; stopped only this task's test process tree. No green aggregate claimed. 108-02 targets fixture/timing/teardown diagnosis without weakening auth/credit.
+- 108-02 resolved the earlier API baseline: 820 passed, 0 failed/skipped/cancelled; normal npm test exits naturally. Both forced-success test exits removed. No production auth/credit/business logic or product-scope gate changed.
 - CI YAML validated locally; hosted CI and branch protection unobserved. QA-01/QA-02 partial, SAFE-06 open; broader Phase 108 E2E/concurrency/migrations/dependency/performance checks still required.
 - User explicitly requested moving to independent work while 97.10 waits for real-world tests. No human/provider acceptance waived.
 
@@ -69,8 +69,8 @@ Plan: 108-01 implemented; 108-02 API baseline repair planned; wider release chec
 
 ## Session Continuity
 
-**Stopped At:** 108-01 infrastructure implementation complete; API gate red and 108-02 ready for automated diagnosis. Preserve 97.10 same-tab recovery and all existing 94.1/97.8/97.10 human/provider evidence gaps.
-**Resume File:** .planning/phases/108-regression-system-ci-dependency-release-gate/108-02-PLAN.md
+**Stopped At:** 108-02 complete with green API gate and build. Remaining Phase 108 release checks need planning; no whole-phase completion. Preserve 97.10 recovery handoff and existing 94.1/97.8/97.10 acceptance gaps.
+**Resume File:** .planning/phases/108-regression-system-ci-dependency-release-gate/108-VERIFICATION.md
 **Deferred UAT Handoff:** .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-NEXT-CHAT.md
 
 ### Quick Tasks Completed
