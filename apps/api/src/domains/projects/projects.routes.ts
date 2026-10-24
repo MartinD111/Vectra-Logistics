@@ -1,3 +1,4 @@
+import programSnapshotsRouter from './program-snapshots.routes';
 import { Router } from 'express';
 import { authenticateToken } from '../../core/auth/middleware';
 import { requireCapability } from '../../core/capabilities';
@@ -11,6 +12,7 @@ import {
 
 const router = Router();
 router.use(authenticateToken);
+router.use('/programs/:programId/snapshots', programSnapshotsRouter);
 
 // Metadata route must precede the generic /:id project lookup.
 router.get('/navigation-summary', getNavigationSummary);

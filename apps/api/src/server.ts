@@ -74,6 +74,9 @@ app.use(
 // listeners *after* this same global parser had already fully consumed the
 // stream — those listeners could never fire, so the webhook route hung
 // forever on real HTTP traffic (CR-01, 41-VERIFICATION.md).
+// Only execution snapshots accept larger bodies; other ingress keeps its existing limit.
+app.use('/api/v1/projects/programs/:programId/snapshots', express.json({ limit: '12mb' }));
+
 app.use(
   express.json({
     verify: (req, _res, buf) => {
