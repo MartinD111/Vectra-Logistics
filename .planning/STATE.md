@@ -5,7 +5,7 @@ milestone_name: Automated Load Tendering Waterfall
 current_phase: 108
 current_plan: 3
 status: planning
-stopped_at: 108-03 complete; four isolated migration contracts pass; remaining Phase 108 checks need planning; 97.10 UAT deferred
+stopped_at: Quick 261024-k1h complete; generic two-input lookup implemented; next plan aggregate and conditional rules; Phase 108 and UAT remain open
 last_updated: "2026-10-22"
 last_activity: 2026-10-22
 ---
@@ -18,9 +18,9 @@ Phase: 108 (Regression System, CI & Dependency Release Gate) — THREE AUTOMATED
 Plan: 108-01 through 108-03 implemented and locally verified; wider release checks need planning
 **Status:** Migration gate passes 4/4, focused installer/connector tests 60/60 and API build passes. Prior full API 820/820 and frontend/Python/build evidence retained; hosted CI unobserved.
 **Current Phase:** 108
-**Next Priority:** Plan dependency reachability triage and bounded remediation as the next automated Phase 108 slice; browser/tenant/business-concurrency coverage, broader historical upgrade/restore, performance and hosted CI evidence remain open. 97.10/97.8 real-world UAT stays deferred; product/deferred-module priorities are unchanged.
+**Next Priority:** Mini Program aggregate/conditional runtime slice after completed generic two-input lookup (quick 261024-k1h). Phase 108 dependency reachability/remediation remains the next independent release-gate slice; existing UAT stays open.
 **Last Activity:** 2026-10-22
-**Last Activity Description:** Added real CLI fresh/base-only/legacy-upgrade/concurrent migration checks and independent CI. Fixed bootstrap replay recreating a credentials table retired by 034; failure/retry, data preservation and no-op checks pass.
+**Last Activity Description:** Implemented generic two-input lookup with explicit sources, normalization, mapped columns and visible match status. Duplicate reference keys/missing inputs block output. 117 focused tests, 11 isolated staged-snapshot tests, Workspaces production build and scoped lint pass. Full real-provider/browser acceptance remains open.
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -70,7 +70,7 @@ Plan: 108-01 through 108-03 implemented and locally verified; wider release chec
 
 ## Session Continuity
 
-**Stopped At:** 108-02 complete with green API gate and build. Remaining Phase 108 release checks need planning; no whole-phase completion. Preserve 97.10 recovery handoff and existing 94.1/97.8/97.10 acceptance gaps.
+**Stopped At:** Quick 261024-k1h complete: generic two-input key lookup. Next: plan group/count/sum plus literal/conditional rules. Preserve Phase 108 and 94.1/97.8/97.10 acceptance gaps.
 **Resume File:** .planning/phases/108-regression-system-ci-dependency-release-gate/108-VERIFICATION.md
 **Deferred UAT Handoff:** .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-NEXT-CHAT.md
 
@@ -78,6 +78,7 @@ Plan: 108-01 through 108-03 implemented and locally verified; wider release chec
 
 | # | Description | Date | Directory |
 |---|---|---|---|
+| 261024-k1h | Generic two-input key lookup for AI Mini Programs; 117 focused tests and build pass | 2026-10-24 | [261024-k1h-add-generic-two-input-key-lookup-to-ai-m](./quick/261024-k1h-add-generic-two-input-key-lookup-to-ai-m/) |
 | 261019-ket | Premium project-page AI presentation and accessible motion | 2026-10-19 | [261019-ket-polish-project-page-and-vectra-ai-panel-](./quick/261019-ket-polish-project-page-and-vectra-ai-panel-/) |
 | 261019-anf | Restyle Marketplace Freight Board to match the Vx interface | 2026-10-19 | [261019-anf-restyle-marketplace-freight-board-to-mat](./quick/261019-anf-restyle-marketplace-freight-board-to-mat/) |
 | 261015-qj8 | Align primary action buttons throughout Workspaces with Vx accents | 2026-10-15 | [261015-qj8-align-primary-action-buttons-throughout-](./quick/261015-qj8-align-primary-action-buttons-throughout-/) |
@@ -140,3 +141,9 @@ Plan: 108-01 through 108-03 implemented and locally verified; wider release chec
 Three plans implemented; verification remains human_needed. Reused canvas/history/save/provider and typed review, added safe page proposals, slash one-block insertion, null-program spaces and scoped unsaved recovery. 58 focused web + 4 API tests pass; workspace build/typecheck/scoped lint pass. Full web snapshot 694/698 (four unchanged shell/dictionary failures); combined frontend typecheck has unchanged CMR archive-test errors.
 
 Actual browser: scoped synthetic page entry, real Gemini failure with prompt preserved, manual title/text Save/refresh and Undo/Redo, slash insertion context and Escape focus return. Existing development migration 094 applied transactionally to unblock workspace loading. Gemini model `test` returns 404. Later save failure retained draft, then refresh required login; user cannot sign in now. Successful AI proposal/acceptance and same-tab recovery/retry remain pending. See .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-VALIDATION.md and 97.10-NEXT-CHAT.md. No phase/MVP sign-off, operational-data edits or deferred module work. Pre-existing 97.8/94.1 gaps remain.
+
+## Mini Program lookup continuation — 2026-10-24
+
+Quick 261024-k1h implements generic two-input key lookup through the AI catalogue, proposal validation and runtime. Left order and damage fields survive actual XLSX roundtrip; duplicate reference keys and missing inputs stop execution; unmatched rows have explicit statuses. 117 focused tests and 11 staged-snapshot tests pass. Workspaces production build and scoped lint pass. Source commit: d116346.
+
+Next: plan bounded declarative group/count/sum and conditional/literal rules using the Toyota reference fixture. Duplicate-header identity, styled export layouts and durable execution snapshots remain later slices. Phase 108 release work and 94.1/97.8/97.10 browser/provider acceptance remain open; no full Toyota or production sign-off.
