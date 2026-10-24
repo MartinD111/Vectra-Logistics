@@ -59,6 +59,19 @@ test('unsupported transform is repaired once against the same contract and immut
   assert.equal(s.config.blocks.length, 0);
 });
 
+test('repair includes late report validation context from a large multi-page proposal', async () => {
+  const large = JSON.stringify({ version: 1, operations: [
+    { op: 'insert', index: 0, block: { id: 'intro', kind: 'text', html: 'x'.repeat(16000) } },
+    { op: 'insert', index: 1, block: { id: 'late-report-marker', kind: 'records', title: 'Invalid history', fields: [{ key: 'VIN', type: 'text' }] } },
+  ] });
+  const s = fixture([decision(), large, valid]);
+  await runProgramWorkflow(s.input);
+  const repair = JSON.parse(s.calls[2].prompt);
+  assert.match(repair.rejectedExcerpt, /late-report-marker/);
+  assert.match(repair.validationError, /array of column-name strings/);
+  assert.ok(s.calls[2].prompt.length <= 60000);
+});
+
 test('second invalid output fails without infinite retries or applying a partial batch', async () => {
   const s = fixture([decision(), invalid, invalid]);
   await assert.rejects(runProgramWorkflow(s.input), /lookup/);
@@ -125,7 +138,7 @@ test('planning repair requests stay bounded even for escaped long requirements',
   const result = await runProgramWorkflow(s.input);
   assert.equal(result.operations, null);
   for (const req of s.calls) {
-    assert.ok(req.prompt.length <= 20_000);
+    assert.ok(req.prompt.length <= 60_000);
     assert.ok(req.system!.length <= 20_000);
     assert.ok(req.maxTokens! <= 8_192);
   }
@@ -188,6 +201,6 @@ test('large existing configurations leave room for requirements and keep repair 
   s.input.files = 'REFERENCE_DATA '.repeat(400);
   const result = await runProgramWorkflow(s.input);
   assert.equal(result.operations?.length, 3);
-  for (const req of s.calls) assert.ok(req.prompt.length <= 20_000);
+  for (const req of s.calls) assert.ok(req.prompt.length <= 60_000);
   assert.ok(JSON.parse(s.calls[1].prompt).request.includes('Latest requirement'));
 });

@@ -84,7 +84,8 @@ export function validateGeneratedBlock(block: RecordValue): string | null {
   for (const [key, validate] of Object.entries(validators)) {
     if (block[key] !== undefined && !validate(block[key])) {
       const hint = key === 'fields' && kind === 'records' ? ' Expected an array of column-name strings, not form field objects. Execution history is built into the player; do not generate a records block for history.'
-        : key === 'fields' && kind === 'form' ? ' Fields need key/label strings and type text, number, date, select, checkbox or textarea. options must be string[]; required boolean; defaultValue string/number/boolean. Omit unused optional fields rather than returning null.' : '';
+        : key === 'fields' && kind === 'form' ? ' Fields need key/label strings and type text, number, date, select, checkbox or textarea. options must be string[]; required boolean; defaultValue string/number/boolean. Omit unused optional fields rather than returning null.'
+        : key === 'columns' && kind === 'table' ? ' Expected string[] of exact source column names, or [] for all columns. Column objects belong to workbook or columns blocks, not table.' : '';
       return `Invalid "${key}" on "${kind}" block.${hint}`;
     }
   }

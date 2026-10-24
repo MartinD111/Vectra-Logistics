@@ -10,6 +10,15 @@ const base: MiniProgramConfig = { ...emptyMiniProgram('Fixture'), blocks: [
 ] };
 const envelope = (operations: unknown[]) => JSON.stringify({ version: 1, operations });
 const update: PatchOperation = { op: 'update', targetId: 'table', changes: { emptyText: 'No results' } };
+
+test('one repair receives all independently invalid block schemas, while the base remains untouched', () => {
+  const before = JSON.stringify(base);
+  assert.throws(() => parseProposal(envelope([
+    { op: 'insert', index: 0, block: { id: 'records', kind: 'records', title: 'Records', fields: [{ key: 'VIN' }] } },
+    { op: 'insert', index: 1, block: { id: 'table', kind: 'table', columns: [{ key: 'VIN' }], emptyText: '' } },
+  ])), error => error instanceof Error && /Change 1:.*column-name strings/.test(error.message) && /Change 2:.*Column objects/.test(error.message));
+  assert.equal(JSON.stringify(base), before);
+});
 test('01 update preserves IDs, optional settings, unknown untouched fields and base immutability', () => {
   const config = { ...base, meta: { ...base.meta, future: 'kept' }, blocks: base.blocks.map(b => ({ ...b, futureSetting: { keep: true } })) } as MiniProgramConfig;
   const before = JSON.stringify(config), next = applyPatch(config, [update]);
@@ -75,7 +84,7 @@ test('17 request discloses config only; no runtime properties, model keys, or ex
 });
 test('18 prompt/config/raw/operation budgets and malformed/refused JSON refuse without truncation', () => {
   assert.throws(() => buildPatchRequest(base, 'change', 'x'.repeat(12001), null));
-  assert.throws(() => buildPatchRequest({ ...base, meta: { title: 'x'.repeat(12001) } }, 'change', 'x', null));
+  assert.throws(() => buildPatchRequest({ ...base, meta: { title: 'x'.repeat(48001) } }, 'change', 'x', null));
   for (const raw of ['', 'refused', '{', 'x'.repeat(64001), envelope(Array(31).fill(update)), envelope([])]) assert.throws(() => parseProposal(raw));
 });
 test('19 duplicate IDs, missing required inserted fields and destination bounds reject', () => {

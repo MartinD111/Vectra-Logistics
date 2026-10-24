@@ -7,7 +7,7 @@ import { z } from 'zod';
 // calls them directly.
 
 export const AiCompleteSchema = z.object({
-  prompt: z.string().trim().min(1, 'Prompt is required').max(20000),
+  prompt: z.string().trim().min(1, 'Prompt is required').max(60000),
   system: z.string().trim().max(20000).optional(),
   json: z.boolean().optional(),
   maxTokens: z.number().int().positive().max(8192).optional(),
