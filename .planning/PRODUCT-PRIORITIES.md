@@ -2,6 +2,8 @@
 
 **Odločitev uporabnika: 2026-10-19.** Ta dokument ima za aktualni produktni obseg prednost pred starejšimi milestone cilji in referenčnimi specifikacijami. Root ROADMAP/STATE ostajata koordinatorja. Sprememba prioritete ni dokaz dokončanosti kode ali sprejemnega testa.
 
+**Dopolnitev uporabnika 2026-10-24 — Mini programi:** program in konfiguracijo blokov ustvarja/spreminja samo AI; uporabnik označi blok in opiše popravek. Ročnega `/` dodajanja in urejanja blokov v Mini Program graditelju ni več. Pregled/sprejem, preizkus, Undo/Redo in shranitev ostanejo eksplicitni. Priloženi Toyota standalone HTML je funkcionalna referenca za splošne zmožnosti povezovanja vhodov, izračunov, prikaza, izvozov in zgodovine; ne poseben hardcoded program. Ročno urejanje projektnih strani ostaja v njihovem obsegu. Podrobnosti in vrstni red: [Toyota reference](quick/261024-fh9-make-mini-program-authoring-ai-only-with/261024-fh9-TOYOTA-REFERENCE.md).
+
 ## Vrstni red
 
 | Prioriteta | Obseg | Faze / obstoječa osnova |
