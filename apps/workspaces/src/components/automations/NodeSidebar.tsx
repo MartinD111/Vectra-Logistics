@@ -1,10 +1,15 @@
 'use client';
 
-import { Bell, Plus, Search, Truck, X, Zap } from 'lucide-react';
+import { Bell, Blocks, Plus, Search, Truck, X, Zap } from 'lucide-react';
 import { WorkflowNode } from './WorkflowBuilder';
 import { useState } from 'react';
 
 const AVAILABLE_NODES: Omit<WorkflowNode, 'id'>[] = [
+  {
+    type: 'action', kind: 'action.program.run', title: 'Zaženi mini program',
+    description: 'Ročni izračun iz shranjenih vhodov z zgodovino rezultatov.', icon: Blocks,
+    iconColor: 'text-primary-500', iconBg: 'bg-primary-50 dark:bg-primary-900/30', config: {},
+  },
   {
     type: 'trigger',
     kind: 'trigger.manual',

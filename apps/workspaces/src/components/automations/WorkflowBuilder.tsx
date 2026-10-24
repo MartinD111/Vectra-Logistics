@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react';
 import NodeSidebar from '@/components/automations/NodeSidebar';
 import { Workflow, WorkflowGraphV1 } from '@/lib/api/workflows.api';
+import { projectsApi } from '@/lib/api/projects.api';
 import {
   ArrowDown,
   Bell,
+  Blocks,
   LucideIcon,
   MoreHorizontal,
   Plus,
@@ -16,7 +18,7 @@ import {
 } from 'lucide-react';
 
 export type NodeType = 'trigger' | 'action';
-export type WorkflowNodeKind = 'trigger.manual' | 'trigger.dispatch' | 'action.notification.create';
+export type WorkflowNodeKind = 'trigger.manual' | 'trigger.dispatch' | 'action.notification.create' | 'action.program.run';
 
 export interface WorkflowNode {
   id: string;
@@ -28,6 +30,7 @@ export interface WorkflowNode {
   iconColor: string;
   iconBg: string;
   config: {
+    program_id?: string;
     title?: string;
     body?: string;
     target?: 'self';
@@ -69,7 +72,7 @@ export function nodesFromWorkflow(workflow: Workflow | null): WorkflowNode[] {
   if (!workflow) return defaultNodes;
   const dispatchTrigger = workflow.graph.nodes.find((n) => n.kind === 'trigger.dispatch');
   const manualTrigger = workflow.graph.nodes.find((n) => n.kind === 'trigger.manual');
-  const action = workflow.graph.nodes.find((n) => n.kind === 'action.notification.create');
+  const action = workflow.graph.nodes.find((n) => n.kind === 'action.notification.create' || n.kind === 'action.program.run');
 
   const triggerNode: WorkflowNode = dispatchTrigger
     ? {
@@ -95,7 +98,11 @@ export function nodesFromWorkflow(workflow: Workflow | null): WorkflowNode[] {
         config: {},
       };
 
-  const actionNode: WorkflowNode = {
+  const actionNode: WorkflowNode = action?.kind === 'action.program.run' ? {
+    id: action.id, type: 'action', kind: 'action.program.run', title: 'Zaženi mini program',
+    description: 'Izbrani vhodni posnetek → izračun → shranjen rezultat.', icon: Blocks,
+    iconColor: 'text-primary-500', iconBg: 'bg-primary-50 dark:bg-primary-900/30', config: action.config,
+  } : {
     id: action?.id || 'notify-1',
     type: 'action',
     kind: 'action.notification.create',
@@ -104,7 +111,7 @@ export function nodesFromWorkflow(workflow: Workflow | null): WorkflowNode[] {
     icon: Bell,
     iconColor: 'text-blue-500',
     iconBg: 'bg-blue-100 dark:bg-blue-900/30',
-    config: action ? action.config : { title: 'Workflow ran', body: 'Manual workflow completed.', target: 'self' },
+    config: action?.kind === 'action.notification.create' ? action.config : { title: 'Workflow ran', body: 'Manual workflow completed.', target: 'self' },
   };
 
   return [triggerNode, actionNode];
@@ -113,6 +120,15 @@ export function nodesFromWorkflow(workflow: Workflow | null): WorkflowNode[] {
 export function builderGraphFromState(nodes: WorkflowNode[]): WorkflowGraphV1 {
   const dispatchTrigger = nodes.find((node) => node.kind === 'trigger.dispatch');
   const manualTrigger = nodes.find((node) => node.kind === 'trigger.manual');
+  const program = nodes.find(node => node.kind === 'action.program.run');
+  if (program) {
+    if (dispatchTrigger || !manualTrigger) throw new Error('Mini program potrebuje ročni sprožilec.');
+    if (!program.config.program_id) throw new Error('Izberi mini program.');
+    return { version: 1, nodes: [
+      { id: manualTrigger.id, kind: 'trigger.manual', config: {} },
+      { id: program.id, kind: 'action.program.run', config: { program_id: program.config.program_id } },
+    ], edges: [{ from: manualTrigger.id, to: program.id }] };
+  }
   const action = nodes.find((node) => node.kind === 'action.notification.create') ?? defaultNodes[1];
 
   if (dispatchTrigger) {
@@ -168,6 +184,16 @@ interface Props {
 export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Props) {
   const [selectedNode, setSelectedNode] = useState<string | null>('notify-1');
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [programs, setPrograms] = useState<{ id: string; name: string }[]>([]);
+  const [programError, setProgramError] = useState('');
+  const [programReload, setProgramReload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setProgramError('');
+    void projectsApi.navigationSummary().then(value => { if (live) setPrograms(value.programs); })
+      .catch(error => { if (live) setProgramError(error instanceof Error ? error.message : 'Programov ni mogoče naložiti.'); });
+    return () => { live = false; };
+  }, [programReload]);
 
   useEffect(() => {
     onNodesChange(nodesFromWorkflow(workflow));
@@ -231,7 +257,7 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
                 type: 'action',
                 kind: node.kind as WorkflowNodeKind,
               };
-              onNodesChange([...nodes, newNode]);
+              onNodesChange([...nodes.filter(item => item.type !== 'action'), newNode]);
               setSelectedNode(newNode.id);
             }
           }
@@ -333,6 +359,21 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
               className="mt-1 w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg py-2 px-3 text-sm focus:ring-2 focus:ring-primary-500 dark:text-white"
             />
           </label>
+        </div>
+      )}
+
+      {selected?.kind === 'action.program.run' && (
+        <div className="w-full max-w-xs shrink-0 bg-white dark:bg-dark-card border-l border-gray-200 dark:border-dark-border p-5 space-y-4 overflow-y-auto">
+          <h2 className="font-bold">Mini program</h2>
+          <label className="block text-sm">Izbrani program
+            <select value={selected.config.program_id ?? ''} onChange={event => onNodesChange(nodes.map(node => node.id === selected.id ? { ...node, config: { program_id: event.target.value } } : node))}
+              className="mt-2 w-full rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-dark-bg p-2">
+              <option value="">Izberi mini program</option>
+              {programs.map(program => <option key={program.id} value={program.id}>{program.name}</option>)}
+            </select>
+          </label>
+          {programError && <div role="alert" className="text-sm text-red-500">{programError} <button type="button" onClick={() => setProgramReload(value => value + 1)} className="underline">Ponovi nalaganje</button></div>}
+          <p className="text-sm text-gray-500">Ob zagonu izbereš svoj shranjeni vhodni posnetek. Uporabita se njegova različica programa in podatki. Izračun teče v odprtem brskalniku.</p>
         </div>
       )}
 

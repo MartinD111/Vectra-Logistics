@@ -1,0 +1,142 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { apiFetch } from '@/lib/api/client';
+import { workflowsApi, type Workflow, type WorkflowRun, type ProgramExecutionDetail } from '@/lib/api/workflows.api';
+import { evaluateProgramExecution } from '@/lib/automations/programExecution';
+import type { ExecutionSnapshot, SnapshotMeta } from '@/lib/miniProgram/snapshots';
+
+export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Workflow; onChanged: () => Promise<void>; onClose: () => void }) {
+  const params = useParams<{ slug: string }>();
+  const action = workflow.graph.nodes.find(node => node.kind === 'action.program.run');
+  const program = action?.kind === 'action.program.run' ? action.config.program_id : '';
+  const [snapshots, setSnapshots] = useState<SnapshotMeta[]>([]), [source, setSource] = useState('');
+  const [history, setHistory] = useState<WorkflowRun[]>([]), [current, setCurrent] = useState<ProgramExecutionDetail | null>(null);
+  const [result, setResult] = useState<ExecutionSnapshot | null>(null), [error, setError] = useState('');
+  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [reload, setReload] = useState(0);
+  const active = useRef(true), operation = useRef<AbortController | null>(null), locked = useRef(false);
+  const pending = useRef<{ source: string; key: string } | null>(null);
+  const base = `/api/v1/projects/programs/${encodeURIComponent(program)}/snapshots`;
+
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; operation.current?.abort(); };
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true); setError('');
+    void Promise.all([
+      apiFetch<{ snapshots: SnapshotMeta[] }>(base, undefined, undefined, { signal: controller.signal }),
+      workflowsApi.history(workflow.id),
+    ]).then(([data, runs]) => {
+      if (!controller.signal.aborted) { setSnapshots(data.snapshots); setHistory(runs.filter(run => run.trigger_type === 'program')); }
+    }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Nalaganje ni uspelo.'); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [base, workflow.id, reload]);
+
+  async function showResult(detail: ProgramExecutionDetail, signal: AbortSignal) {
+    if (!detail.execution.result_snapshot_id) return;
+    const value = await apiFetch<{ snapshot: ExecutionSnapshot }>(`${base}/${detail.execution.result_snapshot_id}`, undefined, undefined, { signal });
+    if (active.current && !signal.aborted) setResult(value.snapshot);
+  }
+  async function openRun(runId: string) {
+    if (locked.current) return;
+    locked.current = true; setBusy(true); setError(''); setResult(null);
+    const controller = new AbortController(); operation.current = controller;
+    try {
+      const detail = await workflowsApi.programExecution(workflow.id, runId, controller.signal);
+      if (!active.current || controller.signal.aborted) return;
+      setCurrent(detail); setSource(detail.execution.input_snapshot_id);
+      await showResult(detail, controller.signal);
+    } catch (reason) { if (active.current && !controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Izvedbe ni mogoče odpreti.'); }
+    finally { locked.current = false; if (active.current) setBusy(false); }
+  }
+  async function run(resume?: ProgramExecutionDetail) {
+    if (locked.current || (!resume && !source)) return;
+    locked.current = true; setBusy(true); setError(''); setResult(null);
+    const controller = new AbortController(); operation.current = controller;
+    try {
+      if (!pending.current || pending.current.source !== source) pending.current = { source, key: crypto.randomUUID() };
+      const detail = resume
+        ? await workflowsApi.programExecution(workflow.id, resume.run.id, controller.signal)
+        : await workflowsApi.startProgram(workflow.id, source, pending.current.key, controller.signal);
+      if (!active.current || controller.signal.aborted) return;
+      setCurrent(detail);
+      if (detail.run.status !== 'running') { await showResult(detail, controller.signal); return; }
+      let completion: Parameters<typeof workflowsApi.completeProgram>[2];
+      try { completion = { results: await evaluateProgramExecution(detail, controller.signal) }; }
+      catch (reason) {
+        if (controller.signal.aborted || !active.current) return;
+        completion = { error: (reason instanceof Error ? reason.message : 'Izračun ni uspel.').slice(0, 1000) };
+      }
+      if (!active.current || controller.signal.aborted) return;
+      const completed = await workflowsApi.completeProgram(workflow.id, detail.run.id, completion, controller.signal);
+      if (!active.current || controller.signal.aborted) return;
+      setCurrent(completed); pending.current = null;
+      await showResult(completed, controller.signal);
+      const runs = await workflowsApi.history(workflow.id);
+      if (!active.current || controller.signal.aborted) return;
+      setHistory(runs.filter(item => item.trigger_type === 'program'));
+      await onChanged();
+    } catch (reason) {
+      if (active.current && !controller.signal.aborted) {
+        setError(`${reason instanceof Error ? reason.message : 'Zagon ni uspel.'} Izvedbo lahko varno nadaljuješ ali ponovno odpreš iz zgodovine.`);
+        // Start may have committed before its HTTP response was lost.
+        void workflowsApi.history(workflow.id).then(runs => { if (active.current && !controller.signal.aborted) setHistory(runs.filter(item => item.trigger_type === 'program')); }).catch(() => {});
+      }
+    } finally { locked.current = false; if (active.current) setBusy(false); }
+  }
+  const output = result?.results.outputOf ?? {};
+  const datasets = Object.entries(output);
+  const rows = datasets.length ? datasets[datasets.length - 1][1] : [];
+  const button = 'rounded-lg border border-gray-300 dark:border-slate-700 px-3 py-2 text-sm font-semibold disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500';
+  return (
+    <section aria-label="Zagon mini programa" className="mb-6 min-w-0 border border-gray-200 dark:border-dark-border bg-white dark:bg-dark-card p-4 sm:p-6 space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div><h2 className="text-lg font-bold break-words">{workflow.name}</h2><p className="mt-1 text-sm text-gray-500">Izračun teče v odprtem brskalniku. Vhodni posnetek določa podatke in različico programa.</p></div>
+        <button type="button" className={button} onClick={onClose} disabled={busy}>Zapri</button>
+      </div>
+      <Link className="inline-block text-sm underline text-primary-600 dark:text-primary-400" href={`/w/${params?.slug}/programs/${program}/run`}>Odpri mini program za pripravo vhodov ali obnovitev rezultata</Link>
+      {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400 break-words">{error}</p>}
+      {loading ? <p role="status">Nalagam vhode in zgodovino …</p> : <>
+        {!snapshots.length && <p className="text-sm">Še nimaš vhodnih posnetkov. V mini programu naloži podatke in shrani osnutek izvedbe.</p>}
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-0 flex-1 basis-64 text-sm">Vhodni posnetek
+            <select className="mt-1 w-full min-w-0 rounded-lg border border-gray-300 dark:border-slate-700 p-2 bg-white dark:bg-dark-bg" value={source} disabled={busy}
+              onChange={event => { setSource(event.target.value); setCurrent(null); setResult(null); pending.current = null; }}>
+              <option value="">Izberi shranjene vhode</option>
+              {snapshots.map(snapshot => <option key={snapshot.id} value={snapshot.id}>{snapshot.label} · {snapshot.status} · {new Date(snapshot.created_at).toLocaleString('sl-SI')}</option>)}
+            </select>
+          </label>
+          <button type="button" className={`${button} bg-primary-600 text-white`} disabled={busy || !source || workflow.status !== 'active'} onClick={() => void run()}>Zaženi</button>
+          <button type="button" className={button} disabled={busy} onClick={() => setReload(value => value + 1)}>Osveži</button>
+        </div>
+        {workflow.status !== 'active' && <p className="text-sm">Avtomatizacija je ustavljena. Novi zagoni so onemogočeni.</p>}
+      </>}
+      {busy && <p role="status" className="text-sm">Izvajam zahtevo …</p>}
+      {current && <div className="space-y-2 text-sm">
+        <p role="status">Stanje: <strong>{({ running: 'V teku', succeeded: 'Uspešno', failed: 'Napaka', queued: 'V čakalni vrsti' })[current.run.status]}</strong></p>
+        {current.run.error_text && <p role="alert" className="text-red-600 break-words">{current.run.error_text}</p>}
+        {current.run.status === 'running' && <button type="button" className={button} disabled={busy} onClick={() => void run(current)}>Nadaljuj izvedbo</button>}
+        {current.run.status === 'failed' && <button type="button" className={button} disabled={busy || workflow.status !== 'active'} onClick={() => { pending.current = null; void run(); }}>Ponovi zagon</button>}
+      </div>}
+      {result && <div className="space-y-2">
+        <h3 className="font-semibold">Rezultat je shranjen</h3>
+        <p className="text-sm">{datasets.length} podatkovnih izhodov; zadnji izhod: {rows.length} vrstic. Celotno izvedbo obnoviš v zgodovini mini programa.</p>
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-50 dark:bg-dark-bg p-3 text-xs">{JSON.stringify(rows.slice(0, 10), null, 2)}</pre>
+      </div>}
+      <div className="border-t border-gray-200 dark:border-dark-border pt-4">
+        <h3 className="font-semibold mb-2">Zgodovina izvedb</h3>
+        {!history.length && <p className="text-sm text-gray-500">Še ni izvedb.</p>}
+        <ul className="space-y-2">{history.map(item => <li key={item.id}>
+          <button type="button" disabled={busy} onClick={() => void openRun(item.id)} className={`${button} w-full text-left break-words`}>
+            {new Date(item.created_at).toLocaleString('sl-SI')} · {({ running: 'V teku — odpri za nadaljevanje', succeeded: 'Uspešno', failed: 'Napaka', queued: 'V čakalni vrsti' })[item.status]}
+          </button>
+        </li>)}</ul>
+      </div>
+    </section>
+  );
+}

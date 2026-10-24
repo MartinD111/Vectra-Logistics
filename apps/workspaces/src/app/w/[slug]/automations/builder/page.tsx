@@ -6,8 +6,14 @@ import WorkflowBuilder, { builderGraphFromState, WorkflowNode } from '@/componen
 import Link from 'next/link';
 import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Play, Save } from 'lucide-react';
 import { Workflow, workflowsApi } from '@/lib/api/workflows.api';
+import { useAuth } from '@/context/AuthContext';
 
 export default function WorkflowBuilderPage() {
+  const { user } = useAuth();
+  return <ScopedWorkflowBuilderPage key={`${user?.company_id}:${user?.id}`} />;
+}
+
+function ScopedWorkflowBuilderPage() {
   const params = useSearchParams();
   const workflowId = params.get('id');
   const [workflow, setWorkflow] = useState<Workflow | null>(null);
@@ -98,7 +104,6 @@ export default function WorkflowBuilderPage() {
         </div>
         <div className="flex items-center gap-3">
           {message && <span className="hidden md:flex items-center gap-1 text-xs font-bold text-green-600"><CheckCircle2 className="w-4 h-4" /> {message}</span>}
-          {error && <span className="hidden lg:flex items-center gap-1 text-xs font-bold text-red-600"><AlertCircle className="w-4 h-4" /> {error}</span>}
           <button
             onClick={() => void saveDraft()}
             disabled={saving || loading}
@@ -115,6 +120,8 @@ export default function WorkflowBuilderPage() {
           </button>
         </div>
       </div>
+
+      {error && <p role="alert" className="px-4 py-3 text-sm text-red-600 break-words">{error}</p>}
 
       {loading ? (
         <div className="flex-1 grid place-items-center text-gray-500 font-semibold">

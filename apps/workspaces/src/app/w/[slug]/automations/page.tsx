@@ -14,6 +14,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { Workflow, WorkflowRunDetail, workflowsApi } from '@/lib/api/workflows.api';
+import { ProgramRunPanel } from '@/components/automations/ProgramRunPanel';
+import { useAuth } from '@/context/AuthContext';
 
 function formatDate(value?: string | null): string {
   if (!value) return 'Never';
@@ -24,12 +26,19 @@ function makeRunKey(workflowId: string): string {
   return `manual-${workflowId}-${Date.now()}`;
 }
 
-export default function AutomationsDashboard() {
+export default function AutomationsPage() {
+  const { user } = useAuth();
+  return <AutomationsDashboard key={`${user?.company_id}:${user?.id}`} />;
+}
+
+function AutomationsDashboard() {
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [latestRun, setLatestRun] = useState<WorkflowRunDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [runningId, setRunningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [programWorkflowId, setProgramWorkflowId] = useState<string | null>(null);
+  const programWorkflow = workflows.find(item => item.id === programWorkflowId);
 
   const activeCount = useMemo(() => workflows.filter((workflow) => workflow.status === 'active').length, [workflows]);
   const successfulCount = useMemo(
@@ -54,6 +63,7 @@ export default function AutomationsDashboard() {
   }, []);
 
   async function runNow(workflow: Workflow) {
+    if (workflow.graph.nodes.some(node => node.kind === 'action.program.run')) { setProgramWorkflowId(workflow.id); return; }
     setRunningId(workflow.id);
     setError(null);
     try {
@@ -65,6 +75,15 @@ export default function AutomationsDashboard() {
     } finally {
       setRunningId(null);
     }
+  }
+
+  async function toggleWorkflow(workflow: Workflow) {
+    setRunningId(workflow.id); setError(null);
+    try {
+      const saved = workflow.status === 'active' ? await workflowsApi.pause(workflow.id) : await workflowsApi.publish(workflow.id);
+      setWorkflows(current => current.map(item => item.id === saved.id ? saved : item));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Sprememba stanja ni uspela.'); }
+    finally { setRunningId(null); }
   }
 
   return (
@@ -106,6 +125,8 @@ export default function AutomationsDashboard() {
             <AlertCircle className="w-5 h-5" /> {error}
           </div>
         )}
+
+        {programWorkflow && <ProgramRunPanel key={programWorkflow.id} workflow={programWorkflow} onChanged={loadWorkflows} onClose={() => setProgramWorkflowId(null)} />}
 
         {latestRun && (
           <div className="mb-6 bg-white dark:bg-dark-card border border-gray-100 dark:border-dark-border shadow-sm p-5">
@@ -168,7 +189,7 @@ export default function AutomationsDashboard() {
                           </div>
                         </div>
                       </td>
-                      <td className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Manual</td>
+                      <td className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">{workflow.graph.nodes.some(node => node.kind === 'trigger.dispatch') ? 'Dispatch' : 'Ročni'}{workflow.graph.nodes.some(node => node.kind === 'action.program.run') ? ' · Mini program' : ''}</td>
                       <td className="p-4">
                         <div className="flex items-center gap-1.5 text-sm font-medium text-gray-500">
                           {workflow.last_run_status === 'succeeded' ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Clock className="w-4 h-4" />}
@@ -179,12 +200,13 @@ export default function AutomationsDashboard() {
                       <td className="p-4">
                         <button
                           onClick={() => void runNow(workflow)}
-                          disabled={workflow.status !== 'active' || runningId === workflow.id}
+                          disabled={runningId === workflow.id || (workflow.status !== 'active' && !workflow.graph.nodes.some(node => node.kind === 'action.program.run'))}
                           className="text-xs font-bold text-gray-600 dark:text-gray-300 bg-white dark:bg-dark-bg border border-gray-200 dark:border-slate-700 hover:bg-gray-50 hover:text-gray-900 dark:hover:bg-slate-800 dark:hover:text-white transition px-3 py-1.5 rounded-lg flex items-center gap-1 whitespace-nowrap shadow-sm disabled:opacity-50"
                         >
                           {runningId === workflow.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
-                          Run Now
+                          {workflow.graph.nodes.some(node => node.kind === 'action.program.run') ? 'Zagon / zgodovina' : 'Run Now'}
                         </button>
+                        <button type="button" onClick={() => void toggleWorkflow(workflow)} disabled={runningId !== null} className="mt-2 text-xs font-semibold underline disabled:opacity-50">{workflow.status === 'active' ? 'Začasno ustavi' : 'Vklopi'}</button>
                       </td>
                     </tr>
                   ))}

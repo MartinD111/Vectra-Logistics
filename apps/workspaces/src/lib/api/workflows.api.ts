@@ -1,4 +1,6 @@
 import { apiFetch } from './client';
+import type { MiniProgramConfig } from '../miniProgram/blocks';
+import type { RuntimeState } from '../miniProgram/evaluate';
 
 export type WorkflowStatus = 'draft' | 'active' | 'paused';
 export type WorkflowRunStatus = 'queued' | 'running' | 'succeeded' | 'failed';
@@ -21,6 +23,7 @@ export interface WorkflowGraphV1 {
         };
       }
     | { id: string; kind: 'action.notification.create'; config: { title: string; body?: string; target: 'self' } }
+    | { id: string; kind: 'action.program.run'; config: { program_id: string } }
   >;
   edges: Array<{ from: string; to: string }>;
 }
@@ -78,6 +81,14 @@ export interface WorkflowRunDetail {
   steps: WorkflowRunStep[];
 }
 
+export interface ProgramExecutionDetail {
+  run: WorkflowRun;
+  execution: {
+    run_id: string; program_id: string; input_snapshot_id: string; result_snapshot_id: string | null;
+    definition: MiniProgramConfig; state: RuntimeState;
+  };
+}
+
 const BASE = '/api/v1/workflows';
 
 export const workflowsApi = {
@@ -89,6 +100,14 @@ export const workflowsApi = {
     apiFetch<{ workflow: Workflow }>(`${BASE}/${id}`, 'PUT', data).then((r) => r.workflow),
   publish: (id: string) =>
     apiFetch<{ workflow: Workflow }>(`${BASE}/${id}/publish`, 'POST').then((r) => r.workflow),
+  pause: (id: string) => apiFetch<{ workflow: Workflow }>(`${BASE}/${id}/pause`, 'POST').then(r => r.workflow),
+  history: (id: string) => apiFetch<{ runs: WorkflowRun[] }>(`${BASE}/${id}/runs`).then(r => r.runs),
+  startProgram: (id: string, snapshot: string, key: string, signal?: AbortSignal) =>
+    apiFetch<ProgramExecutionDetail>(`${BASE}/${id}/program-runs`, 'POST', { input_snapshot_id: snapshot, idempotency_key: key }, { signal }),
+  programExecution: (id: string, run: string, signal?: AbortSignal) =>
+    apiFetch<ProgramExecutionDetail>(`${BASE}/${id}/runs/${run}/program`, undefined, undefined, { signal }),
+  completeProgram: (id: string, run: string, body: { error: string } | { results: { outputOf: RuntimeState['inputs']; vars: RuntimeState['vars'] } }, signal?: AbortSignal) =>
+    apiFetch<ProgramExecutionDetail>(`${BASE}/${id}/runs/${run}/program/complete`, 'POST', body, { signal }),
   manualRun: (id: string, idempotencyKey: string) =>
     apiFetch<WorkflowRunDetail>(`${BASE}/${id}/manual-runs`, 'POST', { idempotency_key: idempotencyKey }),
   runDetail: (workflowId: string, runId: string) =>
