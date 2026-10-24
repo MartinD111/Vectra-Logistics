@@ -12,7 +12,7 @@ export function ExecutionHistory({ programId, config, onRestore }: { programId: 
   const [candidate, setCandidate] = useState<ExecutionSnapshot | null>(null);
   const request = useRef(0), retry = useRef<{ payload: string; key: string } | null>(null);
   const scope = useRef(programId); scope.current = programId;
-  const base = `/projects/programs/${encodeURIComponent(programId)}/snapshots`;
+  const base = `/api/v1/projects/programs/${encodeURIComponent(programId)}/snapshots`;
   const getList = async () => (await apiFetch<{ snapshots: SnapshotMeta[] }>(base)).snapshots;
   useEffect(() => {
     let live = true; setList([]); setCandidate(null); setError(''); request.current++; retry.current = null;

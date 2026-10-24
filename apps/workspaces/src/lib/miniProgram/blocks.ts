@@ -454,7 +454,7 @@ export function blockDef(kind: BlockKind): BlockDef | undefined {
 }
 
 /** Kinds whose block interface carries an optional `dataSource` override. */
-const DATA_SOURCE_KINDS: BlockKind[] = ['table', 'export', 'copy', 'tsv-output', 'columns', 'transform', 'lookup', 'data-process', 'code', 'document', 'plugin'];
+const DATA_SOURCE_KINDS: BlockKind[] = ['table', 'export', 'copy', 'tsv-output', 'columns', 'transform', 'lookup', 'data-process', 'text-report', 'code', 'document', 'plugin'];
 
 /** Read a block's `dataSource` override, if its kind supports one. Type-erased on purpose — only some union members declare the field. */
 export function getDataSource(b: Block): DataSourceRef | undefined {

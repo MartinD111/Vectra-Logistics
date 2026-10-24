@@ -70,7 +70,7 @@ export function FileInputView({ block }: { block: FileInputBlock }) {
         </div>
         <p className="font-bold text-gray-900 dark:text-white">{block.label}</p>
         <p className="text-xs text-gray-500">
-          {rows ? `${rows.length} rows from ${count} file${count === 1 ? '' : 's'}` : block.accept.map((a) => a.toUpperCase()).join(' · ')}
+          {rows ? count ? `${rows.length} rows from ${count} file${count === 1 ? '' : 's'}` : `${rows.length} restored rows` : block.accept.map((a) => a.toUpperCase()).join(' · ')}
         </p>
       </label>
       {inputError && <p role="alert">{inputError}</p>}

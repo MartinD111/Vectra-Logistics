@@ -96,8 +96,12 @@ test('AI-only preview keeps working blocks selectable without manual creation or
     assert.deepEqual(config, originalConfig);
     key('Escape'); assert.equal(selectedId, null);
     tree = render();
-    tree.find(node => node.props['aria-label'] === 'Paste data block 1')!.props.onPointerDown();
-    assert.equal(selectedId, 'paste', 'runtime input interaction still selects its containing block');
+    const inputRegion = tree.find(node => node.props['aria-label'] === 'Paste data block 1')!;
+    inputRegion.props.onPointerDown({ target: { closest: () => ({ tagName: 'LABEL' }) } });
+    inputRegion.props.onFocusCapture({ target: { closest: () => ({ tagName: 'INPUT' }) } });
+    assert.equal(selectedId, null, 'native controls must not shift during activation');
+    inputRegion.props.onPointerDown({ target: { closest: () => null } });
+    assert.equal(selectedId, 'paste', 'noninteractive block content still selects its containing block');
     assert.equal(render().filter(node => node.type === View).length, 3);
   } finally { loader._load = original; harness.restore(); }
 });

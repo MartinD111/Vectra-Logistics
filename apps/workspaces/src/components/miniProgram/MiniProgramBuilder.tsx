@@ -34,6 +34,12 @@ export default function MiniProgramBuilder({ config, headerSlot, selectedId = nu
   }, [config.blocks, selectedId, onSelectionChange]);
 
   const select = (id: string) => { if (selectedId !== id) onSelectionChange?.(id); };
+  const selectContent = (id: string, target: EventTarget | null) => {
+    // Adding selection actions during pointer-down can move the label/control
+    // before pointer-up, swallowing file choosers and other native activation.
+    if ((target as HTMLElement | null)?.closest?.('input,textarea,select,button,label,a')) return;
+    select(id);
+  };
 
   return <RuntimeProvider config={config} debounceMs={200}>
     <PluginTransformRunner blocks={config.blocks} />
@@ -54,7 +60,7 @@ export default function MiniProgramBuilder({ config, headerSlot, selectedId = nu
       const meta = blockMeta(block), title = meta?.title ?? t('programs.builder.unavailableBlock', { kind: block.kind });
       const selected = selectedId === block.id;
       return <section key={block.id} aria-label={t('programs.builder.blockLabel', { name: title, index: index + 1 })}
-        onPointerDown={() => select(block.id)} onFocusCapture={() => select(block.id)}
+        onPointerDown={event => selectContent(block.id, event.target)} onFocusCapture={event => selectContent(block.id, event.target)}
         className={`workspace-program-block min-w-0 border-l-2 py-4 pl-4 ${selected ? 'border-vx-accent' : 'border-transparent'}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="min-w-0 text-xl font-semibold">

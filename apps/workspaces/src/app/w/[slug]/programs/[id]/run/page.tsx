@@ -11,8 +11,9 @@ import { isMiniProgramConfig, type MiniProgramConfig } from '@/lib/miniProgram/b
 import MiniProgramPlayer from '@/components/miniProgram/MiniProgramPlayer';
 
 export default function RunProgramPage() {
-  const params = useParams<{ id: string }>();
+  const params = useParams<{ id: string; slug: string }>();
   const id = params?.id as string;
+  const editHref = `/w/${params?.slug}/programs/${id}`;
   const { data: program, isLoading } = useProgram(id);
 
   if (isLoading) {
@@ -21,7 +22,7 @@ export default function RunProgramPage() {
   if (!program || !isMiniProgramConfig(program.config)) {
     return (
       <div className="max-w-3xl mx-auto px-6 py-16 text-gray-500">
-        This program can’t be run here. <Link href={`/programs/${id}`} className="text-primary-600 underline">Open the builder</Link>.
+        This program can’t be run here. <Link href={editHref} className="text-primary-600 underline">Open the builder</Link>.
       </div>
     );
   }
@@ -30,11 +31,11 @@ export default function RunProgramPage() {
   return (
     <div className="min-h-screen bg-gray-50/50 dark:bg-dark-bg">
       <div className="max-w-4xl mx-auto px-4 pt-4 flex justify-end">
-        <Link href={`/programs/${id}`} className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+        <Link href={editHref} className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
           <Pencil className="w-3.5 h-3.5" /> Edit
         </Link>
       </div>
-      <MiniProgramPlayer programId={id} config={config} editHref={`/programs/${id}`} />
+      <MiniProgramPlayer programId={id} config={config} editHref={editHref} />
     </div>
   );
 }
