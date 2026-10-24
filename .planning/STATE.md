@@ -78,6 +78,7 @@ Plan: 108-01 through 108-03 implemented and locally verified; wider release chec
 
 | # | Description | Date | Directory |
 |---|---|---|---|
+| 261024-lmm | Live browser acceptance: Vectra AI created, saved and ran the two-input Mini Program from a prompt | 2026-10-24 | [261024-lmm-verify-vectra-ai-prompt-created-mini-pro](./quick/261024-lmm-verify-vectra-ai-prompt-created-mini-pro/) |
 | 261024-k1h | Generic two-input key lookup for AI Mini Programs; 117 focused tests and build pass | 2026-10-24 | [261024-k1h-add-generic-two-input-key-lookup-to-ai-m](./quick/261024-k1h-add-generic-two-input-key-lookup-to-ai-m/) |
 | 261019-ket | Premium project-page AI presentation and accessible motion | 2026-10-19 | [261019-ket-polish-project-page-and-vectra-ai-panel-](./quick/261019-ket-polish-project-page-and-vectra-ai-panel-/) |
 | 261019-anf | Restyle Marketplace Freight Board to match the Vx interface | 2026-10-19 | [261019-anf-restyle-marketplace-freight-board-to-mat](./quick/261019-anf-restyle-marketplace-freight-board-to-mat/) |
@@ -147,3 +148,9 @@ Actual browser: scoped synthetic page entry, real Gemini failure with prompt pre
 Quick 261024-k1h implements generic two-input key lookup through the AI catalogue, proposal validation and runtime. Left order and damage fields survive actual XLSX roundtrip; duplicate reference keys and missing inputs stop execution; unmatched rows have explicit statuses. 117 focused tests and 11 staged-snapshot tests pass. Workspaces production build and scoped lint pass. Source commit: d116346.
 
 Next: plan bounded declarative group/count/sum and conditional/literal rules using the Toyota reference fixture. Duplicate-header identity, styled export layouts and durable execution snapshots remain later slices. Phase 108 release work and 94.1/97.8/97.10 browser/provider acceptance remain open; no full Toyota or production sign-off.
+
+## Live prompt-created Mini Program acceptance — 2026-10-24
+
+Quick 261024-lmm: the user signed in normally, and real Vectra AI generated five blocks from a Slovenian prompt in separate synthetic program 03754dc7-f679-45aa-964c-d843071d1e3b. Inspected/accepted the proposal through the UI, verified A/C/B plus unmatched rows and both damage fields, observed XLSX download, duplicate-key error/export blocking, Save draft/reload and correct saved-player execution. No manual program configuration or product-source changes.
+
+The running Docker frontend initially served an old no-lookup capability catalogue. Restarted only Workspaces and repeated the prompt against current code. Definition persists; input rows and AI conversation clear on reload. Vectra AI correctly disclosed remaining aggregate/LF/T1/styled-workbook/run-history limitations. This is bounded real-provider/browser evidence, not full Toyota acceptance or closure of 94.1/97.8/97.10/108. Next development target stays generic aggregate/conditional rules followed by prompt-based acceptance.
