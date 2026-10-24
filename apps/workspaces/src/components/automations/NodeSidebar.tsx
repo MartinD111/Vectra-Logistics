@@ -58,7 +58,7 @@ export default function NodeSidebar({ isOpen, onSelectNode, onClose }: Props) {
   const actions = filteredNodes.filter((node) => node.type === 'action');
 
   return (
-    <div className="w-80 bg-white dark:bg-dark-card border-r border-gray-200 dark:border-dark-border flex flex-col h-full animate-fade-in z-20 shadow-xl lg:shadow-none">
+    <div className="w-full lg:w-80 shrink-0 bg-white dark:bg-dark-card border-r border-gray-200 dark:border-dark-border flex flex-col h-auto lg:h-full animate-fade-in z-20 shadow-xl lg:shadow-none">
       <div className="p-4 border-b border-gray-100 dark:border-dark-border flex items-center justify-between">
         <h2 className="font-black text-gray-900 dark:text-white">Tool Palette</h2>
         <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition">
@@ -79,7 +79,7 @@ export default function NodeSidebar({ isOpen, onSelectNode, onClose }: Props) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
+      <div className="flex-1 max-h-72 lg:max-h-none overflow-y-auto p-4 space-y-6">
         {triggers.length > 0 && (
           <div>
             <h3 className="text-xs font-bold uppercase text-gray-500 mb-3 ml-1">Triggers</h3>

@@ -41,9 +41,9 @@ export const workflowProgramService = {
         fail('Choose a manual program workflow');
       }
       // Replaying a committed request must also work after the workflow was paused.
-      const existing = await client.query<{ id: string }>(`SELECT id FROM workflow_runs WHERE tenant_id=$1 AND workflow_id=$2 AND idempotency_key=$3`, [tenant, workflowId, data.idempotency_key]);
-      if (existing.rows[0]) {
-        const detail = await workflowProgramRepository.get(client, tenant, user, workflowId, existing.rows[0].id);
+      const existing = await workflowProgramRepository.findRunByKey(client, tenant, workflowId, data.idempotency_key);
+      if (existing) {
+        const detail = await workflowProgramRepository.get(client, tenant, user, workflowId, existing.id);
         if (!detail || detail.execution.input_snapshot_id !== data.input_snapshot_id || detail.execution.program_id !== action!.config.program_id) {
           throw new AppError(409, 'Request key already used for another execution');
         }

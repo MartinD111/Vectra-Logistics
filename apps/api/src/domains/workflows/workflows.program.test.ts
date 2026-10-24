@@ -47,10 +47,15 @@ test('real PostgreSQL program workflow lifecycle: isolation, pause, immutable in
     const request = { idempotency_key: randomUUID(), input_snapshot_id: source.id };
     await assert.rejects(workflowProgramService.start(other, workflow.id, request), { status: 404 });
     await assert.rejects(workflowProgramService.start(outsider, workflow.id, request), { status: 404 });
-    const started = await workflowProgramService.start(ctx, workflow.id, request);
+    const [started, concurrentStart] = await Promise.all([
+      workflowProgramService.start(ctx, workflow.id, request), workflowProgramService.start(ctx, workflow.id, request),
+    ]);
+    assert.equal(concurrentStart.run.id, started.run.id);
     assert.equal(started.run.status, 'running');
     assert.deepEqual(started.execution.state, state);
     assert.equal((await workflowProgramService.start(ctx, workflow.id, request)).run.id, started.run.id);
+    const alternate = await programSnapshotsService.save(company, user, program, { requestKey: randomUUID(), label: 'Alternate input', status: 'draft', definition, state, results: { outputOf: {}, vars: {} } });
+    await assert.rejects(workflowProgramService.start(ctx, workflow.id, { ...request, input_snapshot_id: alternate.id }), { status: 409 });
     await assert.rejects(workflowProgramService.start(other, workflow.id, request), { status: 409 });
     await assert.rejects(workflowProgramService.get(other, workflow.id, started.run.id), { status: 404 });
     await assert.rejects(workflowsService.runDetail(other, workflow.id, started.run.id), { status: 404 });
@@ -70,7 +75,11 @@ test('real PostgreSQL program workflow lifecycle: isolation, pause, immutable in
     broken.mock.restore();
     assert.equal((await workflowProgramService.get(ctx, workflow.id, started.run.id)).run.status, 'running');
     assert.equal((await db.query('SELECT id FROM program_execution_snapshots WHERE request_key=$1', [started.run.id])).rowCount, 0);
-    const completed = await workflowProgramService.complete(ctx, workflow.id, started.run.id, { results });
+    const [completed, concurrentComplete] = await Promise.all([
+      workflowProgramService.complete(ctx, workflow.id, started.run.id, { results }),
+      workflowProgramService.complete(ctx, workflow.id, started.run.id, { results }),
+    ]);
+    assert.equal(concurrentComplete.execution.result_snapshot_id, completed.execution.result_snapshot_id);
     assert.equal(completed.run.status, 'succeeded');
     assert.ok(completed.execution.result_snapshot_id);
     const replay = await workflowProgramService.complete(ctx, workflow.id, started.run.id, { error: 'must not overwrite' });

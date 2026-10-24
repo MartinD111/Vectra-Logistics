@@ -13,6 +13,10 @@ const available = `EXISTS (SELECT 1 FROM programs p WHERE p.id=e.program_id AND 
   AND EXISTS (SELECT 1 FROM program_execution_snapshots s WHERE s.id=e.input_snapshot_id AND s.company_id=e.tenant_id AND s.program_id=e.program_id AND s.created_by=e.created_by AND s.deleted_at IS NULL)`;
 
 export const workflowProgramRepository = {
+  async findRunByKey(client: PoolClient, tenant: string, workflow: string, key: string) {
+    const { rows } = await client.query<{ id: string }>('SELECT id FROM workflow_runs WHERE tenant_id=$1 AND workflow_id=$2 AND idempotency_key=$3', [tenant, workflow, key]);
+    return rows[0];
+  },
   async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await db.connect();
     try { await client.query('BEGIN'); const result = await work(client); await client.query('COMMIT'); return result; }

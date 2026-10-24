@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import WorkflowBuilder, { builderGraphFromState, WorkflowNode } from '@/components/automations/WorkflowBuilder';
 import Link from 'next/link';
@@ -10,7 +10,8 @@ import { useAuth } from '@/context/AuthContext';
 
 export default function WorkflowBuilderPage() {
   const { user } = useAuth();
-  return <ScopedWorkflowBuilderPage key={`${user?.company_id}:${user?.id}`} />;
+  const query = useSearchParams();
+  return <ScopedWorkflowBuilderPage key={`${user?.company_id}:${user?.id}:${query.get('id') ?? 'new'}`} />;
 }
 
 function ScopedWorkflowBuilderPage() {
@@ -24,6 +25,8 @@ function ScopedWorkflowBuilderPage() {
   const [publishing, setPublishing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const active = useRef(true);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
 
   useEffect(() => {
     if (!workflowId) {
@@ -37,12 +40,13 @@ function ScopedWorkflowBuilderPage() {
       setError(null);
       try {
         const loaded = await workflowsApi.get(id);
+        if (!active.current) return;
         setWorkflow(loaded);
         setWorkflowName(loaded.name);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to load workflow');
+        if (active.current) setError(err instanceof Error ? err.message : 'Unable to load workflow');
       } finally {
-        setLoading(false);
+        if (active.current) setLoading(false);
       }
     }
 
@@ -58,14 +62,15 @@ function ScopedWorkflowBuilderPage() {
       const saved = workflow
         ? await workflowsApi.update(workflow.id, { name: workflowName, graph })
         : await workflowsApi.create({ name: workflowName, graph });
+      if (!active.current) return null;
       setWorkflow(saved);
       setMessage('Draft saved');
       return saved;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save workflow');
+      if (active.current) setError(err instanceof Error ? err.message : 'Unable to save workflow');
       return null;
     } finally {
-      setSaving(false);
+      if (active.current) setSaving(false);
     }
   }
 
@@ -75,21 +80,22 @@ function ScopedWorkflowBuilderPage() {
     setMessage(null);
     try {
       const saved = await saveDraft();
-      if (!saved) return;
+      if (!saved || !active.current) return;
       const published = await workflowsApi.publish(saved.id);
+      if (!active.current) return;
       setWorkflow(published);
       setMessage('Workflow published and ready for manual runs');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to publish workflow');
+      if (active.current) setError(err instanceof Error ? err.message : 'Unable to publish workflow');
     } finally {
-      setPublishing(false);
+      if (active.current) setPublishing(false);
     }
   }
 
   return (
     <div className="min-h-screen bg-gray-50/50 dark:bg-dark-bg text-gray-900 dark:text-gray-100 flex flex-col">
-      <div className="h-16 bg-white dark:bg-dark-card border-b border-gray-200 dark:border-dark-border flex items-center justify-between px-4 lg:px-6 shadow-sm z-10 relative">
-        <div className="flex items-center gap-4 min-w-0">
+      <div className="min-h-16 py-3 bg-white dark:bg-dark-card border-b border-gray-200 dark:border-dark-border flex flex-wrap gap-3 items-center justify-between px-4 lg:px-6 shadow-sm z-10 relative">
+        <div className="flex flex-1 basis-56 items-center gap-4 min-w-0">
           <Link href="/automations" className="p-2 text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition">
             <ArrowLeft className="w-5 h-5" />
           </Link>
@@ -98,7 +104,7 @@ function ScopedWorkflowBuilderPage() {
             type="text"
             value={workflowName}
             onChange={(event) => setWorkflowName(event.target.value)}
-            className="font-black text-lg text-gray-900 dark:text-white bg-transparent border-0 focus:ring-0 p-0 w-56 md:w-96 placeholder:text-gray-300"
+            className="font-black text-lg text-gray-900 dark:text-white bg-transparent border-0 focus:ring-0 p-0 min-w-0 w-full max-w-md placeholder:text-gray-300"
             placeholder="Name your automation..."
           />
         </div>

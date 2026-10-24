@@ -81,7 +81,7 @@ function AutomationsDashboard() {
     setRunningId(workflow.id); setError(null);
     try {
       const saved = workflow.status === 'active' ? await workflowsApi.pause(workflow.id) : await workflowsApi.publish(workflow.id);
-      setWorkflows(current => current.map(item => item.id === saved.id ? saved : item));
+      setWorkflows(current => current.map(item => item.id === saved.id ? { ...item, ...saved } : item));
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Sprememba stanja ni uspela.'); }
     finally { setRunningId(null); }
   }

@@ -196,7 +196,9 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
   }, [programReload]);
 
   useEffect(() => {
-    onNodesChange(nodesFromWorkflow(workflow));
+    const loaded = nodesFromWorkflow(workflow);
+    onNodesChange(loaded);
+    setSelectedNode(loaded.find(node => node.type === 'action')?.id ?? null);
   }, [workflow, onNodesChange]);
 
   useEffect(() => {
@@ -235,7 +237,7 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
   const selected = nodes.find((node) => node.id === selectedNode);
 
   return (
-    <div className="flex-1 flex overflow-hidden">
+    <div className="flex-1 flex min-w-0 flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
       <NodeSidebar
         isOpen={isSidebarOpen}
         onSelectNode={(node) => {
@@ -265,7 +267,7 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
         onClose={() => setIsSidebarOpen(false)}
       />
 
-      <div className="flex-1 bg-gray-50/30 dark:bg-dark-bg/50 relative overflow-y-auto overflow-x-hidden WorkflowCanvas p-8 pb-32 flex justify-center custom-grid-pattern">
+      <div className="flex-1 min-w-0 min-h-[20rem] bg-gray-50/30 dark:bg-dark-bg/50 relative overflow-y-auto overflow-x-hidden WorkflowCanvas p-4 lg:p-8 pb-12 lg:pb-32 flex justify-center custom-grid-pattern">
         {!isSidebarOpen && (
           <button onClick={() => setIsSidebarOpen(true)} className="fixed bottom-6 left-6 z-20 bg-white dark:bg-dark-card shadow-lg border border-gray-200 dark:border-dark-border text-gray-700 dark:text-gray-300 rounded-lg px-4 py-3 font-bold text-sm flex items-center gap-2 hover:bg-gray-50 dark:hover:bg-slate-800 transition">
             <Plus className="w-5 h-5" /> Tool Palette
@@ -280,6 +282,13 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
               <div key={node.id} className="flex flex-col items-center w-full relative">
                 <div
                   onClick={() => setSelectedNode(node.id)}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Nastavitve: ${node.title}`}
+                  aria-pressed={isSelected}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedNode(node.id); }
+                  }}
                   className={`w-full max-w-md bg-white dark:bg-dark-card rounded-lg border-2 transition-all cursor-pointer shadow-sm relative group
                     ${isSelected ? 'border-primary-500 shadow-md ring-4 ring-primary-500/10' : 'border-gray-200 dark:border-dark-border hover:border-gray-300 dark:hover:border-slate-600 hover:shadow-md'}`}
                 >
@@ -337,7 +346,7 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
       </div>
 
       {selected?.kind === 'action.notification.create' && (
-        <div className="w-80 bg-white dark:bg-dark-card border-l border-gray-200 dark:border-dark-border p-5 space-y-4">
+        <div className="w-full lg:w-80 shrink-0 bg-white dark:bg-dark-card border-l border-gray-200 dark:border-dark-border p-5 space-y-4">
           <div>
             <h2 className="font-black text-gray-900 dark:text-white">Notification Action</h2>
             <p className="text-xs text-gray-500 mt-1">Target is fixed to the current signed-in user for the MVP.</p>
@@ -363,7 +372,7 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
       )}
 
       {selected?.kind === 'action.program.run' && (
-        <div className="w-full max-w-xs shrink-0 bg-white dark:bg-dark-card border-l border-gray-200 dark:border-dark-border p-5 space-y-4 overflow-y-auto">
+        <div className="w-full lg:w-80 shrink-0 bg-white dark:bg-dark-card border-l border-gray-200 dark:border-dark-border p-5 space-y-4 overflow-y-auto">
           <h2 className="font-bold">Mini program</h2>
           <label className="block text-sm">Izbrani program
             <select value={selected.config.program_id ?? ''} onChange={event => onNodesChange(nodes.map(node => node.id === selected.id ? { ...node, config: { program_id: event.target.value } } : node))}
@@ -378,7 +387,7 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
       )}
 
       {selected?.kind === 'trigger.dispatch' && (
-        <div className="w-80 bg-white dark:bg-dark-card border-l border-gray-200 dark:border-dark-border p-5 space-y-4">
+        <div className="w-full lg:w-80 shrink-0 bg-white dark:bg-dark-card border-l border-gray-200 dark:border-dark-border p-5 space-y-4">
           <div>
             <h2 className="font-black text-gray-900 dark:text-white">Dispatch Event Trigger</h2>
             <p className="text-xs text-gray-500 mt-1">
