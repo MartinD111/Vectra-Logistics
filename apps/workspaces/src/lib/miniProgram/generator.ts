@@ -12,6 +12,9 @@
 import {
   BLOCK_REGISTRY, ROW_PRODUCING_KINDS, blockDef, uid, type Block, type BlockKind, type MiniProgramConfig,
 } from './blocks';
+import { blockSources } from './dependencies';
+import { DATA_OPERATIONS_CONTRACT } from './dataOperations';
+import { REPORTS_CONTRACT } from './workbook';
 import { extractJsonObject } from './jsonResponse';
 import { generatedBlockFields, normalizeGeneratedSteps, validateGeneratedBlock } from './validation';
 
@@ -48,6 +51,8 @@ export function buildSystemPrompt(): string {
     '- A lookup block requires dataSource and lookupSource using earlier dataset array indices. Use normalization exact|trim|trim-upper, explicit columns:[{from,into}], duplicates:error, unmatched:keep|error, and a unique statusColumn. It preserves left order and never overwrites left columns.',
     '- Keep it minimal: only the blocks the user actually asked for.',
     '',
+    DATA_OPERATIONS_CONTRACT, REPORTS_CONTRACT,
+    'Use page blocks to start named pages, and real file-input for Excel uploads. Every block optionally supports when:expression.',
     'Available block kinds:',
     buildBlockCatalogue(),
   ].join('\n');
@@ -109,7 +114,7 @@ export function parseGeneratedConfig(raw: string): ParseResult {
     const id = uid();
     // Overlay only keys that exist on the registry default (plus dataSource),
     // dropping anything the model hallucinated.
-    const allowed = new Set([...generatedBlockFields(kind), 'dataSource']);
+    const allowed = new Set([...generatedBlockFields(kind), 'dataSource', 'when']);
     const merged: Record<string, unknown> = { ...base, id };
     for (const [k, v] of Object.entries(rec)) {
       if (k === 'id' || k === 'kind') continue;
@@ -122,21 +127,16 @@ export function parseGeneratedConfig(raw: string): ParseResult {
     blocks.push(merged as unknown as Block);
   }
 
-  // Rewrite both sides of a lookup, rejecting unresolved/forward references.
+  // Resolve every source, including choice branches and workbook sheets.
   for (const b of blocks) {
-    const record = b as unknown as Record<string, unknown>;
-    for (const field of b.kind === 'lookup' ? ['dataSource', 'lookupSource'] : ['dataSource']) {
-      const ds = record[field] as { blockId?: unknown; port?: string } | undefined;
-      if (!ds) continue;
+    for (const ds of blockSources(b)) {
       const rawIndex = String(ds.blockId);
-      const idxNum = /^\d+$/.test(rawIndex) ? Number(rawIndex) : -1;
-      const blockIndex = assignedIds.indexOf(b.id);
-      const resolved = idxNum >= 0 && idxNum < blockIndex ? assignedIds[idxNum] : null;
+      const idx = /^\d+$/.test(rawIndex) ? Number(rawIndex) : -1;
+      const position = assignedIds.indexOf(b.id);
+      const resolved = idx >= 0 && idx < position ? assignedIds[idx] : null;
       const source = blocks.find(block => block.id === resolved);
-      if (!resolved || (b.kind === 'lookup' && (!source || !ROW_PRODUCING_KINDS.includes(source.kind)))) {
-        return { ok: false, error: `The data source of "${b.kind}" must refer to an earlier valid dataset block.`, warnings };
-      }
-      record[field] = { ...ds, blockId: resolved };
+      if (!resolved || (['lookup', 'data-process', 'workbook'].includes(b.kind) && (!source || !ROW_PRODUCING_KINDS.includes(source.kind)))) return { ok: false, error: `The data source of "${b.kind}" must refer to an earlier valid dataset block.`, warnings };
+      ds.blockId = resolved;
     }
   }
 

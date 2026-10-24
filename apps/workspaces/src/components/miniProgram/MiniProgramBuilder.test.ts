@@ -10,6 +10,7 @@ function elements(tree: unknown): Element[] {
   if (Array.isArray(tree)) return tree.flatMap(elements);
   if (!tree || typeof tree !== 'object' || !('props' in tree)) return [];
   const node = tree as Element;
+  if (node.type === 'program-pages') return elements(node.props.blocks.map(node.props.renderBlock));
   return [node, ...elements(node.props.children)];
 }
 function hookHarness() {
@@ -48,6 +49,7 @@ test('AI-only preview keeps working blocks selectable without manual creation or
     if (name === '@/lib/miniProgram/plugins/registry') return { usePlugins: () => [], getPlugin: () => null };
     if (name === '@/lib/miniProgram/registry') return { miniProgramBlockRegistry: {} };
     if (name === '@/lib/workspaceEngine') throw new Error('Preview must not load a manual palette');
+    if (name === './ProgramPages') return { ProgramPages: 'program-pages' };
     if (name === './BlockView') return { BlockView: View };
     if (name === './BlockSettings') return { BlockSettings: Settings };
     if (name === '@/components/common/SlashInsertTrigger') return { SlashInsertTrigger };

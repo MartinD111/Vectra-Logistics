@@ -3,8 +3,9 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { MiniProgramConfig, Row } from './blocks';
 import { hydrateInstalledPlugins, getPlugin, usePlugins } from './plugins/registry';
-import { emptyEvalResult, emptyRuntimeState, evaluateAsync, type EvalResult, type RuntimeState } from './evaluate';
+import { defaultVariables, emptyEvalResult, emptyRuntimeState, evaluateAsync, type EvalResult, type RuntimeState } from './evaluate';
 import { EvaluationScheduler } from './evaluationScheduler';
+import { renderText } from './workbook';
 import { executionSignature } from './executionSignature';
 
 export { emptyRuntimeState, evaluateAsync } from './evaluate';
@@ -16,14 +17,12 @@ export function columnsOf(rows: Row[]): string[] {
 }
 
 export function resolvePlaceholders(template: string, row: Row | undefined, vars: Record<string, unknown>): string {
-  return template.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, path: string) => {
-    const value = path.startsWith('vars.') ? vars[path.slice(5)] : row?.[path] ?? vars[path];
-    return value === null || value === undefined ? '' : String(value);
-  });
+  return renderText(template, row, vars);
 }
 
 export interface RuntimeApi {
   state: RuntimeState;
+  rawState: RuntimeState;
   result: EvalResult;
   /** Last successful rows for read-only display while fresh actions stay blocked. */
   displayResult: EvalResult;
@@ -37,6 +36,7 @@ export interface RuntimeApi {
   removeRecord: (index: number) => void;
   setPluginOutput: (blockId: string, rows: Row[] | null) => void;
   resetAll: () => void;
+  restoreState: (state: RuntimeState) => void;
 }
 
 const RuntimeContext = createContext<RuntimeApi | null>(null);
@@ -51,6 +51,7 @@ export function RuntimeProvider({ config, children, preview = true, debounceMs =
   const [lastResult, setLastResult] = useState<EvalResult>(emptyEvalResult);
   const [scheduler] = useState(() => new EvaluationScheduler<EvalResult>());
   const signature = useMemo(() => executionSignature(config.blocks), [config.blocks]);
+  const defaults = useMemo(() => defaultVariables(config.blocks), [config.blocks]);
 
   useEffect(() => { void hydrateInstalledPlugins(); }, []);
   useEffect(() => {
@@ -76,7 +77,8 @@ export function RuntimeProvider({ config, children, preview = true, debounceMs =
   const result = preview && current && evaluation ? evaluation.result : empty;
   const displayResult = !preview ? empty : current ? result : lastResult;
   const api = useMemo<RuntimeApi>(() => ({
-    state: { ...state, vars: { ...state.vars, ...result.vars } },
+    rawState: state,
+    state: { ...state, vars: { ...defaults, ...state.vars, ...result.vars } },
     result,
     displayResult,
     busy: preview && !current,
@@ -98,7 +100,8 @@ export function RuntimeProvider({ config, children, preview = true, debounceMs =
       return { ...s, pluginOutputs };
     }),
     resetAll: () => setState(emptyRuntimeState()),
-  }), [state, result, displayResult, current, evaluation, preview]);
+    restoreState: (snapshot) => { setLastResult(emptyEvalResult()); setState(structuredClone(snapshot)); },
+  }), [state, defaults, result, displayResult, current, evaluation, preview]);
 
   return <RuntimeContext.Provider value={api}>{children}</RuntimeContext.Provider>;
 }

@@ -2,6 +2,15 @@
 
 import type { ColumnType, ColumnDef, Row } from './types';
 
+export function uniqueHeaders(headers: string[]): string[] {
+  const used = new Set<string>();
+  return headers.map(header => {
+    let key = header, n = 2;
+    while (used.has(key)) key = `${header} (${n++})`;
+    used.add(key); return key;
+  });
+}
+
 export interface ParsedFile {
   sheets: string[];
   /** Read a sheet into { columns, rows }. First row is treated as the header. */
@@ -21,9 +30,9 @@ export async function parseFile(file: File): Promise<ParsedFile> {
       if (matrix.length === 0) return { headers: [], rows: [] };
 
       const rawHeader = matrix[0] as unknown[];
-      const headers = rawHeader.map((h, i) =>
+      const headers = uniqueHeaders(rawHeader.map((h, i) =>
         h !== null && h !== undefined && String(h).trim() !== '' ? String(h).trim() : `Column ${i + 1}`,
-      );
+      ));
 
       const rows: Row[] = matrix.slice(1).map((r) => {
         const arr = r as unknown[];
@@ -116,9 +125,9 @@ export function detectHeaderRow(matrix: unknown[][]): number {
 export function matrixToRows(matrix: unknown[][], headerRow: number): { headers: string[]; rows: Row[] } {
   if (matrix.length === 0) return { headers: [], rows: [] };
   const rawHeader = (matrix[headerRow] ?? []) as unknown[];
-  const headers = rawHeader.map((h, i) =>
+  const headers = uniqueHeaders(rawHeader.map((h, i) =>
     h !== null && h !== undefined && String(h).trim() !== '' ? String(h).trim() : `Column ${i + 1}`,
-  );
+  ));
   const rows: Row[] = matrix.slice(headerRow + 1).map((r) => {
     const arr = (r ?? []) as unknown[];
     const obj: Row = {};

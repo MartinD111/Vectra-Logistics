@@ -1,5 +1,7 @@
 import type { Block, BlockKind } from './blocks';
 import { validateLookup } from './lookup';
+import { validExpression, validOperation } from './dataOperations';
+import { validWorkbookSheets } from './workbook';
 
 type RecordValue = Record<string, unknown>;
 type Validator = (value: unknown) => boolean;
@@ -43,6 +45,7 @@ const fields: Validator = (value) => Array.isArray(value) && value.every((field)
   oneOf('text', 'number', 'date', 'select', 'checkbox', 'textarea')(field.type) &&
   (field.required === undefined || boolean(field.required)) &&
   (field.options === undefined || strings(field.options)) &&
+  (field.defaultValue === undefined || ['string', 'boolean'].includes(typeof field.defaultValue) || typeof field.defaultValue === 'number' && Number.isFinite(field.defaultValue)) &&
   (field.placeholder === undefined || string(field.placeholder)));
 
 // All recognized optional fields live here too, not just fields in factory defaults.
@@ -54,6 +57,10 @@ const rules: Partial<Record<BlockKind, Record<string, Validator>>> = {
   dropdown: { label: string, varKey: string, items: string, placeholder: string },
   columns: { columns },
   transform: { steps: (value) => Array.isArray(value) && value.every(validStep) },
+  'data-process': { label: string, operation: validOperation },
+  page: { label: string },
+  workbook: { label: string, fileName: string, sheets: validWorkbookSheets },
+  'text-report': { label: string, template: string, rowTemplate: string, separator: string, fileName: string, subject: string },
   lookup: { label: string, lookupSource: (value) => object(value) && string(value.blockId) && Object.keys(value).every(key => key === 'blockId'), leftKey: string, rightKey: string, normalization: oneOf('exact', 'trim', 'trim-upper'), columns: (value) => Array.isArray(value) && value.length > 0 && value.every(mapping => object(mapping) && string(mapping.from) && string(mapping.into)), duplicates: oneOf('error'), unmatched: oneOf('keep', 'error'), statusColumn: string },
   code: { code: string },
   table: { columns: strings, emptyText: string, maxHeight: positive },
@@ -72,9 +79,14 @@ export function generatedBlockFields(kind: BlockKind): string[] {
 export function validateGeneratedBlock(block: RecordValue): string | null {
   const kind = block.kind as BlockKind;
   const validators = rules[kind];
+  if (block.when !== undefined && !validExpression(block.when)) return 'Invalid block condition.';
   if (!validators) return 'Unsupported block kind.';
   for (const [key, validate] of Object.entries(validators)) {
-    if (block[key] !== undefined && !validate(block[key])) return `Invalid "${key}" on "${kind}" block.`;
+    if (block[key] !== undefined && !validate(block[key])) {
+      const hint = key === 'fields' && kind === 'records' ? ' Expected an array of column-name strings, not form field objects. Execution history is built into the player; do not generate a records block for history.'
+        : key === 'fields' && kind === 'form' ? ' Fields need key/label strings and type text, number, date, select, checkbox or textarea. options must be string[]; required boolean; defaultValue string/number/boolean. Omit unused optional fields rather than returning null.' : '';
+      return `Invalid "${key}" on "${kind}" block.${hint}`;
+    }
   }
   if (block.dataSource !== undefined && (!object(block.dataSource) || !string(block.dataSource.blockId) ||
     (block.dataSource.port !== undefined && !string(block.dataSource.port)))) return 'Invalid data-source reference.';

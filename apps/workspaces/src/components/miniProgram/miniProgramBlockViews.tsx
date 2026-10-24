@@ -39,25 +39,31 @@ export function FileInputView({ block }: { block: FileInputBlock }) {
   const rt = useRuntime();
   const [busy, setBusy] = useState(false);
   const [count, setCount] = useState(0);
+  const [inputError, setInputError] = useState('');
+  const inputRequest = useRef(0);
+  useEffect(() => () => { inputRequest.current++; }, []);
   const rows = rt.state.inputs[block.id];
   const accept = block.accept.map((a) => `.${a}`).join(',');
 
   async function handle(files: FileList | null) {
     if (!files || files.length === 0) return;
-    setBusy(true);
+    const request = ++inputRequest.current;
+    setBusy(true); setInputError('');
+    rt.clearInput(block.id);
     try {
       const { rows } = await parseFilesToDataset(Array.from(files), block.headerAutoDetect);
+      if (request !== inputRequest.current) return;
       rt.setInput(block.id, rows);
       setCount(files.length);
-    } finally {
-      setBusy(false);
+    } catch (error) { if (request === inputRequest.current) setInputError(error instanceof Error ? error.message : 'Unable to import file'); } finally {
+      if (request === inputRequest.current) setBusy(false);
     }
   }
 
   return (
     <div>
       <label className="saas-card flex flex-col items-center gap-3 py-10 text-center cursor-pointer border-2 border-dashed border-gray-300 dark:border-slate-700 hover:border-primary-500 transition">
-        <input type="file" accept={accept} multiple={block.multiple} className="hidden"
+        <input type="file" aria-label={block.label} accept={accept} multiple={block.multiple} className="hidden"
           onChange={(e) => handle(e.target.files)} />
         <div className="w-12 h-12 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
           {busy ? <Loader2 className="w-6 h-6 text-blue-500 animate-spin" /> : <UploadCloud className="w-6 h-6 text-blue-500" />}
@@ -67,8 +73,9 @@ export function FileInputView({ block }: { block: FileInputBlock }) {
           {rows ? `${rows.length} rows from ${count} file${count === 1 ? '' : 's'}` : block.accept.map((a) => a.toUpperCase()).join(' · ')}
         </p>
       </label>
+      {inputError && <p role="alert">{inputError}</p>}
       {rows && (
-        <button onClick={() => { rt.clearInput(block.id); setCount(0); }}
+        <button onClick={() => { inputRequest.current++; rt.clearInput(block.id); setCount(0); }}
           className="mt-2 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500">
           <RotateCcw className="w-3 h-3" /> Clear
         </button>
@@ -298,7 +305,7 @@ export function ExportView({ block }: { block: ExportBlock }) {
 
 export function CopyView({ block }: { block: CopyBlock }) {
   const data = useDatasetFor(block.id);
-  const text = useMemo(() => formatCopyOutput(data, block), [data, block.source, block.rowSeparator]);
+  const text = useMemo(() => formatCopyOutput(data, block), [data, block]);
   const [done, setDone] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
   useEffect(() => { setDone(false); setCopyError(null); }, [text]);
@@ -374,7 +381,14 @@ export function DocumentView({ block }: { block: DocumentBlock }) {
 
 export function FormView({ block }: { block: FormBlock }) {
   const rt = useRuntime();
-  const [values, setValues] = useState<Row>({});
+  const [values, setValues] = useState<Row>(() => Object.fromEntries(block.fields.map(f => [f.key, rt.state.vars[f.key] ?? f.defaultValue ?? ''])));
+  const serializedVars = JSON.stringify(rt.state.vars);
+  useEffect(() => {
+    if (block.target === 'vars') {
+      const saved = JSON.parse(serializedVars) as Row;
+      setValues(Object.fromEntries(block.fields.map(f => [f.key, saved[f.key] ?? f.defaultValue ?? ''])));
+    }
+  }, [block.fields, block.target, serializedVars]);
   const set = (k: string, v: unknown) => setValues((s) => ({ ...s, [k]: v }));
 
   function submit(e: React.FormEvent) {
@@ -390,18 +404,18 @@ export function FormView({ block }: { block: FormBlock }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {block.fields.map((f) => (
           <div key={f.key} className={f.type === 'textarea' ? 'sm:col-span-2' : ''}>
-            <span className="label-xs">{f.label}{f.required ? ' *' : ''}</span>
+            <label htmlFor={`field-${block.id}-${f.key}`} className="label-xs">{f.label}{f.required ? ' *' : ''}</label>
             {f.type === 'select' ? (
-              <select className="saas-input !py-2 text-sm" value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)}>
+              <select id={`field-${block.id}-${f.key}`} className="saas-input !py-2 text-sm" value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)}>
                 <option value="">—</option>
                 {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
               </select>
             ) : f.type === 'checkbox' ? (
-              <input type="checkbox" className="rounded border-gray-300 text-primary-600" checked={!!values[f.key]} onChange={(e) => set(f.key, e.target.checked)} />
+              <input id={`field-${block.id}-${f.key}`} type="checkbox" className="rounded border-gray-300 text-primary-600" checked={!!values[f.key]} onChange={(e) => set(f.key, e.target.checked)} />
             ) : f.type === 'textarea' ? (
-              <textarea className="saas-input !py-2 text-sm" rows={3} value={String(values[f.key] ?? '')} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} />
+              <textarea id={`field-${block.id}-${f.key}`} className="saas-input !py-2 text-sm" rows={3} value={String(values[f.key] ?? '')} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} />
             ) : (
-              <input type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} className="saas-input !py-2 text-sm"
+              <input id={`field-${block.id}-${f.key}`} type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} className="saas-input !py-2 text-sm"
                 value={String(values[f.key] ?? '')} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} />
             )}
           </div>

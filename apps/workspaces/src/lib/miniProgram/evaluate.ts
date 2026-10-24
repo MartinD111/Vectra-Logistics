@@ -3,6 +3,7 @@ import { getDataSource, sourceKey, ROW_PRODUCING_KINDS, type Block, type Row } f
 import type { PluginBlockManifest } from './plugins/manifest';
 import { runInSandbox } from './plugins/sandbox';
 import { lookupRows } from './lookup';
+import { expression, validExpression, validOperation, operationSources, processRows } from './dataOperations';
 
 export interface RuntimeState {
   inputs: Record<string, Row[]>;
@@ -20,6 +21,7 @@ export interface EvalResult {
 
 export const emptyRuntimeState = (): RuntimeState => ({ inputs: {}, vars: {}, records: [], pluginOutputs: {} });
 export const emptyEvalResult = (): EvalResult => ({ inputTo: {}, outputOf: {}, final: [], vars: {} });
+export const defaultVariables = (blocks: Block[]): Record<string, unknown> => Object.fromEntries(blocks.flatMap(b => b.kind === 'form' && b.target === 'vars' ? b.fields.filter(f => f.defaultValue !== undefined).map(f => [f.key, f.defaultValue]) : []));
 
 export interface EvaluationOptions {
   signal?: AbortSignal;
@@ -45,7 +47,8 @@ export function rowCodeSource(code: string): string {
 /** Execute each block once, awaiting custom transforms before downstream work. */
 export async function evaluateAsync(blocks: Block[], state: RuntimeState, options: EvaluationOptions = {}): Promise<EvalResult> {
   const result = emptyEvalResult();
-  result.vars = { ...state.vars };
+  const defaults = defaultVariables(blocks);
+  result.vars = { ...defaults, ...state.vars };
   const runCode = options.runCode ?? runInSandbox;
   const assertActive = () => {
     if (options.signal?.aborted) throw new DOMException('Execution cancelled', 'AbortError');
@@ -67,6 +70,15 @@ export async function evaluateAsync(blocks: Block[], state: RuntimeState, option
       const input = key ? result.outputOf[key] : current;
       ready = key ? readyOf[key] : ready;
       result.inputTo[block.id] = input;
+      if (block.when !== undefined) {
+        if (!validExpression(block.when)) throw new Error('Invalid block condition');
+        if (!expression(block.when, {}, result.vars)) {
+          result.outputOf[block.id] = [];
+          readyOf[block.id] = false;
+          current = []; ready = false;
+          continue;
+        }
+      }
       const customCode = async (source: string, rows: Row[]): Promise<Row[]> => {
         const output = await runCode(source, { rows, config: {}, vars: result.vars }, { signal: options.signal });
         return output.rows ?? rows;
@@ -88,6 +100,21 @@ export async function evaluateAsync(blocks: Block[], state: RuntimeState, option
           break;
         }
         case 'columns': current = block.columns.length ? projectColumns(input, block.columns) : input; break;
+        case 'data-process': {
+          if (!validOperation(block.operation)) throw new Error('Invalid data operation');
+          for (const ref of operationSources(block.operation)) {
+            if (!Object.hasOwn(result.outputOf, ref.blockId) || !blocks.slice(0, index).some(b => b.id === ref.blockId && ROW_PRODUCING_KINDS.includes(b.kind))) throw new Error('Data operation sources must be earlier datasets');
+          }
+          if (block.operation.op === 'select') {
+            const ref = block.operation.choices.find(choice => !!expression(choice.when, {}, result.vars))?.source ?? block.operation.fallback;
+            if (!readyOf[ref.blockId]) throw new Error('Load the selected input before using results.');
+            current = result.outputOf[ref.blockId]; ready = true;
+          } else {
+            if (!ready) throw new Error('Load the calculation input before using results.');
+            current = processRows(block.operation, input, result.vars);
+          }
+          break;
+        }
         case 'lookup': {
           for (const ref of [block.dataSource, block.lookupSource]) {
             const source = blocks.slice(0, index).find(candidate => candidate.id === ref?.blockId);

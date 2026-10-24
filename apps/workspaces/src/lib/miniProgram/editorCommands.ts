@@ -1,3 +1,4 @@
+import { blockSources } from './dependencies';
 import { getDataSource, type Block, type MiniProgramConfig } from './blocks';
 
 export class ConfigHistory {
@@ -51,7 +52,7 @@ export function moveBlock(config: MiniProgramConfig, id: string, direction: -1 |
   [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
   const position = new Map(blocks.map((block, i) => [block.id, i]));
   const invalid = blocks.some((block, i) => {
-    const sources = [getDataSource(block), ...(block.kind === 'lookup' ? [block.lookupSource] : [])];
+    const sources = blockSources(block);
     return sources.some(source => source && (position.get(source.blockId) === undefined || position.get(source.blockId)! >= i));
   });
   return invalid ? { config, error: 'This move would place a block before its data source. Move its source first.' } : { config: { ...config, blocks } };

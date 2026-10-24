@@ -8,6 +8,8 @@
 // (3) register both in the BlockRegistry. Nothing in the engine/runtime/builder/player
 // needs to change. New starter programs are plain MiniProgramConfig JSON — zero code.
 
+import type { DataOperation, Expression } from './dataOperations';
+import type { WorkbookSheet } from './workbook';
 import type { ColumnDef, TransformStep, Row } from '@/lib/programBuilder/types';
 
 export type { ColumnDef, TransformStep, Row };
@@ -26,6 +28,10 @@ export type BlockKind =
   | 'columns'
   | 'transform'
   | 'lookup'
+  | 'data-process'
+  | 'page'
+  | 'workbook'
+  | 'text-report'
   | 'code'
   // Outputs / display — render or act on the current dataset
   | 'table'
@@ -44,6 +50,7 @@ export type BlockGroup = 'input' | 'process' | 'output' | 'layout';
 interface BlockBase {
   id: string;
   kind: BlockKind;
+  when?: Expression;
 }
 
 // ── Multi-source data references ────────────────────────────────────────────
@@ -59,7 +66,7 @@ export interface DataSourceRef {
 }
 
 /** Block kinds whose output is a plain dataset other blocks can point `source` at. */
-export const ROW_PRODUCING_KINDS: BlockKind[] = ['file-input', 'paste-input', 'telematics-source', 'columns', 'transform', 'lookup', 'code'];
+export const ROW_PRODUCING_KINDS: BlockKind[] = ['file-input', 'paste-input', 'telematics-source', 'columns', 'transform', 'lookup', 'data-process', 'code'];
 
 // ── Input blocks ──────────────────────────────────────────────────────────────
 
@@ -109,6 +116,7 @@ export interface FormField {
   required?: boolean;
   options?: string[]; // for select
   placeholder?: string;
+  defaultValue?: string | number | boolean;
 }
 
 export interface FormBlock extends BlockBase {
@@ -128,6 +136,18 @@ export interface ColumnsBlock extends BlockBase {
   columns: ColumnDef[];
   /** Optional explicit input; default = previous block's output. */
   dataSource?: DataSourceRef;
+}
+
+export interface DataProcessBlock extends BlockBase {
+  kind: 'data-process'; label: string; dataSource?: DataSourceRef; operation: DataOperation;
+}
+export interface ProgramPageBlock extends BlockBase { kind: 'page'; label: string }
+export interface WorkbookBlock extends BlockBase {
+  kind: 'workbook'; label: string; fileName: string; sheets: WorkbookSheet[];
+}
+export interface TextReportBlock extends BlockBase {
+  kind: 'text-report'; label: string; template: string; rowTemplate: string; separator: string;
+  fileName: string; subject: string; dataSource?: DataSourceRef;
 }
 
 export interface LookupBlock extends BlockBase {
@@ -269,6 +289,10 @@ export type Block =
   | ColumnsBlock
   | TransformBlock
   | LookupBlock
+  | DataProcessBlock
+  | ProgramPageBlock
+  | WorkbookBlock
+  | TextReportBlock
   | CodeBlock
   | TableBlock
   | ExportBlock
@@ -359,6 +383,26 @@ export const BLOCK_REGISTRY: BlockDef[] = [
     create: () => ({ id: uid(), kind: 'transform', steps: [] }),
   },
   {
+    kind: 'page', group: 'layout', title: 'Page', icon: 'FileText',
+    description: 'A named page or tab in the program, sharing inputs and results with every page.',
+    create: () => ({ id: uid(), kind: 'page', label: 'Page' }),
+  },
+  {
+    kind: 'data-process', group: 'process', title: 'Calculate data', icon: 'Wand2',
+    description: 'Declarative conditional calculations, filters, grouping, totals, sequences and source selection.',
+    create: () => ({ id: uid(), kind: 'data-process', label: 'Calculate', operation: { op: 'aggregate', groupBy: [], metrics: [{ op: 'count', into: 'Count' }] } }),
+  },
+  {
+    kind: 'workbook', group: 'output', title: 'Excel document', icon: 'Download',
+    description: 'Download a workbook with named sheets, explicit columns, titles, numeric formats and styles.',
+    create: () => ({ id: uid(), kind: 'workbook', label: 'Download Excel', fileName: 'report', sheets: [{ name: 'Report', source: { blockId: 'earlier-dataset' }, columns: [{ key: 'Value', label: 'Value', width: 20 }], theme: 'blue' }] }),
+  },
+  {
+    kind: 'text-report', group: 'output', title: 'Email text', icon: 'FileText',
+    description: 'Preview and copy exact report/email text from rows, parameters and aggregate variables; download EML without sending.',
+    create: () => ({ id: uid(), kind: 'text-report', label: 'Email text', template: '{{rows}}', rowTemplate: '{{VIN}}', separator: '\n', subject: 'Report', fileName: 'email' }),
+  },
+  {
     kind: 'lookup', group: 'process', title: 'Match data', icon: 'Columns',
     description: 'Match two earlier datasets by key, keeping left row order and reporting unmatched rows. Duplicate reference keys stop the run.',
     create: () => ({ id: uid(), kind: 'lookup', label: 'Match data', dataSource: { blockId: 'left-input' }, lookupSource: { blockId: 'right-input' }, leftKey: 'Key', rightKey: 'Key', normalization: 'trim', columns: [{ from: 'Value', into: 'Matched value' }], duplicates: 'error', unmatched: 'keep', statusColumn: 'Match status' }),
@@ -410,7 +454,7 @@ export function blockDef(kind: BlockKind): BlockDef | undefined {
 }
 
 /** Kinds whose block interface carries an optional `dataSource` override. */
-const DATA_SOURCE_KINDS: BlockKind[] = ['table', 'export', 'copy', 'tsv-output', 'columns', 'transform', 'lookup', 'code', 'document', 'plugin'];
+const DATA_SOURCE_KINDS: BlockKind[] = ['table', 'export', 'copy', 'tsv-output', 'columns', 'transform', 'lookup', 'data-process', 'code', 'document', 'plugin'];
 
 /** Read a block's `dataSource` override, if its kind supports one. Type-erased on purpose — only some union members declare the field. */
 export function getDataSource(b: Block): DataSourceRef | undefined {

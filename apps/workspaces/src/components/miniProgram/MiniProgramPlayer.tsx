@@ -3,24 +3,34 @@
 // The finished, runnable mini program — no builder chrome. Used both as the
 // standalone /run experience and as the builder's live preview.
 
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { ExecutionHistory } from './ExecutionHistory';
 import { RotateCcw } from 'lucide-react';
 import type { MiniProgramConfig } from '@/lib/miniProgram/blocks';
 import { RuntimeProvider, useRuntime } from '@/lib/miniProgram/runtime';
 import { BlockView } from './BlockView';
+import { ProgramPages } from './ProgramPages';
 import PluginTransformRunner from './PluginTransformRunner';
 import { BlockIcon } from './icon';
 import { MiniProgramEmptyState } from './MiniProgramEmptyState';
 
-export default function MiniProgramPlayer({ config, compact = false, editHref }: { config: MiniProgramConfig; compact?: boolean; editHref: string }) {
+export default function MiniProgramPlayer({ config, compact = false, editHref, programId }: { config: MiniProgramConfig; compact?: boolean; editHref: string; programId?: string }) {
+  const { user } = useAuth();
+  return <PlayerSession key={`${user?.company_id}:${user?.id}:${programId ?? editHref}`} config={config} compact={compact} editHref={editHref} programId={programId} />;
+}
+
+function PlayerSession({ config: original, compact, editHref, programId }: { config: MiniProgramConfig; compact: boolean; editHref: string; programId?: string }) {
+  const [config, setConfig] = useState(original);
+  useEffect(() => setConfig(original), [original]);
   return (
     <RuntimeProvider config={config}>
       <PluginTransformRunner blocks={config.blocks} />
       <div className={compact ? '' : 'max-w-4xl mx-auto px-4 py-8'}>
         <PlayerHeader config={config} />
+        {programId && <PlayerHistory config={config} programId={programId} onConfig={setConfig} />}
         <div className="space-y-4">
-          {config.blocks.map((b) => (
-            <div key={b.id}><BlockView block={b} /></div>
-          ))}
+          <ProgramPages blocks={config.blocks} renderBlock={b => <BlockView block={b} />} />
           {config.blocks.length === 0 && (
             <MiniProgramEmptyState editHref={editHref} compact={compact} />
           )}
@@ -50,4 +60,9 @@ function PlayerHeader({ config }: { config: MiniProgramConfig }) {
       </button>
     </div>
   );
+}
+
+function PlayerHistory({ config, programId, onConfig }: { config: MiniProgramConfig; programId: string; onConfig: (config: MiniProgramConfig) => void }) {
+  const rt = useRuntime();
+  return <ExecutionHistory config={config} programId={programId} onRestore={snapshot => { onConfig(snapshot.definition); rt.restoreState(snapshot.state); }} />;
 }

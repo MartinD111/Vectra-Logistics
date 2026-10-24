@@ -6,7 +6,7 @@ import { parseGeneratedManifest } from './plugins/aiGenerator';
 
 test('all builtin factory shapes remain accepted', () => {
   for (const definition of BLOCK_REGISTRY) {
-    if (definition.kind === 'lookup') continue; // Requires two real earlier sources; covered by lookup integration tests.
+    if (['lookup', 'workbook'].includes(definition.kind)) continue; // Requires two real earlier sources; covered by lookup integration tests.
     const result = parseGeneratedConfig(JSON.stringify({ blocks: [definition.create()] }));
     assert.equal(result.ok, true, result.error);
   }

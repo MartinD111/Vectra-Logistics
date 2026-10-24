@@ -7,6 +7,7 @@ import { blockDef, type Block, type MiniProgramConfig } from '@/lib/miniProgram/
 import { RuntimeProvider } from '@/lib/miniProgram/runtime';
 import { getPlugin } from '@/lib/miniProgram/plugins/registry';
 import { BlockView } from './BlockView';
+import { ProgramPages } from './ProgramPages';
 import PluginTransformRunner from './PluginTransformRunner';
 
 function blockMeta(block: Block) {
@@ -49,7 +50,7 @@ export default function MiniProgramBuilder({ config, headerSlot, selectedId = nu
         <Sparkles className="h-4 w-4" aria-hidden="true" />{t('programs.builder.createWithAi')}
       </button>}
     </div>}
-    {config.blocks.map((block, index) => {
+    <ProgramPages blocks={config.blocks} onPageChange={() => onSelectionChange?.(null)} renderBlock={(block, index) => {
       const meta = blockMeta(block), title = meta?.title ?? t('programs.builder.unavailableBlock', { kind: block.kind });
       const selected = selectedId === block.id;
       return <section key={block.id} aria-label={t('programs.builder.blockLabel', { name: title, index: index + 1 })}
@@ -88,6 +89,6 @@ export default function MiniProgramBuilder({ config, headerSlot, selectedId = nu
           {!meta && <p className="text-vx-body text-vx-ink-2">{t('programs.builder.unavailableRetained')}</p>}
         </div>
       </section>;
-    })}
+    }} />
   </RuntimeProvider>;
 }
