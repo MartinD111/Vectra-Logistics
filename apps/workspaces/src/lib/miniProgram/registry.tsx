@@ -15,6 +15,7 @@ import {
   WorkspaceBlockRegistry, type WorkspaceBlockPlugin, type BlockRenderProps,
 } from '@/lib/workspaceEngine';
 import { DynamicBlockView } from '@/components/miniProgram/DynamicBlockView';
+import { LookupView } from '@/components/miniProgram/LookupView';
 import {
   TextView, FileInputView, PasteInputView, TelematicsSourceView, TableView, ExportView, CopyView,
   DocumentView, FormView, RecordsView, TsvOutputView, DropdownView,
@@ -53,6 +54,7 @@ const entries: Record<Exclude<BlockKind, 'plugin'>, WorkspaceBlockPlugin<Block, 
   'dropdown': entry('dropdown', ({ block }) => <DropdownView block={block as Extract<Block, { kind: 'dropdown' }>} />),
   'columns': entry('columns', Invisible),
   'transform': entry('transform', Invisible),
+  'lookup': entry('lookup', ({ block }) => <LookupView block={block as Extract<Block, { kind: 'lookup' }>} />),
   'code': entry('code', Invisible),
   'table': entry('table', ({ block }) => <TableView block={block as Extract<Block, { kind: 'table' }>} />),
   'export': entry('export', ({ block }) => <ExportView block={block as Extract<Block, { kind: 'export' }>} />),

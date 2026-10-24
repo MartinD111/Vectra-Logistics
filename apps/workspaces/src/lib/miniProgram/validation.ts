@@ -1,4 +1,5 @@
 import type { Block, BlockKind } from './blocks';
+import { validateLookup } from './lookup';
 
 type RecordValue = Record<string, unknown>;
 type Validator = (value: unknown) => boolean;
@@ -53,6 +54,7 @@ const rules: Partial<Record<BlockKind, Record<string, Validator>>> = {
   dropdown: { label: string, varKey: string, items: string, placeholder: string },
   columns: { columns },
   transform: { steps: (value) => Array.isArray(value) && value.every(validStep) },
+  lookup: { label: string, lookupSource: (value) => object(value) && string(value.blockId) && Object.keys(value).every(key => key === 'blockId'), leftKey: string, rightKey: string, normalization: oneOf('exact', 'trim', 'trim-upper'), columns: (value) => Array.isArray(value) && value.length > 0 && value.every(mapping => object(mapping) && string(mapping.from) && string(mapping.into)), duplicates: oneOf('error'), unmatched: oneOf('keep', 'error'), statusColumn: string },
   code: { code: string },
   table: { columns: strings, emptyText: string, maxHeight: positive },
   export: { label: string, formats: (value) => Array.isArray(value) && value.length > 0 && value.every(oneOf('xlsx', 'csv', 'pdf')), fileName: string, saveToFolder: boolean },
@@ -76,6 +78,7 @@ export function validateGeneratedBlock(block: RecordValue): string | null {
   }
   if (block.dataSource !== undefined && (!object(block.dataSource) || !string(block.dataSource.blockId) ||
     (block.dataSource.port !== undefined && !string(block.dataSource.port)))) return 'Invalid data-source reference.';
+  if (kind === 'lookup' && block.id !== undefined) return validateLookup(block);
   return null;
 }
 

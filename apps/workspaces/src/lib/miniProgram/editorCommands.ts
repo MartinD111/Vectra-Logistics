@@ -51,8 +51,8 @@ export function moveBlock(config: MiniProgramConfig, id: string, direction: -1 |
   [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
   const position = new Map(blocks.map((block, i) => [block.id, i]));
   const invalid = blocks.some((block, i) => {
-    const source = getDataSource(block);
-    return source && (position.get(source.blockId) === undefined || position.get(source.blockId)! >= i);
+    const sources = [getDataSource(block), ...(block.kind === 'lookup' ? [block.lookupSource] : [])];
+    return sources.some(source => source && (position.get(source.blockId) === undefined || position.get(source.blockId)! >= i));
   });
   return invalid ? { config, error: 'This move would place a block before its data source. Move its source first.' } : { config: { ...config, blocks } };
 }

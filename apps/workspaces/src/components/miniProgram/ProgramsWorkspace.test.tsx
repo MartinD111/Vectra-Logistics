@@ -67,6 +67,7 @@ function setup(options: {
     };
     if (name === '@/lib/hooks/useFolders') return { useFolderTree: () => ({ data: [] }) };
     if (name === '@/lib/miniProgram/blocks') return require('../../lib/miniProgram/blocks');
+    if (name === '@/lib/miniProgram/aiPatch') return require('../../lib/miniProgram/aiPatch');
     if (name === '@/lib/miniProgram/templates') return require('../../lib/miniProgram/templates');
     if (name === '@/lib/miniProgram/programIntentHandoff') return require('../../lib/miniProgram/programIntentHandoff');
     if (name === 'next/navigation') return { useParams: () => ({ slug: 'dispatch' }), useRouter: () => ({ push: (url: string) => { pushed.push(url); } }) };

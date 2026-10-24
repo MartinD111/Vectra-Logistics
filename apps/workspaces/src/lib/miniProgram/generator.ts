@@ -10,7 +10,7 @@
 // DRAFT — never auto-saved.
 
 import {
-  BLOCK_REGISTRY, blockDef, uid, type Block, type BlockKind, type MiniProgramConfig,
+  BLOCK_REGISTRY, ROW_PRODUCING_KINDS, blockDef, uid, type Block, type BlockKind, type MiniProgramConfig,
 } from './blocks';
 import { extractJsonObject } from './jsonResponse';
 import { generatedBlockFields, normalizeGeneratedSteps, validateGeneratedBlock } from './validation';
@@ -45,6 +45,7 @@ export function buildSystemPrompt(): string {
     '- A processing/output block may optionally include "dataSource": { "blockId": "<index>" }',
     '  to read from a specific earlier block instead of the previous one — but prefer simple',
     '  linear order and omit dataSource unless a second data source is genuinely needed.',
+    '- A lookup block requires dataSource and lookupSource using earlier dataset array indices. Use normalization exact|trim|trim-upper, explicit columns:[{from,into}], duplicates:error, unmatched:keep|error, and a unique statusColumn. It preserves left order and never overwrites left columns.',
     '- Keep it minimal: only the blocks the user actually asked for.',
     '',
     'Available block kinds:',
@@ -121,19 +122,21 @@ export function parseGeneratedConfig(raw: string): ParseResult {
     blocks.push(merged as unknown as Block);
   }
 
-  // Second pass: rewrite dataSource.blockId (model used array index or its own
-  // ids) → the real assigned id, when resolvable; otherwise drop the ref.
+  // Rewrite both sides of a lookup, rejecting unresolved/forward references.
   for (const b of blocks) {
-    const ds = (b as unknown as { dataSource?: { blockId?: unknown } }).dataSource;
-    if (ds && ds.blockId !== undefined) {
-      const idxNum = Number(ds.blockId);
+    const record = b as unknown as Record<string, unknown>;
+    for (const field of b.kind === 'lookup' ? ['dataSource', 'lookupSource'] : ['dataSource']) {
+      const ds = record[field] as { blockId?: unknown; port?: string } | undefined;
+      if (!ds) continue;
+      const rawIndex = String(ds.blockId);
+      const idxNum = /^\d+$/.test(rawIndex) ? Number(rawIndex) : -1;
       const blockIndex = assignedIds.indexOf(b.id);
-      const resolved = Number.isInteger(idxNum) && idxNum >= 0 && idxNum < blockIndex && assignedIds[idxNum] ? assignedIds[idxNum] : null;
-      if (resolved) {
-        (b as unknown as { dataSource: { blockId: string } }).dataSource = { blockId: resolved };
-      } else {
-        return { ok: false, error: `The data source of "${b.kind}" must refer to an earlier valid block.`, warnings };
+      const resolved = idxNum >= 0 && idxNum < blockIndex ? assignedIds[idxNum] : null;
+      const source = blocks.find(block => block.id === resolved);
+      if (!resolved || (b.kind === 'lookup' && (!source || !ROW_PRODUCING_KINDS.includes(source.kind)))) {
+        return { ok: false, error: `The data source of "${b.kind}" must refer to an earlier valid dataset block.`, warnings };
       }
+      record[field] = { ...ds, blockId: resolved };
     }
   }
 

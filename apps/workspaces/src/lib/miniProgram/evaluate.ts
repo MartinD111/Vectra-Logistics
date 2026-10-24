@@ -1,7 +1,8 @@
 import { applyStep, projectColumns } from '../programBuilder/engine';
-import { getDataSource, sourceKey, type Block, type Row } from './blocks';
+import { getDataSource, sourceKey, ROW_PRODUCING_KINDS, type Block, type Row } from './blocks';
 import type { PluginBlockManifest } from './plugins/manifest';
 import { runInSandbox } from './plugins/sandbox';
+import { lookupRows } from './lookup';
 
 export interface RuntimeState {
   inputs: Record<string, Row[]>;
@@ -50,6 +51,8 @@ export async function evaluateAsync(blocks: Block[], state: RuntimeState, option
     if (options.signal?.aborted) throw new DOMException('Execution cancelled', 'AbortError');
   };
   let current: Row[] = [];
+  let ready = false;
+  const readyOf: Record<string, boolean> = {};
   for (let index = 0; index < blocks.length; index++) {
     assertActive();
     const block = blocks[index];
@@ -62,6 +65,7 @@ export async function evaluateAsync(blocks: Block[], state: RuntimeState, option
         throw new Error('The selected data source must be an earlier block. Check the block order.');
       }
       const input = key ? result.outputOf[key] : current;
+      ready = key ? readyOf[key] : ready;
       result.inputTo[block.id] = input;
       const customCode = async (source: string, rows: Row[]): Promise<Row[]> => {
         const output = await runCode(source, { rows, config: {}, vars: result.vars }, { signal: options.signal });
@@ -69,8 +73,9 @@ export async function evaluateAsync(blocks: Block[], state: RuntimeState, option
       };
       switch (block.kind) {
         case 'file-input':
-        case 'paste-input': current = state.inputs[block.id] ?? []; break;
+        case 'paste-input': current = state.inputs[block.id] ?? []; ready = Object.hasOwn(state.inputs, block.id); break;
         case 'telematics-source': {
+          ready = Object.hasOwn(state.inputs, block.id);
           let rows = state.inputs[block.id] ?? [];
           if (block.vehicleFilter?.trim()) {
             const q = block.vehicleFilter.trim().toLowerCase();
@@ -83,6 +88,17 @@ export async function evaluateAsync(blocks: Block[], state: RuntimeState, option
           break;
         }
         case 'columns': current = block.columns.length ? projectColumns(input, block.columns) : input; break;
+        case 'lookup': {
+          for (const ref of [block.dataSource, block.lookupSource]) {
+            const source = blocks.slice(0, index).find(candidate => candidate.id === ref?.blockId);
+            if (!source || !ROW_PRODUCING_KINDS.includes(source.kind)) throw new Error('Match sources must be earlier dataset blocks.');
+          }
+          const rightKey = sourceKey(block.lookupSource);
+          if (!rightKey || !Object.hasOwn(result.outputOf, rightKey)) throw new Error('The reference data source must be an earlier block.');
+          if (!ready || !readyOf[rightKey]) throw new Error('Load both match inputs before viewing or exporting results.');
+          current = lookupRows(block, input, result.outputOf[rightKey]);
+          break;
+        }
         case 'code': current = block.code.trim() ? await customCode(rowCodeSource(block.code), input) : input; break;
         case 'transform':
           current = input;
@@ -105,11 +121,12 @@ export async function evaluateAsync(blocks: Block[], state: RuntimeState, option
           }
           break;
         }
-        case 'records': current = state.records; break;
+        case 'records': current = state.records; ready = true; break;
         default: current = input;
       }
       assertActive();
       result.outputOf[block.id] = current;
+      readyOf[block.id] = ready;
       options.afterBlock?.(block, index, current);
     } catch (error) {
       assertActive();

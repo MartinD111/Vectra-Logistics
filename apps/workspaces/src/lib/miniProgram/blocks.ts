@@ -25,6 +25,7 @@ export type BlockKind =
   // Processing — read + rewrite the dataset
   | 'columns'
   | 'transform'
+  | 'lookup'
   | 'code'
   // Outputs / display — render or act on the current dataset
   | 'table'
@@ -58,7 +59,7 @@ export interface DataSourceRef {
 }
 
 /** Block kinds whose output is a plain dataset other blocks can point `source` at. */
-export const ROW_PRODUCING_KINDS: BlockKind[] = ['file-input', 'paste-input', 'telematics-source', 'columns', 'transform', 'code'];
+export const ROW_PRODUCING_KINDS: BlockKind[] = ['file-input', 'paste-input', 'telematics-source', 'columns', 'transform', 'lookup', 'code'];
 
 // ── Input blocks ──────────────────────────────────────────────────────────────
 
@@ -127,6 +128,23 @@ export interface ColumnsBlock extends BlockBase {
   columns: ColumnDef[];
   /** Optional explicit input; default = previous block's output. */
   dataSource?: DataSourceRef;
+}
+
+export interface LookupBlock extends BlockBase {
+  kind: 'lookup';
+  label: string;
+  /** Both sources are explicit; the left source determines row order. */
+  dataSource: DataSourceRef;
+  lookupSource: DataSourceRef;
+  leftKey: string;
+  rightKey: string;
+  normalization: 'exact' | 'trim' | 'trim-upper';
+  /** Right-hand columns copied to new, non-conflicting output columns. */
+  columns: { from: string; into: string }[];
+  duplicates: 'error';
+  unmatched: 'keep' | 'error';
+  /** Always produced: matched / unmatched / empty-key. */
+  statusColumn: string;
 }
 
 export interface TransformBlock extends BlockBase {
@@ -246,6 +264,7 @@ export type Block =
   | DropdownBlock
   | ColumnsBlock
   | TransformBlock
+  | LookupBlock
   | CodeBlock
   | TableBlock
   | ExportBlock
@@ -336,6 +355,11 @@ export const BLOCK_REGISTRY: BlockDef[] = [
     create: () => ({ id: uid(), kind: 'transform', steps: [] }),
   },
   {
+    kind: 'lookup', group: 'process', title: 'Match data', icon: 'Columns',
+    description: 'Match two earlier datasets by key, keeping left row order and reporting unmatched rows. Duplicate reference keys stop the run.',
+    create: () => ({ id: uid(), kind: 'lookup', label: 'Match data', dataSource: { blockId: 'left-input' }, lookupSource: { blockId: 'right-input' }, leftKey: 'Key', rightKey: 'Key', normalization: 'trim', columns: [{ from: 'Value', into: 'Matched value' }], duplicates: 'error', unmatched: 'keep', statusColumn: 'Match status' }),
+  },
+  {
     kind: 'code', group: 'process', title: 'Code', icon: 'Code2',
     description: 'Run JavaScript on every row — add columns, compute values, return false to filter.',
     create: () => ({ id: uid(), kind: 'code', code: '// row.total = Number(row.price) * Number(row.qty)\n// return false to exclude the row' }),
@@ -382,7 +406,7 @@ export function blockDef(kind: BlockKind): BlockDef | undefined {
 }
 
 /** Kinds whose block interface carries an optional `dataSource` override. */
-const DATA_SOURCE_KINDS: BlockKind[] = ['table', 'export', 'copy', 'tsv-output', 'columns', 'transform', 'code', 'document', 'plugin'];
+const DATA_SOURCE_KINDS: BlockKind[] = ['table', 'export', 'copy', 'tsv-output', 'columns', 'transform', 'lookup', 'code', 'document', 'plugin'];
 
 /** Read a block's `dataSource` override, if its kind supports one. Type-erased on purpose — only some union members declare the field. */
 export function getDataSource(b: Block): DataSourceRef | undefined {
