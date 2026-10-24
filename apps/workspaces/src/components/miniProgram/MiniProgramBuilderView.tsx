@@ -90,6 +90,14 @@ function MiniProgramSession({ program, workspaceSlug }: { program: Program; work
     setIntentHandoff(null);
   };
   const closeAi = () => { setAiOpen(false); aiInitiator.current?.isConnected ? aiInitiator.current.focus() : aiButton.current?.focus(); };
+  const openAi = (initiator: HTMLButtonElement, id: string | null = null) => {
+    aiInitiator.current = initiator;
+    setSelectedId(id); setAiTask(id ? 'selected' : config.blocks.length ? 'change' : 'create');
+    setAiIntent(value => value + 1); setAiOpen(true);
+  };
+  const selectBlock = (id: string | null) => {
+    setSelectedId(id); setAiTask(id ? 'selected' : config.blocks.length ? 'change' : 'create');
+  };
   const applyAi = (operations: PatchOperation[], baseRevision: number, target: string | null): string | null => {
     if (revisionRef.current !== baseRevision || !alive.current) return t('programs.ai.stale');
     try {
@@ -133,9 +141,7 @@ function MiniProgramSession({ program, workspaceSlug }: { program: Program; work
           <span role="status" aria-live="polite" className="mr-1 text-vx-label text-vx-ink-2">{saving ? t('programs.builder.saving') : dirty ? t('programs.builder.unsaved') : t('programs.builder.saved')}</span>
           <button type="button" aria-label={t('programs.builder.undo')} className={buttonClass} disabled={!history.current.canUndo} onClick={undo}><Undo2 className="h-4 w-4" aria-hidden="true" />{t('programs.builder.undo')}</button>
           <button type="button" aria-label={t('programs.builder.redo')} className={buttonClass} disabled={!history.current.canRedo} onClick={redo}><Redo2 className="h-4 w-4" aria-hidden="true" />{t('programs.builder.redo')}</button>
-          <button type="button" ref={aiButton} className={`${buttonClass} bg-vx-accent text-vx-accent-fg`} aria-expanded={aiOpen} aria-controls={aiOpen ? 'program-ai-heading' : undefined} onClick={event => {
-            aiInitiator.current = event.currentTarget; setAiIntent(value => value + 1); setAiTask(config.blocks.length ? 'change' : 'create'); setAiOpen(true);
-          }}>{t('programs.builder.askAi')}</button>
+          <button type="button" ref={aiButton} className={`${buttonClass} bg-vx-accent text-vx-accent-fg`} aria-expanded={aiOpen} aria-controls="inline-ai-copilot" onClick={event => openAi(event.currentTarget)}>{t('programs.builder.askAi')}</button>
           <Link href={`/w/${encodeURIComponent(workspaceSlug)}/programs/${encodeURIComponent(program.id)}/run`} target="_blank" rel="noopener noreferrer" aria-label={`${t('programs.builder.openSaved')} — ${t('programs.builder.openSavedDescription')}`} className={buttonClass}><Play className="h-4 w-4" aria-hidden="true" />{t('programs.builder.openSaved')}</Link>
           <button type="button" onClick={() => void save('draft')} disabled={saving} className={buttonClass}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}{t('programs.builder.saveDraft')}
@@ -149,19 +155,20 @@ function MiniProgramSession({ program, workspaceSlug }: { program: Program; work
       </div>}
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(320px,0.84fr)_minmax(0,1.16fr)]">
         <div className="min-w-0" aria-label={t('programs.ai.panelLabel')}>
-          {aiOpen ? <AiChatBuilder key={aiIntent} config={config} revision={revision} selectedId={selectedId}
+          <div hidden={!aiOpen}><AiChatBuilder config={config} revision={revision} selectedId={selectedId} intentVersion={aiIntent}
             initialTask={aiTask} initialPrompt={intentHandoff?.prompt ?? ''} onClose={closeAi}
-            onIntentResolved={resolveIntent} onApply={applyAi} /> : (
+            onIntentResolved={resolveIntent} onApply={applyAi} /></div>
+          {!aiOpen && (
             <div className="rounded-vx-lg border border-vx-line bg-vx-surface p-5">
               <p className="text-vx-body text-vx-ink-2">{t('programs.ai.intro')}</p>
-              <button type="button" className={`${buttonClass} mt-3 bg-vx-accent text-vx-accent-fg`} onClick={() => { setAiIntent(value => value + 1); setAiTask(config.blocks.length ? 'change' : 'create'); setAiOpen(true); }}>{t('programs.builder.askAi')}</button>
+              <button type="button" className={`${buttonClass} mt-3 bg-vx-accent text-vx-accent-fg`} onClick={event => openAi(event.currentTarget)}>{t('programs.builder.askAi')}</button>
             </div>
           )}
         </div>
         <section aria-labelledby="program-builder-heading" className="min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 sm:p-6">
           <h2 id="program-builder-heading" className="mb-5 text-vx-heading font-semibold text-vx-ink">{t('programs.builder.title')}</h2>
-          <MiniProgramBuilder config={config} onChange={change} onCommit={() => history.current!.commit()} onSelectionChange={setSelectedId}
-            onAskAi={(id, initiator) => { aiInitiator.current = initiator; setAiIntent(value => value + 1); setSelectedId(id); setAiTask('selected'); setAiOpen(true); }} />
+          <MiniProgramBuilder config={config} selectedId={selectedId} onSelectionChange={selectBlock}
+            onCreateAi={initiator => openAi(initiator)} onAskAi={(id, initiator) => openAi(initiator, id)} />
         </section>
       </div>
     </div>

@@ -341,6 +341,12 @@ function CopySettings({ block, patch, columns }: P<CopyBlock> & { columns: strin
           {columns.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </Field>
+      {block.source !== 'all' && <Field label="Separator between rows">
+        <input className="saas-input !py-2 text-sm" value={block.rowSeparator ?? ''} placeholder="New line (default), or e.g. OR"
+          onChange={(e) => patch({ rowSeparator: e.target.value || undefined })} />
+        <p className="mt-1 text-xs text-gray-500">Include spaces around a separator, for example: ␣OR␣</p>
+      </Field>}
+      <Check label="Show output preview" checked={block.showPreview ?? false} onChange={(v) => patch({ showPreview: v })} />
     </div>
   );
 }

@@ -184,6 +184,10 @@ export interface CopyBlock extends BlockBase {
   label: string;
   /** 'all' (TSV of all columns) or a single column label. */
   source: 'all' | string;
+  /** Join a single column across rows. Omitted preserves newline-separated copying. */
+  rowSeparator?: string;
+  /** Show the exact clipboard text before copying. */
+  showPreview?: boolean;
   /** Optional explicit input; default = previous block's output. */
   dataSource?: DataSourceRef;
 }

@@ -21,6 +21,7 @@ import type { AnyFormat } from '@/lib/programBuilder/exporter';
 import { pickFolder, downloadBlob, saveBlob, supportsFolderSave, type FolderTarget } from '@/lib/miniProgram/fileSaver';
 import { emlBlob, printHtml, htmlToPdfBlob } from '@/lib/miniProgram/docExport';
 import { rowsToTsv } from '@/lib/programBuilder/tsv';
+import { formatCopyOutput } from '@/lib/miniProgram/copyOutput';
 import { applyVerifiedTelematicsRows, loadVerifiedTelematicsRows } from '@/lib/fleet/verifiedTelematicsSource';
 
 const clean = (html: string): string =>
@@ -297,22 +298,32 @@ export function ExportView({ block }: { block: ExportBlock }) {
 
 export function CopyView({ block }: { block: CopyBlock }) {
   const data = useDatasetFor(block.id);
+  const text = useMemo(() => formatCopyOutput(data, block), [data, block.source, block.rowSeparator]);
   const [done, setDone] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
+  useEffect(() => { setDone(false); setCopyError(null); }, [text]);
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setDone(false), 1500);
+    return () => clearTimeout(timer);
+  }, [done]);
 
-  function copy() {
-    const text = block.source === 'all'
-      ? rowsToTsv(data)
-      : data.map((r) => String(r[block.source] ?? '')).join('\n');
+  async function copy() {
     setCopyError(null);
-    navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); })
-      .catch(() => setCopyError('Unable to copy. Check clipboard permissions.'));
-    if (!navigator.clipboard) setCopyError('Clipboard is unavailable. Use a secure connection.');
+    if (!navigator.clipboard) { setCopyError('Clipboard is unavailable. Select and copy the preview below.'); return; }
+    try { await navigator.clipboard.writeText(text); setDone(true); }
+    catch { setCopyError('Unable to copy. Select and copy the preview below.'); }
   }
   return (
-    <div><button onClick={copy} disabled={data.length === 0}
+    <div className="space-y-3">
+      {(block.showPreview || copyError) && <div>
+        <label htmlFor={`copy-preview-${block.id}`} className="mb-2 block text-sm font-medium text-vx-ink">{block.label} — preview</label>
+        <textarea id={`copy-preview-${block.id}`} readOnly rows={4} value={text} placeholder="Paste data above to see the result…"
+          className="saas-input w-full resize-y font-mono text-sm" />
+      </div>}
+      <button onClick={copy} disabled={!text.trim()}
       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 dark:border-slate-700 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:opacity-50">
-      {done ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />} {block.label}
+      {done ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />} {done ? 'Copied!' : block.label}
     </button>{copyError && <p role="alert" className="mt-2 text-sm text-red-600">{copyError}</p>}</div>
   );
 }

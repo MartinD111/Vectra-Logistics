@@ -16,6 +16,7 @@ test('chat work area keeps the handoff prompt unsubmitted and forwards explicit 
   loader._load = (name, parent, main) => {
     if (name === '@vectra/ui') return { useT: () => ({ t: translate }) };
     if (name === './AiGeneratePanel') return { __esModule: true, default: panel };
+    if (name === '@/lib/miniProgram/aiPatch') return require('../../lib/miniProgram/aiPatch');
     return originalLoad(name, parent, main);
   };
   try {
@@ -24,9 +25,8 @@ test('chat work area keeps the handoff prompt unsubmitted and forwards explicit 
       config: emptyMiniProgram('Untitled program'), revision: 0, selectedId: null,
       initialTask: 'create', initialPrompt: prompt, onClose, onIntentResolved, onApply,
     });
-    const section = tree.props.children as React.ReactElement[];
-    const panelElement = section[1];
-    assert.equal(tree.props['aria-labelledby'], 'program-ai-heading');
+    const panelElement = tree.props.children as React.ReactElement;
+    assert.equal(tree.props['aria-label'], 'Program AI chat');
     assert.equal(panelElement.type, panel);
     assert.equal(panelElement.props.initialPrompt, prompt);
     assert.equal(panelElement.props.initialTask, 'create');

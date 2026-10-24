@@ -197,3 +197,119 @@ test('handoff prompt remains through cancellation and provider failure, then cle
     assert.equal(s.counts().closed, 1);
   } finally { s.restore(); }
 });
+
+test('workflow has visible progress and one conversation action, then an inert validated review', async () => {
+  const s = setup();
+  try {
+    s.props.workflow = true;
+    s.prompt('Sestavi program po dogovoru.');
+    const send = s.render().find(n => n.type === 'button' && textContent(n.props.children) === 'Send')!;
+    send.props.onClick(); send.props.onClick();
+    assert.equal(s.requests.length, 1, 'same-tick duplicate click is ignored');
+    assert.ok(s.render().some(n => n.props.role === 'status' && textContent(n.props.children).includes('Understanding your request')));
+    assert.ok(s.render().some(n => n.type === 'button' && textContent(n.props.children) === 'Stop'));
+    assert.ok(!s.render().some(n => n.type === 'button' && /Discuss|Execute|Continue to/.test(textContent(n.props.children))));
+    s.requests[0].resolve({ text: JSON.stringify({ reply: 'Pripravim program.', action: 'build', plan: { summary: 'Import CSV', steps: ['Read input', 'Show results', 'Export'], limitations: [] } }) });
+    await s.flush();
+    assert.equal(s.requests.length, 2, 'generation follows planning without another user click');
+    assert.ok(s.render().some(n => n.props.role === 'status' && textContent(n.props.children).includes('Building your program')));
+    s.requests[1].resolve({ text: s.reply }); await s.flush();
+    assert.equal(s.counts().applyCount, 0);
+    assert.ok(s.render().some(n => n.type === 'button' && textContent(n.props.children) === 'Use this draft'));
+    assert.ok(!s.render().some(n => n.type === 'button' && textContent(n.props.children) === 'Edit proposal'), 'workflow changes are authored through conversation');
+    assert.equal(s.render().filter(n => n.type === 'textarea').length, 1, 'no operation JSON editor in the AI-only workflow');
+    s.click('Use this draft'); assert.equal(s.counts().applyCount, 1);
+    assert.ok(!s.render().some(n => n.type === 'button' && textContent(n.props.children) === 'Build program'));
+    assert.ok(s.render().some(n => n.type === 'li' && n.props['aria-current'] === 'step' && textContent(n.props.children).includes('Review')));
+  } finally { s.restore(); }
+});
+
+test('workflow cancellation owns the entire pipeline and ignores a late generated proposal', async () => {
+  const s = setup();
+  try {
+    s.props.workflow = true; s.prompt('Build a CSV viewer'); s.click('Send');
+    const decision = JSON.stringify({ reply: 'Building a viewer.', action: 'build', plan: { summary: 'Viewer', steps: ['Input', 'Table'], limitations: [] } });
+    s.requests[0].resolve({ text: decision }); await s.flush();
+    assert.equal(s.requests.length, 2);
+    assert.equal(s.requests[0].signal, s.requests[1].signal);
+    s.click('Stop'); assert.equal(s.requests[1].signal.aborted, true);
+    s.click('Build program'); assert.equal(s.requests.length, 3);
+    s.requests[1].resolve({ text: s.reply }); await s.flush();
+    assert.ok(!s.render().some(n => n.type === 'button' && textContent(n.props.children) === 'Use this draft'));
+    assert.ok(s.render().some(n => n.type === 'button' && textContent(n.props.children) === 'Stop'));
+    s.requests[2].resolve({ text: decision }); await s.flush();
+    s.requests[3].resolve({ text: s.reply }); await s.flush();
+    s.props.revision = 1;
+    assert.equal(s.render().find(n => n.type === 'button' && textContent(n.props.children) === 'Use this draft')!.props.disabled, true);
+    assert.equal(s.counts().applyCount, 0);
+  } finally { s.restore(); }
+});
+
+test('retrying a failed discussion repeats discussion rather than forcing a build', async () => {
+  const s = setup();
+  try {
+    s.props.workflow = true; s.prompt('Which input formats can I use?'); s.click('Send');
+    s.requests[0].reject(new Error('offline')); await s.flush();
+    s.click('Retry');
+    assert.equal(JSON.parse((s.requests[1].req as { prompt: string }).prompt).action, 'chat');
+    assert.equal(s.render().filter(n => n.props['data-chat-role'] === 'user').length, 1);
+    s.requests[1].resolve({ text: JSON.stringify({ reply: 'Excel and CSV.', action: 'discuss', plan: null }) }); await s.flush();
+    assert.equal(s.requests.length, 2);
+    assert.equal(s.counts().applyCount, 0);
+  } finally { s.restore(); }
+});
+
+test('selected-block feedback keeps conversation, attachments and unsent text while cancelling obsolete targets', async () => {
+  const s = setup();
+  try {
+    s.props.workflow = true;
+    s.props.config.blocks = [
+      { id: 'first', kind: 'table', columns: [], emptyText: 'First' },
+      { id: 'second', kind: 'table', columns: [], emptyText: 'Second' },
+    ];
+    const file = { name: 'reference.csv', size: 15, lastModified: 1,
+      arrayBuffer: async () => new TextEncoder().encode('VIN\nEXAMPLE12345').buffer };
+    s.render().find(n => n.type === 'input' && n.props.type === 'file')!.props.onChange({ currentTarget: { files: [file] } });
+    await s.flush();
+    s.prompt('Explain my current program'); s.click('Send');
+    s.requests[0].resolve({ text: JSON.stringify({ reply: 'We can improve its table.', action: 'discuss', plan: null }) });
+    await s.flush();
+    s.prompt('Keep this unsent correction');
+    s.props.initialTask = 'selected'; s.props.selectedId = 'first'; s.props.intentVersion = 1;
+    s.render();
+    assert.equal(s.render().find(n => n.type === 'textarea')!.props.value, 'Keep this unsent correction');
+    assert.equal(s.render().filter(n => n.props['data-chat-role']).length, 2);
+    assert.ok(s.render().some(n => n.props['aria-label'] === 'Attached files' && textContent(n).includes('reference.csv')));
+    s.click('Send');
+    const planning = JSON.parse((s.requests[1].req as { prompt: string }).prompt);
+    assert.equal(planning.editingScope.task, 'selected');
+    assert.equal(planning.editingScope.target, 'first');
+    const decision = JSON.stringify({ reply: 'Fixing the table.', action: 'build', plan: { summary: 'Table correction', steps: ['Correct empty message'], limitations: [] } });
+    s.requests[1].resolve({ text: decision }); await s.flush();
+    const generation = JSON.parse((s.requests[2].req as { prompt: string }).prompt);
+    assert.equal(generation.configuration.selectedId, 'first');
+    s.props.selectedId = 'second'; // Same selected task, different block: no remount.
+    s.render();
+    assert.equal(s.requests[2].signal.aborted, true);
+    s.requests[2].resolve({ text: JSON.stringify({ version: 1, operations: [{ op: 'update', targetId: 'first', changes: { emptyText: 'Obsolete' } }] }) });
+    await s.flush();
+    assert.ok(!s.render().some(n => n.type === 'button' && textContent(n.props.children) === 'Use this draft'));
+    assert.equal(s.counts().applyCount, 0);
+    assert.ok(s.render().some(n => n.props['aria-label'] === 'Attached files'));
+    assert.ok(s.render().filter(n => n.props['data-chat-role']).length >= 3);
+    s.prompt('Second table: show No matching rows when empty.'); s.click('Send');
+    const nextPlanning = JSON.parse((s.requests[3].req as { prompt: string }).prompt);
+    assert.equal(nextPlanning.editingScope.target, 'second');
+    s.requests[3].resolve({ text: decision }); await s.flush();
+    s.requests[4].resolve({ text: JSON.stringify({ version: 1, operations: [{ op: 'update', targetId: 'second', changes: { emptyText: 'No matching rows' } }] }) });
+    await s.flush();
+    assert.ok(s.render().some(n => n.type === 'button' && textContent(n.props.children) === 'Use this draft'));
+    s.props.selectedId = 'first'; s.render();
+    assert.ok(!s.render().some(n => n.type === 'button' && textContent(n.props.children) === 'Use this draft'), 'a ready proposal is cleared when its target changes');
+    s.prompt('Keep this feedback when reopening');
+    s.props.initialPrompt = ''; s.props.intentVersion = 2;
+    s.render();
+    assert.equal(s.render().find(n => n.type === 'textarea')!.props.value, 'Keep this feedback when reopening');
+    assert.equal(s.counts().applyCount, 0);
+  } finally { s.restore(); }
+});

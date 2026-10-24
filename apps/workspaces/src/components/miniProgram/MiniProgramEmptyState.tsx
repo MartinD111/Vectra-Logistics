@@ -15,7 +15,7 @@ export function MiniProgramEmptyState({ editHref, compact = false }: MiniProgram
       <div>
         <p className="font-semibold text-gray-700 dark:text-gray-200">This program has no blocks yet</p>
         <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          Add blocks in the builder to make this program ready to run.
+          Describe what you need to AI to create a program you can run.
         </p>
       </div>
       <Link

@@ -58,7 +58,7 @@ const rules: Partial<Record<BlockKind, Record<string, Validator>>> = {
   code: { code: string },
   table: { columns: strings, emptyText: string, maxHeight: positive },
   export: { label: string, formats: (value) => Array.isArray(value) && value.length > 0 && value.every(oneOf('xlsx', 'csv', 'pdf')), fileName: string, saveToFolder: boolean },
-  copy: { label: string, source: string },
+  copy: { label: string, source: string, rowSeparator: string, showPreview: boolean },
   document: { label: string, template: string, mode: oneOf('per-row', 'once'), output: oneOf('eml', 'pdf', 'print'), fileName: string, eml: (value) => object(value) && ['to', 'cc', 'subject'].every((key) => value[key] === undefined || string(value[key])) },
   records: { title: string, fields: strings },
   text: { html: string },

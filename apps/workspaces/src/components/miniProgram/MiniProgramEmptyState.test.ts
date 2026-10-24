@@ -10,7 +10,7 @@ test('empty mini-program state explains the next step and links directly to its 
   );
 
   assert.match(html, /This program has no blocks yet/);
-  assert.match(html, /Add blocks in the builder to make this program ready to run/);
+  assert.match(html, /Describe what you need to AI to create a program you can run/);
   assert.match(html, /href="\/programs\/program-123"[^>]*>[\s\S]*Edit program/);
 });
 

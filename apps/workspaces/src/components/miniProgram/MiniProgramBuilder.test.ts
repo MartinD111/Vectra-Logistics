@@ -5,7 +5,7 @@ import React from 'react';
 import { emptyMiniProgram, type MiniProgramConfig } from '../../lib/miniProgram/blocks';
 import { translate } from '../../../../../packages/ui/src/i18n/translate';
 
-type Element = { type: unknown; key?: string; props: Record<string, any> };
+type Element = { type: unknown; key?: string; ref?: (node: unknown) => void; props: Record<string, any> };
 function elements(tree: unknown): Element[] {
   if (Array.isArray(tree)) return tree.flatMap(elements);
   if (!tree || typeof tree !== 'object' || !('props' in tree)) return [];
@@ -33,12 +33,11 @@ function hookHarness() {
   return { render<T>(component: () => T) { index = 0; return component(); }, restore() { effects.forEach(effect => effect?.cleanup?.()); Object.assign(hooks, saved); } };
 }
 
-test('single canvas renders once per block, settings require request, and slash inserts at exact boundary', () => {
+test('AI-only preview keeps working blocks selectable without manual creation or structural shortcuts', () => {
   const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown };
   const original = loader._load, harness = hookHarness();
   const Provider = () => null, View = () => null, Settings = () => null, SlashInsertTrigger = () => null;
   const blocks = require('../../lib/miniProgram/blocks');
-  const palette = [{ key: 'text', group: 'layout', title: 'Text / heading', description: 'Instructions', icon: 'Type', create: () => ({ id: 'new-text', kind: 'text', html: '<p>New</p>' }) }];
   loader._load = (name, parent, main) => {
     if (name === '@vectra/ui') return { useT: () => ({ t: translate }) };
     if (name === '@/lib/miniProgram/programIntentHandoff') return { readProgramIntentHandoff: () => null, clearProgramIntentHandoff: () => true };
@@ -48,7 +47,7 @@ test('single canvas renders once per block, settings require request, and slash 
     if (name === '@/lib/miniProgram/runtime') return { RuntimeProvider: Provider };
     if (name === '@/lib/miniProgram/plugins/registry') return { usePlugins: () => [], getPlugin: () => null };
     if (name === '@/lib/miniProgram/registry') return { miniProgramBlockRegistry: {} };
-    if (name === '@/lib/workspaceEngine') return { buildPaletteItems: () => palette };
+    if (name === '@/lib/workspaceEngine') throw new Error('Preview must not load a manual palette');
     if (name === './BlockView') return { BlockView: View };
     if (name === './BlockSettings') return { BlockSettings: Settings };
     if (name === '@/components/common/SlashInsertTrigger') return { SlashInsertTrigger };
@@ -56,42 +55,48 @@ test('single canvas renders once per block, settings require request, and slash 
     if (name === './icon') return { BlockIcon: () => null };
     return original(name, parent, main);
   };
-  let config: MiniProgramConfig = { ...emptyMiniProgram('Fixture'), blocks: [
+  const config: MiniProgramConfig = { ...emptyMiniProgram('Fixture'), blocks: [
     { id: 'paste', kind: 'paste-input', label: 'Paste', delimiter: 'auto', hasHeader: true },
     { id: 'process', kind: 'transform', steps: [] },
     { id: 'table', kind: 'table', columns: [], emptyText: 'Empty' },
   ] };
+  const originalConfig = structuredClone(config);
+  let selectedId: string | null = null, askedId: string | null = null;
+  let focused = '';
   try {
     const Builder = require('./MiniProgramBuilder').default;
-    const render = () => elements(harness.render(() => Builder({ config, onChange: (next: MiniProgramConfig) => { config = next; } })));
+    const render = () => elements(harness.render(() => Builder({ config, selectedId,
+      onSelectionChange: (id: string | null) => { selectedId = id; },
+      onAskAi: (id: string) => { askedId = id; },
+    })));
     let tree = render();
     assert.equal(tree.filter(node => node.type === Provider).length, 1);
     assert.equal(tree.find(node => node.type === Provider)!.props.debounceMs, 200);
     assert.equal(tree.filter(node => node.type === View).length, 3);
     assert.equal(tree.filter(node => node.type === Settings).length, 0);
-    assert.equal(tree.filter(node => node.type === SlashInsertTrigger).length, 4);
-    tree.find(node => node.props['aria-label'] === 'Select Transform block 2')!.props.onFocus();
+    assert.equal(tree.filter(node => node.type === SlashInsertTrigger).length, 0);
+    assert.equal(tree.filter(node => node.type === 'input' || node.type === 'textarea').length, 0);
+    tree.find(node => node.props['aria-label'] === 'Select Transform block 2')!.props.onClick();
     tree = render();
+    assert.equal(selectedId, 'process');
     assert.equal(tree.filter(node => node.type === Settings).length, 0);
-    tree.find(node => node.type === 'button' && Array.isArray(node.props.children) && node.props.children.includes('Edit block'))!.props.onClick();
-    tree = render();
-    assert.equal(tree.filter(node => node.type === Settings).length, 1);
-    // Structural Enter opens settings; textarea behavior belongs to native inputs.
+    assert.ok(!tree.some(node => /Edit block|Remove .* block|Move .* block/.test(String(node.props['aria-label'] ?? node.props.children))));
     const target = tree.find(node => node.props['aria-label'] === 'Select Transform block 2')!;
     let prevented = false;
-    target.props.onKeyDown({ key: 'ArrowDown', nativeEvent: { isComposing: false }, preventDefault() { prevented = true; } });
+    const table = tree.find(node => node.props['aria-label'] === 'Select Results table block 3')!;
+    table.ref!({ focus() { focused = 'table'; } });
+    const key = (value: string) => target.props.onKeyDown({ key: value, nativeEvent: { isComposing: false }, preventDefault() { prevented = true; }, stopPropagation() {}, currentTarget: {} });
+    key('ArrowDown');
     assert.equal(prevented, true);
-    tree.find(node => node.type === SlashInsertTrigger && node.props.label === 'Type slash to add a block at position 2')!.props.onSlash();
+    assert.equal(focused, 'table');
+    key('Enter'); assert.equal(askedId, 'process');
+    for (const value of ['Delete', 'Backspace', '/']) { prevented = false; key(value); assert.equal(prevented, false); }
+    assert.deepEqual(config, originalConfig);
+    key('Escape'); assert.equal(selectedId, null);
     tree = render();
-    const search = tree.find(node => node.props.placeholder === 'Search inputs, steps, and outputs…')!;
-    search.props.onChange({ target: { value: 'missing' } });
-    assert.ok(render().find(node => node.type === 'p' && node.props.children === 'No blocks match that search. Try another term.'));
-    search.props.onChange({ target: { value: '' } });
-    tree = render();
-    const option = tree.find(node => node.type === 'button' && elements(node).some(child => child.type === 'span' && child.props.children === 'Text / heading'))!;
-    option.props.onClick();
-    assert.deepEqual(config.blocks.map(block => block.id), ['paste', 'new-text', 'process', 'table']);
-    assert.equal(render().filter(node => node.type === View).length, 4);
+    tree.find(node => node.props['aria-label'] === 'Paste data block 1')!.props.onPointerDown();
+    assert.equal(selectedId, 'paste', 'runtime input interaction still selects its containing block');
+    assert.equal(render().filter(node => node.type === View).length, 3);
   } finally { loader._load = original; harness.restore(); }
 });
 
@@ -128,9 +133,8 @@ test('builder session guards native undo, keys identity and keeps newer edits di
     const render = () => elements(harness.render(() => session.type(session.props)));
     let tree = render();
     const edit = (title: string) => {
-      const builder = render().find(node => node.type === Builder)!;
-      builder.props.onChange({ ...builder.props.config, meta: { ...builder.props.config.meta, title } }, 'meta.title');
-      builder.props.onCommit();
+      const panel = render().find(node => node.type === Chat)!;
+      assert.equal(panel.props.onApply([{ op: 'metadata', changes: { title } }], panel.props.revision, null), null);
     };
     edit('Submitted');
     tree = render();
@@ -181,7 +185,7 @@ test('builder session guards native undo, keys identity and keeps newer edits di
   } finally { loader._load = original; harness.restore(); globalThis.window = originalWindow; }
 });
 
-test('AI host batches history without saving, rejects edited-then-undone revisions, and refreshes repeated opener intents', () => {
+test('AI host batches history without saving, rejects stale revisions, and preserves the chat across opener intents', () => {
   const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown };
   const original = loader._load, harness = hookHarness(), originalWindow = globalThis.window;
   const Builder = () => null, Copilot = () => null;
@@ -225,12 +229,19 @@ test('AI host batches history without saving, rejects edited-then-undone revisio
     assert.equal(builder().props.config.meta.title, 'Initial');
     assert.equal(builder().props.config.meta.subtitle, undefined);
     assert.match(first.props.onApply([{ op: 'metadata', changes: { title: 'Stale' } }], first.props.revision, null), /draft changed/);
-    builder().props.onChange({ ...builder().props.config, blocks: [{ id: 'input', kind: 'paste-input', label: 'Paste', delimiter: 'auto', hasHeader: true }] });
+    const panel = render().find(node => node.type === Copilot)!;
+    assert.equal(panel.props.onApply([{ op: 'insert', index: 0, block: { id: 'input', kind: 'paste-input', label: 'Paste', delimiter: 'auto', hasHeader: true } }], panel.props.revision, null), null);
+    builder().props.onSelectionChange('input');
+    assert.equal(render().find(node => node.type === Copilot)!.props.initialTask, 'selected');
     builder().props.onAskAi('input', initiator);
     const selected = render().find(node => node.type === Copilot)!;
     assert.equal(selected.props.initialTask, 'selected');
     builder().props.onAskAi('input', initiator);
-    assert.notEqual(render().find(node => node.type === Copilot)!.key, selected.key, 'same-task explicit launch must cancel/remount previous request');
+    const reopened = render().find(node => node.type === Copilot)!;
+    assert.equal(reopened.key, selected.key, 'same-task launch must keep the conversation mounted');
+    assert.notEqual(reopened.props.intentVersion, selected.props.intentVersion, 'same-target launch still cancels obsolete work and focuses feedback');
+    reopened.props.onClose();
+    assert.ok(render().find(node => node.type === Copilot), 'closing hides the chat without discarding it');
     selected.props.onIntentResolved();
     assert.deepEqual(clearedScope, { userId: 'u', companyId: 'company', workspaceSlug: 'dispatch', programId: 'program' });
     assert.equal(saved, 0);

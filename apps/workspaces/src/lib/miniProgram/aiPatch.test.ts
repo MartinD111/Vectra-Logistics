@@ -67,14 +67,14 @@ test('16 edited JSON cannot change identity, kind, executable existing block or 
 test('17 request discloses config only; no runtime properties, model keys, or executable catalogue', () => {
   const config = { ...base, runtimeRows: ['PRIVATE_ROWS'], variables: ['PRIVATE_VARS'], files: ['PRIVATE_FILE'] };
   const req = buildPatchRequest(config, 'selected', 'rename empty text', 'table');
-  assert.equal(req.maxTokens, 4096);
+  assert.equal(req.maxTokens, 8192);
   assert.ok(!JSON.stringify(req).includes('PRIVATE_'));
   assert.ok(!req.system.includes('"kind":"code"'));
   assert.ok(!req.system.includes('"kind":"plugin"'));
   assert.ok(req.system.includes('untrusted data'));
 });
 test('18 prompt/config/raw/operation budgets and malformed/refused JSON refuse without truncation', () => {
-  assert.throws(() => buildPatchRequest(base, 'change', 'x'.repeat(4001), null));
+  assert.throws(() => buildPatchRequest(base, 'change', 'x'.repeat(12001), null));
   assert.throws(() => buildPatchRequest({ ...base, meta: { title: 'x'.repeat(12001) } }, 'change', 'x', null));
   for (const raw of ['', 'refused', '{', 'x'.repeat(64001), envelope(Array(31).fill(update)), envelope([])]) assert.throws(() => parseProposal(raw));
 });
