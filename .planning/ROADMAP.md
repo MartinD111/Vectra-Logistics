@@ -243,7 +243,7 @@ Planning may proceed independently of sibling 97.6 browser UAT. Execution retain
 **Goal:** Automations vertikalni step builder + palette + test run + on/off. Backend: triggers schedule/EDI 214, logic filter/delay/paths, actions outlook.send/record.update/cmr.create/spot.publish/program.run, status toggle.
 **Requirements**: TBD
 **Depends on:** Phase 97.2
-**Plans:** 0 plans
+**Plans:** 3/3 plans complete
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 97.9 to break down)

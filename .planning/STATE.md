@@ -2,11 +2,11 @@
 gsd_state_version: 1.0
 milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
-current_phase: 97.14
-current_plan: 4
+current_phase: 97.9
+current_plan: 97.9-01 through 97.9-03 implemented; browser-assisted automation verified; pilot acceptance pending
 status: human_needed
-stopped_at: "Phase 97.14 implemented and advanced-app browser path verified; wider reference and release acceptance remain open"
-last_updated: "2026-10-24"
+stopped_at: Phase 97.9 implemented with 3/3 plans; synthetic browser acceptance passes; real-file pilot acceptance remains open
+last_updated: "2026-10-24T18:52:28.882Z"
 last_activity: 2026-10-24
 ---
 
@@ -14,13 +14,13 @@ last_activity: 2026-10-24
 
 ## Current Position
 
-Phase: 97.14 (AI Authored Multi-page Data Applications) — IMPLEMENTED; WIDER ACCEPTANCE HUMAN_NEEDED
-Plan: 97.14-01 through 97.14-04 executed; broader reference acceptance remains human_needed.
-**Status:** Phase 97.14 advanced application path verified through real Vectra AI and browser; wider reference and release gates remain open.
-**Current Phase:** 97.14
-**Next Priority:** Validate real input/header/date/currency variants and alternate completed-WAG reimport against the 97.14 acceptance record. Phase 108 release work remains independently open.
+Phase: 97.9 (Project/program automation) - IMPLEMENTED; PILOT ACCEPTANCE OPEN
+Plan: 97.9-01 through 97.9-03 implemented; see phase verification for scoped evidence
+**Status:** human_needed
+**Current Phase:** 97.9
+**Next Priority:** Pilot the manual program automation with real inputs; preserve 97.14 variant acceptance and independent 108 dependency release work
 **Last Activity:** 2026-10-24
-**Last Activity Description:** Vectra AI authored a four-page application with two XLSX inputs, six workbook outputs, three mail drafts and durable execution restore. 128 web and 2 real PostgreSQL tests pass; actual downloads, T1 and refresh/restore verified.
+**Last Activity Description:** Phase 97.9 browser-assisted program automation implemented; real browser computation, persistent history and pause verified; broad release gates remain open
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -34,7 +34,7 @@ Plan: 97.14-01 through 97.14-04 executed; broader reference acceptance remains h
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** 97.14-04 executed; follow verification evidence before wider acceptance.
+**Current Plan:** 97.9-01 through 97.9-03 implemented; browser-assisted automation verified; pilot acceptance pending
 **Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
@@ -70,8 +70,8 @@ Plan: 97.14-01 through 97.14-04 executed; broader reference acceptance remains h
 
 ## Session Continuity
 
-**Stopped At:** Phase 97.14 implementation complete; advanced-app browser scenario passes. Wider reference and production acceptance remain open.
-**Resume File:** .planning/phases/97.14-ai-authored-multi-page-data-applications/97.14-VERIFICATION.md
+**Stopped At:** Phase 97.9 implemented with 3/3 plans; synthetic browser acceptance passes; real-file pilot acceptance remains open
+**Resume File:** .planning/phases/97.9-ui-redesign-automations-step-builder-extended-triggers-logic/97.9-VERIFICATION.md
 **Deferred UAT Handoff:** .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-NEXT-CHAT.md
 
 ### Quick Tasks Completed
