@@ -32,7 +32,9 @@ const NotificationActionNodeSchema = z.object({
 
 export const WorkflowGraphSchema = z.object({
   version: z.literal(1),
-  nodes: z.array(z.union([ManualTriggerNodeSchema, DispatchTriggerNodeSchema, NotificationActionNodeSchema])).min(2),
+  nodes: z.array(z.union([ManualTriggerNodeSchema, DispatchTriggerNodeSchema, NotificationActionNodeSchema,
+    z.object({ id: z.string().min(1), kind: z.literal('action.program.run'), config: z.object({ program_id: z.uuid() }).strict() }),
+  ])).min(2).max(2),
   edges: z.array(z.object({ from: z.string().min(1), to: z.string().min(1) })),
 });
 
@@ -47,3 +49,7 @@ export const ManualRunSchema = z.object({
 
 export type SaveWorkflowDto = z.infer<typeof SaveWorkflowSchema>;
 export type ManualRunDto = z.infer<typeof ManualRunSchema>;
+
+export const StartProgramRunSchema = z.object({
+  idempotency_key: z.uuid(), input_snapshot_id: z.uuid(),
+}).strict();

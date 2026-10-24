@@ -31,7 +31,13 @@ export interface NotificationActionNode {
   };
 }
 
-export type WorkflowGraphNode = ManualTriggerNode | DispatchTriggerNode | NotificationActionNode;
+export interface ProgramActionNode {
+  id: string;
+  kind: 'action.program.run';
+  config: { program_id: string };
+}
+
+export type WorkflowGraphNode = ManualTriggerNode | DispatchTriggerNode | NotificationActionNode | ProgramActionNode;
 
 export interface WorkflowGraphV1 {
   version: 1;

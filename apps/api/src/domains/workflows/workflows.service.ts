@@ -6,6 +6,7 @@ import { assertCapability } from '../../core/capabilities';
 import { RequestContext, requireCompanyId, requireUserId } from '../../core/auth/request-context';
 import { createDurableEventEnvelope } from '../../core/events/outbox';
 import { executeNotificationCreateAction } from '../actions/actions.handlers';
+import { projectsService } from '../projects/projects.service';
 import { ManualRunSchema, SaveWorkflowSchema } from './dto/workflows.dto';
 import { workflowsRepository } from './workflows.repository';
 import type { NotificationActionNode, WorkflowGraphV1, WorkflowRunDetail, WorkflowRow } from './workflows.types';
@@ -22,12 +23,15 @@ function assertMvpGraph(graph: WorkflowGraphV1): void {
   const triggers = graph.nodes.filter(
     (node) => node.kind === 'trigger.manual' || node.kind === 'trigger.dispatch',
   );
-  const actions = graph.nodes.filter((node) => node.kind === 'action.notification.create');
+  const actions = graph.nodes.filter((node) => node.kind === 'action.notification.create' || node.kind === 'action.program.run');
   if (triggers.length !== 1) {
     throw new AppError(400, 'Workflow supports exactly one trigger (manual or dispatch event)');
   }
   if (actions.length !== 1) {
-    throw new AppError(400, 'Workflow supports exactly one notification action');
+    throw new AppError(400, 'Workflow supports exactly one action');
+  }
+  if (actions[0].kind === 'action.program.run' && triggers[0].kind !== 'trigger.manual') {
+    throw new AppError(400, 'Program execution requires a manual trigger');
   }
   if (graph.nodes.length !== 2) {
     throw new AppError(400, 'Unsupported workflow node in graph');
@@ -37,11 +41,17 @@ function assertMvpGraph(graph: WorkflowGraphV1): void {
     graph.edges.length !== 1
     || graph.edges[0].from !== triggers[0].id
     || graph.edges[0].to !== actions[0].id
+    || validNodeIds.size !== 2
     || !validNodeIds.has(graph.edges[0].from)
     || !validNodeIds.has(graph.edges[0].to)
   ) {
     throw new AppError(400, 'Workflow requires one edge from trigger to notification action');
   }
+}
+
+async function assertProgramOwned(graph: WorkflowGraphV1, companyId: string): Promise<void> {
+  const action = graph.nodes.find(node => node.kind === 'action.program.run');
+  if (action?.kind === 'action.program.run') await projectsService.getProgram(action.config.program_id, companyId);
 }
 
 class WorkflowsService {
@@ -57,6 +67,7 @@ class WorkflowsService {
     const parsed = SaveWorkflowSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
     assertMvpGraph(parsed.data.graph);
+    await assertProgramOwned(parsed.data.graph, tenantId);
     return workflowsRepository.create({ tenantId, name: parsed.data.name, graph: parsed.data.graph, userId });
   }
 
@@ -74,6 +85,7 @@ class WorkflowsService {
     const parsed = SaveWorkflowSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, validationMessage(parsed.error));
     assertMvpGraph(parsed.data.graph);
+    await assertProgramOwned(parsed.data.graph, tenantId);
     const workflow = await workflowsRepository.update(id, tenantId, {
       name: parsed.data.name,
       graph: parsed.data.graph,
@@ -90,6 +102,7 @@ class WorkflowsService {
     const workflow = await workflowsRepository.find(id, tenantId);
     if (!workflow) throw new AppError(404, 'Workflow not found');
     assertMvpGraph(workflow.graph);
+    await assertProgramOwned(workflow.graph, tenantId);
     const updated = await workflowsRepository.setStatus(id, tenantId, 'active', userId);
     if (!updated) throw new AppError(404, 'Workflow not found');
     return updated;
@@ -195,7 +208,22 @@ class WorkflowsService {
     const tenantId = requireCompanyId(ctx);
     const detail = await workflowsRepository.runDetail(workflowId, runId, tenantId);
     if (!detail) throw new AppError(404, 'Workflow run not found');
+    if (detail.run.trigger_type === 'program' && detail.run.created_by !== requireUserId(ctx)) {
+      throw new AppError(404, 'Workflow run not found');
+    }
     return detail;
+  }
+
+  async pause(ctx: RequestContext, id: string): Promise<WorkflowRow> {
+    assertCapability(ctx, 'workflow.build');
+    const workflow = await workflowsRepository.setStatus(id, requireCompanyId(ctx), 'paused', requireUserId(ctx));
+    if (!workflow) throw new AppError(404, 'Workflow not found');
+    return workflow;
+  }
+
+  async history(ctx: RequestContext, id: string) {
+    await this.get(ctx, id);
+    return workflowsRepository.history(id, requireCompanyId(ctx), requireUserId(ctx));
   }
 
   async triggerEventRun(

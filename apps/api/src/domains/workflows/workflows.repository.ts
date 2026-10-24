@@ -11,6 +11,12 @@ import type {
 } from './workflows.types';
 
 class WorkflowsRepository {
+  async history(id: string, tenantId: string, userId: string): Promise<WorkflowRunRow[]> {
+    const { rows } = await db.query<WorkflowRunRow>(`SELECT * FROM workflow_runs
+      WHERE workflow_id=$1 AND tenant_id=$2 AND (trigger_type <> 'program' OR created_by=$3)
+      ORDER BY created_at DESC,id DESC LIMIT 50`, [id, tenantId, userId]);
+    return rows;
+  }
   async list(tenantId: string, client?: PoolClient): Promise<WorkflowRow[]> {
     const executor = client ?? db;
     const { rows } = await executor.query<WorkflowRow>(
