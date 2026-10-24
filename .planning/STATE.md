@@ -2,25 +2,25 @@
 gsd_state_version: 1.0
 milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
-current_phase: 108
-current_plan: 3
-status: planning
-stopped_at: Quick 261024-k1h complete; generic two-input lookup implemented; next plan aggregate and conditional rules; Phase 108 and UAT remain open
-last_updated: "2026-10-22"
-last_activity: 2026-10-22
+current_phase: 97.14
+current_plan: 4
+status: human_needed
+stopped_at: "Phase 97.14 implemented and advanced-app browser path verified; wider reference and release acceptance remain open"
+last_updated: "2026-10-24"
+last_activity: 2026-10-24
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 108 (Regression System, CI & Dependency Release Gate) — THREE AUTOMATED SLICES IMPLEMENTED; PHASE OPEN
-Plan: 108-01 through 108-03 implemented and locally verified; wider release checks need planning
-**Status:** Migration gate passes 4/4, focused installer/connector tests 60/60 and API build passes. Prior full API 820/820 and frontend/Python/build evidence retained; hosted CI unobserved.
-**Current Phase:** 108
-**Next Priority:** Mini Program aggregate/conditional runtime slice after completed generic two-input lookup (quick 261024-k1h). Phase 108 dependency reachability/remediation remains the next independent release-gate slice; existing UAT stays open.
-**Last Activity:** 2026-10-22
-**Last Activity Description:** Implemented generic two-input lookup with explicit sources, normalization, mapped columns and visible match status. Duplicate reference keys/missing inputs block output. 117 focused tests, 11 isolated staged-snapshot tests, Workspaces production build and scoped lint pass. Full real-provider/browser acceptance remains open.
+Phase: 97.14 (AI Authored Multi-page Data Applications) — IMPLEMENTED; WIDER ACCEPTANCE HUMAN_NEEDED
+Plan: 97.14-01 through 97.14-04 executed; broader reference acceptance remains human_needed.
+**Status:** Phase 97.14 advanced application path verified through real Vectra AI and browser; wider reference and release gates remain open.
+**Current Phase:** 97.14
+**Next Priority:** Validate real input/header/date/currency variants and alternate completed-WAG reimport against the 97.14 acceptance record. Phase 108 release work remains independently open.
+**Last Activity:** 2026-10-24
+**Last Activity Description:** Vectra AI authored a four-page application with two XLSX inputs, six workbook outputs, three mail drafts and durable execution restore. 128 web and 2 real PostgreSQL tests pass; actual downloads, T1 and refresh/restore verified.
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -34,7 +34,7 @@ Plan: 108-01 through 108-03 implemented and locally verified; wider release chec
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** 108-01 through 108-03 summaries committed; remaining Phase 108 release checks unplanned. 97.10 acceptance remains pending in 97.10-HUMAN-UAT.md.
+**Current Plan:** 97.14-04 executed; follow verification evidence before wider acceptance.
 **Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
@@ -70,8 +70,8 @@ Plan: 108-01 through 108-03 implemented and locally verified; wider release chec
 
 ## Session Continuity
 
-**Stopped At:** Quick 261024-k1h complete: generic two-input key lookup. Next: plan group/count/sum plus literal/conditional rules. Preserve Phase 108 and 94.1/97.8/97.10 acceptance gaps.
-**Resume File:** .planning/phases/108-regression-system-ci-dependency-release-gate/108-VERIFICATION.md
+**Stopped At:** Phase 97.14 implementation complete; advanced-app browser scenario passes. Wider reference and production acceptance remain open.
+**Resume File:** .planning/phases/97.14-ai-authored-multi-page-data-applications/97.14-VERIFICATION.md
 **Deferred UAT Handoff:** .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-NEXT-CHAT.md
 
 ### Quick Tasks Completed
@@ -136,6 +136,7 @@ Plan: 108-01 through 108-03 implemented and locally verified; wider release chec
 ### Roadmap Evolution
 
 - Phase 97.1 inserted after Phase 97: UI Redesign block 97.1–97.13 (prototype Complete program redesign brief) inserted before phase 98; 98-UI-SPEC and WS-01 UI-SPEC need revision
+- Phase 97.14 inserted after Phase 97: AI authored multi-page data apps from Toyota acceptance reference (URGENT)
 
 ## Phase 97.10 execution record — 2026-10-19
 
@@ -154,3 +155,9 @@ Next: plan bounded declarative group/count/sum and conditional/literal rules usi
 Quick 261024-lmm: the user signed in normally, and real Vectra AI generated five blocks from a Slovenian prompt in separate synthetic program 03754dc7-f679-45aa-964c-d843071d1e3b. Inspected/accepted the proposal through the UI, verified A/C/B plus unmatched rows and both damage fields, observed XLSX download, duplicate-key error/export blocking, Save draft/reload and correct saved-player execution. No manual program configuration or product-source changes.
 
 The running Docker frontend initially served an old no-lookup capability catalogue. Restarted only Workspaces and repeated the prompt against current code. Definition persists; input rows and AI conversation clear on reload. Vectra AI correctly disclosed remaining aggregate/LF/T1/styled-workbook/run-history limitations. This is bounded real-provider/browser evidence, not full Toyota acceptance or closure of 94.1/97.8/97.10/108. Next development target stays generic aggregate/conditional rules followed by prompt-based acceptance.
+
+## Phase 97.14 advanced applications — 2026-10-24
+
+Implemented generic bounded calculations, shared pages, styled independent XLSX reports, exact email text and durable personal execution snapshots. Vectra AI authored 29 changes from a Slovenian prompt in synthetic program ec936152-7162-4f18-a539-18f322496c2d. Actual browser XLSX uploads, six independently verified downloads, T1 conditional columns, clipboard equality, draft/final saves and refresh/explicit restore pass. 128 focused web tests, 2 isolated PostgreSQL tests, API/Workspaces builds and Workspaces typecheck pass. See .planning/phases/97.14-ai-authored-multi-page-data-applications/97.14-VERIFICATION.md and 97.14-BROWSER-ACCEPTANCE.md.
+
+Wider reference variants remain human_needed: alternate-WAG browser reimport, headless/alias/date variants, exact template subtotals and cross-account browser checks. Phase 108 and 94.1/97.8/97.10 gates remain open. Commits: 36e670e, da6c8e9, 4c2ff12, 856c635; prerequisite 9462ba5.

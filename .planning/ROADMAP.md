@@ -98,6 +98,20 @@ This roadmap outlines the phases to build the Automated Load Tendering Waterfall
 
 Vir resnice za videz: `docs/design/redesign-2026-10/Vectra.dc.html` (prototip "Complete program redesign brief"). Odločitve: light 1:1 + dark iz tokenov; angleška besedila prek i18n; CRM drawer + "Open full page"; zasloni brez backenda najprej UI z Roadmap/empty-state. Po zaključku je treba revidirati `98-UI-SPEC.md` in WS-01 `01-UI-SPEC.md` na novi dizajn.
 
+### Phase 97.14: AI Authored Multi-page Data Applications (INSERTED)
+
+**Goal:** Vectra's own AI authors multi-page data applications with real Excel inputs, bounded calculations, independent Excel/email outputs and durable execution restoration.
+**Requirements**: MVP-PROG-01 (capability extension; broader acceptance remains open)
+**Depends on:** Phase 97
+**Plans:** 4 plans
+**Status:** Four implementation plans executed; advanced-app real-provider browser path passes. Wider reference variants and rollout acceptance remain human_needed; see 97.14-VERIFICATION.md.
+
+Plans:
+- [x] 97.14-01-PLAN.md — Declarative calculations, aggregation and active-source selection
+- [x] 97.14-02-PLAN.md — Shared pages, styled workbook outputs and exact email drafts
+- [x] 97.14-03-PLAN.md — Scoped draft/final execution snapshots and explicit restore
+- [x] 97.14-04-PLAN.md — AI contracts and real-provider browser acceptance
+
 ### Phase 97.1: UI Redesign: Design foundation (tokens, Geist, @vectra/ui vx primitives, i18n layer, prototype reference) (INSERTED)
 
 **Goal:** Tokeni iz prototipa (ink #0E1726, canvas #F5F6F8, ws akcenti oklch 245/295/40, status ST, risk g/a/r), Geist + Geist Mono, keyframes vx*, primitivi v `packages/ui/src/vx/`, i18n sloj (`en` 1:1), assets in referenca prototipa v repo; dark varianta iz tokenov.
