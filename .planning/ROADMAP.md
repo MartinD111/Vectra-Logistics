@@ -288,7 +288,7 @@ Implementation checkboxes do not imply phase verification. Actual Gemini models/
 **Goal (updated 2026-10-25):** Uporabnik opiše proces in doda priponke; AI razjasni neznanke ter sestavi custom avtomatiziran workflow, podatkovne povezave in uporabne views/dashboard. Prvi primer je celotni tok avtomobilov na vagonih iz več virov. Prvotni modes/stages/documents pipeline se prilagodi potrjenemu procesu, brez univerzalno predpisanih stolpcev Inquiry→Delivered.
 **Requirements**: User-confirmed D-01..12 in 97.11-CONTEXT.md; full custom workflow includes unattended sources and supplied-template adapters.
 **Depends on:** Phase 97.2
-**Plans:** 9 total: 01–04 implemented; 05–09 gap-closure plans ready. Plan 04 verified 2026-10-29 (29 process tests, 4 migration contracts). Full phase remains open.
+**Plans:** 9 total: 01–05 implemented; 06–09 gap-closure plans ready. Plans 04/05 verified 2026-10-29 (46 process tests, 4 migration contracts). Full phase remains open.
 **Status 2026-10-25:** `gaps_found` — full-process AI discussion, versioned review/acceptance, manual server execution and connected data views/CSV/XLSX are implemented and verified on synthetic/browser/live-provider scenarios. Unattended Outlook/folder/MSG intake, exact supplied-template filling and the complete real-file wagon process remain gaps. Summaries do not close this phase.
 
 Plans:
@@ -298,7 +298,7 @@ Plans:
 
 **Gap-closure sequence — waves 4–9 (each waits for its predecessor):**
 - [x] 97.11-04-PLAN.md — Versioned mappings, private PostgreSQL originals and maintained catalogs pinned in run snapshots
-- [ ] 97.11-05-PLAN.md — Incoming Outlook and configured server-mounted MSG folder adapters
+- [x] 97.11-05-PLAN.md — Incoming Outlook and configured server-mounted MSG folder adapters; fixture proof, explicit setup/permission required
 - [ ] 97.11-06-PLAN.md — Published unattended execution, multi-input correlation and durable recovery
 - [ ] 97.11-07-PLAN.md — Original-template inspection, confirmed field maps and private artifacts
 - [ ] 97.11-08-PLAN.md — AI readiness, setup/publish UI, connected views and output completion
@@ -306,7 +306,7 @@ Plans:
 
 Cross-cutting constraints: preserve company AND creator privacy and old manual runs; pin mapping/catalog/template/publication/input versions; keep source evidence separate from authorization; no arbitrary code, outgoing mail, portal submission or second credit enforcement. Shared contract/routes/service/package-lock edits execute sequentially. Actual source setup, CIM/CUV originals and weight/unit/lifecycle confirmation remain acceptance gates.
 
-Continuation: execute 97.11-05 next; do not rerun implemented 01–04. Planning coverage: 12/12 decisions. See 97.11-GAP-PLAN-CHECK.md and 97.11-GAP-VALIDATION.md. Existing 97.11-VERIFICATION.md remains gaps_found until implementation and actual-process acceptance.
+Continuation: execute 97.11-06 next using migration 100 (099 now holds source checkpoints); do not rerun implemented 01–05. See 97.11-GAP-VALIDATION.md. Existing 97.11-VERIFICATION.md remains gaps_found until implementation and actual-process acceptance.
 
 ### Phase 97.12: UI Redesign: Rail terminal (trains, wagons, AI intent, rules, CIM-CUV docs) (INSERTED)
 
