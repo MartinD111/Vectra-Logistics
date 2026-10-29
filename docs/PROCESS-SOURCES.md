@@ -1,6 +1,6 @@
 # Private process sources
 
-Source connections, accepted definitions and published automation are separate. Creating a connection, probing it, accepting a proposal or manually uploading an example does not start intake. Publication/worker delivery is the following 97.11-06 slice. The setup and source records are private to both company and creator.
+Source connections, accepted definitions and published automation are separate. Creating a connection, probing it, accepting a proposal or manually uploading an example does not start intake. Explicit publication and browser-independent SQL/BullMQ delivery are implemented; see [PROCESS-AUTOMATION.md](PROCESS-AUTOMATION.md). The setup and source records are private to both company and creator.
 
 ## Incoming Outlook
 

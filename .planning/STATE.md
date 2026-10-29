@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
 current_phase: 97.11
-current_plan: 97.11-06 next; 01-05 implemented; 06-09 open
+current_plan: 97.11-07 next; 01-06 implemented; 07-09 open
 status: executing
-stopped_at: 97.11-05 implemented and verified; continue 06 publication and durable workers
+stopped_at: 97.11-06 implemented and verified; continue 07 original-template adapters
 last_updated: "2026-10-29T20:13:26.376Z"
 last_activity: 2026-10-29
 progress:
@@ -21,12 +21,12 @@ progress:
 ## Current Position
 
 Phase: 97.11 (AI custom operational workflows and views) — EXECUTING
-Plan: 05 of 9 complete; 06 next
+Plan: 06 of 9 complete; 07 next
 **Status:** Executing Phase 97.11
 **Current Phase:** 97.11
-**Next Priority:** Execute 97.11-06 publication/durable unattended execution, then 07–09 original-template filling, connected UI and actual-process acceptance. Plans 04/05 deliver private originals, maps, pinned catalogs and incoming Outlook/mounted MSG adapters (46 focused tests; 4 migration contracts passed). No source is activated by creating/probing/accepting a connection. Plan 06 must use migration 100; 099 now holds source checkpoints. Real-input and independent release gates remain open.
+**Next Priority:** Execute 97.11-07 original-template adapters, then 08 connected setup/publish/output UI and 09 actual-process acceptance. Plans 04–06 deliver private originals/maps/catalogs, intake and fenced SQL/BullMQ execution (61 focused tests; 4 migration contracts). No source is activated by creating/probing/accepting a connection. Migrations 098–100 are implemented/tested; artifact rendering is next. Real-input and independent release gates remain open.
 **Last Activity:** 2026-10-29
-**Last Activity Description:** Phase 97.11-05 adapters implemented and verified on isolated fixtures; publication, outputs, UI and actual-process acceptance remain open
+**Last Activity Description:** Phase 97.11-06 publication/correlation/recovery implemented and verified; original-template outputs, connected UI and actual-process acceptance remain open
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -40,7 +40,7 @@ Plan: 05 of 9 complete; 06 next
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** 97.11-06 next; 01–05 implemented; 06–09 open
+**Current Plan:** 97.11-07 next; 01–06 implemented; 07–09 open
 **Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
@@ -81,8 +81,8 @@ Plan: 05 of 9 complete; 06 next
 
 **Last Resume Check:** 2026-10-24 — Scope clarified by user: AI-only Mini Program authoring with selected-block feedback; Toyota standalone HTML is the functional reference. Phase 108 dependency planning remains pending. See quick task 261024-fh9.
 
-**Stopped At:** 97.11-05 implemented and verified; continue 06 publication and durable workers
-**Resume File:** .planning/phases/97.11-ui-redesign-spedition-pipeline-modes-stages-required-documen/97.11-06-PLAN.md
+**Stopped At:** 97.11-06 implemented and verified; continue 07 original-template adapters
+**Resume File:** .planning/phases/97.11-ui-redesign-spedition-pipeline-modes-stages-required-documen/97.11-07-PLAN.md
 **Deferred UAT Handoff:** .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-NEXT-CHAT.md
 
 ### Quick Tasks Completed
