@@ -14,6 +14,7 @@ import jwt from 'jsonwebtoken';
 import type { AddressInfo } from 'net';
 import router from './processes.routes';
 import { errorHandler } from '../../core/errors/errorHandler';
+import { ProcessesService } from './processes.service';
 
 const company = randomUUID(), other = randomUUID(), user = randomUUID(), sibling = randomUUID(), foreign = randomUUID();
 const ctx = (tenant = company, person = user) => buildRequestContext({ id:person,company_id:tenant,role:'shipper',is_verified:true },randomUUID());
@@ -112,4 +113,36 @@ test('original bytes and previews stay private across companies, creators and pr
     const metadata = await uploaded.json() as {assets:{id:string;original?:string}[]};
     assert.equal(metadata.assets[0].original,undefined);
   } finally { await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve())); }
+});
+test('catalog versions pin explicit named weights and units; edits never change earlier run/retry snapshots', async () => {
+  const p = proposal();p.sources[0].kind='upload';p.sources[0].fields=['Wagon','TYPE'];
+  p.steps=[{id:'weighted',label:'Configured weight',kind:'lookup',source:'wagons',reference:'catalog',leftKey:'TYPE',rightKey:'TYPE',normalization:'exact',columns:[{from:'TARA',into:'TARA'}],unmatched:'error',statusColumn:'match'}];
+  p.views=[{id:'table',name:'Weights',source:'weighted',kind:'table',columns:['Wagon','TARA']}];
+  const process = await repository.create(company,user);await repository.save(company,user,process.id,0,[],p);
+  const service = new ProcessesService();await service.accept(ctx(),process.id,{revision:1});
+  const definition = {schemaVersion:1,sourceKey:'catalog',name:'Company weights',keyColumn:'TYPE',weights:[{column:'TARA',meaning:'Confirmed tare weight',unit:'kg'}],rows:[{TYPE:'A',TARA:'29,9'}]};
+  const first = await sources.catalog(ctx(),process.id,definition);
+  const body = {requestKey:randomUUID(),acceptedRevision:2,inputs:{wagons:[{Wagon:'000007',TYPE:'A'}]},catalogs:{catalog:first.id}};
+  const old = await service.run(ctx(),process.id,body);assert.equal(old.results.weighted[0].TARA,29.9);
+  const second = await sources.catalog(ctx(),process.id,{...definition,rows:[{TYPE:'A',TARA:500}]});
+  assert.equal(second.revision,2);assert.notEqual(second.id,first.id);
+  const latest = await service.run(ctx(),process.id,{...body,requestKey:randomUUID(),catalogs:{catalog:second.id}});
+  assert.equal(latest.results.weighted[0].TARA,500);
+  const replay = await service.run(ctx(),process.id,body);assert.equal(replay.id,old.id);assert.equal(replay.results.weighted[0].TARA,29.9);
+  assert.deepEqual(replay.catalog_versions?.catalog,{id:first.id,revision:1,keyColumn:'TYPE',weights:definition.weights});
+  await assert.rejects(service.run(ctx(),process.id,{...body,catalogs:{catalog:second.id}}),{status:409});
+  const missingType = await service.run(ctx(),process.id,{...body,requestKey:randomUUID(),inputs:{wagons:[{Wagon:'000008',TYPE:'UNKNOWN'}]}});
+  assert.equal(missingType.status,'failed');assert.match(missingType.error!,/No reference match/);
+  for (const bad of [{...definition,weights:[{column:'TARA',meaning:'Weight'}]}, {...definition,rows:[{TYPE:'A',TARA:1},{TYPE:'A',TARA:2}]},{...definition,rows:[{TARA:1}]},{...definition,rows:[{TYPE:'A',TARA:null}]}]) await assert.rejects(sources.catalog(ctx(),process.id,bad),{status:400});
+  await assert.rejects(service.run(ctx(company,sibling),siblingId,{...body,requestKey:randomUUID()}),{status:404});
+});
+test('unrelated orders use the same immutable catalog contract and row lookup without rail assumptions', async () => {
+  const p = proposal();p.sources=[{id:'orders',kind:'upload',name:'Orders',description:'Orders by item',fields:['Order','SKU']},{id:'catalog',kind:'upload',name:'Item weights',description:'Maintained product weights',fields:['SKU','ItemMass']}];
+  p.steps=[{id:'joined',label:'Item weight',kind:'lookup',source:'orders',reference:'catalog',leftKey:'SKU',rightKey:'SKU',normalization:'exact',columns:[{from:'ItemMass',into:'ItemMass'}],unmatched:'error',statusColumn:'match'}];
+  p.views=[{id:'table',name:'Orders',source:'joined',kind:'table',columns:['Order','ItemMass']}];
+  const process = await repository.create(company,user);await repository.save(company,user,process.id,0,[],p);
+  const service = new ProcessesService();await service.accept(ctx(),process.id,{revision:1});
+  const catalog = await sources.catalog(ctx(),process.id,{schemaVersion:1,sourceKey:'catalog',name:'Items',keyColumn:'SKU',weights:[{column:'ItemMass',meaning:'Net item mass',unit:'g'}],rows:[{SKU:'001',ItemMass:125}]});
+  const run = await service.run(ctx(),process.id,{requestKey:randomUUID(),acceptedRevision:2,inputs:{orders:[{Order:'0003',SKU:'001'}]},catalogs:{catalog:catalog.id}});
+  assert.equal(run.status,'succeeded');assert.deepEqual(run.results.joined,[{Order:'0003',SKU:'001',ItemMass:125,match:'matched'}]);
 });

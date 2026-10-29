@@ -107,12 +107,20 @@ export class ProcessesService {
     const input = parse(RunSchema, body);
     const [company, user] = owner(ctx);
     idOf(id);
+    const catalogVersions: NonNullable<ProcessRun['catalog_versions']> = {};
+    for (const [source, catalogId] of Object.entries(input.catalogs ?? {})) {
+      if (Object.hasOwn(input.inputs,source)) throw new AppError(400, 'Vir ne more hkrati uporabljati datoteke in različice šifranta.');
+      const catalog = await repository.catalog(company,user,id,catalogId);
+      if (!catalog || catalog.source_key !== source) throw new AppError(404, 'Različica šifranta ni najdena.');
+      input.inputs[source] = catalog.definition.rows;
+      catalogVersions[source] = {id:catalog.id,revision:catalog.revision,keyColumn:catalog.definition.keyColumn,weights:catalog.definition.weights};
+    }
     if (JSON.stringify(input.inputs).length > 800000) throw new AppError(400, 'Vhodni podatki so preobsežni.');
-    const hash = fingerprint({ revision: input.acceptedRevision, inputs: input.inputs });
+    const hash = fingerprint({ revision: input.acceptedRevision, inputs: input.inputs, ...(Object.keys(catalogVersions).length ? {catalogVersions} : {}) });
     return repository.transaction(async client => {
       const { rows } = await client.query<ProcessRecord>('SELECT * FROM process_designs WHERE company_id=$1 AND created_by=$2 AND id=$3 FOR UPDATE', [company,user,id]);
       if (!rows[0]) throw new AppError(404, 'Proces ni najden.');
-      const previous = await client.query<ProcessRun & { fingerprint: string }>('SELECT id,process_id,accepted_revision,status,definition,inputs,results,error,created_at,fingerprint FROM process_design_runs WHERE company_id=$1 AND created_by=$2 AND process_id=$3 AND request_key=$4', [company,user,id,input.requestKey]);
+      const previous = await client.query<ProcessRun & { fingerprint: string }>('SELECT id,process_id,accepted_revision,status,definition,inputs,results,error,created_at,catalog_versions,fingerprint FROM process_design_runs WHERE company_id=$1 AND created_by=$2 AND process_id=$3 AND request_key=$4', [company,user,id,input.requestKey]);
       if (previous.rows[0]) {
         if (previous.rows[0].fingerprint !== hash) throw new AppError(409, 'Ključ zagona je že uporabljen z drugačnimi podatki.');
         const { fingerprint: savedFingerprint, ...replay } = previous.rows[0];
@@ -125,9 +133,9 @@ export class ProcessesService {
       let results = {}, error: string | null = null;
       try { results = executeProcess(proposal.data, input.inputs); }
       catch (failure) { error = (failure as Error).message.slice(0,2000); }
-      const saved = await client.query<ProcessRun>(`INSERT INTO process_design_runs(process_id,company_id,created_by,accepted_revision,request_key,fingerprint,status,definition,inputs,results,error)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11) RETURNING id,process_id,accepted_revision,status,definition,inputs,results,error,created_at`,
-      [id,company,user,input.acceptedRevision,input.requestKey,hash,error ? 'failed' : 'succeeded',JSON.stringify(proposal.data),JSON.stringify(input.inputs),JSON.stringify(results),error]);
+      const saved = await client.query<ProcessRun>(`INSERT INTO process_design_runs(process_id,company_id,created_by,accepted_revision,request_key,fingerprint,status,definition,inputs,results,error,catalog_versions)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11,$12::jsonb) RETURNING id,process_id,accepted_revision,status,definition,inputs,results,error,created_at,catalog_versions`,
+      [id,company,user,input.acceptedRevision,input.requestKey,hash,error ? 'failed' : 'succeeded',JSON.stringify(proposal.data),JSON.stringify(input.inputs),JSON.stringify(results),error,JSON.stringify(catalogVersions)]);
       return saved.rows[0];
     });
   }

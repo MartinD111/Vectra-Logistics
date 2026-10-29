@@ -44,10 +44,14 @@ export interface ProcessRun {
   inputs: Record<string, Record<string, unknown>[]>;
   definition: ProcessProposal; results: Record<string, Record<string, unknown>[]>;
   error: string | null; created_at: string;
+  catalog_versions?: Record<string, { id: string; revision: number; keyColumn: string; weights: ReferenceCatalog['weights'] }>;
 }
 export const RevisionSchema = z.object({ revision: z.number().int().nonnegative() }).strict();
 export const TurnSchema = RevisionSchema.extend({ message: z.string().trim().min(1).max(12000), attachments: z.array(AttachmentSchema).max(6).default([]) }).strict();
-export const RunSchema = z.object({ requestKey: z.string().uuid(), acceptedRevision: z.number().int().positive(), inputs: safeObject.pipe(z.record(key, RowsSchema)).refine(value => Object.keys(value).length <= 12, 'Too many sources') }).strict();
+export const RunSchema = z.object({ requestKey: z.string().uuid(), acceptedRevision: z.number().int().positive(),
+  inputs: safeObject.pipe(z.record(key, RowsSchema)).refine(value => Object.keys(value).length <= 12, 'Too many sources'),
+  catalogs: safeObject.pipe(z.record(key,z.string().uuid())).refine(value => Object.keys(value).length <= 12,'Too many catalogs').optional(),
+}).strict();
 
 export const SourceMappingSchema = z.object({
   schemaVersion: z.literal(1),

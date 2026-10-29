@@ -30,7 +30,7 @@ export const processesRepository = {
     return rows[0] ?? null;
   },
   async runs(company: string, user: string, id: string): Promise<ProcessRun[]> {
-    const { rows } = await db.query<ProcessRun>(`SELECT id,process_id,accepted_revision,status,definition,inputs,results,error,created_at FROM process_design_runs
+    const { rows } = await db.query<ProcessRun>(`SELECT id,process_id,accepted_revision,status,definition,inputs,results,error,created_at,catalog_versions FROM process_design_runs
       WHERE ${scope} AND process_id=$3 ORDER BY created_at DESC,id DESC LIMIT 20`, [company,user,id]);
     return rows;
   },
@@ -90,6 +90,10 @@ export const processesRepository = {
   },
   async mapping(company: string, user: string, process: string, id: string): Promise<ProcessMappingRecord | null> {
     const result = await db.query<ProcessMappingRecord>(`SELECT id,source_key,revision,definition,created_at FROM process_source_mappings WHERE ${scope} AND process_id=$3 AND id=$4`, [company,user,process,id]);
+    return result.rows[0] ?? null;
+  },
+  async catalog(company: string, user: string, process: string, id: string): Promise<ProcessCatalogRecord | null> {
+    const result = await db.query<ProcessCatalogRecord>(`SELECT id,source_key,revision,definition,created_at FROM process_reference_catalogs WHERE ${scope} AND process_id=$3 AND id=$4`, [company,user,process,id]);
     return result.rows[0] ?? null;
   },
   async assets(company: string, user: string, process: string, files: { name: string; mediaType: string; hash: string; bytes: Buffer }[]): Promise<ProcessAsset[]> {
