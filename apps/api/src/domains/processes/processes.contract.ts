@@ -89,7 +89,9 @@ export const CatalogSchema = z.object({
 export type ReferenceCatalog = z.infer<typeof CatalogSchema>;
 export const ConnectionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('outlook'), mailbox: z.string().email().max(320), folder: z.string().min(1).max(300), firstSyncAfter: z.iso.datetime(), backfill: z.literal('since-cutoff') }).strict(),
-  z.object({ kind: z.literal('folder'), rootAlias: key, relativePath: z.string().max(500).refine(value => !value.startsWith('/') && !value.startsWith('\\') && !value.includes('..') && !value.includes(':') && !value.includes('\0'), 'Invalid relative path'), firstSyncAfter: z.iso.datetime(), backfill: z.literal('since-cutoff') }).strict(),
+  z.object({ kind: z.literal('folder'), rootAlias: key, relativePath: z.string().max(500).refine(value => !value.startsWith('/') && !value.startsWith('\\') && !value.includes('..') && !value.includes(':') && !value.includes('\0'), 'Invalid relative path'),
+    identityPolicy:z.enum(['file-path','internet-message-id']),timeBasis:z.enum(['message-received','file-modified']),messageEncoding:z.enum(['unicode-only','windows-1250','windows-1252']),
+    firstSyncAfter: z.iso.datetime(), backfill: z.literal('since-cutoff') }).strict(),
 ]);
 export type SourceConnection = z.infer<typeof ConnectionSchema>;
 export const BindingSchema = z.object({ sourceKey: key, kind: z.enum(['outlook', 'folder']), connectionId: z.string().uuid(), mappingId: z.string().uuid() }).strict();

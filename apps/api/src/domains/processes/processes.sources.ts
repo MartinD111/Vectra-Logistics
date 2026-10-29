@@ -37,7 +37,9 @@ export const processSourcesService = {
   },
   async connection(ctx: RequestContext, id: string, body: unknown) {
     const { company,user } = await ownedProcess(ctx,id,true);
-    return repository.createConnection(company,user,id,parseSourceInput(ConnectionSchema,body));
+    const definition = parseSourceInput(ConnectionSchema,body);
+    if (definition.kind === 'outlook') assertCapability(ctx,'integration.admin');
+    return repository.createConnection(company,user,id,definition);
   },
   async binding(ctx: RequestContext, id: string, body: unknown) {
     const { company,user,process } = await ownedProcess(ctx,id,true);

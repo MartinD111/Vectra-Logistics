@@ -158,6 +158,16 @@ class OutlookService {
     return { accessToken: creds.access_token, email: creds.email };
   }
 
+  /** Explicit incoming-source binding; CRM demo/preview state cannot grant it. */
+  async getIncomingAccessToken(companyId: string, mailbox: string): Promise<string | null> {
+    const conn = await outlookRepository.find(companyId);
+    if (!conn || conn.status !== 'connected' || conn.creds.demo || conn.creds.email?.toLowerCase() !== mailbox.toLowerCase()) return null;
+    const creds = await this.ensureFreshToken(companyId,conn.id,conn.creds);
+    const readable = creds.scope?.split(/\s+/).some(scope => /(?:^|\/)Mail\.Read(?:Write)?$/i.test(scope));
+    if (!readable || !creds.access_token || (creds.expires_at && creds.expires_at <= Date.now())) return null;
+    return creds.access_token;
+  }
+
   /**
    * Pull the connected mailbox's calendar (next 14 days back, next 30 days
    * forward) and categorize events to projects by matching a Graph event's

@@ -4,6 +4,7 @@ import { requireCapability } from '../../core/capabilities';
 import { listProcesses, createProcess, getProcess, discussProcess, acceptProcess, listProcessRuns, runProcess } from './processes.controller';
 import { getProcessSetup, saveProcessMapping, createProcessConnection, createProcessBinding, saveProcessCatalog } from './processes.controller';
 import { checkProcessAssetOwner, uploadProcessAssets, downloadProcessAsset, excerptProcessAsset, previewProcessMapping } from './processes.controller';
+import { probeProcessConnection } from './processes.controller';
 import multer from 'multer';
 import { MAX_ASSET_BYTES } from './processes.assets';
 import { AppError } from '../../core/errors/AppError';
@@ -29,4 +30,5 @@ router.post('/:id/assets', requireCapability('workflow.build'), checkProcessAsse
 router.get('/:id/assets/:assetId', downloadProcessAsset);
 router.get('/:id/assets/:assetId/excerpt', excerptProcessAsset);
 router.post('/:id/mappings/preview', requireCapability('workflow.build'), previewProcessMapping);
+router.post('/:id/connections/:connectionId/probe', requireCapability('workflow.build'), probeProcessConnection);
 export default router;

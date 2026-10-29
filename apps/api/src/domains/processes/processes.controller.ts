@@ -5,6 +5,7 @@ import { proposalIssues } from './processes.contract';
 import { processSourcesService as sources } from './processes.sources';
 import { processAssetsService as assets } from './processes.assets';
 import { ownedProcess } from './processes.sources';
+import { processSourceAdapters } from './processes.intake';
 
 export const listProcesses = asyncHandler(async (req, res) => { res.json({ processes: await service.list(requireRequestContext(req)) }); });
 export const createProcess = asyncHandler(async (req, res) => { res.status(201).json({ process: await service.create(requireRequestContext(req)) }); });
@@ -34,3 +35,4 @@ export const downloadProcessAsset = asyncHandler(async (req, res) => {
 });
 export const excerptProcessAsset = asyncHandler(async (req, res) => { res.json(await assets.excerpt(requireRequestContext(req),req.params.id,req.params.assetId)); });
 export const previewProcessMapping = asyncHandler(async (req, res) => { res.json(await assets.preview(requireRequestContext(req),req.params.id,req.body)); });
+export const probeProcessConnection = asyncHandler(async (req, res) => { res.json(await processSourceAdapters.probe(requireRequestContext(req),req.params.id,req.params.connectionId)); });

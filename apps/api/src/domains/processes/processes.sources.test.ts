@@ -17,7 +17,7 @@ import { errorHandler } from '../../core/errors/errorHandler';
 import { ProcessesService } from './processes.service';
 
 const company = randomUUID(), other = randomUUID(), user = randomUUID(), sibling = randomUUID(), foreign = randomUUID();
-const ctx = (tenant = company, person = user) => buildRequestContext({ id:person,company_id:tenant,role:'shipper',is_verified:true },randomUUID());
+const ctx = (tenant = company, person = user) => buildRequestContext({ id:person,company_id:tenant,role:'admin',is_verified:true },randomUUID());
 const mapping = (): SourceMapping => ({ schemaVersion:1,encoding:'utf-8',layout:{kind:'delimited',delimiter:';',header:true,columns:['WAGON','TYPE']},
   fields:[{field:'Wagon',required:true,trim:true,conversion:'text',source:{kind:'column',column:'WAGON'}}],identity:{fields:['Wagon'],correction:'review'} });
 const proposal = (): ProcessProposal => ({ name:'Process',summary:'Explicit sources',confirmed:[],assumptions:[],questions:[],
