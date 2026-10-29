@@ -41,6 +41,7 @@ function scalar(value: string, field: SourceMapping['fields'][number]): string |
 }
 export interface MappingMessage { identity: string; subject: string; body: string; receivedAt: string }
 export function previewSourceMapping(definition: SourceMapping, bytes: Buffer, message: MappingMessage, assetId: string) {
+  if (message.identity.length > 500 || message.subject.length > 2000 || message.body.length > 20000 || assetId.length > 80 || message.receivedAt.length > 50) throw new AppError(400, 'Metapodatki sporočila so preobsežni.');
   const parsed = SourceMappingSchema.safeParse(definition);
   if (!parsed.success) throw new AppError(400, 'Preslikava ni veljavna.');
   const mapping = parsed.data, text = decodeSourceText(bytes,mapping.encoding);
@@ -50,7 +51,8 @@ export function previewSourceMapping(definition: SourceMapping, bytes: Buffer, m
   if (lines.length > 2000 + (header ? 1 : 0) || !lines.length) throw new AppError(400, 'Dovoljenih je največ 2000 podatkovnih vrstic.');
   if (header && mapping.layout.kind === 'delimited' && JSON.stringify(lines.shift()!.split(mapping.layout.delimiter)) !== JSON.stringify(mapping.layout.columns)) throw new AppError(400, 'Glava priponke se ne ujema s potrjeno preslikavo.');
   if (!lines.length) throw new AppError(400, 'Priponka ne vsebuje podatkovnih vrstic.');
-  const provenance: { row: number; messageIdentity: string; receivedAt: string; assetId: string; contentHash: string; fields: Record<string, SourceMapping['fields'][number]['source']> }[] = [];
+  const provenance: { row: number; messageIdentity: string; receivedAt: string; assetId: string; contentHash: string }[] = [];
+  const fieldSources = Object.fromEntries(mapping.fields.map(field => [field.field,field.source]));
   const hash = createHash('sha256').update(bytes).digest('hex');
   const rows = lines.map((line,index) => {
     if (!line.length || line.length > 20000) throw new AppError(400, 'Prazna ali preobsežna vrstica priponke.');
@@ -68,10 +70,12 @@ export function previewSourceMapping(definition: SourceMapping, bytes: Buffer, m
       return [field.field,scalar(value,field)];
     }));
     if (mapping.identity.fields.some(field => row[field] === null)) throw new AppError(400, 'Manjka potrjeni identifikator zapisa.');
-    provenance.push({row:index + 1 + (header ? 1 : 0),messageIdentity:message.identity,receivedAt:message.receivedAt,assetId,contentHash:hash,fields:Object.fromEntries(mapping.fields.map(field => [field.field,field.source]))});
+    provenance.push({row:index + 1 + (header ? 1 : 0),messageIdentity:message.identity,receivedAt:message.receivedAt,assetId,contentHash:hash});
     return row;
   });
   const validated = RowsSchema.safeParse(rows);
   if (!validated.success || JSON.stringify(rows).length > 800000) throw new AppError(400, 'Normalizirani podatki presegajo dovoljene meje.');
-  return { rows:validated.data,provenance,contentHash:hash };
+  const result = { rows:validated.data,provenance,fieldSources,contentHash:hash };
+  if (JSON.stringify(result).length > 2_000_000) throw new AppError(400, 'Normalizirani podatki in sledljivost presegajo dovoljene meje.');
+  return result;
 }

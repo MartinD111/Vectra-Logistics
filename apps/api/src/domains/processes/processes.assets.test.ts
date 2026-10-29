@@ -18,8 +18,8 @@ test('TXT mapping preserves text identifiers, independent message fields and exa
   assert.deepEqual(result.rows,[{Wagon:'000001',Origin:'001',Destination:'Žalec',Owner:'Test company',Location:'Ljubljana'},{Wagon:'000002',Origin:'002',Destination:'Koper',Owner:'Test company',Location:'Ljubljana'}]);
   assert.deepEqual(result.provenance.map(row=>row.row),[2,3]);
   assert.equal(result.provenance[0].messageIdentity,message.identity);
-  assert.equal(result.provenance[0].fields.Owner.kind,'subject');
-  assert.equal(result.provenance[0].fields.Wagon.kind,'column');
+  assert.equal(result.fieldSources.Owner.kind,'subject');
+  assert.equal(result.fieldSources.Wagon.kind,'column');
   assert.equal(result.contentHash,prepareProcessAsset('source.txt',bytes).hash);
 });
 test('prompt-like text remains a literal value, with no parsing or execution authority', () => {
