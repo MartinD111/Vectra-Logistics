@@ -77,6 +77,7 @@ app.use(
 // Only execution snapshots accept larger bodies; other ingress keeps its existing limit.
 app.use('/api/v1/projects/programs/:programId/snapshots', express.json({ limit: '12mb' }));
 app.use('/api/v1/workflows/:id/runs/:runId/program/complete', express.json({ limit: '12mb' }));
+app.use('/api/v1/processes', express.json({ limit: '1mb' }));
 
 app.use(
   express.json({
