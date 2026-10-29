@@ -49,6 +49,57 @@ export const RevisionSchema = z.object({ revision: z.number().int().nonnegative(
 export const TurnSchema = RevisionSchema.extend({ message: z.string().trim().min(1).max(12000), attachments: z.array(AttachmentSchema).max(6).default([]) }).strict();
 export const RunSchema = z.object({ requestKey: z.string().uuid(), acceptedRevision: z.number().int().positive(), inputs: safeObject.pipe(z.record(key, RowsSchema)).refine(value => Object.keys(value).length <= 12, 'Too many sources') }).strict();
 
+export const SourceMappingSchema = z.object({
+  schemaVersion: z.literal(1),
+  encoding: z.enum(['utf-8', 'windows-1250', 'windows-1252']),
+  layout: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('delimited'), delimiter: z.enum([';', ',', '\t', '|']), header: z.boolean(), columns: z.array(key).min(1).max(80) }).strict(),
+    z.object({ kind: z.literal('fixed'), rowLength: z.number().int().min(1).max(20000), columns: z.array(z.object({ name: key, start: z.number().int().nonnegative(), length: z.number().int().min(1).max(4000) }).strict()).min(1).max(80) }).strict(),
+  ]),
+  fields: z.array(z.object({
+    field: key, required: z.boolean(), trim: z.boolean(), conversion: z.enum(['text', 'number', 'iso-date']),
+    source: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('column'), column: key }).strict(),
+      z.object({ kind: z.enum(['subject', 'body']), prefix: z.string().min(1).max(200), suffix: z.string().min(1).max(200).optional() }).strict(),
+    ]),
+  }).strict()).min(1).max(80),
+  identity: z.object({ fields: z.array(key).min(1).max(8), correction: z.enum(['review', 'revision']) }).strict(),
+}).strict().superRefine((mapping, ctx) => {
+  const columns = mapping.layout.columns.map(column => typeof column === 'string' ? column : column.name);
+  if (new Set(columns).size !== columns.length) ctx.addIssue({ code: 'custom', message: 'Duplicate source columns' });
+  const names = mapping.fields.map(field => field.field);
+  if (new Set(names).size !== names.length || new Set(mapping.identity.fields).size !== mapping.identity.fields.length || mapping.identity.fields.some(field => !names.includes(field))) ctx.addIssue({ code: 'custom', message: 'Invalid mapped fields or identity' });
+  for (const field of mapping.fields) if (field.source.kind === 'column' && !columns.includes(field.source.column)) ctx.addIssue({ code: 'custom', message: 'Unknown mapped source column' });
+  if (mapping.layout.kind === 'fixed') {
+    const ordered = [...mapping.layout.columns].sort((a, b) => a.start - b.start);
+    for (let i = 0; i < ordered.length; i++) if (ordered[i].start + ordered[i].length > mapping.layout.rowLength || (i > 0 && ordered[i - 1].start + ordered[i - 1].length > ordered[i].start)) ctx.addIssue({ code: 'custom', message: 'Overlapping or out-of-bounds fixed columns' });
+  }
+});
+export type SourceMapping = z.infer<typeof SourceMappingSchema>;
+export const SaveMappingSchema = z.object({ sourceKey: key, definition: SourceMappingSchema }).strict();
+export const CatalogSchema = z.object({
+  schemaVersion: z.literal(1), sourceKey: key, name: label, keyColumn: key,
+  weights: z.array(z.object({ column: key, meaning: label, unit: z.enum(['kg', 't', 'g', 'lb']) }).strict()).min(1).max(20),
+  rows: RowsSchema.min(1), sourceAssetId: z.string().uuid().optional(),
+}).strict();
+export type ReferenceCatalog = z.infer<typeof CatalogSchema>;
+export const ConnectionSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('outlook'), mailbox: z.string().email().max(320), folder: z.string().min(1).max(300), firstSyncAfter: z.iso.datetime(), backfill: z.literal('since-cutoff') }).strict(),
+  z.object({ kind: z.literal('folder'), rootAlias: key, relativePath: z.string().max(500).refine(value => !value.startsWith('/') && !value.startsWith('\\') && !value.includes('..') && !value.includes(':') && !value.includes('\0'), 'Invalid relative path'), firstSyncAfter: z.iso.datetime(), backfill: z.literal('since-cutoff') }).strict(),
+]);
+export type SourceConnection = z.infer<typeof ConnectionSchema>;
+export const BindingSchema = z.object({ sourceKey: key, kind: z.enum(['outlook', 'folder']), connectionId: z.string().uuid(), mappingId: z.string().uuid() }).strict();
+export interface ProcessMappingRecord { id: string; source_key: string; revision: number; definition: SourceMapping; created_at: string }
+export interface ProcessCatalogRecord { id: string; source_key: string; revision: number; definition: ReferenceCatalog; created_at: string }
+export interface ProcessConnectionRecord { id: string; kind: SourceConnection['kind']; configuration: SourceConnection; status: string; created_at: string }
+export interface ProcessBindingRecord { id: string; source_key: string; kind: SourceConnection['kind']; connection_id: string; mapping_id: string; created_at: string }
+export interface ProcessAsset { id: string; name: string; media_type: string; content_hash: string; byte_size: number; created_at: string }
+
+/** Upgrade in memory only; accepted definitions and stored runs are immutable. */
+export function versionedProposal(value: unknown): { schemaVersion: 1; definition: ProcessProposal } {
+  return { schemaVersion: 1, definition: ProposalSchema.parse(value) };
+}
+
 /** Server-owned readiness; a model cannot label its own output executable. */
 export function proposalIssues(proposal: ProcessProposal): string[] {
   const issues: string[] = [];
