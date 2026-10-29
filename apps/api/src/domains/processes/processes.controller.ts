@@ -7,6 +7,8 @@ import { processAssetsService as assets } from './processes.assets';
 import { ownedProcess } from './processes.sources';
 import { processSourceAdapters } from './processes.intake';
 import {processAutomationService as automation} from './processes.automation';
+import {processTemplatesService as templates} from './processes.templates';
+import {processArtifactsService as artifacts} from './processes.artifacts';
 
 export const listProcesses = asyncHandler(async (req, res) => { res.json({ processes: await service.list(requireRequestContext(req)) }); });
 export const createProcess = asyncHandler(async (req, res) => { res.status(201).json({ process: await service.create(requireRequestContext(req)) }); });
@@ -43,3 +45,9 @@ export const getProcessAutomation = asyncHandler(async (req,res)=>{res.json(awai
 export const getProcessAutomationJob = asyncHandler(async (req,res)=>{res.json({job:await automation.job(requireRequestContext(req),req.params.id,req.params.jobId)});});
 export const retryProcessAutomationJob = asyncHandler(async (req,res)=>{res.json({job:await automation.retry(requireRequestContext(req),req.params.id,req.params.jobId)});});
 export const reviewProcessReceipt = asyncHandler(async (req,res)=>{await automation.review(requireRequestContext(req),req.params.id,req.params.receiptId,req.body);res.json({ok:true});});
+export const inspectProcessTemplate=asyncHandler(async(req,res)=>{res.json(await templates.inspect(requireRequestContext(req),req.params.id,req.params.assetId));});
+export const listProcessTemplateMaps=asyncHandler(async(req,res)=>{res.json({maps:await templates.list(requireRequestContext(req),req.params.id)});});
+export const createProcessTemplateMap=asyncHandler(async(req,res)=>{res.status(201).json({map:await templates.create(requireRequestContext(req),req.params.id,req.body)});});
+export const approveProcessTemplateMap=asyncHandler(async(req,res)=>{res.json({map:await templates.approve(requireRequestContext(req),req.params.id,req.params.mapId,req.body)});});
+export const listProcessArtifacts=asyncHandler(async(req,res)=>{res.json({artifacts:await artifacts.list(requireRequestContext(req),req.params.id)});});
+export const renderProcessArtifact=asyncHandler(async(req,res)=>{res.json({artifact:await artifacts.render(requireRequestContext(req),req.params.id,req.body)});});

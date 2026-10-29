@@ -13,6 +13,7 @@ import {ownedProcess,parseSourceInput} from './processes.sources';
 import {ProposalSchema,RowsSchema,SourceMappingSchema,CatalogSchema,proposalIssues,type ProcessProposal,type ProcessCatalogRecord} from './processes.contract';
 import {fingerprint} from './processes.fingerprint';
 import {executeProcess} from './processes.runner';
+import {processTemplatesService} from './processes.templates';
 import {processAutomationRepository as repository} from './processes.automation.repository';
 
 export type FrozenBinding={kind:'receipt';sourceId:string;binding:BoundSource}|{kind:'catalog';sourceId:string;catalog:ProcessCatalogRecord};
@@ -40,7 +41,8 @@ export class ProcessAutomationService {
   constructor(private readonly adapters:Pick<ProcessSourceAdapters,'probe'|'poll'>=new ProcessSourceAdapters()) {}
 
   async resolve(ctx:RequestContext,process:string,proposal:ProcessProposal):Promise<{bindings:FrozenBinding[];issues:string[]}> {
-    if(!proposal.automation) return {bindings:[],issues:proposalIssues(proposal)};
+    const templates=await processTemplatesService.ready(ownerOf(ctx,process),proposal);
+    if(!proposal.automation) return {bindings:[],issues:[...proposalIssues(proposal,new Set(),templates.resolved),...templates.issues]};
     const owner=ownerOf(ctx,process),bindings:FrozenBinding[]=[],issues:string[]=[],sources=new Map(proposal.sources.map(source=>[source.id,source]));
     const available=new Set<string>();
     for(const ref of proposal.automation.bindings) {
@@ -75,7 +77,7 @@ export class ProcessAutomationService {
     }
     const lifecycle=proposal.automation.lifecycle;
     if(lifecycle&&(!new Set([...sources.keys(),...proposal.steps.map(step=>step.id)]).has(lifecycle.dataset)||lifecycle.identityColumns.includes(lifecycle.stateColumn)||new Set(lifecycle.identityColumns).size!==lifecycle.identityColumns.length||new Set(lifecycle.transitions.map(rule=>JSON.stringify([rule.from,rule.to]))).size!==lifecycle.transitions.length)) issues.push('Pravila stanj potrebujejo veljaven vir, identiteto in enolične prehode.');
-    issues.push(...proposalIssues(proposal,new Set(receipts.map(binding=>binding.sourceId))));
+    issues.push(...proposalIssues(proposal,new Set(receipts.map(binding=>binding.sourceId)),templates.resolved),...templates.issues);
     if(JSON.stringify(bindings).length>2000000) issues.push('Vezave in šifranti presegajo dovoljeni obseg objave.');
     return {bindings,issues:[...new Set(issues)]};
   }
@@ -243,7 +245,8 @@ export class ProcessAutomationService {
       const definition=ProposalSchema.parse(job.definition);
       for(const rows of Object.values(job.inputs)) if(!RowsSchema.safeParse(rows).success) throw new AppError(400,'Posnetek vhodnih podatkov ni veljaven.');
       const resolved=new Set(publication.bindings.filter(binding=>binding.kind==='receipt').map(binding=>binding.sourceId));
-      const results=executeProcess(definition,job.inputs,resolved);
+      const templates=await processTemplatesService.ready(owner,definition);if(templates.issues.length)throw new AppError(400,templates.issues.join(' '));
+      const results=executeProcess(definition,job.inputs,resolved,templates.resolved);
       await hooks.beforeCommit?.();
       const blocked=await this.probesReady(ctx,publication);
       if(blocked) throw new AppError(403,blocked);

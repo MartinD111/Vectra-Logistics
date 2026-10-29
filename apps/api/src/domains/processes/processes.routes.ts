@@ -7,6 +7,7 @@ import { checkProcessAssetOwner, uploadProcessAssets, downloadProcessAsset, exce
 import { probeProcessConnection } from './processes.controller';
 import {publishProcess,pauseProcess,getProcessAutomation} from './processes.controller';
 import {getProcessAutomationJob,retryProcessAutomationJob,reviewProcessReceipt} from './processes.controller';
+import {inspectProcessTemplate,listProcessTemplateMaps,createProcessTemplateMap,approveProcessTemplateMap,listProcessArtifacts,renderProcessArtifact} from './processes.controller';
 import multer from 'multer';
 import { MAX_ASSET_BYTES } from './processes.assets';
 import { AppError } from '../../core/errors/AppError';
@@ -39,4 +40,10 @@ router.get('/:id/automation',getProcessAutomation);
 router.get('/:id/automation/jobs/:jobId',getProcessAutomationJob);
 router.post('/:id/automation/jobs/:jobId/retry',requireCapability('workflow.run'),retryProcessAutomationJob);
 router.post('/:id/receipts/:receiptId/review',requireCapability('workflow.build'),reviewProcessReceipt);
+router.get('/:id/assets/:assetId/template',inspectProcessTemplate);
+router.get('/:id/templates',listProcessTemplateMaps);
+router.post('/:id/templates',requireCapability('workflow.build'),createProcessTemplateMap);
+router.post('/:id/templates/:mapId/approve',requireCapability('workflow.build'),approveProcessTemplateMap);
+router.get('/:id/artifacts',listProcessArtifacts);
+router.post('/:id/artifacts',requireCapability('workflow.run'),renderProcessArtifact);
 export default router;

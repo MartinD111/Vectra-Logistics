@@ -4,8 +4,8 @@ import { parseNumericValue } from '../../core/program-runtime/numbers';
 import { proposalIssues, type ProcessProposal } from './processes.contract';
 import type { Row } from '../../core/program-runtime/types';
 
-export function executeProcess(proposal: ProcessProposal, inputs: Record<string, Row[]>,resolvedSources:ReadonlySet<string>=new Set()): Record<string, Row[]> {
-  const issues = proposalIssues(proposal,resolvedSources);
+export function executeProcess(proposal: ProcessProposal, inputs: Record<string, Row[]>,resolvedSources:ReadonlySet<string>=new Set(),resolvedTemplates:ReadonlySet<string>=new Set()): Record<string, Row[]> {
+  const issues = proposalIssues(proposal,resolvedSources,resolvedTemplates);
   if (issues.length) throw new Error(issues.join(' '));
   const datasets: Record<string, Row[]> = Object.create(null) as Record<string, Row[]>;
   const vars: Row = {};

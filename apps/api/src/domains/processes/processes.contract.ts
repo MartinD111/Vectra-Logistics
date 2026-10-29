@@ -42,7 +42,7 @@ export const ProposalSchema = z.object({
   sources: z.array(SourceSchema).max(12),
   steps: z.array(z.discriminatedUnion('kind', [ProcessStepSchema, LookupStepSchema])).max(30),
   views: z.array(z.object({ id: key, name: label, source: key, kind: z.enum(['table', 'count', 'sum']), columns: z.array(key).max(80), valueColumn: key.optional() }).strict()).max(12),
-  outputs: z.array(z.object({ id: key, name: label, source: key, format: z.enum(['csv', 'xlsx']), columns: z.array(z.object({ key, label }).strict()).min(1).max(80) }).strict()).max(12),
+  outputs: z.array(z.object({ id: key, name: label, source: key, format: z.enum(['csv', 'xlsx','template']), templateMapId:z.string().uuid().optional(), columns: z.array(z.object({ key, label }).strict()).max(80) }).strict().refine(output=>output.format==='template'?!!output.templateMapId&&output.columns.length===0:!output.templateMapId&&output.columns.length>0,'Use either standard columns or one original template map')).max(12),
   missingCapabilities: z.array(text).max(20),
   automation:AutomationSchema.optional(),
 }).strict();
@@ -126,7 +126,7 @@ export function versionedProposal(value: unknown): { schemaVersion: 1; definitio
 }
 
 /** Server-owned readiness; a model cannot label its own output executable. */
-export function proposalIssues(proposal: ProcessProposal, resolvedSources: ReadonlySet<string> = new Set()): string[] {
+export function proposalIssues(proposal: ProcessProposal, resolvedSources: ReadonlySet<string> = new Set(),resolvedTemplates:ReadonlySet<string>=new Set()): string[] {
   const issues: string[] = [];
   const available = new Set<string>();
   for (const source of proposal.sources) {
@@ -155,6 +155,7 @@ export function proposalIssues(proposal: ProcessProposal, resolvedSources: Reado
     if ('kind' in view && view.kind === 'table' && !view.columns.length) issues.push(`Izberite stolpce tabele: ${view.name}`);
   }
   if (!proposal.views.length && !proposal.outputs.length) issues.push('Določite vsaj en pogled ali izvoz.');
+  for(const output of proposal.outputs)if(output.format==='template'&&(!output.templateMapId||!resolvedTemplates.has(output.templateMapId)))issues.push(`Potrdite predogled izvirne predloge: ${output.name}`);
   if (proposal.questions.length) issues.push('Odgovorite na odprta vprašanja.');
   if (proposal.assumptions.length) issues.push('Razjasnite ali potrdite predpostavke v pogovoru.');
   issues.push(...proposal.missingCapabilities);
