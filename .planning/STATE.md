@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
 current_phase: 97.11
-current_plan: 97.11-07 next; 01-06 implemented; 07-09 open
+current_plan: 97.11-08 next; 01-07 implemented; 08-09 open
 status: executing
-stopped_at: 97.11-06 implemented and verified; continue 07 original-template adapters
+stopped_at: 97.11-07 implemented and verified; continue 08 connected setup/publish/output UI
 last_updated: "2026-10-29T20:13:26.376Z"
 last_activity: 2026-10-29
 progress:
@@ -21,12 +21,12 @@ progress:
 ## Current Position
 
 Phase: 97.11 (AI custom operational workflows and views) — EXECUTING
-Plan: 06 of 9 complete; 07 next
+Plan: 07 of 9 complete; 08 next
 **Status:** Executing Phase 97.11
 **Current Phase:** 97.11
-**Next Priority:** Execute 97.11-07 original-template adapters, then 08 connected setup/publish/output UI and 09 actual-process acceptance. Plans 04–06 deliver private originals/maps/catalogs, intake and fenced SQL/BullMQ execution (61 focused tests; 4 migration contracts). No source is activated by creating/probing/accepting a connection. Migrations 098–100 are implemented/tested; artifact rendering is next. Real-input and independent release gates remain open.
+**Next Priority:** Execute 97.11-08 connected setup/publish/output UI, then 09 actual-process acceptance. Plans 04–07 deliver private originals/maps/catalogs, intake, fenced SQL/BullMQ execution and original-template/private-artifact rendering (70 focused tests; 4 migration contracts). No source is activated by creating/probing/accepting a connection. Migrations 098–101 are implemented/tested. Real-input and independent release gates remain open.
 **Last Activity:** 2026-10-29
-**Last Activity Description:** Phase 97.11-06 publication/correlation/recovery implemented and verified; original-template outputs, connected UI and actual-process acceptance remain open
+**Last Activity Description:** Phase 97.11-07 original-template adapters and recoverable private artifacts verified; connected UI and actual-process acceptance remain open
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -40,7 +40,7 @@ Plan: 06 of 9 complete; 07 next
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** 97.11-07 next; 01–06 implemented; 07–09 open
+**Current Plan:** 97.11-08 next; 01–07 implemented; 08–09 open
 **Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
