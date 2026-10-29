@@ -54,6 +54,7 @@ services:
       - MS_CLIENT_SECRET=${MS_CLIENT_SECRET:-}
       - MS_REDIRECT_URI=${MS_REDIRECT_URI:-}
       - MS_TENANT=${MS_TENANT:-common}
+      - PROCESS_MSG_ROOTS=${PROCESS_MSG_ROOTS:-}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
       - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-}
@@ -71,6 +72,9 @@ services:
       - ./apps/api/src:/repo/apps/api/src
       - ./database:/repo/database:ro
       - api_uploads:/repo/apps/api/uploads
+      # Optional incoming MSG mount: add an operator-owned read-only mount in a
+      # deployment override, e.g. ./var/process-inbox:/run/process-inbox:ro.
+      # PROCESS_MSG_ROOTS must also bind its alias to a company and user IDs.
 
   matching-engine:
     build:
