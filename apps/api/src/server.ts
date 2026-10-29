@@ -17,6 +17,7 @@ import { startEmailWorker, scheduleEmailSync } from "./workers/email.worker";
 import { startEventOutboxWorker, scheduleEventOutboxDispatch } from "./workers/eventOutbox.worker";
 import { startConnectorHealthCheckWorker, scheduleConnectorHealthCheckDispatch } from "./workers/connectorHealthCheck.worker";
 import { startTenderingTimeoutWorker } from "./workers/tenderingTimeout.worker";
+import { startProcessAutomationWorker, scheduleProcessAutomation } from "./workers/processAutomation.worker";
 import gatePublicRoutes from "./domains/yard/gate.public.routes";
 import podPublicRoutes from "./domains/pod/pod.public.routes";
 import ratingsRoutes from "./routes/ratingsRoutes";
@@ -156,6 +157,10 @@ async function bootstrap() {
     startConnectorHealthCheckWorker();
     await scheduleConnectorHealthCheckDispatch();
     startTenderingTimeoutWorker();
+    startProcessAutomationWorker();
+    void scheduleProcessAutomation().catch(() => {
+      console.error('[ProcessAutomation] Queue scheduling unavailable; SQL sweep remains enabled.');
+    });
 
     server.listen(PORT, () => {
       console.log(`Backend server running on port ${PORT}`);

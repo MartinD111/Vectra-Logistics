@@ -20,6 +20,21 @@ const LookupStepSchema = z.object({ id: key, label, kind: z.literal('lookup'), s
   columns: z.array(z.object({ from: key, into: key }).strict()).min(1).max(50),
   unmatched: z.enum(['keep', 'error']), statusColumn: key,
 }).strict();
+export const AutomationSchema = z.object({
+  schemaVersion:z.literal(1),
+  bindings:z.array(z.discriminatedUnion('kind',[
+    z.object({kind:z.literal('receipt'),sourceId:key,bindingId:z.string().uuid()}).strict(),
+    z.object({kind:z.literal('catalog'),sourceId:key,catalogId:z.string().uuid()}).strict(),
+  ])).min(1).max(12),
+  assembly:z.discriminatedUnion('mode',[
+    z.object({mode:z.literal('single')}).strict(),
+    z.object({mode:z.literal('correlated'),primarySource:key,selection:z.enum(['latest-observed','as-of-primary']),updates:z.enum(['replace','review']),duplicates:z.enum(['error','collapse-identical']),
+      keys:z.array(z.object({sourceId:key,columns:z.array(key).min(1).max(8)}).strict()).min(2).max(12)}).strict(),
+  ]),
+  lifecycle:z.object({dataset:key,identityColumns:z.array(key).min(1).max(8),stateColumn:key,
+    transitions:z.array(z.object({from:z.string().max(80).nullable(),to:z.string().min(1).max(80)}).strict()).min(1).max(100)}).strict().optional(),
+}).strict();
+export type ProcessAutomation = z.infer<typeof AutomationSchema>;
 export const ProposalSchema = z.object({
   name: label, summary: text,
   confirmed: z.array(text).max(40), assumptions: z.array(text).max(20),
@@ -29,6 +44,7 @@ export const ProposalSchema = z.object({
   views: z.array(z.object({ id: key, name: label, source: key, kind: z.enum(['table', 'count', 'sum']), columns: z.array(key).max(80), valueColumn: key.optional() }).strict()).max(12),
   outputs: z.array(z.object({ id: key, name: label, source: key, format: z.enum(['csv', 'xlsx']), columns: z.array(z.object({ key, label }).strict()).min(1).max(80) }).strict()).max(12),
   missingCapabilities: z.array(text).max(20),
+  automation:AutomationSchema.optional(),
 }).strict();
 export type ProcessProposal = z.infer<typeof ProposalSchema>;
 export const AttachmentSchema = z.object({ name: label, text: z.string().min(1).max(20000), assetId: z.string().uuid().optional() }).strict();
@@ -110,14 +126,14 @@ export function versionedProposal(value: unknown): { schemaVersion: 1; definitio
 }
 
 /** Server-owned readiness; a model cannot label its own output executable. */
-export function proposalIssues(proposal: ProcessProposal): string[] {
+export function proposalIssues(proposal: ProcessProposal, resolvedSources: ReadonlySet<string> = new Set()): string[] {
   const issues: string[] = [];
   const available = new Set<string>();
   for (const source of proposal.sources) {
     if (available.has(source.id)) issues.push(`Podvojen vir: ${source.id}`);
     available.add(source.id);
     if (new Set(source.fields).size !== source.fields.length) issues.push(`Podvojena polja vira: ${source.name}`);
-    if (source.kind !== 'upload') issues.push(`Vir »${source.name}« potrebuje še adapter ${source.kind}.`);
+    if (source.kind !== 'upload' && !resolvedSources.has(source.id)) issues.push(`Vir »${source.name}« potrebuje še adapter ${source.kind}.`);
   }
   if (!proposal.sources.length) issues.push('Določite vsaj en vhodni vir.');
   for (const step of proposal.steps) {

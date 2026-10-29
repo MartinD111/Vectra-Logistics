@@ -11,9 +11,13 @@ import { assertCapability } from '../../core/capabilities';
 export interface SourceOwner {company:string;user:string;process:string}
 export interface BoundSource {id:string;source_key:string;kind:'outlook'|'folder';mapping_id:string;definition:SourceMapping;connection_id:string;configuration:SourceConnection}
 export interface IntakeClaim {lease_token:string;version:number;cursor:string|null;scan_state:NonNullable<SourcePage['scanState']>;initial_count:number;initial_complete:boolean}
+export interface IntakePublication {publicationId:string;controlRevision:number}
 const scoped = 'company_id=$1 AND created_by=$2 AND process_id=$3';
 const values = (owner:SourceOwner) => [owner.company,owner.user,owner.process];
 export const processSourceRepository = {
+  async member(company:string,user:string):Promise<RequestUser|null> {
+    return (await db.query<RequestUser>('SELECT id,company_id,role,is_verified FROM users WHERE id=$1 AND company_id=$2',[user,company])).rows[0]??null;
+  },
   async connection(owner:SourceOwner,id:string):Promise<ProcessConnectionRecord|null> {
     return (await db.query<ProcessConnectionRecord>(`SELECT id,kind,configuration,status,created_at FROM process_source_connections WHERE ${scoped} AND id=$4`,[...values(owner),id])).rows[0] ?? null;
   },
@@ -34,10 +38,19 @@ export const processSourceRepository = {
       RETURNING lease_token,version,cursor,scan_state,initial_count,initial_complete`,[...values(owner),binding,token]);
     return result.rows[0] ?? null;
   },
-  async commit(owner:SourceOwner,binding:BoundSource,claim:IntakeClaim,page:SourcePage):Promise<number> {
+  async permitted(owner:SourceOwner,binding:string,publication:IntakePublication):Promise<boolean> {
+    return !!(await db.query(`SELECT p.id FROM process_publications p JOIN process_publication_bindings b ON b.publication_id=p.id
+      WHERE p.company_id=$1 AND p.created_by=$2 AND p.process_id=$3 AND p.id=$4 AND p.control_revision=$5 AND p.active AND NOT p.paused AND b.binding_id=$6`,[...values(owner),publication.publicationId,publication.controlRevision,binding])).rowCount;
+  },
+  async commit(owner:SourceOwner,binding:BoundSource,claim:IntakeClaim,page:SourcePage,publication?:IntakePublication):Promise<number> {
     return processesRepository.transaction(async client => {
       const locked = await client.query(`SELECT binding_id FROM process_source_checkpoints WHERE ${scoped} AND binding_id=$4 AND lease_token=$5 AND version=$6 AND lease_until>NOW() FOR UPDATE`,[...values(owner),binding.id,claim.lease_token,claim.version]);
       if (!locked.rowCount) throw new AppError(409,'Prevzem vira je potekel.');
+      if(publication) {
+        const current=await client.query(`SELECT p.id FROM process_publications p JOIN process_publication_bindings b ON b.publication_id=p.id
+          WHERE p.company_id=$1 AND p.created_by=$2 AND p.process_id=$3 AND p.id=$4 AND p.control_revision=$5 AND p.active AND NOT p.paused AND b.binding_id=$6 FOR SHARE OF p`,[...values(owner),publication.publicationId,publication.controlRevision,binding.id]);
+        if(!current.rowCount) throw new AppError(409,'Objava vira je ustavljena ali spremenjena.');
+      }
       const member = await client.query<RequestUser>('SELECT id,company_id,role,is_verified FROM users WHERE id=$1 AND company_id=$2 FOR SHARE',[owner.user,owner.company]);
       if (!member.rowCount) throw new AppError(403,'Članstvo lastnika vira ni več veljavno.');
       const context=buildRequestContext(member.rows[0],'process-source-commit');
