@@ -1,6 +1,12 @@
 # Vectra Platform — avtoritativni roadmap do produkcije
 
-**Usklajeno:** 2026-10-08. **Release status:** ni pripravljeno za javno produkcijo.
+**Usklajeno:** 2026-10-19 — uporabnikova reprioritizacija. **Release status:** ni pripravljeno za javno produkcijo; omejeni workspace pilot ima ločen ožji gate.
+
+## Aktualni produktni obseg — velja pred starejšimi faznimi opisi
+
+Odločitev in analiza kode: [PRODUCT-PRIORITIES.md](PRODUCT-PRIORITIES.md). **P1 najprej:** Notion-style projektne strani z Vectra AI → mini programi → uporabna avtomatizacija → 110A testiranje v praksi. **P1 operativno:** špedicija, dispečerski center, SPOT računice, driver-first PWA (uporabnik potrdil voznika na terenu). **P2:** Vectra Delivery. **Coming soon:** LTL matching, konsolidacija pošiljk, skladišča, yard, marketplace skladišč. **Odstranjeno iz produkta:** marketplace blokov; ohranimo reusable runtime za prompt-based gradnjo.
+
+Ne načrtuj razvoja/optimizacije deferred modulov in jih ne uporabljaj kot odvisnost prvega pilota. Ohranimo podatke, zgodovino in obstoječe fazne ID-je. Starejši LTL/yard/marketplace kriteriji spodaj so deferred, ne obvezni aktivni release kriteriji. Varnost in credit guard za vključene operativne poti ostaneta obvezna.
 
 Ta dokument ohrani v15 faze 93–97 in doda produkcijsko pripravo v16 faze 98–111. Workspace prenova uporablja ločen namespace `workspace-notion-ai-rework / 01–05`; ni ponovni začetek platforme. Pravila: [GSD-CONTINUITY.md](GSD-CONTINUITY.md). Dokazi: [produkcijski audit](audits/2026-10-08-PRODUCTION-READINESS.md). Zahteve: [PRODUCTION-REQUIREMENTS.md](PRODUCTION-REQUIREMENTS.md).
 
@@ -16,13 +22,19 @@ Ta dokument ohrani v15 faze 93–97 in doda produkcijsko pripravo v16 faze 98–
 | WS-02..05 | Deloma implementirano; odprta fazna verifikacija | Primerjati obstoječo kodo in artefakte; ne ponavljati že izvedenega |
 | global 98–111 | Načrtovano | Persona operativni tokovi, integracije, UX, release dokazi |
 
-**Izvajanje:** `94.1 → 97.1 → 97.2 → 97.3 → 97.4 → 97.5 → 97.6 → 97.7 → 97.8 → 97.9 → 97.10 → 97.11 → 97.12 → 97.13 → 98 → 99 → 100 → 102 → 101 → 103 → 104 → 105 → 106 → 107 → 108 → 109 → 110 → 111`.
+**Izvajanje (novi vrstni red, številke ostanejo stabilne):**
 
-Faza102 pripravi trajni POD/document contract pred zaključkom Delivery faze101; številke ostanejo stabilne, odvisnosti določajo izvajanje.
+1. `97.10 + workspace / 01–05 + koordinacija 106`: Vectra AI projektne strani, ročno urejanje, save/reopen, relevanten performance/undo/provider zaključek.
+2. `97.8`: izpopolni obstoječi mini-program tok s pravo nalogo/providerjem; brez drugega gradnika.
+3. `97.9 + pilotni 105`: ena uporabna avtomatizacija in njena trajnost/retry → `110A` workspace pilot.
+4. `94.1 + relevantni 98 → 97.11/100 + 97.3/97.4/99 → SPOT del 104 → 102 + 101`: varen špediter/dispečer/driver-PWA tok → `110B` operativni pilot. Pravice/dokumenti/recovery se izvajajo pred funkcijo, ki jih potrebuje.
+5. `101.1`: Vectra Delivery (P2); širši 103–109 in `111` GA po obsegu dejanske izdaje. LTL/yard/skladišča/napredni waterfall/rail/ostalo kasneje.
+
+Faza 102 pripravi dokumentni/POD contract za driver PWA 101 in kasnejši Delivery 101.1. Workspace pilot 110A ne čaka na celotno operativno verigo.
 
 Vrstni red je določen z odvisnostmi in tveganjem, ne s staro številko milestonea. Kritične dependency popravke iz 108 je dovoljeno prenesti v 94.1, preden se karkoli javno izpostavi. Faze 95–97 najprej uskladi; za prvo izdajo jih lahko držiš izključene. Če je avtomatski waterfall del obljubljenega GA, se njegovi CORE/RANK/FALL/UI kriteriji izvedejo in preverijo po 104/105 ter pred 110. Ročna varna dodelitev ostaja obvezna v vsakem primeru.
 
-**Produkcija pomeni:** dispečer, logist in Delivery operater/voznik zaključijo svoje glavne tokove s trajnimi pravilnimi podatki, pravicami in uporabnim mobilnim/desktop UI. Generičen canvas in število zaključenih faz sama po sebi nista produkcijska kriterija.
+**Prvi pilot pomeni:** uporabnik s pravimi podatki in AI providerjem pripravi projektno stran, jo ročno uredi/shrani/ponovno odpre, zažene uporaben mini program in preveri rezultat ozke avtomatizacije. Tenant isolation, ohranitev podatkov in osnovni recovery za vključene poti so obvezni. **Javni GA** ima ločen širši gate; število summaryjev ali ocena produktne vrednosti »90 %« ni odstotek preverjene implementacije.
 
 ## Milestone v15.0: Automated Load Tendering Waterfall (ohranjen)
 
@@ -161,6 +173,8 @@ Plans:
 
 ### Phase 97.3: UI Redesign: Dispatch Today (KPIs, load queue, needs attention, LTL card, tender funnel) (INSERTED)
 
+**Scope override 2026-10-19 (P1):** load queue, pravi KPI/statusi, varna ročna dodelitev in exceptions. LTL kartica ostane Coming soon; napredni tender funnel ni odvisnost prvega pilota.
+
 **Goal:** Today zaslon 1:1: KPI tiles, Load queue (J/K/A/Enter), Needs attention, LTL kartica, Tender funnel. Backend: agregacija `GET /fleet/dispatch/today`, status mapping open/assigned/transit/exception, ldm/weight/fill na loadu.
 **Requirements**: TBD
 **Depends on:** Phase 97.2
@@ -170,6 +184,8 @@ Plans:
 - [ ] TBD (run /gsd-plan-phase 97.3 to break down)
 
 ### Phase 97.4: UI Redesign: Control tower map (live loads, load detail, credit block, LTL match) (INSERTED)
+
+**Scope override 2026-10-19 (P1):** uporaben dispatch/load detail in vidni razlog obstoječega backend 403. LTL/konsolidacija ostaneta Coming soon.
 
 **Goal:** Control tower z Leaflet mapo, Live loads panel s filtri, load detail (timeline, capacity, LTL match, credit block, exception akcije). Credit block le prikazuje obstoječi 403 — brez druge enforcement poti.
 **Requirements**: TBD
@@ -201,7 +217,7 @@ Plans:
 
 - [ ] 97.6-01-PLAN.md — Authoritative tenant-scoped persisted Fleet Overview and deterministic vehicle health
 
-**Wave 2** *(blocked on Wave 1 completion)*
+**Wave 2** *(implementation complete; human acceptance pending)*
 
 - [ ] 97.6-02-PLAN.md — Typed Workspaces overview query, refresh, and truthful data-state presentation model
 
@@ -226,27 +242,27 @@ Plans:
 **Goal:** Programs start + chat build view (preview/code, desktop/mobile, izbira bloka) nad obstoječim MiniProgramBuilder runtime + aiPatch.
 **Requirements**: TBD
 **Depends on:** Phase 97.2
-**Plans:** 2 plans (0/2 execution summaries)
-**Status:** Planned; existing plans reviewed 2026-10-16, execution gated. See [planning reconciliation](phases/97.8-ui-redesign-programs-ai-chat-builder/97.8-PLANNING-RECONCILIATION.md).
+**Plans:** 2 plans (2/2 accepted; browser follow-ups recorded)
+**Status:** Implementation and human checkpoint approved on 2026-10-18; unverified browser/provider follow-ups remain in [validation](phases/97.8-ui-redesign-programs-ai-chat-builder/97.8-VALIDATION.md).
 
 Plans:
 **Wave 1**
-- [ ] 97.8-01-PLAN.md — Workspace-scoped Programs launcher and explicit persisted creation
+- [x] 97.8-01-PLAN.md — Workspace-scoped Programs launcher and explicit persisted creation
 
-**Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 97.8-02-PLAN.md — Chat/review workbench over the existing AI patch and draft lifecycle
+**Wave 2** *(human checkpoint approved; follow-ups recorded)*
+- [x] 97.8-02-PLAN.md — Chat/review workbench over the existing AI patch and draft lifecycle
 
-Planning may proceed independently of sibling 97.6 browser UAT. Execution retains the transitive 94.1 safety acceptance gate and unresolved prerequisite evidence; this is not approval to implement.
+The user explicitly authorized execution on 2026-10-18 while global 94.1 safety UAT remains unresolved. That authorization does not waive 94.1; Phase 97.8's own browser acceptance is also pending.
 
 ### Phase 97.9: UI Redesign: Automations step builder (extended triggers, logic, actions, on-off) (INSERTED)
 
-**Goal:** Automations vertikalni step builder + palette + test run + on/off. Backend: triggers schedule/EDI 214, logic filter/delay/paths, actions outlook.send/record.update/cmr.create/spot.publish/program.run, status toggle.
+**Goal (P1, 2026-10-19):** Ena uporabna projekt/program avtomatizacija od sprožilca do trajnega rezultata in run loga. Uporabi obstoječi persisted runtime; izberi resnično nalogo in dodaj samo manjkajoče dejanje/povezavo. Test run, on/off, failure/retry in dovoljenja so del reza. Schedule/EDI 214, filter/delay/paths in celoten katalog akcij so kasnejše razširitve; `program.run` danes ni dokazano podprt workflow action.
 **Requirements**: TBD
 **Depends on:** Phase 97.2
 **Plans:** 3/3 plans complete
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 97.9 to break down)
+- [x] TBD (run /gsd-plan-phase 97.9 to break down) (completed 2026-10-24)
 
 ### Phase 97.10: Vectra AI project pages and editable Notion-style projects (P1 — FIRST)
 
@@ -267,15 +283,36 @@ Implementation checkboxes do not imply phase verification. Actual Gemini models/
 
 ### Phase 97.11: UI Redesign: Spedition pipeline (modes, stages, required documents) (INSERTED)
 
-**Goal:** Spedition pipeline po modih (Container/Car/Animal/Air) s stolpci Inquiry→Delivered in obveznimi dokumenti. Backend: shipment mode/stage + matrika obveznih dokumentov.
-**Requirements**: TBD
+**Scope clarification 2026-10-25 (latest user clarification):** Cilj je splošni AI graditelj custom operativnih avtomatizacij po uporabnikovem celotnem procesu in priponkah. AI vpraša, kjer procesa ne razume, sestavi prilagojen avtomatiziran backend workflow ter predlaga povezane views/dashboard; uporabnik kot interakcijsko referenco navaja Base44/Lovable. SŽ email/TXT, avtomobili na vagonih, šifrant tež po tipu in CIM/CUV/eTL so prvi primer, ne univerzalna pravila ali meja produkta. To v pripravo 97.11 vključi relevantni dokumentni/vagonski del 97.12 in connector/runtime del 104/105; celotni rail terminal in yard ostaneta deferred. Kontekst: `phases/97.11-ui-redesign-spedition-pipeline-modes-stages-required-documen/97.11-CONTEXT.md`. Prvi izvedbeni rez je implementiran; status in preostale vrzeli so spodaj. Prejšnji real-data sprejemi ostanejo odprti.
+
+**Goal (updated 2026-10-25):** Uporabnik opiše proces in doda priponke; AI razjasni neznanke ter sestavi custom avtomatiziran workflow, podatkovne povezave in uporabne views/dashboard. Prvi primer je celotni tok avtomobilov na vagonih iz več virov. Prvotni modes/stages/documents pipeline se prilagodi potrjenemu procesu, brez univerzalno predpisanih stolpcev Inquiry→Delivered.
+**Requirements**: User-confirmed D-01..12 in 97.11-CONTEXT.md; full custom workflow includes unattended sources and supplied-template adapters.
 **Depends on:** Phase 97.2
-**Plans:** 0 plans
+**Plans:** 9 total: 01–04 implemented; 05–09 gap-closure plans ready. Plan 04 verified 2026-10-29 (29 process tests, 4 migration contracts). Full phase remains open.
+**Status 2026-10-25:** `gaps_found` — full-process AI discussion, versioned review/acceptance, manual server execution and connected data views/CSV/XLSX are implemented and verified on synthetic/browser/live-provider scenarios. Unattended Outlook/folder/MSG intake, exact supplied-template filling and the complete real-file wagon process remain gaps. Summaries do not close this phase.
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 97.11 to break down)
+- [x] 97.11-01-PLAN.md — Typed AI discovery, bounded repair, private persistent proposals and revision acceptance
+- [x] 97.11-02-PLAN.md — Shared calculation helpers, manual server execution and immutable/idempotent run history
+- [x] 97.11-03-PLAN.md — Process workspace, source uploads, connected views and exports
+
+**Gap-closure sequence — waves 4–9 (each waits for its predecessor):**
+- [x] 97.11-04-PLAN.md — Versioned mappings, private PostgreSQL originals and maintained catalogs pinned in run snapshots
+- [ ] 97.11-05-PLAN.md — Incoming Outlook and configured server-mounted MSG folder adapters
+- [ ] 97.11-06-PLAN.md — Published unattended execution, multi-input correlation and durable recovery
+- [ ] 97.11-07-PLAN.md — Original-template inspection, confirmed field maps and private artifacts
+- [ ] 97.11-08-PLAN.md — AI readiness, setup/publish UI, connected views and output completion
+- [ ] 97.11-09-PLAN.md — Isolated end-to-end recovery, browser/provider and actual-process acceptance
+
+Cross-cutting constraints: preserve company AND creator privacy and old manual runs; pin mapping/catalog/template/publication/input versions; keep source evidence separate from authorization; no arbitrary code, outgoing mail, portal submission or second credit enforcement. Shared contract/routes/service/package-lock edits execute sequentially. Actual source setup, CIM/CUV originals and weight/unit/lifecycle confirmation remain acceptance gates.
+
+Continuation: execute 97.11-05 next; do not rerun implemented 01–04. Planning coverage: 12/12 decisions. See 97.11-GAP-PLAN-CHECK.md and 97.11-GAP-VALIDATION.md. Existing 97.11-VERIFICATION.md remains gaps_found until implementation and actual-process acceptance.
 
 ### Phase 97.12: UI Redesign: Rail terminal (trains, wagons, AI intent, rules, CIM-CUV docs) (INSERTED)
+
+**Priority override 2026-10-19:** kasneje; ni predpogoj 110A/110B. Yard/skladiščni deli so Coming soon.
+
+**Narrow override 2026-10-25:** avtomobili na vagonih ter CIM/CUV/eTL priprava so uporabnikov prvi primer za 97.11 AI process discovery. Ta omejeni rez se obravnava v 97.11; ne odpira celotnega terminala, yard ali vseh rail pravil in ne pomeni implementacije.
 
 **Goal:** Rail terminal: vlaki, consist vagonov, AI intent + potrditev, rules (learned/draft), CIM/CUV/CIT obrazci. Backend: rail_trains, razširjeni rail_wagons, rail_rules, PDF dokumenti.
 **Requirements**: TBD
@@ -286,6 +323,8 @@ Plans:
 - [ ] TBD (run /gsd-plan-phase 97.12 to break down)
 
 ### Phase 97.13: UI Redesign: Delivery roadmap preview, Microsoft SSO login and global search (INSERTED)
+
+**Priority override 2026-10-19:** Delivery preview P2 po osnovnem driver PWA; SSO/search samo ob konkretni potrebi aktivnega pilota.
 
 **Goal:** Delivery day planner kot "Roadmap preview" (lanes, stops, POD), Microsoft SSO prijava (Entra OIDC), `GET /search` za Cmd-K.
 **Requirements**: TBD
@@ -337,13 +376,20 @@ Plans:
 **Deliverables:** order/intake queue; stranke/ponudbe/cene; uvoz z row feedback/duplicate politiko; timeline/email list; dokumenti in jasen handoff; Marketplace quote/acceptance flow, ki ob sprejemu zapiše `agreed_price` iz ponudbe in `commission_fee` iz vidnega centralno nastavljenega pravila kot booking snapshot.
 **Success Criteria:** API za email history vrne shranjene email zapise; failed sync se razlikuje od »ni emailov«; napaka uvoza ne prikrije uspešnih vrstic; stranka/projekt/kredit so pravilni; logist opravi tok brez sestavljanja mini programa kot predpogoja; sprejeta ponudba ustvari eno trajno booking vrstico s preglednimi cenovnimi/provizijskimi vrednostmi, ki omogoča preverjeno cross-company dodelitev.
 
-## Phase 101: Vectra Delivery & Driver Mobile MVP
+## Phase 101: Driver-first PWA MVP (P1)
 
-**Goal:** Dostava zadnjega kilometra z operaterskim in voznikovim pogledom. Pomen Delivery je delovna predpostavka, potrditi v spec.
-**Requirements:** `DEL-01..02`.
+**Goal:** Namestljiva PWA najprej za voznika na terenu, njegove dodeljene naloge, status in dokumente/POD. Uporabnik je cilj potrdil 2026-10-19; ne čaka na celoten Delivery operaterski sistem.
+**Requirements:** `MVP-PWA-01`, driver del `DEL-01..02`.
 **Depends on:** 98, 99, 102 (trajni POD/document contract).
-**Deliverables:** delivery order/tour/stop lifecycle; driver scoped API in mobile/PWA; prevzem/dostava/failed delivery; POD; offline queue/retry; dispatch/operator izjeme in kontaktne informacije.
-**Success Criteria:** Operater dodeli turo; voznik na telefonu zaključi več postankov; izguba povezave/retry ne podvojita statusa/POD; druga podjetja/vozniki ne vidijo nalog; neuspešna dostava gre v jasen recovery tok.
+**Deliverables:** manifest/install/update lifecycle; driver-scoped auth/API; moje naloge in kontakt; status/prevzem/dostava/neuspela izvedba; POD; vidno stanje povezave in varna offline queue/retry; logout počisti občutljiv cache. Offline obseg določi spec.
+**Success Criteria:** Namestitev na telefon; voznik vidi le lastne naloge, pošlje status/POD in po reconnect ne podvoji učinka; drug tenant/voznik je zavrnjen. Predaja iz osnovnega dispečerskega centra ne zahteva celotnega Delivery planerja.
+
+## Phase 101.1: Vectra Delivery operator workspace (P2)
+
+**Goal:** Širši Delivery operaterski day planner, naročila/ture/postanki in last-mile izvedba; ponovno uporabi driver PWA 101.
+**Depends on:** 101, 102; po prvem workspace pilotu in P1 operativnem rezu.
+**Requirements:** operaterski del DEL-01/02; podrobnejši Delivery obseg potrditi ob spec.
+**Success Criteria:** Operater pripravi/dodeli turo, vidi izvedbo, izjeme in recovery brez podvajanja driver podatkov/statusov.
 
 ## Phase 102: Shared CMR, POD & Document Lifecycle
 
@@ -363,6 +409,8 @@ Plans:
 
 ## Phase 104: Real Integrations & Matching Contract
 
+**Priority override 2026-10-19:** Najprej SPOT kalkulator (MVP-SPOT-01): prave vhodne predpostavke, stroški, break-even/marža in jasen izvor podatkov. Matching/LTL contract je deferred in ne blokira SPOT izračuna ali 110A. Provider integracije le za aktivni pilot; manjkajoči ponudnik ne sme postati lažen live rezultat.
+
 **Goal:** Vsaka vključena integracija ima preverjen realen tok in pošten status.
 **Requirements:** `INT-01..03`.
 **Depends on:** 94.1, 99, 100.
@@ -370,6 +418,8 @@ Plans:
 **Success Criteria:** Enqueued assignment vrne trajen score; realen testni Outlook email doseže CRM; provider decline/cancel/expiry se obnovi po retry; neuspešen spot withdraw ostane failed/pending, ne »withdrawn«; demo nikoli ni live. Nedostopne zunanje pogodbe ostanejo izključene in vidno označene.
 
 ## Phase 105: Durable Actions, Outbox & Operational Recovery
+
+**Pilot split 2026-10-19:** Ozki workflow run/log/error/retry del za 97.9/110A temelji na obstoječem runtime in ni odvisen od zaključka celotnih 99/103/104. Spodnje širše operativne odvisnosti veljajo za 110B oziroma GA funkcije, ki jih uporabljajo. LTL recovery je deferred.
 
 **Goal:** Crash/ponovitev/neuspešna povezava ne izgubijo in ne podvojijo poslovnega dejanja.
 **Requirements:** `DUR-01..02`, restart del `SAFE-04`.
@@ -381,7 +431,7 @@ Plans:
 
 **Goal:** Dokončati in verificirati obstoječo WS-01..05 prenovo brez ponavljanja že implementirane kode.
 **Requirements:** `WS-01` in izvorni `STAB`, `PERF`, `CANVAS`, `AI`, `UX`.
-**Depends on:** 98; izvede se v obstoječem workstream namespaceu.
+**Depends on:** obstoječi 97.2/workspace save/auth temelj; del 98 samo za funkcije, ki ga dejansko potrebujejo. Izvede se v obstoječem workstream namespaceu skupaj s 97.10; ne čaka na celotno logistiko.
 **Deliverables:** source→requirement reconciliation; autosave HUMAN-UAT; chunk/runtime meritve; en canvas/undo; validiran AI diff/cancel; provider/error/capability izkušnja; fazni summaries/verification/traceability.
 **Success Criteria:** Hitro urejanje/navigacija/offline/retry/company switch ohranijo zadnjo vsebino; pozni AI rezultat ne spremeni drugega programa; exported/imported podatki ostanejo združljivi; obstoječi testi so dopolnjeni z dejanskim browser lifecycle dokazom.
 
@@ -420,11 +470,13 @@ Hosted CI, browser E2E, real-DB business concurrency/tenant coverage, broader hi
 
 ## Phase 110: Persona Pilot & Acceptance
 
+**Scope override 2026-10-19:** dva sprejema: **110A workspace pilot** po projektu/AI strani/programu/ozki avtomatizaciji; **110B operativni pilot** po špediciji/dispatch/SPOT/driver PWA. Relevantna varnost/data/recovery varovala veljajo za vključeni obseg. Delivery je P2; LTL/yard/skladišča/block marketplace niso sprejemni kriteriji. Širši spodnji persona scenariji ne blokirajo 110A.
+
 **Goal:** Dokazati uporabnost in zanesljivost z reprezentativnimi operaterji.
 **Requirements:** `PILOT-01`.
-**Depends on:** 94.1, 98–109; 95–97 samo, če je avtomatski tendering del izdaje.
+**Depends on:** 110A: 97.10/97.8/ozki 97.9 ter relevantni workspace/105/107–109 deli. 110B: relevantni deli 94.1/98/99/100/101/102/104/105/107–109. 95–97 samo ob izrecni vključitvi avtomatskega tenderinga. Ne zahtevaj celotnega logističnega GA za 110A.
 **Deliverables:** pilot tenant in realistični testni podatki; dispečer/logist/Delivery/finance scenariji; feedback in popravki; dogovorjeni p95/SLO/obremenitev; incident drill; operativni playbook.
-**Success Criteria:** Celotni order→delivery→POD→invoice tok potrjen; ni odprtih P0/P1; meritve in izboljšave UX so zapisane; sprejem podpišejo dejanski uporabniki, ne samo razvijalec.
+**Success Criteria:** 110A uporabnik opravi pravo projekt/page/program/workflow nalogo, ohrani delo po reopen in vidi failure/retry. 110B potrdi dogovorjeni order→dispatch→driver/POD tok in SPOT računico. Ni odprtih P0/P1 v vključenem obsegu; feedback in sprejem dejanskih uporabnikov sta zapisana. Celotni invoice/Delivery lifecycle je gate le za izdajo, ki ga obljublja.
 
 ## Phase 111: Production Release Candidate & GA
 
@@ -436,8 +488,8 @@ Hosted CI, browser E2E, real-DB business concurrency/tenant coverage, broader hi
 
 ## Obseg po prvi produkciji
 
-Napredni epsilon ranking/rate escalation, širše spot mreže, polni IoT/CAN/tahograf, yard optimizacija, marketplace ekosistem pluginov, napredne kampanje in kolaborativni CRDT niso obvezni za varen osnovni dispatch/logistics/Delivery tok. Obstoječo kodo ohranimo, vendar vključimo le dokazano delujoče funkcije. Specifična pravna/računovodska skladnost zahteva ločen strokovni sprejem; sam evaluator ni certifikat.
+LTL matching/konsolidacija, skladišča, yard in marketplace skladišč so Coming soon. Napredni waterfall/ranking, širše spot mreže, polni IoT/CAN/tahograf, rail, napredne kampanje in CRDT pridejo kasneje. Marketplace blokov je odstranjen iz produktnega načrta; ohranimo skupni runtime in obstoječe podatke za prompt-based authoring. Vključimo le dokazano delujoče funkcije.
 
 ## Ocena dela in način planiranja
 
-To je več razvojnih sklopov, ne zadnji kozmetični sprint. Brez potrjene ekipe, Delivery definicije, provider računov in pilotnega obsega ni odgovorne koledarske napovedi. Začasni vrstni red: safety → persona contract → po en operativni vertikalni tok → integracije/recovery → UX → CI/ops → pilot/GA. Po 94.1 in 98 ocenimo načrte z dejanskimi nalogami/odvisnostmi in postavimo časovnico; potem jo popravljamo po vsaki zaključeni fazi.
+Najprej ocenimo najmanjši 97.10 rez nad obstoječim canvas/AI/save temeljem, zapremo 97.8 real-provider dokaze in izberemo eno uporabno avtomatizacijo 97.9. Temu sledi 110A pilot ter dograjevanje iz realnega feedbacka. Ločeno načrtujemo P1 špedicijo/dispatch/SPOT/driver PWA za 110B. Ne ocenjujemo celotnega odloženega kataloga ali zahtevamo Delivery/warehouse/marketplace zaključka za prvo testiranje. Koledar določi velikost konkretnih nalog in razpoložljivost providerja/pilotnih uporabnikov.

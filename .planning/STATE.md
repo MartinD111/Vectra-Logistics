@@ -2,25 +2,31 @@
 gsd_state_version: 1.0
 milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
-current_phase: 97.9
-current_plan: 97.9-01 through 97.9-03 implemented; browser-assisted automation verified; pilot acceptance pending
-status: human_needed
-stopped_at: Phase 97.9 implemented with 3/3 plans; synthetic browser acceptance passes; real-file pilot acceptance remains open
-last_updated: "2026-10-24T18:52:28.882Z"
-last_activity: 2026-10-24
+current_phase: 97.11
+current_plan: 97.11-05 next; 01-04 implemented; 05-09 open
+status: executing
+stopped_at: 97.11-04 implemented and verified; continue 05 incoming adapters
+last_updated: "2026-10-29T20:13:26.376Z"
+last_activity: 2026-10-29
+progress:
+  total_phases: 20
+  completed_phases: 14
+  total_plans: 79
+  completed_plans: 76
+  percent: 70
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 97.9 (Project/program automation) - IMPLEMENTED; PILOT ACCEPTANCE OPEN
-Plan: 97.9-01 through 97.9-03 implemented; see phase verification for scoped evidence
-**Status:** human_needed
-**Current Phase:** 97.9
-**Next Priority:** Pilot the manual program automation with real inputs; preserve 97.14 variant acceptance and independent 108 dependency release work
-**Last Activity:** 2026-10-24
-**Last Activity Description:** Phase 97.9 browser-assisted program automation implemented; real browser computation, persistent history and pause verified; broad release gates remain open
+Phase: 97.11 (AI custom operational workflows and views) — EXECUTING
+Plan: 04 of 9 complete; 05 next
+**Status:** Executing Phase 97.11
+**Current Phase:** 97.11
+**Next Priority:** Execute 97.11-05 incoming adapters, then 06–09 durable unattended execution, original-template filling, connected UI and actual-process acceptance. Plan 04 delivers private PostgreSQL originals, deterministic source maps and pinned catalog revisions (29 focused tests; 4 migration contracts passed). SŽ/car-on-rail remains an example. Real-input 97.9/97.14 and independent 108 release gates remain open.
+**Last Activity:** 2026-10-29
+**Last Activity Description:** Phase 97.11-04 implemented; existing process slice checkpointed; full phase and actual-process acceptance remain open
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -34,7 +40,7 @@ Plan: 97.9-01 through 97.9-03 implemented; see phase verification for scoped evi
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** 97.9-01 through 97.9-03 implemented; browser-assisted automation verified; pilot acceptance pending
+**Current Plan:** 97.11-05 next; 01–04 implemented; 05–09 open
 **Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
@@ -43,7 +49,7 @@ Plan: 97.9-01 through 97.9-03 implemented; see phase verification for scoped evi
 - Workspaces: 161 passed; manual CMR/Marketplace suites: 6 passed; Python: 45 passed on host3.14.4.
 - API/frontend typechecks, Workspaces lint and production build for all three frontends passed. Lint warnings remain.
 - npm audit: 32 entries (2 critical, 22 high, 8 moderate); remediation/reachability open.
-- Current browser/provider/production Docker/restore validation not performed. Green tests do not close pending UAT or source defects.
+- Phase 97.8 feature browser/provider checks were not performed beyond reaching the sign-in page; production Docker/restore validation also remains open. Green tests do not close pending UAT or source defects.
 
 ## Phase 108 automated evidence — 2026-10-22
 
@@ -55,9 +61,12 @@ Plan: 97.9-01 through 97.9-03 implemented; see phase verification for scoped evi
 
 ## Blockers / Concerns
 
-- 97.8 planning is independent of sibling 97.6 Fleet UAT, which remains partial (0/4 accepted). Its transitive dependency chain is 97.8 → 97.2 → 97.1 → 94.1; global 94.1 remains human_needed (1 passed, 3 pending, 1 provider-blocked). No UAT waiver or execution authorization is inferred.
+- Product scope changed 2026-10-19: do not spend on LTL/consolidation/yard/warehouse completion. Existing operational UAT remains unresolved, but deferred provider/module work does not block planning/implementation of workspace page AI. First pilot scope is in PRODUCT-PRIORITIES.md.
+- Project-page AI is still missing as an accepted user flow; mini-program AI does not imply whole-page generation. Workflows currently support exactly one manual/dispatch trigger and one notification action. Driver PWA manifest/install/offline/task lifecycle is not implemented in the inspected apps.
+
+- 97.8 planning is independent of sibling 97.6 Fleet UAT, which remains partial (0/4 accepted). Its transitive dependency chain is 97.8 → 97.2 → 97.1 → 94.1; global 94.1 remains human_needed (1 passed, 3 pending, 1 provider-blocked). The user explicitly authorized Phase 97.8 execution on 2026-10-18; this does not waive the 94.1 UAT gate.
 - 97.7 has 2/2 completed summaries but no final phase verification; 97.1 lacks a final VERIFICATION and 97.2 detailed HUMAN-UAT remains partial despite roadmap user acceptance. Preserve these evidence gaps.
-- 97.8 plan review retains open intent-to-proposal handoff and explicit browser acceptance checklist findings; review report records the execution preflight.
+- 97.8 implementation and automated checks are complete; the user approved the Plan 02 checkpoint. The six-step browser/provider matrix preserves the items that were not observed in `97.8-VALIDATION.md`.
 
 - 97.2-13 UAT approved by the user on a quick glance only (auth, Launch, Dispatcher rail, Ctrl+K). NOT browser-verified: Alt+1..7, Spedition tabs, Delivery dock, mobile <768px, legacy redirects, light theme, /dev/vx, wrong password, ?next=//evil.com. Auth wordmark in dark theme unconfirmed (follow-up 97.10). Details: 97.2-13-SUMMARY.md
 - Dev DB has migrations 089/090/091 unapplied (091 is user-owned untracked); 092 applied manually 2026-10-12.
@@ -70,8 +79,10 @@ Plan: 97.9-01 through 97.9-03 implemented; see phase verification for scoped evi
 
 ## Session Continuity
 
-**Stopped At:** Phase 97.9 implemented with 3/3 plans; synthetic browser acceptance passes; real-file pilot acceptance remains open
-**Resume File:** .planning/phases/97.9-ui-redesign-automations-step-builder-extended-triggers-logic/97.9-VERIFICATION.md
+**Last Resume Check:** 2026-10-24 — Scope clarified by user: AI-only Mini Program authoring with selected-block feedback; Toyota standalone HTML is the functional reference. Phase 108 dependency planning remains pending. See quick task 261024-fh9.
+
+**Stopped At:** 97.11-04 implemented and verified; continue 05 incoming adapters
+**Resume File:** .planning/phases/97.11-ui-redesign-spedition-pipeline-modes-stages-required-documen/97.11-05-PLAN.md
 **Deferred UAT Handoff:** .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-NEXT-CHAT.md
 
 ### Quick Tasks Completed
@@ -80,7 +91,14 @@ Plan: 97.9-01 through 97.9-03 implemented; see phase verification for scoped evi
 |---|---|---|---|
 | 261024-lmm | Live browser acceptance: Vectra AI created, saved and ran the two-input Mini Program from a prompt | 2026-10-24 | [261024-lmm-verify-vectra-ai-prompt-created-mini-pro](./quick/261024-lmm-verify-vectra-ai-prompt-created-mini-pro/) |
 | 261024-k1h | Generic two-input key lookup for AI Mini Programs; 117 focused tests and build pass | 2026-10-24 | [261024-k1h-add-generic-two-input-key-lookup-to-ai-m](./quick/261024-k1h-add-generic-two-input-key-lookup-to-ai-m/) |
+| 261024-fh9 | AI-only Mini Program authoring, selected-block feedback and Toyota reference capability map | 2026-10-24 | [261024-fh9-make-mini-program-authoring-ai-only-with](./quick/261024-fh9-make-mini-program-authoring-ai-only-with/) |
+| 261022-w59 | Recover once from truncated or invalid Mini Program planning JSON with preserved context | 2026-10-22 | [261022-w59-fix-truncated-json-responses-in-mini-pro](./quick/261022-w59-fix-truncated-json-responses-in-mini-pro/) |
+| 261022-vge | Unify Mini Program AI conversation, progress, bounded validation repair and review | 2026-10-22 | [261022-vge-unify-mini-program-ai-chat-workflow-with](./quick/261022-vge-unify-mini-program-ai-chat-workflow-with/) |
+| 261022-v5t | Make explicit Mini Program AI build instructions advance through Plan and generate a proposal | 2026-10-22 | [261022-v5t-make-explicit-build-instructions-in-mini](./quick/261022-v5t-make-explicit-build-instructions-in-mini/) |
+| 261022-nm7 | Increase mini-program AI prompt limit | 2026-10-22 | [261022-nm7-increase-mini-program-ai-prompt-limit](./quick/261022-nm7-increase-mini-program-ai-prompt-limit/) |
+| 261022-n46 | Expose the AI provider API key settings in workspace settings | 2026-10-22 | [261022-n46-expose-the-ai-provider-api-key-settings-](./quick/261022-n46-expose-the-ai-provider-api-key-settings-/) |
 | 261019-ket | Premium project-page AI presentation and accessible motion | 2026-10-19 | [261019-ket-polish-project-page-and-vectra-ai-panel-](./quick/261019-ket-polish-project-page-and-vectra-ai-panel-/) |
+| 261019-bhs | Reprioritize Vectra AI project pages and focused pilot; gate deferred modules | 2026-10-19 | [261019-bhs-prioritize-prompt-based-project-pages-mi](./quick/261019-bhs-prioritize-prompt-based-project-pages-mi/) |
 | 261019-anf | Restyle Marketplace Freight Board to match the Vx interface | 2026-10-19 | [261019-anf-restyle-marketplace-freight-board-to-mat](./quick/261019-anf-restyle-marketplace-freight-board-to-mat/) |
 | 261015-qj8 | Align primary action buttons throughout Workspaces with Vx accents | 2026-10-15 | [261015-qj8-align-primary-action-buttons-throughout-](./quick/261015-qj8-align-primary-action-buttons-throughout-/) |
 | 261013-8rw | Preserve and organize the existing working tree | 2026-10-13 | [261013-8rw-safely-organize-the-existing-dirty-worki](./quick/261013-8rw-safely-organize-the-existing-dirty-worki/) |
