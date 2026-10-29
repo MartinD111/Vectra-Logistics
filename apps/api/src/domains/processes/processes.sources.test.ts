@@ -8,6 +8,12 @@ import { buildRequestContext } from '../../core/auth/request-context';
 import { processesRepository as repository } from './processes.repository';
 import { processSourcesService as sources } from './processes.sources';
 import { SourceMappingSchema, ConnectionSchema, versionedProposal, type ProcessProposal, type SourceMapping } from './processes.contract';
+import { processAssetsService as assets } from './processes.assets';
+import express from 'express';
+import jwt from 'jsonwebtoken';
+import type { AddressInfo } from 'net';
+import router from './processes.routes';
+import { errorHandler } from '../../core/errors/errorHandler';
 
 const company = randomUUID(), other = randomUUID(), user = randomUUID(), sibling = randomUUID(), foreign = randomUUID();
 const ctx = (tenant = company, person = user) => buildRequestContext({ id:person,company_id:tenant,role:'shipper',is_verified:true },randomUUID());
@@ -77,4 +83,33 @@ test('source contracts reject executable selectors, duplicate fields and filesys
   for (const relativePath of ['../secret','C:\\Users\\secret','/etc/passwd','\\server\\share']) assert.equal(ConnectionSchema.safeParse({kind:'folder',rootAlias:'inbox',relativePath,firstSyncAfter:'2026-10-01T00:00:00Z',backfill:'since-cutoff'}).success,false);
   assert.deepEqual(versionedProposal(proposal()),{schemaVersion:1,definition:proposal()});
   assert.ok(!('schemaVersion' in proposal()));
+});
+test('original bytes and previews stay private across companies, creators and processes, including HTTP downloads', async () => {
+  const bytes = Buffer.from('WAGON;TYPE\r\n000123;A\r\n');
+  const [asset] = await assets.upload(ctx(),id,[{name:'original.txt',bytes}]);
+  assert.equal((await assets.download(ctx(),id,asset.id)).original.equals(bytes),true);
+  const map = await sources.mapping(ctx(),id,{sourceKey:'wagons',definition:mapping()});
+  const preview = await assets.preview(ctx(),id,{mappingId:map.id,assetId:asset.id,messageIdentity:'msg-001',subject:'',body:'',receivedAt:'2026-10-29T00:00:00Z'});
+  assert.deepEqual(preview.rows,[{Wagon:'000123'}]);
+  assert.equal(preview.provenance[0].row,2);
+  for (const context of [ctx(company,sibling),ctx(other,foreign)]) await assert.rejects(assets.download(context,id,asset.id),{status:404});
+  await assert.rejects(assets.download(ctx(company,sibling),siblingId,asset.id),{status:404});
+  process.env.JWT_SECRET='private-assets-fixture-only';
+  const app = express();app.use(express.json());app.use('/processes',router);app.use(errorHandler);
+  const server = app.listen(0);await new Promise<void>(resolve=>server.on('listening',resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/processes/${id}/assets/${asset.id}`;
+  const token = (person: string) => jwt.sign({id:person},process.env.JWT_SECRET!,{algorithm:'HS256'});
+  try {
+    assert.equal((await fetch(url)).status,401);
+    for (const person of [sibling,foreign]) assert.equal((await fetch(url,{headers:{Authorization:`Bearer ${token(person)}`}})).status,404);
+    const response = await fetch(url,{headers:{Authorization:`Bearer ${token(user)}`}});
+    assert.equal(response.status,200);assert.equal(response.headers.get('x-content-type-options'),'nosniff');
+    assert.match(response.headers.get('cache-control')!,/no-store/);
+    assert.equal(Buffer.from(await response.arrayBuffer()).equals(bytes),true);
+    const payload = new FormData();payload.append('files',new Blob([bytes]),'uploaded.txt');
+    const uploaded = await fetch(url.slice(0,url.lastIndexOf('/')),{method:'POST',headers:{Authorization:`Bearer ${token(user)}`},body:payload});
+    assert.equal(uploaded.status,201);
+    const metadata = await uploaded.json() as {assets:{id:string;original?:string}[]};
+    assert.equal(metadata.assets[0].original,undefined);
+  } finally { await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve())); }
 });

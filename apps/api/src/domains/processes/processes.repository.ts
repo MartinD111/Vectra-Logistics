@@ -88,6 +88,26 @@ export const processesRepository = {
     if (!result.rows[0]) throw new AppError(404, 'Povezava ali preslikava ni najdena.');
     return result.rows[0];
   },
+  async mapping(company: string, user: string, process: string, id: string): Promise<ProcessMappingRecord | null> {
+    const result = await db.query<ProcessMappingRecord>(`SELECT id,source_key,revision,definition,created_at FROM process_source_mappings WHERE ${scope} AND process_id=$3 AND id=$4`, [company,user,process,id]);
+    return result.rows[0] ?? null;
+  },
+  async assets(company: string, user: string, process: string, files: { name: string; mediaType: string; hash: string; bytes: Buffer }[]): Promise<ProcessAsset[]> {
+    return this.transaction(async client => {
+      await lockProcess(client,company,user,process);
+      const saved: ProcessAsset[] = [];
+      for (const file of files) {
+        const result = await client.query<ProcessAsset>(`INSERT INTO process_private_assets(process_id,company_id,created_by,name,media_type,content_hash,byte_size,original)
+          VALUES($3,$1,$2,$4,$5,$6,$7,$8) RETURNING id,name,media_type,content_hash,byte_size,created_at`, [company,user,process,file.name,file.mediaType,file.hash,file.bytes.length,file.bytes]);
+        saved.push(result.rows[0]);
+      }
+      return saved;
+    });
+  },
+  async asset(company: string, user: string, process: string, id: string): Promise<(ProcessAsset & { original: Buffer }) | null> {
+    const result = await db.query<ProcessAsset & { original: Buffer }>(`SELECT id,name,media_type,content_hash,byte_size,created_at,original FROM process_private_assets WHERE ${scope} AND process_id=$3 AND id=$4`, [company,user,process,id]);
+    return result.rows[0] ?? null;
+  },
 };
 
 async function lockProcess(client: PoolClient, company: string, user: string, process: string): Promise<void> {

@@ -31,7 +31,7 @@ export const ProposalSchema = z.object({
   missingCapabilities: z.array(text).max(20),
 }).strict();
 export type ProcessProposal = z.infer<typeof ProposalSchema>;
-export const AttachmentSchema = z.object({ name: label, text: z.string().min(1).max(20000) }).strict();
+export const AttachmentSchema = z.object({ name: label, text: z.string().min(1).max(20000), assetId: z.string().uuid().optional() }).strict();
 export type ProcessAttachment = z.infer<typeof AttachmentSchema>;
 export interface ProcessMessage { role: 'user' | 'assistant'; text: string; attachments?: ProcessAttachment[] }
 export interface ProcessRecord {
@@ -94,6 +94,9 @@ export interface ProcessCatalogRecord { id: string; source_key: string; revision
 export interface ProcessConnectionRecord { id: string; kind: SourceConnection['kind']; configuration: SourceConnection; status: string; created_at: string }
 export interface ProcessBindingRecord { id: string; source_key: string; kind: SourceConnection['kind']; connection_id: string; mapping_id: string; created_at: string }
 export interface ProcessAsset { id: string; name: string; media_type: string; content_hash: string; byte_size: number; created_at: string }
+export const MappingPreviewSchema = z.object({ mappingId: z.string().uuid(), assetId: z.string().uuid(),
+  messageIdentity: z.string().min(1).max(500), subject: z.string().max(2000), body: z.string().max(20000), receivedAt: z.iso.datetime(),
+}).strict();
 
 /** Upgrade in memory only; accepted definitions and stored runs are immutable. */
 export function versionedProposal(value: unknown): { schemaVersion: 1; definition: ProcessProposal } {

@@ -3,6 +3,10 @@ import { authenticateToken } from '../../core/auth/middleware';
 import { requireCapability } from '../../core/capabilities';
 import { listProcesses, createProcess, getProcess, discussProcess, acceptProcess, listProcessRuns, runProcess } from './processes.controller';
 import { getProcessSetup, saveProcessMapping, createProcessConnection, createProcessBinding, saveProcessCatalog } from './processes.controller';
+import { checkProcessAssetOwner, uploadProcessAssets, downloadProcessAsset, excerptProcessAsset, previewProcessMapping } from './processes.controller';
+import multer from 'multer';
+import { MAX_ASSET_BYTES } from './processes.assets';
+import { AppError } from '../../core/errors/AppError';
 
 const router = Router();
 router.use(authenticateToken);
@@ -18,4 +22,11 @@ router.post('/:id/mappings', requireCapability('workflow.build'), saveProcessMap
 router.post('/:id/connections', requireCapability('workflow.build'), createProcessConnection);
 router.post('/:id/bindings', requireCapability('workflow.build'), createProcessBinding);
 router.post('/:id/catalogs', requireCapability('workflow.build'), saveProcessCatalog);
+const upload = multer({storage:multer.memoryStorage(),preservePath:true,limits:{fileSize:MAX_ASSET_BYTES,files:6,fields:0,parts:6}}).array('files',6);
+router.post('/:id/assets', requireCapability('workflow.build'), checkProcessAssetOwner, (req,res,next) => {
+  upload(req,res,error => next(error ? new AppError(400,'Priložite največ 6 datotek do 10 MiB brez dodatnih polj.') : undefined));
+}, uploadProcessAssets);
+router.get('/:id/assets/:assetId', downloadProcessAsset);
+router.get('/:id/assets/:assetId/excerpt', excerptProcessAsset);
+router.post('/:id/mappings/preview', requireCapability('workflow.build'), previewProcessMapping);
 export default router;
