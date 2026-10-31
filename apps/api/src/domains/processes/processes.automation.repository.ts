@@ -9,7 +9,7 @@ const scope='company_id=$1 AND created_by=$2 AND process_id=$3';
 const params=(owner:SourceOwner)=>[owner.company,owner.user,owner.process];
 export const processAutomationRepository={
   async installed():Promise<boolean> {
-    return !!(await db.query<{ready:boolean}>("SELECT to_regclass('public.process_publications') IS NOT NULL AS ready")).rows[0]?.ready;
+    return !!(await db.query<{ready:boolean}>("SELECT to_regclass('public.process_template_previews') IS NOT NULL AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='process_artifact_intents' AND column_name='attempts') AS ready")).rows[0]?.ready;
   },
   async member(client:PoolClient|typeof db,owner:SourceOwner):Promise<RequestUser|null> {
     return (await client.query<RequestUser>('SELECT id,company_id,role,is_verified FROM users WHERE id=$1 AND company_id=$2 FOR SHARE',[owner.user,owner.company])).rows[0]??null;
@@ -47,7 +47,9 @@ export const processAutomationRepository={
     const [publications,jobs,receipts,checkpoints,reviews,outputs]=await Promise.all([
       db.query<Pick<ProcessPublication,'id'|'revision'|'accepted_revision'|'activation_cutoff'|'active'|'paused'|'control_revision'|'created_at'>>(`SELECT id,revision,accepted_revision,activation_cutoff,active,paused,control_revision,created_at FROM process_publications WHERE ${scope} ORDER BY revision DESC LIMIT 20`,params(owner)),
       db.query<Pick<AutomationJob,'id'|'order_key'|'publication_id'|'identity'|'status'|'error'|'attempts'|'created_at'|'completed_at'>>(`SELECT id,order_key,publication_id,identity,status,error,attempts,created_at,completed_at FROM process_automation_jobs WHERE ${scope} ORDER BY order_key DESC LIMIT 20`,params(owner)),
-      db.query(`SELECT id,binding_id,provider_identity,status,error,created_at FROM process_source_receipts WHERE ${scope} ORDER BY created_at DESC LIMIT 50`,params(owner)),
+      db.query(`SELECT r.id,r.binding_id,r.provider_identity,r.status,r.error,r.created_at,
+        (SELECT p.status FROM process_publication_receipts p WHERE p.receipt_id=r.id ORDER BY p.created_at DESC LIMIT 1) AS processing_status
+        FROM process_source_receipts r WHERE ${scope} ORDER BY r.created_at DESC LIMIT 50`,params(owner)),
       db.query(`SELECT binding_id,state,last_error,retry_after,last_poll_at FROM process_source_checkpoints WHERE ${scope}`,params(owner)),
       db.query(`SELECT publication_id,receipt_id,status,error FROM process_publication_receipts WHERE ${scope} AND status='needs_review' LIMIT 100`,params(owner)),
       db.query(`SELECT id,job_id,output_id,status,asset_id,error FROM process_artifact_intents WHERE ${scope} ORDER BY created_at DESC LIMIT 100`,params(owner)),

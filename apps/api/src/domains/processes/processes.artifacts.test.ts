@@ -19,6 +19,7 @@ const service=new ProcessesService();
 before(async()=>{
   const url=new URL(process.env.DATABASE_URL??'postgres://invalid');assert.equal(url.pathname,'/vectra_test');assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
   const sql=readFileSync(path.resolve(__dirname,'../../../../../database/migrations/101_process_template_artifacts.sql'),'utf8');await db.query(sql);await db.query(sql);
+  const next=readFileSync(path.resolve(__dirname,'../../../../../database/migrations/102_process_output_retries.sql'),'utf8');await db.query(next);await db.query(next);
   await db.query("INSERT INTO companies(id,name) VALUES($1,'Artifacts'),($2,'Foreign artifacts')",[company,otherCompany]);
   for(const [id,tenant]of[[user,company],[sibling,company],[foreign,otherCompany]])await db.query("INSERT INTO users(id,company_id,email,password_hash,first_name,last_name,role,is_verified) VALUES($1,$2,$3,'fixture','Test','Artifact','admin',true)",[id,tenant,`${id}@artifacts.invalid`]);
 });
@@ -38,6 +39,8 @@ test('template maps validate inspected fields, exact original hash and declared 
   await assert.rejects(templates.approve(ctx(),f.process.id,map.id,{fingerprint:map.fingerprint}),{status:409});
   await assert.rejects(templates.require({company,user,process:f.process.id},map.id),{status:400});
   const preview=await artifacts.render(ctx(),f.process.id,{kind:'run',snapshotId:f.run.id,outputId:'evidence',mapId:map.id,preview:true});assert.equal(preview.status,'ready');assert.ok(preview.asset_id);
+  assert.equal((await assets.download(ctx(),f.process.id,preview.asset_id!)).purpose,'preview');
+  await assert.rejects(templates.inspect(ctx(),f.process.id,preview.asset_id!),{status:400});
   const approved=await templates.approve(ctx(),f.process.id,map.id,{fingerprint:map.fingerprint});assert.ok(approved.approved_at);
   const original=await assets.download(ctx(),f.process.id,f.asset.id);assert.ok(original.original.equals(f.original));
 });
@@ -62,4 +65,17 @@ test('approved maps pin output version; failed document output leaves saved calc
   const bad=await service.run(ctx(),f.process.id,{requestKey:randomUUID(),acceptedRevision:4,inputs:{data:[{code:'0008',weight:'not numeric'}]}});assert.equal(bad.status,'succeeded');
   await assert.rejects(artifacts.render(ctx(),f.process.id,{...input,snapshotId:bad.id}),/število/);assert.equal((await artifacts.list(ctx(),f.process.id)).filter(item=>item.status==='failed').length,1);
   assert.equal((await service.runs(ctx(),f.process.id)).find(saved=>saved.id===bad.id)?.status,'succeeded');
+});
+
+test('a first unpublished template preview uses explicit data and current draft CAS without accepting or activating sources',async()=>{
+  const f=await setup(),map=await templates.create(ctx(),f.process.id,f.definition);
+  const proposed=structuredClone(f.proposal);proposed.sources[0].kind='folder';proposed.questions=[{id:'rule',question:'Katera mapa in obseg?',reason:'Še ni potrjeno.'}];
+  await designs.save(company,user,f.process.id,2,[],proposed);
+  const body={revision:3,inputs:{data:[{code:'000321',weight:58500}]},catalogs:{}};
+  const [a,b]=await Promise.all([templates.preview(ctx(),f.process.id,map.id,body),templates.preview(ctx(),f.process.id,map.id,body)]);assert.equal(a.id,b.id);assert.equal(a.asset_id,b.asset_id);
+  assert.ok((await templates.approve(ctx(),f.process.id,map.id,{fingerprint:map.fingerprint})).approved_at);
+  const current=(await designs.get(company,user,f.process.id))!;assert.equal(current.accepted_revision,2);assert.equal(current.revision,3);assert.equal(current.proposal!.questions.length,1);
+  assert.equal((await db.query('SELECT id FROM process_publications WHERE process_id=$1',[f.process.id])).rowCount,0);
+  await assert.rejects(templates.preview(ctx(),f.process.id,map.id,{...body,revision:2}),{status:409});
+  for(const context of [ctx(sibling),ctx(foreign,otherCompany)])await assert.rejects(templates.preview(context,f.process.id,map.id,body),{status:404});
 });

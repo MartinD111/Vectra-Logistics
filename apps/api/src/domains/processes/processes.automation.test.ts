@@ -12,6 +12,12 @@ import {ProcessAutomationService} from './processes.automation';
 import {fingerprint} from './processes.fingerprint';
 import {processSourceRepository} from './processes.source-repository';
 import type {ProcessProposal,SourceMapping} from './processes.contract';
+import {processAssetsService} from './processes.assets';
+import {processTemplatesService} from './processes.templates';
+import {processArtifactsService} from './processes.artifacts';
+import {processTemplateRepository} from './processes.templates.repository';
+import {xlsxFixture,pdfFixture,baseMap} from './processes.template-fixtures';
+import {readOfficePackage} from './processes.template-office';
 
 const company=randomUUID(),otherCompany=randomUUID(),user=randomUUID(),sibling=randomUUID(),foreign=randomUUID();
 const context=(person=user,tenant=company)=>buildRequestContext({id:person,company_id:tenant,role:'admin',is_verified:true},randomUUID());
@@ -20,6 +26,7 @@ const automation=new ProcessAutomationService(readyAdapters);
 before(async()=>{
   const url=new URL(process.env.DATABASE_URL??'postgres://invalid');assert.equal(url.pathname,'/vectra_test');assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
   const sql=readFileSync(path.resolve(__dirname,'../../../../../database/migrations/100_process_automation_runs.sql'),'utf8');await db.query(sql);await db.query(sql);
+  for(const file of ['101_process_template_artifacts.sql','102_process_output_retries.sql'])await db.query(readFileSync(path.resolve(__dirname,'../../../../../database/migrations',file),'utf8'));
   await db.query("INSERT INTO companies(id,name) VALUES($1,'Automation'),($2,'Foreign')",[company,otherCompany]);
   for(const [id,tenant] of [[user,company],[sibling,company],[foreign,otherCompany]]) await db.query("INSERT INTO users(id,company_id,email,password_hash,first_name,last_name,role,is_verified) VALUES($1,$2,$3,'fixture','Test','Automation','admin',true)",[id,tenant,`${id}@automation.invalid`]);
 });
@@ -215,4 +222,36 @@ test('pause fences intake cursor/assets as well as computations; resume uses a n
   assert.equal(await processSourceRepository.commit(owner,binding,current,page,{publicationId:publication.id,controlRevision:resumed.control_revision}),1);
   const received=(await automation.status(context(),f.process.id)).receipts[0];await automation.bindReceipt(context(),f.process.id,publication.id,received.id);
   assert.equal((await automation.runOne(context(),f.process.id,publication.id))!.results.weighted[0].Wagon,'000888');
+});
+
+test('committed receipt/catalog calculation reconciles one original-template output across worker restart and retries',async()=>{
+  const f=await setup(),original=await xlsxFixture(),[asset]=await processAssetsService.upload(context(),f.process.id,[{name:'Original.xlsx',bytes:original}]);
+  const definition=baseMap(original);definition.assetId=asset.id;definition.fields=[{destination:{kind:'field',id:'xlsx:rId1:A2'},input:{kind:'dataset',dataset:'weighted',row:0,expression:{column:'Wagon'}},format:{type:'text',required:true}},{destination:{kind:'field',id:'xlsx:rId1:B2'},input:{kind:'dataset',dataset:'weighted',row:0,expression:{column:'TARA'}},format:{type:'number',required:true,fromUnit:'kg',toUnit:'t',decimals:3,rounding:'half-up'}}];
+  const map=await processTemplatesService.create(context(),f.process.id,definition);
+  await processTemplatesService.preview(context(),f.process.id,map.id,{revision:3,inputs:{wagons:[{Wagon:'000111',TYPE:'A',State:'arrived'}]},catalogs:{catalog:f.catalog.id}});await processTemplatesService.approve(context(),f.process.id,map.id,{fingerprint:map.fingerprint});
+  f.proposal.outputs=[{id:'original',name:'Original evidence',source:'weighted',format:'template',templateMapId:map.id,columns:[]}];await designs.save(company,user,f.process.id,3,[],f.proposal);await f.service.accept(context(),f.process.id,{revision:4});
+  const publication=await automation.publish(context(),f.process.id,{...f.body,acceptedRevision:5}),received=await receipt(f.process.id,f.binding.id,[{Wagon:'000777',TYPE:'A',State:'arrived'}]);await automation.bindReceipt(context(),f.process.id,publication.id,received);
+  const job=(await automation.runOne(context(),f.process.id,publication.id))!;assert.equal(job.status,'succeeded');assert.equal((await automation.status(context(),f.process.id)).outputs[0].status,'pending');
+  await new ProcessAutomationService(readyAdapters).sweep();let outputs=(await automation.status(context(),f.process.id)).outputs;assert.equal(outputs[0].status,'succeeded');assert.equal(outputs.length,1);
+  const bytes=await processAssetsService.download(context(),f.process.id,outputs[0].asset_id!);const sheet=readOfficePackage(bytes.original).parts.get('xl/worksheets/sheet1.xml')!.toString();assert.match(sheet,/000777/);assert.match(sheet,/29\.900/);
+  const before=outputs[0].asset_id;await automation.retry(context(),f.process.id,job.id);await processArtifactsService.reconcile(context(),f.process.id,publication.id);outputs=(await automation.status(context(),f.process.id)).outputs;assert.equal(outputs[0].asset_id,before);
+  assert.equal((await automation.job(context(),f.process.id,job.id)).results.weighted[0].TARA,29900);
+  // A pause between rendering bytes and commit fences materialization.
+  const owner={company,user,process:f.process.id},reservation=await processTemplateRepository.reserve(owner,'paused-output',map.id,'job',job.id,'original',false,{publicationControlRevision:1});
+  await automation.pause(context(),f.process.id,{publicationId:publication.id,controlRevision:1,paused:true});
+  assert.equal((await processArtifactsService.render(context(),f.process.id,{kind:'job',snapshotId:job.id,outputId:'original',mapId:map.id})).asset_id,before);
+  await assert.rejects(processTemplateRepository.complete(owner,reservation.render.id,reservation.token!,{name:'fenced.xlsx',bytes:bytes.original,hash:bytes.content_hash,mediaType:bytes.media_type}),{status:409});
+  assert.equal((await processArtifactsService.list(context(),f.process.id)).find(render=>render.id===reservation.render.id)?.asset_id,null);
+});
+
+test('document failures exhaust bounded output retries without changing the successful calculation or its snapshot',async()=>{
+  const f=await setup(),original=await pdfFixture(),[asset]=await processAssetsService.upload(context(),f.process.id,[{name:'Original.pdf',bytes:original}]),definition=baseMap(original,'pdf');definition.assetId=asset.id;
+  definition.fields=[{destination:{kind:'field',id:'pdf:Client'},input:{kind:'dataset',dataset:'weighted',row:0,expression:{column:'Wagon'}},format:{type:'text',required:true}}];
+  const map=await processTemplatesService.create(context(),f.process.id,definition);await processTemplatesService.preview(context(),f.process.id,map.id,{revision:3,inputs:{wagons:[{Wagon:'000123',TYPE:'A',State:'arrived'}]},catalogs:{catalog:f.catalog.id}});await processTemplatesService.approve(context(),f.process.id,map.id,{fingerprint:map.fingerprint});
+  f.proposal.outputs=[{id:'form',name:'Canonical form',source:'weighted',format:'template',templateMapId:map.id,columns:[]}];await designs.save(company,user,f.process.id,3,[],f.proposal);await f.service.accept(context(),f.process.id,{revision:4});const publication=await automation.publish(context(),f.process.id,{...f.body,acceptedRevision:5});
+  const received=await receipt(f.process.id,f.binding.id,[{Wagon:'🧪',TYPE:'A',State:'arrived'}]);await automation.bindReceipt(context(),f.process.id,publication.id,received);const job=(await automation.runOne(context(),f.process.id,publication.id))!;assert.equal(job.status,'succeeded');
+  for(let attempt=1;attempt<=3;attempt++) {await db.query('UPDATE process_artifact_intents SET next_attempt_at=NULL WHERE job_id=$1',[job.id]);await processArtifactsService.reconcile(context(),f.process.id,publication.id);const output=(await db.query<{status:string;attempts:number;asset_id:string|null}>('SELECT status,attempts,asset_id FROM process_artifact_intents WHERE job_id=$1',[job.id])).rows[0];assert.equal(output.status,'failed');assert.equal(output.attempts,attempt);assert.equal(output.asset_id,null);}
+  await processArtifactsService.reconcile(context(),f.process.id,publication.id);assert.equal((await db.query('SELECT attempts FROM process_artifact_intents WHERE job_id=$1',[job.id])).rows[0].attempts,3);
+  await automation.retry(context(),f.process.id,job.id);await processArtifactsService.reconcile(context(),f.process.id,publication.id);assert.equal((await db.query('SELECT attempts FROM process_artifact_intents WHERE job_id=$1',[job.id])).rows[0].attempts,1);
+  const unchanged=await automation.job(context(),f.process.id,job.id);assert.equal(unchanged.status,'succeeded');assert.equal(unchanged.attempts,1);assert.equal(unchanged.results.weighted[0].Wagon,'🧪');assert.ok((await processAssetsService.download(context(),f.process.id,asset.id)).original.equals(original));
 });

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { validOperation, type DataOperation } from '../../core/program-runtime/dataOperations';
 import { safeColumn } from '../../core/program-runtime/dataOperations';
 import { validateLookup } from '../../core/program-runtime/lookup';
+import {TemplateMapSchema} from './processes.template-contract';
 
 const key = z.string().min(1).max(80).refine(safeColumn, 'Invalid identifier');
 const label = z.string().trim().min(1).max(300);
@@ -35,6 +36,7 @@ export const AutomationSchema = z.object({
     transitions:z.array(z.object({from:z.string().max(80).nullable(),to:z.string().min(1).max(80)}).strict()).min(1).max(100)}).strict().optional(),
 }).strict();
 export type ProcessAutomation = z.infer<typeof AutomationSchema>;
+const ProposedMappingSchema=z.object({sourceKey:key,definition:z.lazy(()=>SourceMappingSchema)}).strict();
 export const ProposalSchema = z.object({
   name: label, summary: text,
   confirmed: z.array(text).max(40), assumptions: z.array(text).max(20),
@@ -45,6 +47,7 @@ export const ProposalSchema = z.object({
   outputs: z.array(z.object({ id: key, name: label, source: key, format: z.enum(['csv', 'xlsx','template']), templateMapId:z.string().uuid().optional(), columns: z.array(z.object({ key, label }).strict()).max(80) }).strict().refine(output=>output.format==='template'?!!output.templateMapId&&output.columns.length===0:!output.templateMapId&&output.columns.length>0,'Use either standard columns or one original template map')).max(12),
   missingCapabilities: z.array(text).max(20),
   automation:AutomationSchema.optional(),
+  setupDrafts:z.object({sourceMappings:z.array(ProposedMappingSchema).max(12),templateMaps:z.array(TemplateMapSchema).max(12)}).strict().optional(),
 }).strict();
 export type ProcessProposal = z.infer<typeof ProposalSchema>;
 export const AttachmentSchema = z.object({ name: label, text: z.string().min(1).max(20000), assetId: z.string().uuid().optional() }).strict();
@@ -99,7 +102,7 @@ export type SourceMapping = z.infer<typeof SourceMappingSchema>;
 export const SaveMappingSchema = z.object({ sourceKey: key, definition: SourceMappingSchema }).strict();
 export const CatalogSchema = z.object({
   schemaVersion: z.literal(1), sourceKey: key, name: label, keyColumn: key,
-  weights: z.array(z.object({ column: key, meaning: label, unit: z.enum(['kg', 't', 'g', 'lb']) }).strict()).min(1).max(20),
+  weights: z.array(z.object({ column: key, meaning: label, unit: z.enum(['kg', 't', 'g', 'lb']) }).strict()).max(20),
   rows: RowsSchema.min(1), sourceAssetId: z.string().uuid().optional(),
 }).strict();
 export type ReferenceCatalog = z.infer<typeof CatalogSchema>;
@@ -115,7 +118,7 @@ export interface ProcessMappingRecord { id: string; source_key: string; revision
 export interface ProcessCatalogRecord { id: string; source_key: string; revision: number; definition: ReferenceCatalog; created_at: string }
 export interface ProcessConnectionRecord { id: string; kind: SourceConnection['kind']; configuration: SourceConnection; status: string; created_at: string }
 export interface ProcessBindingRecord { id: string; source_key: string; kind: SourceConnection['kind']; connection_id: string; mapping_id: string; created_at: string }
-export interface ProcessAsset { id: string; name: string; media_type: string; content_hash: string; byte_size: number; created_at: string }
+export interface ProcessAsset { id: string; name: string; media_type: string; content_hash: string; byte_size: number; created_at: string; purpose?:'evidence'|'output'|'preview' }
 export const MappingPreviewSchema = z.object({ mappingId: z.string().uuid(), assetId: z.string().uuid(),
   messageIdentity: z.string().min(1).max(500), subject: z.string().max(2000), body: z.string().max(20000), receivedAt: z.iso.datetime(),
 }).strict();

@@ -9,12 +9,13 @@ import { processSourceAdapters } from './processes.intake';
 import {processAutomationService as automation} from './processes.automation';
 import {processTemplatesService as templates} from './processes.templates';
 import {processArtifactsService as artifacts} from './processes.artifacts';
+import {processCapabilityInventory} from './processes.capabilities';
 
 export const listProcesses = asyncHandler(async (req, res) => { res.json({ processes: await service.list(requireRequestContext(req)) }); });
 export const createProcess = asyncHandler(async (req, res) => { res.status(201).json({ process: await service.create(requireRequestContext(req)) }); });
 export const getProcess = asyncHandler(async (req, res) => {
   const process = await service.get(requireRequestContext(req), req.params.id);
-  res.json({ process, issues: process.proposal ? proposalIssues(process.proposal) : [] });
+  res.json({ process, issues: await service.readiness(requireRequestContext(req),req.params.id,process.proposal??undefined) });
 });
 export const discussProcess = asyncHandler(async (req, res) => { res.json(await service.turn(requireRequestContext(req), req.params.id, req.body)); });
 export const acceptProcess = asyncHandler(async (req, res) => { res.json({ process: await service.accept(requireRequestContext(req), req.params.id, req.body) }); });
@@ -51,3 +52,6 @@ export const createProcessTemplateMap=asyncHandler(async(req,res)=>{res.status(2
 export const approveProcessTemplateMap=asyncHandler(async(req,res)=>{res.json({map:await templates.approve(requireRequestContext(req),req.params.id,req.params.mapId,req.body)});});
 export const listProcessArtifacts=asyncHandler(async(req,res)=>{res.json({artifacts:await artifacts.list(requireRequestContext(req),req.params.id)});});
 export const renderProcessArtifact=asyncHandler(async(req,res)=>{res.json({artifact:await artifacts.render(requireRequestContext(req),req.params.id,req.body)});});
+export const getProcessCapabilities=asyncHandler(async(req,res)=>{res.json(await processCapabilityInventory(requireRequestContext(req),req.params.id));});
+export const previewProcessTemplate=asyncHandler(async(req,res)=>{res.json({preview:await templates.preview(requireRequestContext(req),req.params.id,req.params.mapId,req.body)});});
+export const getProcessReceipt=asyncHandler(async(req,res)=>{res.json({receipt:await automation.receipt(requireRequestContext(req),req.params.id,req.params.receiptId)});});

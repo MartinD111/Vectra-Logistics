@@ -3,18 +3,40 @@ import {createHash} from 'crypto';
 import {AppError} from '../../core/errors/AppError';
 import type {RequestContext} from '../../core/auth/request-context';
 import {ownedProcess,parseSourceInput} from './processes.sources';
-import {processAssetsService} from './processes.assets';
+import {processAssetsService,prepareProcessAsset} from './processes.assets';
 import {processTemplateRepository as repository} from './processes.templates.repository';
-import {inspectTemplate} from './processes.template-adapters';
+import {inspectTemplate,fillTemplate} from './processes.template-adapters';
 import {TemplateMapSchema} from './processes.template-contract';
-import {validateTemplateInputs} from './processes.template-data';
+import {validateTemplateInputs,templateUnits} from './processes.template-data';
 import {formatTemplateValue} from './processes.template-values';
 import {fingerprint} from './processes.fingerprint';
 import type {SourceOwner} from './processes.source-repository';
-import type {ProcessProposal} from './processes.contract';
+import {RunSchema,type ProcessProposal,type ProcessRun} from './processes.contract';
 import {processesRepository as designs} from './processes.repository';
+import {executeProcess} from './processes.runner';
+import {assertCapability} from '../../core/capabilities';
 
 export const processTemplatesService={
+  async preview(ctx:RequestContext,process:string,id:string,body:unknown) {
+    assertCapability(ctx,'workflow.run');const owned=await ownedProcess(ctx,process,true),owner={company:owned.company,user:owned.user,process};
+    const input=parseSourceInput(z.object({revision:z.number().int().nonnegative(),inputs:RunSchema.shape.inputs,catalogs:RunSchema.shape.catalogs}).strict(),body);
+    if(owned.process.revision!==input.revision||!owned.process.proposal)throw new AppError(409,'Predogled potrebuje trenutni shranjeni predlog.');
+    const map=await this.require(owner,id,false),definition=owned.process.proposal;validateTemplateInputs(map.definition,definition);
+    const catalogs:NonNullable<ProcessRun['catalog_versions']>=Object.create(null);
+    for(const [source,id]of Object.entries(input.catalogs??{})) {
+      const catalog=await designs.catalog(owner.company,owner.user,process,id);if(!catalog||catalog.source_key!==source||Object.hasOwn(input.inputs,source))throw new AppError(400,'Izberite eno natančno različico vsakega šifranta.');
+      input.inputs[source]=catalog.definition.rows;catalogs[source]={id:catalog.id,revision:catalog.revision,keyColumn:catalog.definition.keyColumn,weights:catalog.definition.weights};
+    }
+    // A separate explicit test uses the real declared steps; questions/side effects never become authorized.
+    const testDefinition={...definition,questions:[],assumptions:[],missingCapabilities:[],outputs:[],views:[{id:'preview_count',name:'Preizkus predloge',source:definition.sources[0]?.id??'',kind:'count' as const,columns:[]}]};
+    if(JSON.stringify(input.inputs).length>800000)throw new AppError(400,'Vzorec predogleda je preobsežen.');
+    const results=executeProcess(testDefinition,input.inputs,new Set(definition.sources.filter(source=>source.kind!=='upload').map(source=>source.id)));
+    const original=await processAssetsService.download(ctx,process,map.definition.assetId);if(original.content_hash!==map.definition.assetHash)throw new AppError(409,'Izvirnik se je spremenil.');
+    const bytes=await fillTemplate(original.original,map.definition,results,templateUnits(definition,catalogs));
+    await ownedProcess(ctx,process,true);
+    const snapshot={definition,inputs:input.inputs,results,catalogs,mapFingerprint:map.fingerprint,originalHash:map.definition.assetHash,kind:'explicit-unpublished-preview'};
+    return repository.preview(owner,map.id,input.revision,fingerprint(snapshot),snapshot,prepareProcessAsset(`preview-${map.id}.${map.definition.format}`,bytes));
+  },
   async ready(owner:SourceOwner,proposal:ProcessProposal):Promise<{resolved:Set<string>;issues:string[]}> {
     const resolved=new Set<string>(),issues:string[]=[];
     for(const output of proposal.outputs.filter(output=>output.format==='template'))try {
@@ -25,7 +47,7 @@ export const processTemplatesService={
     }catch(error) {issues.push(`${output.name}: ${error instanceof AppError?error.message:'Predloga ni pripravljena.'}`);}
     return {resolved,issues};
   },
-  async inspect(ctx:RequestContext,process:string,asset:string) {const saved=await processAssetsService.download(ctx,process,asset);return {assetId:saved.id,assetHash:saved.content_hash,...await inspectTemplate(saved.original)};},
+  async inspect(ctx:RequestContext,process:string,asset:string) {const saved=await processAssetsService.download(ctx,process,asset);if((saved.purpose??'evidence')!=='evidence')throw new AppError(400,'Za novo predlogo izberite naloženi izvirnik, ne ustvarjenega predogleda ali izvoza.');return {assetId:saved.id,assetHash:saved.content_hash,...await inspectTemplate(saved.original)};},
   async list(ctx:RequestContext,process:string) {const {company,user}=await ownedProcess(ctx,process);return repository.maps({company,user,process});},
   async create(ctx:RequestContext,process:string,body:unknown) {
     const owned=await ownedProcess(ctx,process,true),definition=parseSourceInput(TemplateMapSchema,body),owner={company:owned.company,user:owned.user,process};

@@ -48,7 +48,7 @@ export const processesRepository = {
       db.query<ProcessCatalogRecord>(`SELECT id,source_key,revision,definition,created_at FROM process_reference_catalogs WHERE ${filter} ORDER BY revision DESC`, values),
       db.query<ProcessConnectionRecord>(`SELECT id,kind,configuration,status,created_at FROM process_source_connections WHERE ${filter} ORDER BY created_at DESC`, values),
       db.query<ProcessBindingRecord>(`SELECT id,source_key,kind,connection_id,mapping_id,created_at FROM process_source_bindings WHERE ${filter} ORDER BY created_at DESC`, values),
-      db.query<ProcessAsset>(`SELECT id,name,media_type,content_hash,byte_size,created_at FROM process_private_assets WHERE ${filter} ORDER BY created_at DESC`, values),
+      db.query<ProcessAsset>(`SELECT id,name,media_type,content_hash,byte_size,created_at,purpose FROM process_private_assets WHERE ${filter} ORDER BY created_at DESC LIMIT 200`, values),
     ]);
     return { mappings: mappings.rows, catalogs: catalogs.rows, connections: connections.rows, bindings: bindings.rows, assets: assets.rows };
   },
@@ -109,7 +109,7 @@ export const processesRepository = {
     });
   },
   async asset(company: string, user: string, process: string, id: string): Promise<(ProcessAsset & { original: Buffer }) | null> {
-    const result = await db.query<ProcessAsset & { original: Buffer }>(`SELECT id,name,media_type,content_hash,byte_size,created_at,original FROM process_private_assets WHERE ${scope} AND process_id=$3 AND id=$4`, [company,user,process,id]);
+    const result = await db.query<ProcessAsset & { original: Buffer }>(`SELECT id,name,media_type,content_hash,byte_size,created_at,original,purpose FROM process_private_assets WHERE ${scope} AND process_id=$3 AND id=$4`, [company,user,process,id]);
     return result.rows[0] ?? null;
   },
 };

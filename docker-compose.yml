@@ -70,6 +70,7 @@ services:
         condition: service_healthy
     volumes:
       - ./apps/api/src:/repo/apps/api/src
+      - ./apps/api/assets:/repo/apps/api/assets:ro
       - ./database:/repo/database:ro
       - api_uploads:/repo/apps/api/uploads
       # Optional incoming MSG mount: add an operator-owned read-only mount in a

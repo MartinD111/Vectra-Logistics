@@ -8,6 +8,7 @@ import { probeProcessConnection } from './processes.controller';
 import {publishProcess,pauseProcess,getProcessAutomation} from './processes.controller';
 import {getProcessAutomationJob,retryProcessAutomationJob,reviewProcessReceipt} from './processes.controller';
 import {inspectProcessTemplate,listProcessTemplateMaps,createProcessTemplateMap,approveProcessTemplateMap,listProcessArtifacts,renderProcessArtifact} from './processes.controller';
+import {getProcessCapabilities,previewProcessTemplate,getProcessReceipt} from './processes.controller';
 import multer from 'multer';
 import { MAX_ASSET_BYTES } from './processes.assets';
 import { AppError } from '../../core/errors/AppError';
@@ -46,4 +47,7 @@ router.post('/:id/templates',requireCapability('workflow.build'),createProcessTe
 router.post('/:id/templates/:mapId/approve',requireCapability('workflow.build'),approveProcessTemplateMap);
 router.get('/:id/artifacts',listProcessArtifacts);
 router.post('/:id/artifacts',requireCapability('workflow.run'),renderProcessArtifact);
+router.get('/:id/capabilities',getProcessCapabilities);
+router.post('/:id/templates/:mapId/preview',requireCapability('workflow.build'),previewProcessTemplate);
+router.get('/:id/receipts/:receiptId',getProcessReceipt);
 export default router;

@@ -14,6 +14,8 @@ import {ProposalSchema,RowsSchema,SourceMappingSchema,CatalogSchema,proposalIssu
 import {fingerprint} from './processes.fingerprint';
 import {executeProcess} from './processes.runner';
 import {processTemplatesService} from './processes.templates';
+import {processArtifactsService} from './processes.artifacts';
+import {processTemplateRepository} from './processes.templates.repository';
 import {processAutomationRepository as repository} from './processes.automation.repository';
 
 export type FrozenBinding={kind:'receipt';sourceId:string;binding:BoundSource}|{kind:'catalog';sourceId:string;catalog:ProcessCatalogRecord};
@@ -132,6 +134,11 @@ export class ProcessAutomationService {
     const job=await repository.job(ownerOf(ctx,process),id);
     if(!job) throw new AppError(404,'Zagon ni najden.');
     return job;
+  }
+  async receipt(ctx:RequestContext,process:string,id:string) {
+    await ownedProcess(ctx,process);parseSourceInput(z.string().uuid(),id);
+    const owner=ownerOf(ctx,process),saved=(await db.query(`SELECT id,status,envelope,normalized,provenance,error FROM process_source_receipts WHERE company_id=$1 AND created_by=$2 AND process_id=$3 AND id=$4`,[owner.company,owner.user,process,id])).rows[0];
+    if(!saved)throw new AppError(404,'Prejem ni najden.');return saved;
   }
 
   async bindReceipt(ctx:RequestContext,process:string,publicationId:string,receiptId:string):Promise<void> {
@@ -291,7 +298,10 @@ export class ProcessAutomationService {
 
   async retry(ctx:RequestContext,process:string,id:string):Promise<AutomationJob> {
     assertCapability(ctx,'workflow.run');const job=await this.job(ctx,process,id),owner=ownerOf(ctx,process);
-    if(job.status==='succeeded') return job;
+    if(job.status==='succeeded') {
+      await designs.transaction(async client=>{const active=await repository.lockedPublication(client,owner,job.publication_id);if(!active)throw new AppError(409,'Najprej nadaljujte izvirno objavo.');await checkMember(client,owner,active.bindings);});
+      await processTemplateRepository.retryOutputs(owner,id);return job;
+    }
     return designs.transaction(async client=>{
       const publication=await repository.lockedPublication(client,owner,job.publication_id);
       if(!publication) throw new AppError(409,'Najprej nadaljujte izvirno objavo. Ponovna obdelava z drugo različico je ločeno dejanje.');
@@ -330,6 +340,7 @@ export class ProcessAutomationService {
         for(const binding of publication.bindings) if(binding.kind==='receipt') await this.adapters.poll(ctx,owner.process,binding.binding.id,{publicationId:publication.id,controlRevision:publication.control_revision});
         for(const receipt of await repository.pendingReceipts(owner,publication)) await this.bindReceipt(ctx,owner.process,publication.id,receipt.id);
         for(let n=0;n<5;n++) {const job=await this.runOne(ctx,owner.process,publication.id);if(!job) break;if(job.status==='succeeded') completed++;}
+        await processArtifactsService.reconcile(ctx,owner.process,publication.id);
       } catch {errors++;console.error('[ProcessAutomation] Publication needs attention:',publication.id);}
     }
     return {publications:publications.length,completed,errors};
