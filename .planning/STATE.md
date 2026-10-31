@@ -3,11 +3,11 @@ gsd_state_version: 1.0
 milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
 current_phase: 97.11
-current_plan: 97.11-08 next; 01-07 implemented; 08-09 open
-status: executing
-stopped_at: 97.11-07 implemented and verified; continue 08 connected setup/publish/output UI
-last_updated: "2026-10-29T20:13:26.376Z"
-last_activity: 2026-10-29
+current_plan: 97.11-09 human checkpoint; 01-08 implemented; actual acceptance open
+status: human_needed
+stopped_at: 97.11-09 blocking human verification; synthetic E2E/browser passed; actual inputs and source selection required
+last_updated: "2026-10-31T11:27:00Z"
+last_activity: 2026-10-31
 progress:
   total_phases: 20
   completed_phases: 14
@@ -20,13 +20,13 @@ progress:
 
 ## Current Position
 
-Phase: 97.11 (AI custom operational workflows and views) — EXECUTING
-Plan: 07 of 9 complete; 08 next
-**Status:** Executing Phase 97.11
+Phase: 97.11 (AI custom operational workflows and views) — HUMAN VERIFICATION REQUIRED
+Plan: 08 of 9 complete; 09 human checkpoint pending
+**Status:** Phase 97.11 awaiting actual-process human verification
 **Current Phase:** 97.11
-**Next Priority:** Execute 97.11-08 connected setup/publish/output UI, then 09 actual-process acceptance. Plans 04–07 deliver private originals/maps/catalogs, intake, fenced SQL/BullMQ execution and original-template/private-artifact rendering (70 focused tests; 4 migration contracts). No source is activated by creating/probing/accepting a connection. Migrations 098–101 are implemented/tested. Real-input and independent release gates remain open.
-**Last Activity:** 2026-10-29
-**Last Activity Description:** Phase 97.11-07 original-template adapters and recoverable private artifacts verified; connected UI and actual-process acceptance remain open
+**Next Priority:** Continue 97.11-09 at its blocking human checkpoint; read 97.11-09-CHECKPOINT.md, HUMAN-UAT and REAL-INPUTS. Plans 01–08 are implemented. Synthetic API/worker 77, migrations 4 through 102 and browser/mobile proof pass; actual SŽ MSG/TXT, CIM/CUV/current eTL, labeled catalog/units, full process and a selected real source remain required. Do not activate a historical mailbox or close independent release gates.
+**Last Activity:** 2026-10-31
+**Last Activity Description:** 97.11-08 connected workspace and durable outputs complete; 09 synthetic E2E/browser verified, concrete real-process acceptance pending
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -40,7 +40,7 @@ Plan: 07 of 9 complete; 08 next
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** 97.11-08 next; 01–07 implemented; 08–09 open
+**Current Plan:** 97.11-09 human checkpoint; 01–08 implemented; actual-process acceptance open
 **Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
@@ -58,6 +58,13 @@ Plan: 07 of 9 complete; 08 next
 - 108-03: 4/4 isolated PostgreSQL 15 migration contracts; 60/60 focused installer/connector regressions and API build pass. Fixed obsolete bootstrap replay; preserved historical SQL/data. Synthetic legacy fixture is not production restore evidence.
 - CI YAML validated locally; hosted CI and branch protection unobserved. QA-01/QA-02 partial, SAFE-06 open; broader Phase 108 E2E/business-concurrency/historical-upgrade/restore/dependency/performance checks still required.
 - User explicitly requested moving to independent work while 97.10 waits for real-world tests. No human/provider acceptance waived.
+
+## Phase 97.11 evidence — 2026-10-31
+
+- Plans 07/08: original-template adapters, explicit preview approval, source/catalog review, publication/pause and committed views/private outputs implemented. Migrations 098–102 are tested; only isolated validation DB migrated in this work.
+- Final process/worker suite: 77 passed; installer contracts: 4 passed /72 release files; frontend: 755 Workspaces/shared, 2 Marketplace, 11 CMR, runner 3; API and Workspaces builds plus all-three frontend typechecks pass. Existing build skips lint.
+- Isolated browser: accept/error/publish/receipt/result/template download/pause/reopen/process switch, existing file download while paused, keyboard and 360px verified. Synthetic provider and sources only; helper servers and owned fixtures cleaned.
+- 09 remains at a blocking human checkpoint. Actual source, formats, labeled units/rules and operator acceptance are absent; the recorded eTL path was unavailable at current check. No completed09 summary or full-phase closure.
 
 ## Blockers / Concerns
 
