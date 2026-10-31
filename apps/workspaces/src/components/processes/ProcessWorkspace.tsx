@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Loader2, Plus, Send, Sparkles, Upload, Play, Download, AlertCircle } from 'lucide-react';
+import { Loader2, Plus, Send, Sparkles, Upload, Play, AlertCircle } from 'lucide-react';
 import { VxButton, VxCard } from '@vectra/ui';
 import { useAuth } from '@/context/AuthContext';
 import { processesApi, type ProcessRecord, type ProcessProposal, type ProcessAttachment, type ProcessRun, type ProcessSummary } from '@/lib/api/processes.api';
-import { readDataset, readEvidence, downloadOutput, type Rows, type TextEncoding } from '@/lib/processes/files';
-import { parseNumericValue } from '@/lib/programBuilder/numbers';
+import { readDataset, readEvidence, type Rows, type TextEncoding } from '@/lib/processes/files';
+import {ProcessResults} from './ProcessResults';
+import {ProcessAutomationPanel} from './ProcessAutomationPanel';
 
 const fieldClass = 'w-full rounded-vx-md border border-vx-line bg-vx-surface px-3 py-2 text-vx-body text-vx-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent';
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Dejanje ni uspelo. Poskusite znova.';
@@ -69,28 +70,11 @@ function ProposalReview({ proposal, issues }: { proposal: ProcessProposal; issue
       <p className="mt-3 text-vx-label text-vx-ink-2">Odgovorite v pogovoru. AI bo dopolnil isti predlog.</p>
     </section>}
     {proposal.assumptions.length > 0 && <section><h3 className="font-semibold">Predpostavke za razjasnitev</h3><ul className="list-disc pl-5 text-vx-label">{proposal.assumptions.map((text, i) => <li key={i}>{text}</li>)}</ul></section>}
-    <section><h3 className="font-semibold">Vhodni viri</h3><div className="mt-2 space-y-2">{proposal.sources.map(source => <div className="rounded-vx-md border border-vx-line p-3" key={source.id}><strong>{source.name}</strong><p className="text-vx-label text-vx-ink-2">{source.description}</p><p className="text-vx-label">{source.kind === 'upload' ? 'Naloženi podatki' : `${source.kind} · povezava še ni pripravljena`}</p></div>)}</div></section>
+    <section><h3 className="font-semibold">Vhodni viri</h3><div className="mt-2 space-y-2">{proposal.sources.map(source => <div className="rounded-vx-md border border-vx-line p-3" key={source.id}><strong>{source.name}</strong><p className="text-vx-label text-vx-ink-2">{source.description}</p><p className="text-vx-label">{source.kind === 'upload' ? 'Naloženi podatki' : source.kind === 'outlook' ? 'Vhodna pošta Outlook' : 'Dovoljena mapa MSG'}</p></div>)}</div></section>
     <section><h3 className="font-semibold">Koraki obdelave</h3><ol className="mt-2 list-decimal space-y-2 pl-5 text-vx-label">{proposal.steps.map(step => <li key={step.id}>{step.label}</li>)}</ol></section>
     <section><h3 className="font-semibold">Predlagani pogledi in dashboard</h3><ul className="mt-2 space-y-2 text-vx-label">{proposal.views.map(view => <li key={view.id} className="rounded-vx-md border border-vx-line p-3"><strong>{view.name}</strong> · {view.kind === 'table' ? 'Tabela' : view.kind === 'count' ? 'Število zapisov' : 'Vsota'}<p className="text-vx-ink-2">Vir: {view.source}</p></li>)}</ul></section>
-    {proposal.outputs.length > 0 && <section><h3 className="font-semibold">Izvozi</h3><ul className="mt-2 text-vx-label">{proposal.outputs.map(output => <li key={output.id}>{output.name} · {output.format.toUpperCase()}</li>)}</ul></section>}
+    {proposal.outputs.length > 0 && <section><h3 className="font-semibold">Izvozi</h3><ul className="mt-2 text-vx-label">{proposal.outputs.map(output => <li key={output.id}>{output.name} · {output.format==='template'?'Izvirna predloga':output.format.toUpperCase()}</li>)}</ul></section>}
     {issues.length > 0 && <section role="status" className="rounded-vx-md border border-amber-400/40 bg-amber-400/10 p-4"><h3 className="flex items-center gap-2 font-semibold"><AlertCircle className="h-4 w-4" />Pred sprejemom uredite</h3><ul className="mt-2 list-disc space-y-1 pl-5 text-vx-label">{issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></section>}
-  </div>;
-}
-
-function RunResults({ run, onError }: { run: ProcessRun; onError: (message: string) => void }) {
-  if (run.status === 'failed') return <p role="alert" className="rounded-vx-md border border-red-400/30 p-4 text-red-600 dark:text-red-400">Zagon ni uspel: {run.error}</p>;
-  return <div className="space-y-5">
-    <div className="grid gap-3 sm:grid-cols-2">{run.definition.views.filter(view => view.kind !== 'table').map(view => {
-      const rows = run.results[view.source] ?? [];
-      const value = view.kind === 'count' ? rows.length : rows.reduce((sum, row) => sum + parseNumericValue(row[view.valueColumn!]), 0);
-      return <VxCard key={view.id} padding="md"><p className="text-vx-label text-vx-ink-2">{view.name}</p><p className="mt-2 text-2xl font-semibold">{value.toLocaleString('sl-SI')}</p></VxCard>;
-    })}</div>
-    {run.definition.views.filter(view => view.kind === 'table').map(view => {
-      const rows = run.results[view.source] ?? [];
-      return <section key={view.id} className="min-w-0"><h3 className="font-semibold">{view.name}</h3><p className="mb-2 text-vx-label text-vx-ink-2">{rows.length} zapisov{rows.length > 100 ? ' · prikazanih prvih 100' : ''}</p><div className="max-w-full overflow-x-auto rounded-vx-md border border-vx-line"><table className="w-full text-left text-vx-label"><thead className="bg-vx-canvas"><tr>{view.columns.map(column => <th className="whitespace-nowrap p-3" key={column}>{column}</th>)}</tr></thead><tbody>{rows.slice(0,100).map((row, i) => <tr key={i} className="border-t border-vx-line">{view.columns.map(column => <td className="max-w-xs truncate p-3" key={column}>{String(row[column] ?? '')}</td>)}</tr>)}</tbody></table></div></section>;
-    })}
-    <div className="flex flex-wrap gap-2">{run.definition.outputs.map(output => <VxButton key={output.id} variant="secondary" leftIcon={<Download className="h-4 w-4" />} onClick={() => void downloadOutput(output, run.results[output.source] ?? []).catch(error => onError(errorText(error)))}>{output.name} · {output.format.toUpperCase()}</VxButton>)}</div>
-    <p className="text-vx-label text-vx-ink-3">Shranjeni rezultat različice {run.accepted_revision}. Poznejši predlogi ga ne spremenijo.</p>
   </div>;
 }
 
@@ -135,6 +119,11 @@ function ProcessWorkspaceSession({ slug }: { slug: string }) {
     } catch (failure) { if (alive.current && epoch.current === request) setError(errorText(failure)); }
     finally { if (alive.current && epoch.current === request) { lock.current = false; setBusy(''); } }
   }
+  async function refreshCurrent() {
+    if(!current)return;const request=epoch.current,id=current.id;
+    try{const response=await processesApi.get(id);if(alive.current&&epoch.current===request){setCurrent(response.process);setIssues(response.issues??[]);}}catch(failure){if(alive.current&&epoch.current===request)setError(errorText(failure));}
+  }
+  function ask(text:string){setMessage(previous=>[previous,text].filter(Boolean).join('\n\n'));document.getElementById('process-message')?.focus();}
   async function send(event: React.FormEvent) {
     event.preventDefault(); if (lock.current || !message.trim()) return;
     lock.current = true; setBusy('AI pregleduje proces in priponke …'); setError(''); const request = epoch.current;
@@ -193,7 +182,7 @@ function ProcessWorkspaceSession({ slug }: { slug: string }) {
         <Link className="text-vx-label font-semibold text-vx-accent underline" href={`/w/${encodeURIComponent(slug)}/programs`}>Mini programi</Link>
       </header>
       <div className="grid min-w-0 gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <aside className="min-w-0 space-y-3"><VxButton variant="secondary" disabled={!!busy} leftIcon={<Plus className="h-4 w-4" />} onClick={() => { if (safeSwitch()) reset(); }}>Nov proces</VxButton>
+        <aside className="min-w-0 space-y-3"><VxButton className="h-auto min-h-11 max-w-full !whitespace-normal break-words [&>span]:min-w-0 [&>span]:max-w-full" variant="secondary" disabled={!!busy} leftIcon={<Plus className="h-4 w-4" />} onClick={() => { if (safeSwitch()) reset(); }}>Nov proces</VxButton>
           <h2 className="text-vx-label font-semibold">Shranjeni procesi</h2>
           {listError ? <div role="alert" className="text-sm text-red-600 dark:text-red-400">{listError}<button className="block underline" onClick={() => void refreshList()}>Poskusi znova</button></div> : !list.length ? <p className="text-vx-label text-vx-ink-2">Opišite svoj prvi proces.</p> : list.map(item => <button key={item.id} disabled={!!busy} onClick={() => void open(item.id)} aria-current={current?.id === item.id ? 'true' : undefined} className={`block w-full rounded-vx-md border p-3 text-left text-vx-label disabled:opacity-50 ${current?.id === item.id ? 'border-vx-accent bg-vx-accent-soft' : 'border-vx-line bg-vx-surface'}`}><span className="block truncate font-semibold">{item.name}</span><span className="text-vx-ink-2">{item.accepted_revision ? `Sprejeta v${item.accepted_revision}` : 'V pripravi'}</span></button>)}
         </aside>
@@ -207,17 +196,19 @@ function ProcessWorkspaceSession({ slug }: { slug: string }) {
                 <div className="flex flex-wrap items-center gap-3"><label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-vx-label font-semibold text-vx-accent"><Upload className="h-4 w-4" />Dodaj primere<input type="file" multiple accept=".txt,.csv,.xlsx,.xls,.json" className="sr-only" disabled={!!busy} onChange={event => { void addFiles(event.target.files); event.target.value = ''; }} /></label><label className="text-vx-label">Kodiranje besedila <select className="rounded-vx-md border border-vx-line bg-vx-surface p-2" disabled={!!busy} value={encoding} onChange={event => setEncoding(event.target.value as TextEncoding)}><option value="utf-8">UTF-8</option><option value="windows-1250">Windows-1250</option></select></label></div>
                 <p className="text-vx-label text-vx-ink-3">Excel, TXT, CSV ali JSON. Shrani se prebrana vsebina vzorca; izvirne datoteke ohranite pri sebi.</p>
                 {attachments.map((file, i) => <div key={i} className="flex items-center justify-between gap-2 rounded-vx-md border border-vx-line p-2 text-vx-label"><span className="min-w-0 truncate">{file.name}</span><button type="button" disabled={!!busy} aria-label={`Odstrani ${file.name}`} className="underline" onClick={() => setAttachments(previous => previous.filter((_, index) => i !== index))}>Odstrani</button></div>)}
-                <VxButton type="submit" disabled={!!busy || !message.trim()} leftIcon={<Send className="h-4 w-4" />}>Pošlji AI</VxButton>
+                <VxButton className="h-auto min-h-11 max-w-full !whitespace-normal break-words [&>span]:min-w-0 [&>span]:max-w-full" type="submit" disabled={!!busy || !message.trim()} leftIcon={<Send className="h-4 w-4" />}>Pošlji AI</VxButton>
               </form>
             </VxCard>
-            <VxCard padding="lg" className="min-w-0 space-y-5">{current?.proposal ? <><ProposalReview proposal={current.proposal} issues={issues} /><VxButton disabled={!!busy || issues.length > 0 || !!message.trim() || attachments.length > 0 || current.accepted_revision === current.revision} onClick={() => void accept()}>Sprejmi pregledani predlog</VxButton><p className="text-vx-label text-vx-ink-2">{current.accepted_revision ? `Sprejeta različica: ${current.accepted_revision}. Pogovor lahko nadaljujete in pripravite novo.` : 'Sprejem omogoči ročni zagon podprtih korakov na strežniku.'}</p></> : <div><h2 className="text-vx-heading font-semibold">Predlog vašega workflowa</h2><p className="mt-3 text-vx-body text-vx-ink-2">Tu se pokažejo dogovorjeni koraki, dodatna vprašanja, podatkovni viri in predlagani pogledi.</p></div>}</VxCard>
+            <VxCard padding="lg" className="min-w-0 space-y-5">{current?.proposal ? <><ProposalReview proposal={current.proposal} issues={issues} /><VxButton className="h-auto min-h-11 max-w-full !whitespace-normal break-words [&>span]:min-w-0 [&>span]:max-w-full" disabled={!!busy || issues.length > 0 || !!message.trim() || attachments.length > 0 || current.accepted_revision === current.revision} onClick={() => void accept()}>Sprejmi pregledani predlog</VxButton><p className="text-vx-label text-vx-ink-2">{current.accepted_revision ? `Sprejeta različica: ${current.accepted_revision}. Pogovor lahko nadaljujete in pripravite novo.` : 'Sprejem potrdi različico procesa. Samodejno obdelavo nato posebej objavite.'}</p></> : <div><h2 className="text-vx-heading font-semibold">Predlog vašega workflowa</h2><p className="mt-3 text-vx-body text-vx-ink-2">Tu se pokažejo dogovorjeni koraki, dodatna vprašanja, podatkovni viri in predlagani pogledi.</p></div>}</VxCard>
           </div>
-          {current?.accepted && <VxCard padding="lg" className="min-w-0 space-y-5"><h2 className="text-vx-heading font-semibold">Zagon sprejetega procesa · v{current.accepted_revision}</h2><p className="text-vx-body text-vx-ink-2">Naložite podatke za vsak vir. Ta različica se zažene na zahtevo; samodejno spremljanje pošte ali map še ni povezano.</p><div className="grid gap-3 md:grid-cols-2">{current.accepted.sources.map(source => <SourceInput key={`${current.id}:${current.accepted_revision}:${source.id}`} source={source} disabled={!!busy} onRows={(id, rows) => setInputs(previous => {
+          {current&&<ProcessAutomationPanel key={current.id} record={current} issues={issues} onChanged={refreshCurrent} ask={ask}/>}
+          {current?.accepted&&current.accepted.sources.every(source=>source.kind==='upload') && <VxCard padding="lg" className="min-w-0 space-y-5"><h2 className="text-vx-heading font-semibold">Zagon sprejetega procesa · v{current.accepted_revision}</h2><p className="text-vx-body text-vx-ink-2">Naložite podatke za vsak vir. Ta ročni preizkus uporablja sprejeto različico; nastavitev in objava samodejne obdelave sta ločeni dejanji.</p><div className="grid gap-3 md:grid-cols-2">{current.accepted.sources.map(source => <SourceInput key={`${current.id}:${current.accepted_revision}:${source.id}`} source={source} disabled={!!busy} onRows={(id, rows) => setInputs(previous => {
             const next = { ...previous }; if (rows === null) delete next[id]; else next[id] = rows; return next;
           })} />)}</div>
-            <VxButton disabled={!!busy || current.accepted.sources.some(source => !Object.hasOwn(inputs, source.id))} leftIcon={<Play className="h-4 w-4" />} onClick={() => void run()}>Zaženi na strežniku</VxButton>
+            <VxButton className="h-auto min-h-11 max-w-full !whitespace-normal break-words [&>span]:min-w-0 [&>span]:max-w-full" disabled={!!busy || current.accepted.sources.some(source => !Object.hasOwn(inputs, source.id))} leftIcon={<Play className="h-4 w-4" />} onClick={() => void run()}>Zaženi na strežniku</VxButton>
             <h3 className="font-semibold">Shranjeni zagoni</h3><div className="flex flex-wrap gap-2">{!runs.length && <p className="text-vx-label text-vx-ink-2">Proces še nima shranjenega zagona.</p>}{runs.map(item => <button disabled={!!busy} key={item.id} aria-pressed={selectedRun?.id === item.id} className={`rounded-vx-md border p-2 text-vx-label ${selectedRun?.id === item.id ? 'border-vx-accent bg-vx-accent-soft' : 'border-vx-line'}`} onClick={() => setSelectedRun(item)}>{new Date(item.created_at).toLocaleString('sl-SI')} · v{item.accepted_revision} · {item.status === 'succeeded' ? 'Uspešno' : 'Napaka'}</button>)}</div>
-            {selectedRun && <RunResults run={selectedRun} onError={setError} />}
+            {selectedRun?.status==='failed'&&<p role="alert">Zagon ni uspel: {selectedRun.error}</p>}
+            {selectedRun?.status==='succeeded'&&<ProcessResults definition={selectedRun.definition} results={selectedRun.results} version={`Sprejeta v${selectedRun.accepted_revision}`} disabled={!!busy} onOutput={output=>{if(lock.current)return;lock.current=true;setBusy('Pripravljam zasebni izvoz …');const request=epoch.current;void processesApi.render(current.id,{kind:'run',snapshotId:selectedRun.id,outputId:output.id,mapId:output.templateMapId}).then(async result=>{if(!alive.current||epoch.current!==request)return;if(result.artifact.status!=='ready'||!result.artifact.asset_id)throw new Error('Izvoz se še pripravlja. Poskusite znova.');const setup=await processesApi.setup(current.id);if(!alive.current||epoch.current!==request)return;const extension=output.format==='template'?setup.templateMaps.find(map=>map.id===output.templateMapId)?.definition.format??'bin':output.format;await processesApi.download(current.id,result.artifact.asset_id,`${output.name}.${extension}`);}).catch(failure=>{if(alive.current&&epoch.current===request)setError(errorText(failure));}).finally(()=>{if(alive.current&&epoch.current===request){lock.current=false;setBusy('');}});}}/>}
           </VxCard>}
         </div>
       </div>
