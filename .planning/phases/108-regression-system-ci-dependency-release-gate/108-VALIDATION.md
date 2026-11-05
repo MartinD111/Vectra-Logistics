@@ -64,3 +64,15 @@ Raw local logs: `%TEMP%/vectra-108-web.log`, `vectra-108-typecheck.log`, `vectra
 - Fixture is reconstructed, not a production dump or restore. It does not cover every historical release or validate provider connectivity. Full unrelated API/frontend/Python suites were not repeated; prior 108-01/02 evidence retained.
 
 Full Phase 108 remains open: authenticated browser E2E, real-DB business concurrency/tenant coverage reconciliation, broader historical upgrade/restore, dependency remediation, performance and hosted CI evidence. 97.10/97.8 human acceptance remains pending.
+
+## Compatible dependency remediation — 2026-11-05
+
+Independent GSD quick task `261105-qo1`, code commit `afbbc9e`. Root audit: 25 affected package entries (3 critical/18 high/4 moderate) → 7 (1 critical/5 high/1 moderate); propagated findings are not separate demonstrated exploits. Exact JSON, changed versions, source reachability and follow-up are retained in `../../quick/261105-qo1-triage-dependency-reachability-and-repai/`.
+
+- Ordinary `npm test` on ready isolated `vectra_test`: 902/902, 113 suites, zero failures/cancellations/skips, natural status 0 (351 seconds); includes two new resource-boundary tests against actual process RowsSchema.
+- `npm run test:web`: Workspaces/shared 755, Marketplace 2, CMR 11, runner 3; zero failures/skips.
+- API/three-frontend typecheck and production builds: PASS. Explicit Workspaces lint: PASS with existing warnings. Root `npm ci --dry-run --ignore-scripts --no-audit --no-fund`: PASS (consistency, not clean-room install).
+- Real Edge headless DOMPurify 3.4.17 smoke: both product configurations strip executable HTML while preserving formatting and mentions. Disposable browser profile cleaned. Not a product/provider UAT replacement.
+- The first API run found the existing validation container stopped and its saved port stale (ECONNREFUSED). Terminated that owned failed runner, ran ordinary test setup (no pending migrations), then reran the full suite successfully. Restored only that labeled validation container to its original stopped state. No operational container/database or deployment changed.
+
+Remaining Next/pinned PostCSS/lint minimatch, reachable browser SheetJS imports and conditional uuid buffer issue are documented individually. SAFE-06/QA and Phase 108 remain open; next independent slice is coordinated patched framework/lint migration followed by official upstream SheetJS distribution upgrade. 97.11-09 actual acceptance remains pending. Local logs use `%TEMP%/vectra-20261105-*`; passing API evidence is `api-tests-ready.log`, not the initial failed environment run.

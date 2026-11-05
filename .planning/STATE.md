@@ -6,8 +6,8 @@ current_phase: 97.11
 current_plan: 97.11-09 human checkpoint; 01-08 implemented; actual acceptance open
 status: human_needed
 stopped_at: 97.11-09 blocking human verification; synthetic E2E/browser passed; actual inputs and source selection required
-last_updated: "2026-10-31T11:27:00Z"
-last_activity: 2026-10-31
+last_updated: "2026-11-05T18:28:55.591Z"
+last_activity: 2026-11-05
 progress:
   total_phases: 20
   completed_phases: 14
@@ -25,8 +25,8 @@ Plan: 08 of 9 complete; 09 human checkpoint pending
 **Status:** Phase 97.11 awaiting actual-process human verification
 **Current Phase:** 97.11
 **Next Priority:** Continue 97.11-09 at its blocking human checkpoint; read 97.11-09-CHECKPOINT.md, HUMAN-UAT and REAL-INPUTS. Plans 01–08 are implemented. Synthetic API/worker 77, migrations 4 through 102 and browser/mobile proof pass; actual SŽ MSG/TXT, CIM/CUV/current eTL, labeled catalog/units, full process and a selected real source remain required. Do not activate a historical mailbox or close independent release gates.
-**Last Activity:** 2026-10-31
-**Last Activity Description:** 97.11-08 connected workspace and durable outputs complete; 09 synthetic E2E/browser verified, concrete real-process acceptance pending
+**Last Activity:** 2026-11-05
+**Last Activity Description:** Independent Phase 108 dependency slice: audit 25→7, API 902 and frontend 768+3 pass; 97.11-09 actual-process acceptance remains pending
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -59,6 +59,12 @@ Plan: 08 of 9 complete; 09 human checkpoint pending
 - CI YAML validated locally; hosted CI and branch protection unobserved. QA-01/QA-02 partial, SAFE-06 open; broader Phase 108 E2E/business-concurrency/historical-upgrade/restore/dependency/performance checks still required.
 - User explicitly requested moving to independent work while 97.10 waits for real-world tests. No human/provider acceptance waived.
 
+## Phase 108 dependency evidence — 2026-11-05
+
+- Quick `261105-qo1`, code `afbbc9e`: compatible updates reduced the root audit from 25 affected package entries (3 critical/18 high/4 moderate) to 7 (1 critical/5 high/1 moderate). Raised Axios/Multer/Zod/DOMPurify minimums; no major upgrades or business-policy changes.
+- Full isolated API 902/902, frontend 755+2+11 and runner 3/3; API/three-frontend types/builds, explicit Workspaces lint and disposable real-browser HTML sanitizer smoke pass. Existing lint warnings remain.
+- Next/pinned PostCSS/lint minimatch and SheetJS remain remediation work; uuid's buffer-specific issue does not match the current v4-only caller. See quick DEPENDENCY-TRIAGE.md for source conditions and next steps. SAFE-06/108 remain open; 97.11 actual-process and other human/provider acceptance gates are unchanged.
+
 ## Phase 97.11 evidence — 2026-10-31
 
 - Plans 07/08: original-template adapters, explicit preview approval, source/catalog review, publication/pause and committed views/private outputs implemented. Migrations 098–102 are tested; only isolated validation DB migrated in this work.
@@ -86,16 +92,17 @@ Plan: 08 of 9 complete; 09 human checkpoint pending
 
 ## Session Continuity
 
-**Last Resume Check:** 2026-10-24 — Scope clarified by user: AI-only Mini Program authoring with selected-block feedback; Toyota standalone HTML is the functional reference. Phase 108 dependency planning remains pending. See quick task 261024-fh9.
+**Last Resume Check:** 2026-11-05 — 97.11 plans 01–08 are implemented; 09 awaits actual-process examples/source/operator acceptance. Independent Phase 108 compatible dependency slice completed in quick 261105-qo1; next is coordinated Next/lint and upstream SheetJS remediation. AI-only Mini Program authoring with selected-block feedback and Toyota reference remain the product scope (quick 261024-fh9).
 
-**Stopped At:** 97.11-06 implemented and verified; continue 07 original-template adapters
-**Resume File:** .planning/phases/97.11-ui-redesign-spedition-pipeline-modes-stages-required-documen/97.11-07-PLAN.md
+**Stopped At:** 97.11-09 actual-process checkpoint; independent 108 compatible dependency remediation complete (quick 261105-qo1)
+**Resume File:** .planning/phases/97.11-ui-redesign-spedition-pipeline-modes-stages-required-documen/97.11-09-CHECKPOINT.md
 **Deferred UAT Handoff:** .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-NEXT-CHAT.md
 
 ### Quick Tasks Completed
 
 | # | Description | Date | Directory |
 |---|---|---|---|
+| 261105-qo1 | Phase 108 compatible dependency fixes and reachability triage; audit 25→7, 902 API + 768 frontend + 3 runner checks pass; code afbbc9e | 2026-11-05 | [261105-qo1-triage-dependency-reachability-and-repai](./quick/261105-qo1-triage-dependency-reachability-and-repai/) |
 | 261024-lmm | Live browser acceptance: Vectra AI created, saved and ran the two-input Mini Program from a prompt | 2026-10-24 | [261024-lmm-verify-vectra-ai-prompt-created-mini-pro](./quick/261024-lmm-verify-vectra-ai-prompt-created-mini-pro/) |
 | 261024-k1h | Generic two-input key lookup for AI Mini Programs; 117 focused tests and build pass | 2026-10-24 | [261024-k1h-add-generic-two-input-key-lookup-to-ai-m](./quick/261024-k1h-add-generic-two-input-key-lookup-to-ai-m/) |
 | 261024-fh9 | AI-only Mini Program authoring, selected-block feedback and Toyota reference capability map | 2026-10-24 | [261024-fh9-make-mini-program-authoring-ai-only-with](./quick/261024-fh9-make-mini-program-authoring-ai-only-with/) |
