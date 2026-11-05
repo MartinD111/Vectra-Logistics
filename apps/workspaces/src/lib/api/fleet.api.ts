@@ -109,6 +109,25 @@ export interface DtcFaultRecord {
 
 export type SpotQuoteEquipment = 'tautliner' | 'mega' | 'reefer' | 'container';
 
+export interface SpotQuoteCosts {
+  fuel_price_eur_l?: number;
+  consumption_l_100km?: number;
+  toll_rate_eur_km?: number;
+  driver_cost_eur_day?: number;
+  overhead_eur_km?: number;
+}
+
+export interface SpotQuoteInput {
+  origin: string;
+  destination: string;
+  equipment: SpotQuoteEquipment;
+  /** Existing API name; percentage markup on cost. */
+  margin_pct?: number;
+  distance_km?: number;
+  driver_days?: number;
+  costs?: SpotQuoteCosts;
+}
+
 export interface SpotQuote {
   origin: string;
   destination: string;
@@ -124,11 +143,25 @@ export interface SpotQuote {
     fuel_price_eur_l: number;
     consumption_l_100km: number;
     toll_rate_eur_km: number;
+    driver_cost_eur_day: number;
+    overhead_eur_km: number;
   };
   break_even_eur: number;
   break_even_eur_per_km: number;
   margin_pct: number;
   suggested_rate_eur: number;
+  profit_eur: number;
+  effective_margin_pct: number;
+  assumptions: {
+    model_version: 'spot-cost-v1';
+    generated_at: string;
+    reference_rates_verified_at: null;
+    distance_source: 'user' | 'model';
+    driver_days_source: 'user' | 'model';
+    cost_sources: Record<keyof SpotQuoteCosts, 'user' | 'illustrative-default'>;
+    average_speed_kmh: number;
+    planning_drive_hours_per_day: number;
+  };
   note: string;
 }
 
@@ -255,7 +288,7 @@ export const fleetApi = {
   getDtcFaultLog: (range?: string) =>
     apiFetch<DtcFaultRecord[]>(`${BASE}/telematics/dtc-faults${range ? `?range=${range}` : ''}`),
 
-  spotQuote: (data: { origin: string; destination: string; equipment: SpotQuoteEquipment; margin_pct?: number }) =>
+  spotQuote: (data: SpotQuoteInput) =>
     apiFetch<{ quote: SpotQuote }>(`${BASE}/spot-quote`, 'POST', data).then((r) => r.quote),
   quoteCities: () =>
     apiFetch<{ cities: { name: string; country: string }[] }>(`${BASE}/spot-quote/cities`).then((r) => r.cities),

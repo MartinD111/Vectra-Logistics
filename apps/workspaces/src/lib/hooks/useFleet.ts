@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSocketEvent } from '@vectra/data';
 import { useAuth } from '@/context/AuthContext';
 import {
-  fleetApi, type FleetException, type SpotQuoteEquipment,
+  fleetApi, type FleetException, type SpotQuoteInput,
 } from '@/lib/api/fleet.api';
 
 const qk = {
@@ -67,7 +67,7 @@ export function useQuoteCities() {
 
 export function useSpotQuote() {
   return useMutation({
-    mutationFn: (data: { origin: string; destination: string; equipment: SpotQuoteEquipment; margin_pct?: number }) =>
+    mutationFn: (data: SpotQuoteInput) =>
       fleetApi.spotQuote(data),
   });
 }

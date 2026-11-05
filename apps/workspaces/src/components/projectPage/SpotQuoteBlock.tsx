@@ -1,105 +1,154 @@
 'use client';
 
-// Spot quote calculator block: origin + destination + equipment → break-even
-// rate and a margin-suggested rate, with the full cost breakdown. Calls
-// POST /fleet/spot-quote; origins/destinations autocomplete from the supported
-// city list.
-
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Loader2, Calculator } from 'lucide-react';
 import type { SpotQuoteBlock as SpotQuoteBlockType } from '@/lib/projectPage/blocks';
 import { useQuoteCities, useSpotQuote } from '@/lib/hooks/useFleet';
-import type { SpotQuoteEquipment } from '@/lib/api/fleet.api';
+import { useAuth } from '@/context/AuthContext';
+import type { SpotQuote } from '@/lib/api/fleet.api';
+import { buildSpotQuoteInput, initialSpotQuoteForm, SPOT_COST_FIELDS, type SpotQuoteForm } from './spotQuoteForm';
 
-const EQUIPMENT: { value: SpotQuoteEquipment; label: string }[] = [
-  { value: 'tautliner', label: 'Tautliner' },
-  { value: 'mega', label: 'Mega' },
-  { value: 'reefer', label: 'Reefer' },
-  { value: 'container', label: 'Container' },
-];
-
-const eur = (n: number) => `€${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+const EQUIPMENT = ['tautliner', 'mega', 'reefer', 'container'] as const;
+const eur = (value: number) => value.toLocaleString(undefined, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 });
+const sourceLabel = (source: string) => source === 'user' ? 'Your input' : 'Illustrative default';
 
 export function SpotQuoteView({ block }: { block: SpotQuoteBlockType }) {
-  const { data: cities } = useQuoteCities();
+  const { data: cities, isError: citiesError } = useQuoteCities();
   const quote = useSpotQuote();
-  const [origin, setOrigin] = useState('Ljubljana');
-  const [destination, setDestination] = useState('Munich');
-  const [equipment, setEquipment] = useState<SpotQuoteEquipment>('tautliner');
+  const { user } = useAuth();
+  const id = `spotquote-${block.id}-${useId()}`;
+  const scope = `${user?.company_id ?? ''}:${user?.id ?? ''}:${block.id}:${block.defaultMarginPct ?? 12}`;
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  const request = useRef(0);
+  const [form, setForm] = useState(() => initialSpotQuoteForm(block.defaultMarginPct));
+  const [error, setError] = useState<string | null>(null);
+  const [completed, setCompleted] = useState<{ scope: string; formKey: string; quote: SpotQuote } | null>(null);
+  const formKey = JSON.stringify(form);
+  const result = completed?.scope === scope && completed.formKey === formKey ? completed.quote : null;
+  const { reset } = quote;
 
-  const result = quote.data;
+  useEffect(() => {
+    request.current += 1;
+    setForm(initialSpotQuoteForm(block.defaultMarginPct));
+    setCompleted(null); setError(null); reset();
+    return () => { request.current += 1; };
+  }, [scope, block.defaultMarginPct, reset]);
 
+  function change(key: keyof SpotQuoteForm, value: string) {
+    request.current += 1;
+    setCompleted(null); setError(null);
+    setForm((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function calculate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (quote.isPending || !user?.company_id) return;
+    const parsed = buildSpotQuoteInput(form);
+    if (parsed.input === undefined) { setError(parsed.error); return; }
+    const requestId = ++request.current;
+    setError(null); setCompleted(null);
+    quote.mutate(parsed.input, {
+      onSuccess: (data) => {
+        if (requestId !== request.current || currentScope.current !== scope) return;
+        if (!data.assumptions) { setError('Estimate details are unavailable. Refresh and try again.'); return; }
+        setCompleted({ scope, formKey, quote: data });
+      },
+      onError: (cause) => {
+        if (requestId === request.current && currentScope.current === scope) setError(cause instanceof Error ? cause.message : 'Could not calculate the estimate. Try again.');
+      },
+    });
+  }
+
+  const inputClass = 'saas-input !py-2 text-sm w-full min-w-0 focus-visible:ring-2 focus-visible:ring-primary-500';
   return (
-    <div className="saas-card !p-4">
-      <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-3 flex items-center gap-1.5">
-        <Calculator className="w-4 h-4 text-gray-400" /> {block.title || 'Spot quote'}
+    <section className="saas-card !p-4 min-w-0" aria-labelledby={`${id}-title`}>
+      <h3 id={`${id}-title`} className="text-sm font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-1.5">
+        <Calculator className="w-4 h-4 text-gray-400" aria-hidden="true" /> {block.title || 'Spot cost estimate'}
       </h3>
-
-      <datalist id={`spotquote-cities-${block.id}`}>
-        {(cities ?? []).map((c) => <option key={c.name} value={c.name}>{c.name} ({c.country})</option>)}
+      <p className="text-xs text-gray-500 mb-3">Calculate from costs. This is an estimate, not a market offer.</p>
+      <datalist id={`${id}-cities`}>
+        {(cities ?? []).map((city) => <option key={city.name} value={city.name}>{city.country}</option>)}
       </datalist>
-
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="label-xs">Origin</label>
-          <input list={`spotquote-cities-${block.id}`} value={origin} onChange={(e) => setOrigin(e.target.value)}
-            className="saas-input !py-2 text-sm" placeholder="Origin city" />
-        </div>
-        <div>
-          <label className="label-xs">Destination</label>
-          <input list={`spotquote-cities-${block.id}`} value={destination} onChange={(e) => setDestination(e.target.value)}
-            className="saas-input !py-2 text-sm" placeholder="Destination city" />
-        </div>
-      </div>
-      <div className="mt-2">
-        <label className="label-xs">Equipment</label>
-        <select value={equipment} onChange={(e) => setEquipment(e.target.value as SpotQuoteEquipment)}
-          className="saas-input !py-2 text-sm">
-          {EQUIPMENT.map((e) => <option key={e.value} value={e.value}>{e.label}</option>)}
-        </select>
-      </div>
-
-      <button
-        onClick={() => quote.mutate({ origin, destination, equipment, margin_pct: block.defaultMarginPct })}
-        disabled={quote.isPending || !origin || !destination}
-        className="mt-3 w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700 disabled:opacity-60">
-        {quote.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Calculator className="w-4 h-4" />} Calculate
-      </button>
-
-      {quote.isError && (
-        <p className="mt-2 text-xs text-red-500">{(quote.error as Error)?.message ?? 'Could not calculate a quote.'}</p>
-      )}
-
-      {result && (
-        <div className="mt-3 space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg bg-gray-50 dark:bg-slate-800/60 p-2.5">
-              <p className="label-xs">Break-even</p>
-              <p className="text-lg font-black text-gray-900 dark:text-white">{eur(result.break_even_eur)}</p>
-              <p className="text-[10px] text-gray-400">{result.break_even_eur_per_km.toFixed(2)} €/km</p>
+      <form onSubmit={calculate} noValidate aria-busy={quote.isPending} aria-describedby={`${id}-help`}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {(['origin', 'destination'] as const).map((key) => (
+            <div key={key} className="min-w-0">
+              <label htmlFor={`${id}-${key}`} className="label-xs">{key === 'origin' ? 'Origin' : 'Destination'}</label>
+              <input id={`${id}-${key}`} list={`${id}-cities`} value={form[key]} onChange={(event) => change(key, event.target.value)}
+                className={inputClass} maxLength={80} autoComplete="off" required />
             </div>
-            <div className="rounded-lg bg-primary-50 dark:bg-primary-900/20 p-2.5">
-              <p className="label-xs text-primary-700 dark:text-primary-300">Suggested (+{result.margin_pct}%)</p>
-              <p className="text-lg font-black text-primary-700 dark:text-primary-300">{eur(result.suggested_rate_eur)}</p>
-              <p className="text-[10px] text-primary-400">{result.distance_km} km · {result.days} day{result.days > 1 ? 's' : ''}</p>
-            </div>
+          ))}
+          <div className="min-w-0">
+            <label htmlFor={`${id}-equipment`} className="label-xs">Equipment</label>
+            <select id={`${id}-equipment`} value={form.equipment} onChange={(event) => change('equipment', event.target.value)} className={inputClass}>
+              {EQUIPMENT.map((item) => <option key={item} value={item}>{item[0].toUpperCase() + item.slice(1)}</option>)}
+            </select>
           </div>
-          <div className="rounded-lg border border-gray-100 dark:border-slate-800 p-2.5 space-y-1">
-            {[
-              ['Fuel', result.breakdown.fuel_eur, `${result.breakdown.consumption_l_100km} L/100km @ €${result.breakdown.fuel_price_eur_l}/L`],
-              ['Tolls', result.breakdown.tolls_eur, `€${result.breakdown.toll_rate_eur_km}/km`],
-              ['Driver', result.breakdown.driver_eur, `${result.days} day${result.days > 1 ? 's' : ''}`],
-              ['Overhead', result.breakdown.overhead_eur, 'tyres, maintenance, depreciation'],
-            ].map(([label, value, hint]) => (
-              <div key={label as string} className="flex items-center justify-between text-xs">
-                <span className="text-gray-600 dark:text-gray-300">{label}<span className="text-gray-400 ml-1.5">{hint}</span></span>
-                <span className="font-semibold text-gray-900 dark:text-white">{eur(value as number)}</span>
+          <div className="min-w-0">
+            <label htmlFor={`${id}-margin_pct`} className="label-xs">Markup on cost (%)</label>
+            <input id={`${id}-margin_pct`} inputMode="decimal" value={form.margin_pct} onChange={(event) => change('margin_pct', event.target.value)} className={inputClass} required />
+          </div>
+        </div>
+        <details className="mt-3 rounded-lg border border-gray-200 dark:border-slate-700 p-3">
+          <summary className="text-xs font-semibold cursor-pointer focus-visible:ring-2 focus-visible:ring-primary-500">Your cost assumptions (optional)</summary>
+          <p id={`${id}-help`} className="mt-2 text-xs text-gray-500">Leave blank to use illustrative defaults. Reference prices are unverified; their date is unknown. Enter all costs on the same VAT basis.</p>
+          <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {SPOT_COST_FIELDS.map((field) => (
+              <div key={field.key} className="min-w-0">
+                <label htmlFor={`${id}-${field.key}`} className="label-xs">{field.label}</label>
+                <input id={`${id}-${field.key}`} inputMode={field.integer ? 'numeric' : 'decimal'} value={form[field.key]}
+                  onChange={(event) => change(field.key, event.target.value)} className={inputClass} placeholder="Use model default" />
               </div>
             ))}
           </div>
-          <p className="text-[10px] text-gray-400 leading-snug">{result.note}</p>
+        </details>
+        {citiesError && <p className="mt-2 text-xs text-gray-500">City suggestions are unavailable. You can retry with a supported city name.</p>}
+        <button type="submit" disabled={quote.isPending || !user?.company_id}
+          className="mt-3 w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700 disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-primary-500">
+          {quote.isPending ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Calculator className="w-4 h-4" aria-hidden="true" />}
+          {quote.isPending ? 'Calculating…' : 'Calculate estimate'}
+        </button>
+      </form>
+      {error && <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
+      {result && (
+        <div className="mt-3 space-y-3 text-xs" role="status" aria-live="polite">
+          <p className="font-semibold text-gray-900 dark:text-white break-words">{result.origin} → {result.destination} · {result.equipment}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="rounded-lg bg-gray-50 dark:bg-slate-800/60 p-3">
+              <p className="label-xs">Break-even cost</p><p className="text-lg font-bold">{eur(result.break_even_eur)}</p>
+              <p>{result.break_even_eur_per_km.toFixed(2)} €/km</p>
+            </div>
+            <div className="rounded-lg bg-primary-50 dark:bg-primary-900/20 p-3">
+              <p className="label-xs">Cost-based selling price (+{result.margin_pct}%)</p><p className="text-lg font-bold">{eur(result.suggested_rate_eur)}</p>
+              <p>Estimated profit {eur(result.profit_eur)} · margin on selling price {result.effective_margin_pct}%</p>
+            </div>
+          </div>
+          <dl className="rounded-lg border border-gray-200 dark:border-slate-700 p-3 space-y-2">
+            {[
+              ['Fuel', result.breakdown.fuel_eur, `${result.breakdown.consumption_l_100km} L/100km × ${result.breakdown.fuel_price_eur_l} €/L`],
+              ['Tolls', result.breakdown.tolls_eur, `${result.breakdown.toll_rate_eur_km} €/km`],
+              ['Driver', result.breakdown.driver_eur, `${result.days} days × ${result.breakdown.driver_cost_eur_day} €/day`],
+              ['Overhead', result.breakdown.overhead_eur, `${result.breakdown.overhead_eur_km} €/km`],
+            ].map(([label, value, hint]) => (
+              <div key={String(label)} className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                <dt className="min-w-0">{label}<span className="block text-gray-500 break-words">{hint}</span></dt>
+                <dd className="font-semibold">{eur(Number(value))}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="space-y-1 text-gray-500 break-words">
+            <p>Distance: {result.distance_km} km · {result.assumptions.distance_source === 'user' ? 'Your input' : 'Estimated: great-circle × 1.27, not road routing'}</p>
+            <p>Driver days: {result.days} · {result.assumptions.driver_days_source === 'user' ? 'Your input' : `Planning model: ${result.assumptions.average_speed_kmh} km/h, ${result.assumptions.planning_drive_hours_per_day} h/day`}</p>
+            {SPOT_COST_FIELDS.filter((field) => field.key !== 'distance_km' && field.key !== 'driver_days').map((field) => (
+              <p key={field.key}>{field.label}: {sourceLabel(result.assumptions.cost_sources[field.key as keyof typeof result.assumptions.cost_sources])}</p>
+            ))}
+            <p>Reference price date: unknown · Model {result.assumptions.model_version}</p>
+            <p>Calculated: {new Date(result.assumptions.generated_at).toLocaleString()} (not a price update)</p>
+            <p>{result.note}</p>
+          </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
