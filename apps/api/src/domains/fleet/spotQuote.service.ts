@@ -6,14 +6,27 @@
 // can sanity-check the estimate.
 
 import { z } from 'zod';
+import Decimal from 'decimal.js';
 import { AppError } from '../../core/errors/AppError';
 
+const CostOverridesSchema = z.object({
+  fuel_price_eur_l: z.number().finite().min(0).max(10).optional(),
+  consumption_l_100km: z.number().finite().positive().max(150).optional(),
+  toll_rate_eur_km: z.number().finite().min(0).max(10).optional(),
+  driver_cost_eur_day: z.number().finite().min(0).max(5000).optional(),
+  overhead_eur_km: z.number().finite().min(0).max(20).optional(),
+}).strict();
+
 export const SpotQuoteSchema = z.object({
-  origin: z.string().min(2).max(80),
-  destination: z.string().min(2).max(80),
+  origin: z.string().trim().min(2).max(80),
+  destination: z.string().trim().min(2).max(80),
   equipment: z.enum(['tautliner', 'mega', 'reefer', 'container']).default('tautliner'),
-  margin_pct: z.number().min(0).max(50).optional(),
-});
+  // Legacy field: markup on cost, not margin on selling price.
+  margin_pct: z.number().finite().min(0).max(50).optional(),
+  distance_km: z.number().finite().positive().max(20000).optional(),
+  driver_days: z.number().int().min(1).max(90).optional(),
+  costs: CostOverridesSchema.optional(),
+}).strict();
 
 interface City { name: string; country: string; lat: number; lng: number }
 
@@ -72,14 +85,14 @@ const CITIES: City[] = [
   { name: 'Thessaloniki', country: 'GR', lat: 40.640, lng: 22.944 },
 ];
 
-/** Motorway toll €/km for a 40 t 5-axle truck (approximate 2026 rates). */
+/** Illustrative reference inputs; source date and current tariff validity are unknown. */
 const TOLL_EUR_PER_KM: Record<string, number> = {
   SI: 0.55, HR: 0.35, RS: 0.18, AT: 0.48, DE: 0.34, IT: 0.30, HU: 0.42, SK: 0.28,
   CZ: 0.30, PL: 0.16, CH: 0.60, FR: 0.28, NL: 0.15, BE: 0.17, ES: 0.20, RO: 0.11,
   BG: 0.10, TR: 0.12, GR: 0.15,
 };
 
-/** Diesel €/L incl. VAT-recoverable pricing (approximate regional averages). */
+/** Illustrative fuel inputs, not live regional prices or a verified VAT basis. */
 const FUEL_EUR_PER_L: Record<string, number> = {
   SI: 1.52, HR: 1.48, RS: 1.60, AT: 1.55, DE: 1.68, IT: 1.75, HU: 1.50, SK: 1.53,
   CZ: 1.49, PL: 1.42, CH: 1.90, FR: 1.72, NL: 1.80, BE: 1.70, ES: 1.50, RO: 1.45,
@@ -93,7 +106,7 @@ const CONSUMPTION_L_PER_100KM: Record<string, number> = {
 
 const ROAD_FACTOR = 1.27;        // great-circle → road distance
 const AVG_SPEED_KMH = 68;
-const MAX_DRIVE_H_PER_DAY = 9;   // AETR daily driving limit
+const MAX_DRIVE_H_PER_DAY = 9;   // budgeting assumption, not a compliance calculation
 const DRIVER_COST_PER_DAY = 250; // wage + per-diem
 const OVERHEAD_EUR_PER_KM = 0.11; // maintenance, tyres, insurance, depreciation
 const DEFAULT_MARGIN_PCT = 12;
@@ -109,12 +122,14 @@ function haversineKm(a: City, b: City): number {
 
 function findCity(name: string): City | null {
   const q = name.trim().toLowerCase();
-  return CITIES.find((c) => c.name.toLowerCase() === q)
-    ?? CITIES.find((c) => c.name.toLowerCase().startsWith(q))
-    ?? null;
+  const exact = CITIES.find((c) => c.name.toLowerCase() === q);
+  if (exact) return exact;
+  const matches = CITIES.filter((c) => c.name.toLowerCase().startsWith(q));
+  if (matches.length > 1) throw new AppError(400, `Ambiguous city "${name}". Select a full city name.`);
+  return matches[0] ?? null;
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+const round2 = (n: Decimal.Value) => new Decimal(n).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber();
 
 export interface SpotQuote {
   origin: string;
@@ -128,6 +143,8 @@ export interface SpotQuote {
     tolls_eur: number;
     driver_eur: number;
     overhead_eur: number;
+    driver_cost_eur_day: number;
+    overhead_eur_km: number;
     fuel_price_eur_l: number;
     consumption_l_100km: number;
     toll_rate_eur_km: number;
@@ -136,6 +153,18 @@ export interface SpotQuote {
   break_even_eur_per_km: number;
   margin_pct: number;
   suggested_rate_eur: number;
+  profit_eur: number;
+  effective_margin_pct: number;
+  assumptions: {
+    model_version: 'spot-cost-v1';
+    generated_at: string;
+    reference_rates_verified_at: null;
+    distance_source: 'user' | 'model';
+    driver_days_source: 'user' | 'model';
+    cost_sources: Record<keyof z.infer<typeof CostOverridesSchema>, 'user' | 'illustrative-default'>;
+    average_speed_kmh: number;
+    planning_drive_hours_per_day: number;
+  };
   note: string;
 }
 
@@ -156,25 +185,34 @@ class SpotQuoteService {
     if (!to) throw new AppError(400, `Unknown destination "${destination}". Try one of the supported cities (GET /fleet/spot-quote/cities).`);
     if (from.name === to.name) throw new AppError(400, 'Origin and destination must differ.');
 
-    const km = haversineKm(from, to) * ROAD_FACTOR;
+    const km = parsed.data.distance_km ?? Math.round(haversineKm(from, to) * ROAD_FACTOR);
     const driveH = km / AVG_SPEED_KMH;
-    const days = Math.max(1, Math.ceil(driveH / MAX_DRIVE_H_PER_DAY));
+    const days = parsed.data.driver_days ?? Math.max(1, Math.ceil(driveH / MAX_DRIVE_H_PER_DAY));
 
-    const fuelPrice = (FUEL_EUR_PER_L[from.country] + FUEL_EUR_PER_L[to.country]) / 2;
-    const tollRate = (TOLL_EUR_PER_KM[from.country] + TOLL_EUR_PER_KM[to.country]) / 2;
-    const consumption = CONSUMPTION_L_PER_100KM[equipment];
+    const costs = parsed.data.costs ?? {};
+    const fuelPrice = costs.fuel_price_eur_l ?? (FUEL_EUR_PER_L[from.country] + FUEL_EUR_PER_L[to.country]) / 2;
+    const tollRate = costs.toll_rate_eur_km ?? (TOLL_EUR_PER_KM[from.country] + TOLL_EUR_PER_KM[to.country]) / 2;
+    const consumption = costs.consumption_l_100km ?? CONSUMPTION_L_PER_100KM[equipment];
+    const driverRate = costs.driver_cost_eur_day ?? DRIVER_COST_PER_DAY;
+    const overheadRate = costs.overhead_eur_km ?? OVERHEAD_EUR_PER_KM;
 
-    const fuel = (km / 100) * consumption * fuelPrice;
-    const tolls = km * tollRate;
-    const driver = days * DRIVER_COST_PER_DAY;
-    const overhead = km * OVERHEAD_EUR_PER_KM;
-    const breakEven = fuel + tolls + driver + overhead;
+    const fuel = round2(new Decimal(km).div(100).mul(consumption).mul(fuelPrice));
+    const tolls = round2(new Decimal(km).mul(tollRate));
+    const driver = round2(new Decimal(days).mul(driverRate));
+    const overhead = round2(new Decimal(km).mul(overheadRate));
+    const breakEven = round2(new Decimal(fuel).plus(tolls).plus(driver).plus(overhead));
+    const suggestedRate = round2(new Decimal(breakEven).mul(new Decimal(marginPct).div(100).plus(1)));
+    const profit = round2(new Decimal(suggestedRate).minus(breakEven));
+    const costSources = Object.fromEntries(
+      ['fuel_price_eur_l', 'consumption_l_100km', 'toll_rate_eur_km', 'driver_cost_eur_day', 'overhead_eur_km']
+        .map((key) => [key, costs[key as keyof typeof costs] === undefined ? 'illustrative-default' : 'user']),
+    ) as SpotQuote['assumptions']['cost_sources'];
 
     return {
       origin: from.name,
       destination: to.name,
       equipment,
-      distance_km: Math.round(km),
+      distance_km: km,
       drive_time_h: round2(driveH),
       days,
       breakdown: {
@@ -182,15 +220,27 @@ class SpotQuoteService {
         tolls_eur: round2(tolls),
         driver_eur: round2(driver),
         overhead_eur: round2(overhead),
-        fuel_price_eur_l: round2(fuelPrice),
+        fuel_price_eur_l: fuelPrice,
         consumption_l_100km: consumption,
-        toll_rate_eur_km: round2(tollRate),
+        toll_rate_eur_km: tollRate,
+        driver_cost_eur_day: driverRate,
+        overhead_eur_km: overheadRate,
       },
       break_even_eur: round2(breakEven),
-      break_even_eur_per_km: round2(breakEven / km),
+      break_even_eur_per_km: round2(new Decimal(breakEven).div(km)),
       margin_pct: marginPct,
-      suggested_rate_eur: round2(breakEven * (1 + marginPct / 100)),
-      note: 'Estimate: road distance from great-circle × 1.27, average toll/fuel rates of the origin and destination countries. Not a routing-engine quote.',
+      suggested_rate_eur: suggestedRate,
+      profit_eur: profit,
+      effective_margin_pct: suggestedRate > 0 ? round2(new Decimal(profit).div(suggestedRate).mul(100)) : 0,
+      assumptions: {
+        model_version: 'spot-cost-v1', generated_at: new Date().toISOString(),
+        reference_rates_verified_at: null,
+        distance_source: parsed.data.distance_km === undefined ? 'model' : 'user',
+        driver_days_source: parsed.data.driver_days === undefined ? 'model' : 'user',
+        cost_sources: costSources, average_speed_kmh: AVG_SPEED_KMH,
+        planning_drive_hours_per_day: MAX_DRIVE_H_PER_DAY,
+      },
+      note: 'Cost estimate, not a market offer. Unchanged inputs use illustrative, unverified reference costs; no current tariff or price date is available. Model distance uses great-circle × 1.27 and endpoint-country averages omit transit-country pricing. Planning time is not a routing or driving-compliance result.',
     };
   }
 }
