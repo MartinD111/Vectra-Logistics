@@ -20,7 +20,7 @@ Ta dokument ohrani v15 faze 93–97 in doda produkcijsko pripravo v16 faze 98–
 | global 95–97 | Ohranjeno; deloma že prisotna koda, brez fazne verifikacije | Reconcile pred implementacijo; napredna avtomatizacija ni predpogoj ročnemu operativnemu GA |
 | WS-01 | 4/4 planov izvedenih; human_needed | Autosave browser HUMAN-UAT |
 | WS-02..05 | Deloma implementirano; odprta fazna verifikacija | Primerjati obstoječo kodo in artefakte; ne ponavljati že izvedenega |
-| global 98–111 | Načrtovano | Persona operativni tokovi, integracije, UX, release dokazi |
+| global 98–111 | Delno izvedeno: 108 regresijska osnova in omejeni 104 SPOT rez; širši cilji ostajajo odprti | Persona operativni tokovi, integracije, UX, release dokazi |
 
 **Izvajanje (novi vrstni red, številke ostanejo stabilne):**
 
@@ -410,6 +410,12 @@ Plans:
 ## Phase 104: Real Integrations & Matching Contract
 
 **Priority override 2026-10-19:** Najprej SPOT kalkulator (MVP-SPOT-01): prave vhodne predpostavke, stroški, break-even/marža in jasen izvor podatkov. Matching/LTL contract je deferred in ne blokira SPOT izračuna ali 110A. Provider integracije le za aktivni pilot; manjkajoči ponudnik ne sme postati lažen live rezultat.
+
+**Status 2026-11-05:** Omejeni SPOT kalkulatorski rez implementiran (2/2 načrta); dejanski workspace/operator sprejem in širši integracijski cilj ostajata odprta. 28 API testov, 24 ciljnih frontend testov, tipi/build/lint in komponentni browser pri 360/1280 px uspešni. `104-VERIFICATION.md` je gaps_found za celotno fazo; ne zapira INT-01..03 ali drugih UAT.
+
+**SPOT plans:**
+- [x] 104-01-PLAN.md — Validirane dejanske predpostavke, decimalna računica, pribitek/marža in izvor podatkov
+- [x] 104-02-PLAN.md — Obstoječi blok z vnosom stroškov, varnim edit/retry ter responsive prikazom
 
 **Goal:** Vsaka vključena integracija ima preverjen realen tok in pošten status.
 **Requirements:** `INT-01..03`.

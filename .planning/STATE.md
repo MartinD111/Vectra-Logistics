@@ -2,11 +2,11 @@
 gsd_state_version: 1.0
 milestone: v15.0
 milestone_name: Automated Load Tendering Waterfall
-current_phase: 97.11
-current_plan: 97.11-09 human checkpoint; 01-08 implemented; actual acceptance open
-status: human_needed
-stopped_at: 97.11-09 blocking human verification; synthetic E2E/browser passed; actual inputs and source selection required
-last_updated: "2026-11-05T18:28:55.591Z"
+current_phase: 104
+current_plan: 104-01/02 SPOT slice complete; operator acceptance and broader integration goal open
+status: in_progress
+stopped_at: SPOT slice implemented and verified; wider 104 integrations and held 97.11-09 actual-process checkpoint remain open
+last_updated: "2026-11-05T18:56:27.725Z"
 last_activity: 2026-11-05
 progress:
   total_phases: 20
@@ -20,13 +20,13 @@ progress:
 
 ## Current Position
 
-Phase: 97.11 (AI custom operational workflows and views) — HUMAN VERIFICATION REQUIRED
-Plan: 08 of 9 complete; 09 human checkpoint pending
-**Status:** Phase 97.11 awaiting actual-process human verification
-**Current Phase:** 97.11
-**Next Priority:** Continue 97.11-09 at its blocking human checkpoint; read 97.11-09-CHECKPOINT.md, HUMAN-UAT and REAL-INPUTS. Plans 01–08 are implemented. Synthetic API/worker 77, migrations 4 through 102 and browser/mobile proof pass; actual SŽ MSG/TXT, CIM/CUV/current eTL, labeled catalog/units, full process and a selected real source remain required. Do not activate a historical mailbox or close independent release gates.
+Phase: 104 (bounded SPOT cost calculator slice) — IMPLEMENTED; BROADER PHASE OPEN
+Plan: 01/02 SPOT plans complete; operator acceptance and wider integration goal open
+**Status:** SPOT implementation verified on focused tests/component browser; complete Phase 104 not closed
+**Current Phase:** 104
+**Next Priority:** A bounded Phase 107 accessibility/mobile pass over implemented workspace flows is independent work. SPOT still needs an actual workspace/operator walkthrough; broader 104 provider work needs an active pilot. Phase 98 retains explicit role/bootstrap/driver-binding decisions. Held 97.11-09 actual-process checkpoint is unchanged; see its CHECKPOINT, HUMAN-UAT and REAL-INPUTS. No source is selected/activated by this continuation.
 **Last Activity:** 2026-11-05
-**Last Activity Description:** Independent Phase 108 dependency slice: audit 25→7, API 902 and frontend 768+3 pass; 97.11-09 actual-process acceptance remains pending
+**Last Activity Description:** Phase 104 SPOT slice implemented: explicit cost inputs, correct markup/margin, provenance and stale-response protection; 28 API/24 frontend tests and 360/1280 component browser pass
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -34,13 +34,13 @@ Plan: 08 of 9 complete; 09 human checkpoint pending
 - Root milestone: v15.0 Automated Load Tendering Waterfall, phases93–97. Phase93 historically verified, phase94 not closed.
 - Default GSD context restored to global using workstream.set --clear. init.plan-phase94.1 finds root paths and safety context; init.milestone-op resolves v15.0. For local work use explicit --ws workspace-notion-ai-rework; named switching in installed SDK mirrors WS STATE over root.
 - Workstream-local milestone v1.0 and phases01–05 are a separate namespace. WS-01 has4/4 plans and `human_needed`; autosave browser UAT pending. WS-02..05 have partial source work; reconcile before rebuilding.
-- Proposed global production milestone v16.0 phases98–111, with inserted safety phase94.1; all planned, not implemented.
+- Proposed global production milestone v16.0 phases98–111, with inserted safety phase94.1; independent 108 regression and 104 SPOT slices implemented, wider phases and milestone acceptance remain open.
 - Read `.planning/GSD-CONTINUITY.md`, `.planning/audits/2026-10-08-PRODUCTION-READINESS.md` and `.planning/PRODUCTION-REQUIREMENTS.md` before continuing.
 
 ## Progress
 
 **Phases Complete:** Not a restarted global project; see namespace-specific roadmap/verification
-**Current Plan:** 97.11-09 human checkpoint; 01–08 implemented; actual-process acceptance open
+**Current Plan:** 104-01/02 SPOT slice implemented; full integration phase and held 97.11-09 actual-process acceptance remain open
 **Progress accounting:** Previous 61 completed / 60 total plan aggregate removed: summary file counts include duplicates and do not prove accepted phase completion. See phase-level evidence.
 
 ## Validation Baseline
@@ -92,10 +92,10 @@ Plan: 08 of 9 complete; 09 human checkpoint pending
 
 ## Session Continuity
 
-**Last Resume Check:** 2026-11-05 — 97.11 plans 01–08 are implemented; 09 awaits actual-process examples/source/operator acceptance. Independent Phase 108 compatible dependency slice completed in quick 261105-qo1; next is coordinated Next/lint and upstream SheetJS remediation. AI-only Mini Program authoring with selected-block feedback and Toyota reference remain the product scope (quick 261024-fh9).
+**Last Resume Check:** 2026-11-05 — User requested another feasible phase besides dependencies. Phase 104's existing priority override enabled the independent SPOT slice; 01/02 implemented and verified. 97.11-09 actual-process and Phase 98 decisions remain held. Phase 108 remaining dependencies are separate open work; AI-only authoring/Toyota scope is unchanged.
 
-**Stopped At:** 97.11-09 actual-process checkpoint; independent 108 compatible dependency remediation complete (quick 261105-qo1)
-**Resume File:** .planning/phases/97.11-ui-redesign-spedition-pipeline-modes-stages-required-documen/97.11-09-CHECKPOINT.md
+**Stopped At:** 104 SPOT slice complete; full integration/actual operator acceptance open; 97.11-09 checkpoint preserved
+**Resume File:** .planning/phases/104-real-integrations-matching-contract/104-VERIFICATION.md
 **Deferred UAT Handoff:** .planning/phases/97.10-ui-redesign-projects-and-pages-restyle/97.10-NEXT-CHAT.md
 
 ### Quick Tasks Completed
