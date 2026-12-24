@@ -7,6 +7,7 @@
 // node as trailing non-link text.
 
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
 import { useFullTree } from '@/lib/hooks/useFolders';
 import { findPath } from './treeFindPath';
@@ -20,6 +21,7 @@ interface BreadcrumbsProps {
 }
 
 export default function Breadcrumbs({ id, trailingLabel }: BreadcrumbsProps) {
+  const { slug } = useParams<{ slug: string }>();
   const { data: tree } = useFullTree();
 
   if (!tree) {
@@ -36,19 +38,20 @@ export default function Breadcrumbs({ id, trailingLabel }: BreadcrumbsProps) {
   const current = path[path.length - 1];
 
   return (
-    <nav className="flex flex-wrap items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 mb-4">
-      {ancestors.map((node) => (
-        <span key={node.id} className="flex items-center gap-1.5">
-          <Link
-            href={treeNodeUrl(node) ?? '#'}
-            className="hover:text-primary-600 dark:hover:text-primary-400"
+    <nav aria-label="Breadcrumb" className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-vx-ink-2 [overflow-wrap:anywhere]">
+      {ancestors.map((node) => {
+        const path = treeNodeUrl(node);
+        return <span key={node.id} className="flex min-w-0 items-center gap-1.5">
+          {path ? <Link
+            href={`/w/${encodeURIComponent(slug)}${path}`}
+            className="inline-flex min-h-[44px] items-center rounded-vx-md hover:underline focus-visible:ring-2 focus-visible:ring-vx-accent"
           >
             {node.name}
-          </Link>
+          </Link> : node.name}
           <ChevronRight className="w-3.5 h-3.5 text-gray-300 dark:text-gray-600" />
-        </span>
-      ))}
-      <span className="font-semibold text-gray-900 dark:text-white">
+        </span>;
+      })}
+      <span aria-current="page" className="font-semibold text-gray-900 dark:text-white">
         {trailingLabel ?? current.name}
       </span>
     </nav>

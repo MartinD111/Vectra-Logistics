@@ -27,33 +27,44 @@ import { PageDraftRecovery, pageRecoveryKey, type RecoverySnapshot } from '@/lib
 import { PageSaveStatus } from '@/components/projectPage/PageSaveStatus';
 
 export default function ProjectPagePage() {
-  const params = useParams<{ id: string; pageId: string }>();
+  const params = useParams<{ slug: string; id: string; pageId: string }>();
   const projectId = params?.id as string;
   const pageId = params?.pageId as string;
   const { user } = useAuth();
   const identity = sessionIdentity(user);
   // A new identity gets a fresh draft and a queue bound to that page only.
-  return <ProjectPageSession key={`${projectId}:${pageId}:${identity}`} projectId={projectId} pageId={pageId} identity={identity} />;
+  const projectHref = `/w/${encodeURIComponent(params.slug)}/projects/${encodeURIComponent(projectId)}`;
+  return <ProjectPageSession key={`${projectHref}:${pageId}:${identity}`} projectId={projectId} pageId={pageId}
+    projectHref={projectHref} identity={identity} />;
 }
 
-function ProjectPageSession({ projectId, pageId, identity }: { projectId: string; pageId: string; identity: string }) {
+function ProjectPageSession({ projectId, pageId, identity, projectHref }: {
+  projectId: string; pageId: string; identity: string; projectHref: string;
+}) {
   const router = useRouter();
   const search = useSearchParams();
   const queryClient = useQueryClient();
 
-  const { data: page, isLoading } = useProjectPage(pageId);
+  const { data: page, isLoading, isPending, isFetching, isPaused, error, refetch } = useProjectPage(pageId);
+  const status = error && 'status' in error ? error.status : null;
+  const unavailable = status === 401 || status === 403 || status === 404 || (!!page && page.project_id !== projectId);
   const update = useUpdateProjectPage(pageId, projectId);
   const { data: allPages } = useProjectPages(projectId);
   const createSubPage = useCreateProjectPage(projectId);
   const deletePage = useDeleteProjectPage(projectId);
   const [addingUnder, setAddingUnder] = useState<string | null>(null);
+  const [createError, setCreateError] = useState(false);
   const [newClientPageOpen, setNewClientPageOpen] = useState(false);
 
   async function addSubPageUnder(parentPageId: string) {
+    if (addingUnder) return;
     setAddingUnder(parentPageId);
+    setCreateError(false);
     try {
       const created = await createSubPage.mutateAsync({ title: 'Untitled', parent_page_id: parentPageId });
-      router.push(`/projects/${projectId}/pages/${created.id}`);
+      if (mounted.current) router.push(`${projectHref}/pages/${encodeURIComponent(created.id)}`);
+    } catch {
+      if (mounted.current) setCreateError(true);
     } finally {
       setAddingUnder(null);
     }
@@ -64,6 +75,7 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
   const [headerDraft, setHeaderDraft] = useState<PageHeaderUpdate>({});
   const [saveState, setSaveState] = useState<SaveState>({ revision: 0, savedRevision: 0, status: 'idle' });
   const [recovered, setRecovered] = useState(false);
+  const [emptyDraftConflict, setEmptyDraftConflict] = useState(false);
   const [recoveryWarning, setRecoveryWarning] = useState(false);
   const mounted = useRef(true);
   const pageRef = useRef(page);
@@ -87,23 +99,31 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
   ));
 
   useEffect(() => {
-    if (!page || page.project_id !== projectId || seeded) return;
+    if (!page || unavailable || seeded || isFetching || isPaused || error || !isPageConfig(page.config)) return;
     let cancelled = false;
     // Revisiting a page must not seed from cache before its leaving-session
     // flush updates that cache. Observe the newest response after the drain.
     void waitForSaveGroup(saveGroup).then(() => {
       const current = queryClient.getQueryData<ProjectPage>(projectPageQueryKeys.page(pageId, identity)) ?? pageRef.current;
-      if (cancelled || !current || current.project_id !== projectId) return;
+      if (cancelled || !current || current.project_id !== projectId || !isPageConfig(current.config)) return;
       const snapshot = recovery.read();
       recoverySnapshot.current = snapshot;
       const draft = snapshot?.patch;
-      setConfig(isPageConfig(draft?.config) ? draft.config : isPageConfig(current.config) ? current.config : emptyPageConfig());
-      if (draft) { const { config: _config, ...header } = draft; setHeaderDraft(header); setRecovered(true); }
+      const restored = isPageConfig(draft?.config) ? draft.config : null;
+      // An old empty draft must never turn a title edit into a page wipe.
+      setEmptyDraftConflict(!!restored && !restored.blocks.length && current.config.blocks.length > 0);
+      setConfig(restored ?? current.config);
+      if (draft) {
+        const { config: _config, ...header } = draft;
+        if (snapshot && !restored) recoverySnapshot.current = { ...snapshot, patch: header };
+        setHeaderDraft(header);
+        setRecovered(true);
+      }
       setRecoveryWarning(!recovery.durable);
       setSeeded(true);
     });
     return () => { cancelled = true; };
-  }, [page, pageId, projectId, identity, queryClient, seeded, recovery, saveGroup]);
+  }, [page, pageId, projectId, identity, queryClient, seeded, recovery, saveGroup, unavailable, isFetching, isPaused, error]);
 
   useEffect(() => {
     mounted.current = true;
@@ -154,16 +174,42 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
     queue.enqueue(pendingPatch, 0);
   }
 
-  if (isLoading || (page && page.project_id === projectId && !seeded)) {
-    return <div className="flex items-center gap-2 text-gray-400 py-20 justify-center"><Loader2 className="w-5 h-5 animate-spin" /> Loading page…</div>;
+  const back = <Link href={projectHref} className="inline-flex min-h-[44px] items-center rounded-vx-md px-3 text-vx-label text-vx-ink underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent">← Back to project</Link>;
+  const action = 'inline-flex min-h-[44px] items-center rounded-vx-md bg-vx-accent px-4 text-vx-label font-semibold text-vx-accent-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2';
+  if (!seeded && !isPaused && (isLoading || isPending || isFetching)) {
+    return <div role="status" className="flex items-center gap-2 text-vx-ink-2 py-20 justify-center"><Loader2 aria-hidden="true" className="w-5 h-5 animate-spin motion-reduce:animate-none" /> Loading page…</div>;
   }
-  if (!page || page.project_id !== projectId) {
-    return (
-      <div className="max-w-3xl mx-auto px-6 py-16">
-        <p className="text-gray-500">Page not found in this project.</p>
-        <Link href={`/projects/${projectId}`} className="text-primary-600 text-sm underline mt-2 inline-block">← Back to project</Link>
+  if (unavailable || !page || (!seeded && (isPaused || error || !isPageConfig(page.config)))) {
+    const message = unavailable ? 'Page not found in this project.'
+      : isPaused ? 'You are offline. Reconnect to load this page.'
+      : error || !page ? 'Could not load this page. Please try again.'
+      : 'This version of the page cannot be opened safely. Your saved content is unchanged.';
+    return <div className="max-w-3xl mx-auto px-6 py-16 text-vx-ink">
+      <p role="alert">{message}</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {!unavailable && <button type="button" className={action} onClick={() => void refetch()}>Retry loading</button>}
+        {back}
       </div>
-    );
+    </div>;
+  }
+  if (!seeded) return <p role="status" className="py-20 text-center text-vx-ink-2">Opening page…</p>;
+  if (emptyDraftConflict) {
+    return <div className="max-w-3xl mx-auto px-6 py-16 text-vx-ink">
+      <h1 className="text-xl font-semibold">Review recovered changes</h1>
+      <p className="my-4">The draft in this tab is empty. Saving it would remove all blocks from the saved page.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={action} onClick={() => {
+          if (!isPageConfig(page.config)) return;
+          const draft = recoverySnapshot.current;
+          if (draft) recovery.acknowledge(draft.id);
+          recoverySnapshot.current = null;
+          setHeaderDraft({}); setConfig(page.config); setRecovered(false); setEmptyDraftConflict(false);
+        }}>Keep saved page</button>
+        <button type="button" className="min-h-[44px] rounded-vx-md px-3 text-vx-label underline focus-visible:ring-2 focus-visible:ring-vx-accent"
+          onClick={() => setEmptyDraftConflict(false)}>Review empty draft</button>
+        {back}
+      </div>
+    </div>;
   }
 
   const displayPage = { ...page, ...headerDraft,
@@ -199,13 +245,14 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
               className="inline-flex !min-h-[44px] min-w-[44px] items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white text-sm font-semibold hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-60">
               <Building2 className="w-4 h-4" /> New client page
             </button>
-            <button onClick={() => addSubPageUnder(pageId)} disabled={addingUnder === pageId}
+            <button onClick={() => addSubPageUnder(pageId)} disabled={!!addingUnder}
               className="inline-flex !min-h-[44px] min-w-[44px] items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white text-sm font-semibold hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-60">
               {addingUnder === pageId ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Sub-page
             </button>
           </div>
         </div>
 
+        {createError && <p role="alert" className="mb-4 text-vx-label text-vx-risk-r-fg">Could not create the sub-page. Check your connection and try again.</p>}
         <PageSaveStatus state={saveState} recovered={recovered} recoveryWarning={recoveryWarning}
           errorMessage={queue.errorMessage} onSave={saveNow} />
         <PageHeader page={displayPage} onUpdate={changeHeader} />

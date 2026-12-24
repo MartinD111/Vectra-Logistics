@@ -12,16 +12,19 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { FileText, ExternalLink, Loader2 } from 'lucide-react';
 import { projectsApi } from '@/lib/api/projects.api';
 import type { SubPageBlock } from '@/lib/projectPage/blocks';
 
 function SubPageRow({ projectId, pageId, title }: { projectId: string; pageId: string; title: string }) {
+  const { slug } = useParams<{ slug: string }>();
   return (
     <Link
-      href={`/projects/${projectId}/pages/${pageId}`}
+      href={`/w/${encodeURIComponent(slug)}/projects/${encodeURIComponent(projectId)}/pages/${encodeURIComponent(pageId)}`}
       target="_blank"
-      className="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-2 hover:bg-gray-50 dark:hover:bg-slate-800/60 group"
+      rel="noopener noreferrer"
+      className="flex min-h-[44px] items-center gap-2 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-2 hover:bg-gray-50 dark:hover:bg-slate-800/60 focus-visible:ring-2 focus-visible:ring-vx-accent group"
     >
       <FileText className="w-4 h-4 flex-shrink-0 text-gray-500 dark:text-gray-400" />
       <span className="font-semibold text-gray-900 dark:text-white text-sm truncate">{title}</span>

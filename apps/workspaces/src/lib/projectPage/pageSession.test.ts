@@ -21,6 +21,9 @@ function setup(pageId: string) {
   const Canvas = () => null, Header = () => null, Status = () => null;
   let page = { id: pageId, project_id: 'project', title: 'Saved title', config: emptyPageConfig(), header_settings: {} };
   const qc = { getQueryData: () => page };
+  const links: string[] = [];
+  let retries = 0;
+  const query: { isFetching?: boolean; isPaused?: boolean; error?: Error | null } = {};
   let failing = false;
   const writes: any[] = [];
   const update = { mutateAsync: async (patch: any) => { writes.push(patch); if (failing) throw new Error('offline'); page = { ...page, ...patch }; return page; } };
@@ -31,12 +34,12 @@ function setup(pageId: string) {
   Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: storage });
   const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown }, savedLoad = loader._load;
   loader._load = (name, parent, main) => {
-    if (name === 'next/navigation') return { useParams: () => ({ id: 'project', pageId }), useRouter: () => ({ push() {} }), useSearchParams: () => new URLSearchParams('ai=1') };
+    if (name === 'next/navigation') return { useParams: () => ({ slug: 'test-team', id: 'project', pageId }), useRouter: () => ({ push(path: string) { links.push(path); } }), useSearchParams: () => new URLSearchParams('ai=1') };
     if (name === '@tanstack/react-query') return { useQueryClient: () => qc };
     if (name === '@vectra/auth') return { sessionIdentity: () => 'test-user:tenant' };
     if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 'test-user', company_id: 'tenant' } }) };
     if (name === '@/lib/hooks/useProjectPages') return {
-      useProjectPage: () => ({ data: page, isLoading: false }), useUpdateProjectPage: () => update, useProjectPages: () => ({ data: [] }),
+      useProjectPage: () => ({ data: page, isLoading: false, ...query, refetch() { retries++; } }), useUpdateProjectPage: () => update, useProjectPages: () => ({ data: [] }),
       useCreateProjectPage: () => ({ mutateAsync: async () => ({ id: 'created' }) }), useDeleteProjectPage: () => ({}), projectPageQueryKeys: { page: () => [] },
     };
     if (name === '@/lib/projectPage/blocks') return require('./blocks');
@@ -54,7 +57,9 @@ function setup(pageId: string) {
   const render = () => { cursor = 0; return nodes(child.type(child.props)); };
   const cleanup = () => effects.forEach(effect => effect?.cleanup?.());
   const flush = async () => { await new Promise(resolve => setImmediate(resolve)); };
-  return { render, Canvas, Header, Status, writes, flush, failing(value: boolean) { failing = value; }, mismatch() { page = { ...page, project_id: 'other-project' }; },
+  return { render, Canvas, Header, Status, writes, flush, links, query, retries: () => retries,
+    setServerConfig(config: PageConfig) { page = { ...page, config }; },
+    failing(value: boolean) { failing = value; }, mismatch() { page = { ...page, project_id: 'other-project' }; },
     recovery: new PageDraftRecovery<{ config?: PageConfig; title?: string }>(pageRecoveryKey('test-user:tenant', 'project', pageId), () => storage),
     async remount() { cleanup(); await flush(); slots = []; effects = []; child = route(); render(); await flush(); },
     restore() { cleanup(); loader._load = savedLoad; Object.assign(hooks, savedHooks); Object.defineProperty(globalThis, 'window', { configurable: true, value: oldWindow }); Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: oldStorage }); },
@@ -141,5 +146,69 @@ test('wrong-project page is refused before recovery, canvas or AI context is exp
     assert.ok(tree.some(n => n.props.children === 'Page not found in this project.'));
     assert.equal(tree.filter(n => n.type === s.Canvas).length, 0);
     assert.equal(s.writes.length, 0);
+  } finally { s.restore(); }
+});
+
+test('opening a cached page waits for a successful refresh and retries transient failures without writes', async () => {
+  const s = setup('refresh-retry');
+  try {
+    s.query.isFetching = true;
+    assert.ok(s.render().some(n => n.props.role === 'status'));
+    await s.flush();
+    s.query.isFetching = false;
+    s.query.error = new Error('failed GET');
+    let tree = s.render();
+    assert.ok(tree.some(n => n.props.role === 'alert'));
+    assert.ok(tree.some(n => n.props.href === '/w/test-team/projects/project'));
+    tree.find(n => n.props.children === 'Retry loading')!.props.onClick();
+    assert.equal(s.retries(), 1);
+    await s.flush();
+    assert.ok(!s.render().some(n => n.type === s.Canvas));
+    const config: PageConfig = { version: 1, blocks: [{ id: 'fresh', kind: 'quote', span: 'full', text: 'Fresh' }] };
+    s.setServerConfig(config); s.query.error = null;
+    s.render(); await s.flush();
+    tree = s.render();
+    assert.deepEqual(tree.find(n => n.type === s.Canvas)!.props.config, config);
+    await tree.find(n => n.type === 'button' && n.props.children?.includes(' Sub-page'))!.props.onClick();
+    assert.deepEqual(s.links, ['/w/test-team/projects/project/pages/created']);
+    assert.equal(s.writes.length, 0);
+    s.query.error = Object.assign(new Error('access denied'), { status: 403 });
+    tree = s.render();
+    assert.ok(!tree.some(n => n.type === s.Canvas || n.props.children === 'Retry loading'));
+    assert.ok(tree.some(n => n.props.children === 'Page not found in this project.'));
+  } finally { s.restore(); }
+});
+
+test('an unsupported page cannot fall back to an editable blank document', async () => {
+  const s = setup('future-format');
+  try {
+    s.setServerConfig({ version: 2, blocks: [] } as unknown as PageConfig);
+    s.render(); await s.flush();
+    const tree = s.render();
+    assert.ok(tree.some(n => n.props.role === 'alert'));
+    assert.ok(!tree.some(n => n.type === s.Canvas || n.type === s.Header));
+    assert.equal(s.writes.length, 0);
+  } finally { s.restore(); }
+});
+
+test('an empty draft over a nonempty page needs an explicit choice before any autosave', async () => {
+  const s = setup('recovery-empty');
+  try {
+    const config: PageConfig = { version: 1, blocks: [{ id: 'safe', kind: 'quote', span: 'full', text: 'Keep me' }] };
+    s.setServerConfig(config);
+    s.recovery.write({ config: emptyPageConfig(), title: 'stale title' });
+    s.render(); await s.flush();
+    const tree = s.render();
+    assert.ok(!tree.some(n => n.type === s.Canvas || n.type === s.Header));
+    tree.find(n => n.props.children === 'Keep saved page')!.props.onClick();
+    assert.equal(s.recovery.read(), null);
+    assert.deepEqual(s.render().find(n => n.type === s.Canvas)!.props.config, config);
+    assert.equal(s.writes.length, 0);
+    s.recovery.write({ config: emptyPageConfig() }); await s.remount();
+    s.render().find(n => n.props.children === 'Review empty draft')!.props.onClick();
+    assert.deepEqual(s.render().find(n => n.type === s.Canvas)!.props.config, emptyPageConfig());
+    assert.equal(s.writes.length, 0);
+    s.render().find(n => n.type === s.Status)!.props.onSave(); await s.flush();
+    assert.deepEqual(s.writes, [{ config: emptyPageConfig() }]);
   } finally { s.restore(); }
 });

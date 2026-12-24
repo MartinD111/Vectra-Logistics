@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { projectsApi } from '@/lib/api/projects.api';
 import { sessionIdentity } from '@vectra/auth';
@@ -14,7 +14,7 @@ export const navigationSummaryKeys = {
 export function useNavigationSummary() {
   const { user } = useAuth();
   return useQuery({
-    queryKey: navigationSummaryKeys.company(user?.company_id),
+    queryKey: [...navigationSummaryKeys.company(user?.company_id), sessionIdentity(user)],
     queryFn: projectsApi.navigationSummary,
     enabled: !!user?.company_id,
     staleTime: 1000 * 60,
@@ -37,7 +37,7 @@ const qk = {
 export function useProjectActivity(id: string, limit = 20) {
   const { user } = useAuth();
   return useQuery({
-    queryKey: projectActivityQueryKey(id, limit),
+    queryKey: [...projectActivityQueryKey(id, limit), sessionIdentity(user)],
     queryFn: () => projectsApi.listActivity(id, { limit }),
     enabled: !!user?.company_id && !!id,
     staleTime: 1000 * 15,
@@ -52,7 +52,7 @@ export function projectActivityQueryKey(id: string, limit: number) {
 export function useProjectCalendar(id: string, opts?: { start?: string; end?: string }) {
   const { user } = useAuth();
   return useQuery({
-    queryKey: [...qk.calendar(id), opts ?? {}],
+    queryKey: [...qk.calendar(id), opts ?? {}, sessionIdentity(user)],
     queryFn: () => projectsApi.listCalendarEvents(id, opts),
     enabled: !!user?.company_id && !!id,
     staleTime: 1000 * 30,
@@ -62,7 +62,7 @@ export function useProjectCalendar(id: string, opts?: { start?: string; end?: st
 export function useProjects() {
   const { user } = useAuth();
   return useQuery({
-    queryKey: qk.projects,
+    queryKey: [...qk.projects, sessionIdentity(user)],
     queryFn: projectsApi.list,
     enabled: !!user?.company_id,
     staleTime: 1000 * 60,
@@ -72,7 +72,7 @@ export function useProjects() {
 export function useProject(id: string) {
   const { user } = useAuth();
   return useQuery({
-    queryKey: qk.project(id),
+    queryKey: [...qk.project(id), sessionIdentity(user)],
     queryFn: () => projectsApi.get(id),
     enabled: !!user?.company_id && !!id,
   });
@@ -81,7 +81,7 @@ export function useProject(id: string) {
 export function useProjectStats(id: string) {
   const { user } = useAuth();
   return useQuery({
-    queryKey: qk.stats(id),
+    queryKey: [...qk.stats(id), sessionIdentity(user)],
     queryFn: () => projectsApi.stats(id),
     enabled: !!user?.company_id && !!id,
     staleTime: 1000 * 30,
@@ -91,7 +91,7 @@ export function useProjectStats(id: string) {
 export function usePrograms(projectId?: string) {
   const { user } = useAuth();
   return useQuery({
-    queryKey: qk.programs(projectId),
+    queryKey: [...qk.programs(projectId), sessionIdentity(user)],
     queryFn: () => projectsApi.listPrograms(projectId),
     enabled: !!user?.company_id,
   });
@@ -123,7 +123,7 @@ export function useUpdateProgram(id: string) {
 
 export function useUpdateProject(id: string) {
   const qc = useQueryClient();
-  return useMutation({
+  return useSessionMutation({
     mutationFn: (data: Partial<{ name: string; description: string | null; color: string | null; folder_id: string | null }>) =>
       projectsApi.update(id, data),
     onSuccess: () => {
@@ -137,7 +137,7 @@ export function useUpdateProject(id: string) {
 
 export function useCreateProject() {
   const qc = useQueryClient();
-  return useMutation({
+  return useSessionMutation({
     mutationFn: projectsApi.create,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: navigationSummaryKeys.all });
@@ -149,12 +149,13 @@ export function useCreateProject() {
 
 export function useCreateProgram() {
   const qc = useQueryClient();
-  return useMutation({
+  return useSessionMutation({
     mutationFn: projectsApi.createProgram,
     onSuccess: (program) => {
       qc.invalidateQueries({ queryKey: navigationSummaryKeys.all });
       qc.invalidateQueries({ queryKey: ['programs'] });
       qc.invalidateQueries({ queryKey: qk.projects });
+      qc.invalidateQueries({ queryKey: qk.fullTree });
       if (program.project_id) qc.invalidateQueries({ queryKey: qk.stats(program.project_id) });
     },
   });
@@ -162,7 +163,7 @@ export function useCreateProgram() {
 
 export function useDeleteProject() {
   const qc = useQueryClient();
-  return useMutation({
+  return useSessionMutation({
     mutationFn: projectsApi.remove,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.projects });
@@ -173,7 +174,7 @@ export function useDeleteProject() {
 
 export function useArchiveProject() {
   const qc = useQueryClient();
-  return useMutation({
+  return useSessionMutation({
     mutationFn: projectsApi.archive,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: navigationSummaryKeys.all });
@@ -185,7 +186,7 @@ export function useArchiveProject() {
 
 export function useUnarchiveProject() {
   const qc = useQueryClient();
-  return useMutation({
+  return useSessionMutation({
     mutationFn: projectsApi.unarchive,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: navigationSummaryKeys.all });
