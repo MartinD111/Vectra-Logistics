@@ -10,7 +10,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { sessionIdentity } from '@vectra/auth';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
-import { Loader2, CheckCircle2, Plus, Building2 } from 'lucide-react';
+import { Loader2, Plus, Building2 } from 'lucide-react';
 import {
   useProjectPage, useUpdateProjectPage, useProjectPages, useCreateProjectPage, useDeleteProjectPage,
   projectPageQueryKeys,
@@ -24,6 +24,7 @@ import { PageTree } from '@/components/projectPage/PageTree';
 import { NewClientPageModal } from '@/components/projectPage/NewClientPageModal';
 import Breadcrumbs from '@/components/shared/Breadcrumbs';
 import { PageDraftRecovery, pageRecoveryKey, type RecoverySnapshot } from '@/lib/projectPage/draftRecovery';
+import { PageSaveStatus } from '@/components/projectPage/PageSaveStatus';
 
 export default function ProjectPagePage() {
   const params = useParams<{ id: string; pageId: string }>();
@@ -133,7 +134,8 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
     return recoverySnapshot.current.patch;
   }
   function saveNow() {
-    if (recovered && recoverySnapshot.current) { queue.enqueue(recoverySnapshot.current.patch, 0); setRecovered(false); }
+    if (saveState.status === 'saving') return;
+    if (recovered && recoverySnapshot.current && saveState.revision === 0) { queue.enqueue(recoverySnapshot.current.patch, 0); setRecovered(false); }
     void queue.flush();
   }
 
@@ -170,33 +172,42 @@ function ProjectPageSession({ projectId, pageId, identity }: { projectId: string
   const fullWidth = parseHeaderSettings(displayPage.header_settings).full_width;
 
   return (
-    <div className="workspace-project-page min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
+    <div className="workspace-project-page min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg"
+      onKeyDown={event => {
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's' && !event.nativeEvent.isComposing) {
+          event.preventDefault(); event.stopPropagation();
+          // Header and some block editors commit on blur. Include their current
+          // DOM draft before flushing, then return to the same editing position.
+          const editor = event.target as HTMLElement | undefined;
+          if (editor?.isContentEditable || editor?.matches?.('input,textarea,select')) {
+            const selection = window.getSelection?.();
+            const range = editor.isContentEditable && selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+            editor.blur();
+            if (editor.isConnected) {
+              editor.focus({ preventScroll: true });
+              if (range?.startContainer.isConnected && selection) { selection.removeAllRanges(); selection.addRange(range); }
+            }
+          }
+          saveNow();
+        }
+      }}>
       <div className={`${fullWidth ? 'max-w-none' : 'max-w-6xl'} mx-auto px-4 lg:px-8 py-8`}>
         <div className="workspace-page-toolbar flex items-center justify-between gap-3 mb-4 flex-wrap">
           <Breadcrumbs nodeType="project_page" id={pageId} />
-          <div className="flex items-center gap-2">
-            <span role="status" aria-live="polite" className="text-sm inline-flex items-center gap-1">
-              {saveState.status === 'saved' && <><CheckCircle2 className="w-4 h-4 text-primary-600" /> Saved</>}
-              {saveState.status === 'saving' && <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</>}
-              {saveState.status === 'pending' && 'Unsaved changes'}
-              {saveState.status === 'error' && <span className="text-red-600">Unsaved changes</span>}
-            </span>
-            <button type="button" onClick={saveNow} disabled={!recovered && saveState.revision <= saveState.savedRevision}
-              className="min-h-[44px] rounded px-3 text-sm font-semibold text-primary-700 focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-40 dark:text-primary-400">Save now</button>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <button onClick={() => setNewClientPageOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white text-sm font-semibold hover:bg-gray-50 disabled:opacity-60">
+              className="inline-flex !min-h-[44px] min-w-[44px] items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white text-sm font-semibold hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-60">
               <Building2 className="w-4 h-4" /> New client page
             </button>
             <button onClick={() => addSubPageUnder(pageId)} disabled={addingUnder === pageId}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white text-sm font-semibold hover:bg-gray-50 disabled:opacity-60">
+              className="inline-flex !min-h-[44px] min-w-[44px] items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white text-sm font-semibold hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-60">
               {addingUnder === pageId ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Sub-page
             </button>
           </div>
         </div>
 
-        {saveState.status === 'error' && <div role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400"><p>Changes could not be saved. Your draft is still here. Retry saving.</p>{queue.errorMessage && <p className="mt-2">{queue.errorMessage}</p>}<button type="button" className="mt-2 min-h-[44px] min-w-[44px] rounded px-3 font-semibold text-primary-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400" onClick={saveNow}>Retry save</button></div>}
-        {recovered && <p role="status" className="mb-4 text-sm text-amber-700 dark:text-amber-300">Recovered unsaved changes in this tab. Review your draft, then choose Save now.</p>}
-        {recoveryWarning && <p role="alert" className="mb-4 text-sm text-amber-700 dark:text-amber-300">Browser recovery storage is unavailable. Keep this tab open until saving succeeds.</p>}
+        <PageSaveStatus state={saveState} recovered={recovered} recoveryWarning={recoveryWarning}
+          errorMessage={queue.errorMessage} onSave={saveNow} />
         <PageHeader page={displayPage} onUpdate={changeHeader} />
 
         <div className="workspace-project-content min-w-0">

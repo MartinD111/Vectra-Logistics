@@ -18,7 +18,7 @@ function setup(pageId: string) {
   hooks.useState = (initial: unknown) => { const owner = slots, slot = cursor++; if (!(slot in owner)) owner[slot] = typeof initial === 'function' ? (initial as () => unknown)() : initial; return [owner[slot], (next: any) => { owner[slot] = typeof next === 'function' ? next(owner[slot]) : next; }]; };
   hooks.useRef = (initial: unknown) => { const slot = cursor++; if (!(slot in slots)) slots[slot] = { current: initial }; return slots[slot]; };
   hooks.useEffect = (effect: () => (() => void) | void, deps?: unknown[]) => { const slot = cursor++, old = effects[slot]; if (!old || !deps || deps.some((v, i) => v !== old.deps?.[i])) { old?.cleanup?.(); effects[slot] = { deps, cleanup: effect() || undefined }; } };
-  const Canvas = () => null, Header = () => null;
+  const Canvas = () => null, Header = () => null, Status = () => null;
   let page = { id: pageId, project_id: 'project', title: 'Saved title', config: emptyPageConfig(), header_settings: {} };
   const qc = { getQueryData: () => page };
   let failing = false;
@@ -44,6 +44,7 @@ function setup(pageId: string) {
     if (name === '@/lib/projectPage/draftRecovery') return require('./draftRecovery');
     if (name === '@/components/projectPage/LivePageCanvas') return { __esModule: true, default: Canvas };
     if (name === '@/components/projectPage/PageHeader') return { PageHeader: Header };
+    if (name === '@/components/projectPage/PageSaveStatus') return { PageSaveStatus: Status };
     if (name.startsWith('@/components/')) return { __esModule: true, default: () => null, PageTree: () => null, NewClientPageModal: () => null };
     return savedLoad(name, parent, main);
   };
@@ -53,7 +54,7 @@ function setup(pageId: string) {
   const render = () => { cursor = 0; return nodes(child.type(child.props)); };
   const cleanup = () => effects.forEach(effect => effect?.cleanup?.());
   const flush = async () => { await new Promise(resolve => setImmediate(resolve)); };
-  return { render, Canvas, Header, writes, flush, failing(value: boolean) { failing = value; }, mismatch() { page = { ...page, project_id: 'other-project' }; },
+  return { render, Canvas, Header, Status, writes, flush, failing(value: boolean) { failing = value; }, mismatch() { page = { ...page, project_id: 'other-project' }; },
     recovery: new PageDraftRecovery<{ config?: PageConfig; title?: string }>(pageRecoveryKey('test-user:tenant', 'project', pageId), () => storage),
     async remount() { cleanup(); await flush(); slots = []; effects = []; child = route(); render(); await flush(); },
     restore() { cleanup(); loader._load = savedLoad; Object.assign(hooks, savedHooks); Object.defineProperty(globalThis, 'window', { configurable: true, value: oldWindow }); Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: oldStorage }); },
@@ -67,21 +68,69 @@ test('actual page session restores failed-save content and merges recovered head
     const config: PageConfig = { version: 1, blocks: [{ id: 'accepted', kind: 'heading', span: 'full', text: 'Accepted AI and manual edit', level: 2 }] };
     s.failing(true);
     s.render().find(n => n.type === s.Canvas)!.props.onChange(config);
-    s.render().find(n => n.props.children === 'Save now')!.props.onClick(); await s.flush();
+    s.render().find(n => n.type === s.Status)!.props.onSave(); await s.flush();
     assert.deepEqual(s.recovery.read()?.patch.config, config);
     await s.remount();
     assert.deepEqual(s.render().find(n => n.type === s.Canvas)!.props.config, config);
     assert.equal(s.render().find(n => n.type === s.Canvas)!.props.aiContext.initiallyOpen, true);
-    assert.ok(s.render().some(n => String(n.props.children).startsWith('Recovered unsaved')));
+    assert.equal(s.render().find(n => n.type === s.Status)!.props.recovered, true);
     s.failing(false);
     s.render().find(n => n.type === s.Header)!.props.onUpdate({ title: 'Recovered then renamed' });
-    s.render().find(n => n.props.children === 'Save now')!.props.onClick(); await s.flush();
+    s.render().find(n => n.type === s.Status)!.props.onSave(); await s.flush();
     assert.deepEqual(s.writes.at(-1).config, config);
     assert.equal(s.writes.at(-1).title, 'Recovered then renamed');
     assert.equal(s.recovery.read(), null);
     await s.remount();
     assert.deepEqual(s.render().find(n => n.type === s.Canvas)!.props.config, config);
     assert.equal(s.render().find(n => n.type === s.Header)!.props.page.title, 'Recovered then renamed');
+  } finally { s.restore(); }
+});
+
+test('recovered draft waits for review and repeated save gestures submit one snapshot', async () => {
+  const s = setup('route-explicit-recovery');
+  try {
+    s.recovery.write({ title: 'Review before saving', config: emptyPageConfig() });
+    s.render(); await s.flush();
+    const status = s.render().find(n => n.type === s.Status)!;
+    assert.equal(status.props.recovered, true);
+    assert.equal(s.writes.length, 0);
+    status.props.onSave(); status.props.onSave();
+    await s.flush();
+    assert.equal(s.writes.length, 1);
+    assert.equal(s.writes[0].title, 'Review before saving');
+    assert.equal(s.recovery.read(), null);
+  } finally { s.restore(); }
+});
+
+test('page save shortcut consumes Ctrl/Meta+S, ignores composition and preserves retry content', async () => {
+  const s = setup('route-keyboard-save');
+  try {
+    s.render(); await s.flush();
+    s.failing(true);
+    const config: PageConfig = { version: 1, blocks: [{ id: 'key', kind: 'quote', span: 'full', text: 'Keyboard draft' }] };
+    s.render().find(n => n.type === s.Canvas)!.props.onChange(config);
+    let prevented = 0;
+    const event = { key: 's', ctrlKey: true, metaKey: false, altKey: false, nativeEvent: { isComposing: false }, preventDefault() { prevented++; }, stopPropagation() {} };
+    const shortcut = () => s.render().find(n => n.props.onKeyDown)!.props.onKeyDown;
+    shortcut()({ ...event, nativeEvent: { isComposing: true } });
+    assert.equal(prevented, 0); assert.equal(s.writes.length, 0);
+    shortcut()(event); await s.flush();
+    assert.equal(prevented, 1);
+    assert.equal(s.render().find(n => n.type === s.Status)!.props.state.status, 'error');
+    assert.deepEqual(s.recovery.read()?.patch.config, config);
+    s.failing(false);
+    shortcut()({ ...event, ctrlKey: false, metaKey: true }); await s.flush();
+    assert.equal(prevented, 2);
+    assert.deepEqual(s.writes.at(-1).config, config);
+    assert.equal(s.recovery.read(), null);
+    let refocused = 0;
+    shortcut()({ ...event, target: { matches: () => true, isConnected: true,
+      blur() { s.render().find(n => n.type === s.Header)!.props.onUpdate({ title: 'Still-focused title' }); },
+      focus() { refocused++; },
+    } });
+    await s.flush();
+    assert.equal(s.writes.at(-1).title, 'Still-focused title');
+    assert.equal(refocused, 1);
   } finally { s.restore(); }
 });
 
