@@ -28,6 +28,8 @@ export interface AiCompleteRequest {
   system?: string;
   json?: boolean;
   maxTokens?: number;
+  /** Optional generation constraint for the local JSON transport only. */
+  localJsonSchema?: Record<string, unknown>;
 }
 
 export interface AiCompletion {
@@ -51,7 +53,7 @@ export const aiApi = {
   getConfig:  ()                       => apiFetch<AiConfigPublic>(`${BASE}/config`),
   saveConfig: (dto: SaveAiConfigDto)   => apiFetch<AiConfigPublic>(`${BASE}/config`, 'POST', dto),
   /** Cloud completion proxied through the backend (key stays server-side). */
-  complete:   (req: AiCompleteRequest, options: { signal?: AbortSignal } = {}) =>
+  complete:   ({ localJsonSchema: _local, ...req }: AiCompleteRequest, options: { signal?: AbortSignal } = {}) =>
     apiFetch<AiCompletion>(`${BASE}/complete`, 'POST', req, options),
   /** Chat auto-translate; demo-marked fallback when no cloud provider is set. */
   translate:  (text: string, targetLang: string) =>
@@ -72,6 +74,10 @@ export async function completeLocal(
   options: { signal?: AbortSignal } = {},
 ): Promise<AiCompletion> {
   const base = endpoint.replace(/\/+$/, '');
+  const qwenJson = req.json && /^qwen3(?::|$)/i.test(model);
+  const format = qwenJson && req.localJsonSchema
+    ? { type: 'json_schema', json_schema: { name: 'patch', strict: true, schema: req.localJsonSchema } }
+    : { type: 'json_object' };
   const messages: { role: string; content: string }[] = [];
   if (req.system) messages.push({ role: 'system', content: req.system });
   messages.push({ role: 'user', content: req.prompt });
@@ -84,7 +90,9 @@ export async function completeLocal(
       model,
       messages,
       stream: false,
-      ...(req.json ? { response_format: { type: 'json_object' } } : {}),
+      // Ollama Qwen3 can exhaust the page editor's 60s budget before emitting any JSON.
+      ...(qwenJson ? { reasoning_effort: 'none', temperature: 0 } : {}),
+      ...(req.json ? { response_format: format } : {}),
       ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
     }),
   });

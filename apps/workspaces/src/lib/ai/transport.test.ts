@@ -30,6 +30,16 @@ test('API client preserves abort signals and sends expired sessions to the share
       assert.equal(JSON.stringify(call.body).includes('signal'), false);
     });
     assert.deepEqual(JSON.parse(calls[0].body as string), req);
+    assert.equal(JSON.parse(calls[1].body as string).reasoning_effort, undefined);
+    await completeLocal('http://127.0.0.1:11434', 'qwen3:4b', req);
+    assert.equal(JSON.parse(calls[2].body as string).reasoning_effort, 'none');
+    await completeLocal('http://127.0.0.1:11434', 'qwen3:4b', { prompt: 'Free text' });
+    assert.equal(JSON.parse(calls[3].body as string).reasoning_effort, undefined);
+    const schema = { type: 'object', required: ['operations'] };
+    await completeLocal('http://127.0.0.1:11434', 'qwen3:4b', { ...req, localJsonSchema: schema });
+    assert.deepEqual(JSON.parse(calls[4].body as string).response_format.json_schema.schema, schema);
+    await aiApi.complete({ ...req, localJsonSchema: schema });
+    assert.deepEqual(JSON.parse(calls[5].body as string), req);
 
     let response: (res: Response) => void = () => {};
     globalThis.fetch = () => new Promise<Response>(resolve => { response = resolve; });
