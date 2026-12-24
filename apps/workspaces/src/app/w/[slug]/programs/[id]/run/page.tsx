@@ -5,7 +5,8 @@
 
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { Loader2, Pencil } from 'lucide-react';
+import { ArrowLeft, Loader2, Pencil } from 'lucide-react';
+import { buildWsHref } from '@/lib/shell/wsPath';
 import { useProgram } from '@/lib/hooks/useProjects';
 import { isMiniProgramConfig, type MiniProgramConfig } from '@/lib/miniProgram/blocks';
 import MiniProgramPlayer from '@/components/miniProgram/MiniProgramPlayer';
@@ -13,7 +14,7 @@ import MiniProgramPlayer from '@/components/miniProgram/MiniProgramPlayer';
 export default function RunProgramPage() {
   const params = useParams<{ id: string; slug: string }>();
   const id = params?.id as string;
-  const editHref = `/w/${params?.slug}/programs/${id}`;
+  const editHref = buildWsHref(params.slug, `/programs/${encodeURIComponent(id)}`);
   const { data: program, isLoading } = useProgram(id);
 
   if (isLoading) {
@@ -30,8 +31,16 @@ export default function RunProgramPage() {
   const config = program.config as unknown as MiniProgramConfig;
   return (
     <div className="min-h-screen bg-gray-50/50 dark:bg-dark-bg">
-      <div className="max-w-4xl mx-auto px-4 pt-4 flex justify-end">
-        <Link href={editHref} className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+      <div className="max-w-4xl mx-auto px-4 pt-4 flex flex-wrap items-center justify-end gap-3">
+        {program.project_id && (
+          <Link href={buildWsHref(params.slug, `/projects/${program.project_id}`)}
+            className="mr-auto inline-flex items-center min-h-11 gap-1.5 text-sm text-vx-ink-2 hover:underline">
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Project
+          </Link>
+        )}
+        <Link href={buildWsHref(params.slug, '/automations')}
+          className="inline-flex min-h-11 items-center text-sm text-vx-accent hover:underline">Automations</Link>
+        <Link href={editHref} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-vx-ink-2 hover:underline">
           <Pencil className="w-3.5 h-3.5" /> Edit
         </Link>
       </div>

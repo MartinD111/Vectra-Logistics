@@ -8,6 +8,8 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { buildWsHref } from '@/lib/shell/wsPath';
 import DOMPurify from 'dompurify';
 import {
   BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -52,6 +54,7 @@ function MentionHoverCard({ name, email, x, y }: { name: string; email: string; 
  * shows a hover card, @date is inert (per locked decision D-10).
  */
 function useMentionInteractions(projectId?: string) {
+  const { slug } = useParams<{ slug: string }>();
   const { data: members } = useTeam();
   const [hoverCard, setHoverCard] = useState<{ name: string; email: string; x: number; y: number } | null>(null);
 
@@ -61,7 +64,8 @@ function useMentionInteractions(projectId?: string) {
     const type = target.getAttribute('data-mention-type');
     const id = target.getAttribute('data-mention-id');
     if (type === 'page' && id && projectId) {
-      window.open(crossAppUrl('workspaces', `/projects/${projectId}/pages/${id}`), '_blank');
+      const path = buildWsHref(slug, `/projects/${projectId}/pages/${encodeURIComponent(id)}`);
+      window.open(crossAppUrl('workspaces', path), '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -137,6 +141,7 @@ export function DividerView() {
 
 /** Embeds a runnable mini program (config version 2) directly on the page. */
 export function MiniProgramEmbedView({ block }: { block: MiniProgramBlock }) {
+  const { slug } = useParams<{ slug: string }>();
   const { data: program, isLoading } = useProgram(block.programId ?? '');
   if (!block.programId) {
     return (
@@ -160,18 +165,19 @@ export function MiniProgramEmbedView({ block }: { block: MiniProgramBlock }) {
       </div>
     );
   }
+  const editHref = buildWsHref(slug, `/programs/${program.id}`);
   return (
     <div className="saas-card !p-4">
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
           <Play className="w-4 h-4 text-gray-400" /> {program.name}
         </h3>
-        <Link href={`/programs/${program.id}/run`}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:underline">
-          Open <ExternalLink className="w-3 h-3" />
+        <Link href={`${editHref}/run`}
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary-600 hover:underline">
+          Open full player <ExternalLink className="w-3 h-3" aria-hidden="true" />
         </Link>
       </div>
-      <MiniProgramPlayer config={program.config} compact editHref={`/programs/${program.id}`} />
+      <MiniProgramPlayer programId={program.id} config={program.config} compact editHref={editHref} />
     </div>
   );
 }
@@ -341,6 +347,7 @@ export function ActivityTimelineView({ block, projectId }: { block: ActivityTime
 }
 
 export function ProgramLinkView({ block, projectId }: { block: ProgramLinkBlock; projectId: string }) {
+  const { slug } = useParams<{ slug: string }>();
   const { data: programs } = usePrograms(projectId);
   const linked = block.programId ? (programs ?? []).filter((p) => p.id === block.programId) : (programs ?? []);
   return (
@@ -350,7 +357,7 @@ export function ProgramLinkView({ block, projectId }: { block: ProgramLinkBlock;
       ) : (
         <div className="space-y-2">
           {linked.slice(0, block.programId ? 1 : 5).map((p) => (
-            <Link key={p.id} href={`/programs/${p.id}`}
+            <Link key={p.id} href={buildWsHref(slug, `/programs/${p.id}`)}
               className="flex items-center gap-2 text-sm hover:text-primary-600 transition-colors">
               <FileCode2 className="w-4 h-4 text-gray-400 flex-shrink-0" />
               <span className="truncate text-gray-800 dark:text-gray-200">{p.name}</span>

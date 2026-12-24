@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { buildWsHref } from '@/lib/shell/wsPath';
 import { FolderKanban, Plus, Loader2, ArrowRight, Layers, FolderPlus } from 'lucide-react';
 import { useProjects, useCreateProject, useUpdateProject } from '@/lib/hooks/useProjects';
 import { useFolderTree } from '@/lib/hooks/useFolders';
@@ -37,6 +39,7 @@ function ProjectFolderMenu({ projectId, currentFolderId, folders }: { projectId:
 }
 
 export default function ProjectsPage() {
+  const { slug } = useParams<{ slug: string }>();
   const { data: projects, isLoading } = useProjects();
   const { data: folderTree } = useFolderTree();
   const create = useCreateProject();
@@ -160,7 +163,7 @@ export default function ProjectsPage() {
               })
               .map((p) => (
               <div key={p.id} className="group saas-card hover:-translate-y-0.5 hover:shadow-xl transition-all flex flex-col gap-3">
-                <Link href={`/projects/${p.id}`}>
+                <Link href={buildWsHref(slug, `/projects/${p.id}`)}>
                   <div className="flex items-center gap-2.5 mb-2">
                     <span className="h-3 w-3 rounded-full" style={{ backgroundColor: p.color ?? '#94a3b8' }} />
                     <h2 className="font-bold text-gray-900 dark:text-white truncate">{p.name}</h2>

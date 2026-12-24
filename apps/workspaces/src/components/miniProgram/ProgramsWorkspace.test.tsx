@@ -14,6 +14,7 @@ function elements(tree: unknown): Element[] {
 }
 
 function setup(options: {
+  projectId?: string;
   programs?: Record<string, unknown>[];
   isLoading?: boolean;
   isError?: boolean;
@@ -35,7 +36,14 @@ function setup(options: {
     if (!(index in slots)) slots[index] = { current: initial };
     return slots[index];
   };
-  hooks.useEffect = () => { cursor++; };
+  const cleanups: (() => void)[] = [];
+  hooks.useEffect = (effect: () => void | (() => void)) => {
+    const index = cursor++;
+    if (index in slots) return;
+    slots[index] = true;
+    const cleanup = effect();
+    if (cleanup) cleanups.push(cleanup);
+  };
   hooks.useMemo = (factory: () => unknown) => { cursor++; return factory(); };
 
   const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown };
@@ -80,8 +88,18 @@ function setup(options: {
   const browser = { sessionStorage: options.sessionStorage ?? new MapStorage(), location: { search: '' } };
   (globalThis as unknown as { window: unknown }).window = browser;
   delete require.cache[require.resolve('./ProgramsWorkspace')];
+  delete require.cache[require.resolve('./ProgramLauncher')];
   const Workspace = require('./ProgramsWorkspace').default as () => unknown;
-  const render = () => { cursor = 0; return elements(Workspace()); };
+  const { ProgramLauncher } = require('./ProgramLauncher');
+  const render = () => {
+    cursor = 0;
+    const tree = options.projectId ? [] : elements(Workspace());
+    const launcher = tree.find(node => node.type === ProgramLauncher);
+    if (!options.projectId && !launcher) return tree;
+    const form = ProgramLauncher(options.projectId ? { projectId: options.projectId } : launcher!.props);
+    return [...tree, ...elements(form.type(form.props))];
+  };
+  const unmount = () => cleanups.splice(0).forEach(dispose => dispose());
   const click = (label: string) => {
     const node = render().find((element) => (element.type === 'button' || typeof element.type === 'function') && element.props.children === label);
     assert.ok(node, `Missing button: ${label}`);
@@ -90,13 +108,16 @@ function setup(options: {
   return {
     render,
     click,
+    unmount,
     get pushed() { return pushed; },
     get createCalls() { return createCalls; },
     get lastCreate() { return lastCreate; },
     get refetchCalls() { return refetchCalls; },
     cleanup() {
+      unmount();
       loader._load = originalLoad;
       delete require.cache[require.resolve('./ProgramsWorkspace')];
+      delete require.cache[require.resolve('./ProgramLauncher')];
       Object.assign(hooks, originalHooks);
       delete (globalThis as unknown as { window?: unknown }).window;
     },
@@ -139,12 +160,43 @@ test('request creates a neutral persisted config, writes handoff after success, 
     await tree.find((node) => node.type === 'form')!.props.onSubmit({ preventDefault() {} });
 
     assert.equal(s.createCalls, 1);
+    assert.equal('project_id' in s.lastCreate!, false);
     const config = s.lastCreate?.config as { version: number; meta: { title: string }; blocks: unknown[] };
     assert.equal(config.version, 2);
     assert.deepEqual(config.blocks, []);
     assert.equal(config.meta.title, 'Untitled program');
     assert.equal(s.pushed[0], '/w/dispatch/programs/program-9');
     assert.equal(readProgramIntentHandoff(scope, storage)?.prompt, 'Build a shipment CSV checker');
+  } finally { s.cleanup(); }
+});
+
+test('project launch persists project membership and puts only the brief in the scoped editor handoff', async () => {
+  const storage = new MapStorage();
+  const s = setup({ projectId: 'project-7', sessionStorage: storage });
+  try {
+    const tree = openCreateForm(s);
+    tree.find(node => node.type === 'textarea')!.props.onChange({ target: { value: '  Match two workbooks by VIN  ' } });
+    const submit = s.render().find(node => node.type === 'form')!.props.onSubmit;
+    await Promise.all([submit({ preventDefault() {} }), submit({ preventDefault() {} })]);
+    assert.equal(s.createCalls, 1);
+    assert.equal(s.lastCreate?.project_id, 'project-7');
+    assert.doesNotMatch(JSON.stringify(s.lastCreate), /VIN/);
+    assert.deepEqual(s.pushed, ['/w/dispatch/programs/program-9']);
+    assert.equal(readProgramIntentHandoff(scope, storage)?.prompt, 'Match two workbooks by VIN');
+  } finally { s.cleanup(); }
+});
+
+test('a late response after leaving a project never redirects or stores its brief', async () => {
+  const storage = new MapStorage();
+  const s = setup({ projectId: 'project-7', sessionStorage: storage });
+  try {
+    openCreateForm(s).find(node => node.type === 'textarea')!.props.onChange({ target: { value: 'Review manifests' } });
+    const pending = s.render().find(node => node.type === 'form')!.props.onSubmit({ preventDefault() {} });
+    s.unmount();
+    await pending;
+    assert.equal(s.createCalls, 1);
+    assert.deepEqual(s.pushed, []);
+    assert.equal(storage.values.size, 0);
   } finally { s.cleanup(); }
 });
 

@@ -178,7 +178,7 @@ export default function ProgramBuilderPage() {
         <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
           <div>
             {program.project_id && (
-              <Link href={`/projects/${program.project_id}`} className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-1">
+              <Link href={`/w/${encodeURIComponent(slug)}/projects/${encodeURIComponent(program.project_id)}`} className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-1">
                 <ArrowLeft className="w-4 h-4" /> Project
               </Link>
             )}

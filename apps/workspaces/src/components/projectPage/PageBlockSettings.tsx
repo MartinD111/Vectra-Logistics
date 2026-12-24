@@ -9,6 +9,7 @@ import type {
   PageBlock, ChartSource, ChartType,
 } from '@/lib/projectPage/blocks';
 import { usePrograms } from '@/lib/hooks/useProjects';
+import { isMiniProgramConfig } from '../../lib/miniProgram/blocks';
 
 export function PageBlockSettings({
   block, projectId, clientId, onChange,
@@ -80,7 +81,7 @@ export function PageBlockSettings({
       return <ProgramPicker programId={block.programId ?? null} projectId={projectId ?? ''}
         onChange={(programId) => onChange({ ...block, programId })} />;
     case 'mini-program':
-      return <ProgramPicker programId={block.programId} projectId={projectId ?? ''} required
+      return <ProgramPicker programId={block.programId} projectId={projectId ?? ''} miniOnly
         onChange={(programId) => onChange({ ...block, programId })} />;
     case 'kanban':
       return (
@@ -165,14 +166,25 @@ export function PageBlockSettings({
   }
 }
 
-function ProgramPicker({ programId, projectId, required, onChange }: { programId: string | null; projectId: string; required?: boolean; onChange: (id: string | null) => void }) {
-  const { data: programs } = usePrograms(projectId);
+function ProgramPicker({ programId, projectId, miniOnly, onChange }: { programId: string | null; projectId: string; miniOnly?: boolean; onChange: (id: string | null) => void }) {
+  const { data: programs, isLoading, isError, refetch } = usePrograms(projectId);
+  const choices = (programs ?? []).filter(p => !miniOnly || isMiniProgramConfig(p.config));
+  if (isError) return (
+    <div role="alert" className="text-sm text-vx-danger">
+      Could not load programs. <button type="button" className="min-h-11 underline" onClick={() => void refetch()}>Retry</button>
+    </div>
+  );
   return (
     <label className="block text-sm font-semibold">Program
     <select aria-label="Program" className="saas-input mt-2 min-h-[44px] !py-2 text-sm" value={programId ?? ''}
+      disabled={isLoading}
       onChange={(e) => onChange(e.target.value || null)}>
-      <option value="">{required ? 'Pick a program…' : 'All programs in this project'}</option>
-      {(programs ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-    </select></label>
+      <option value="">{isLoading ? 'Loading…' : miniOnly ? 'Pick a program…' : 'All programs in this project'}</option>
+      {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+    {miniOnly && !isLoading && !choices.length && (
+      <span className="mt-2 block text-sm font-normal text-vx-ink-2">Create a mini program in the project overview first.</span>
+    )}
+    </label>
   );
 }

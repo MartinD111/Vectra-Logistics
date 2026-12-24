@@ -11,6 +11,41 @@ function elements(tree: unknown): Element[] {
   return [node, ...elements(node.props.children)];
 }
 
+test('mini program picker lists only runnable project programs and preserves the page block identity', () => {
+  const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown };
+  const original = loader._load;
+  const programs = [
+    { id: 'legacy', name: 'Pipeline', config: { version: 1 } },
+    { id: 'mini', name: 'VIN', config: { version: 2, blocks: [] } },
+  ];
+  loader._load = (name, parent, main) => name === '@/lib/hooks/useProjects'
+    ? { usePrograms: (projectId: string) => {
+      assert.equal(projectId, 'project-7');
+      return { data: programs };
+    } } : original(name, parent, main);
+  delete require.cache[require.resolve('./PageBlockSettings')];
+  try {
+    const { PageBlockSettings } = require('./PageBlockSettings');
+    let updated: PageBlock | undefined;
+    function render(kind: 'mini-program' | 'program-link') {
+      const picker = PageBlockSettings({
+        block: { id: 'widget', kind, span: 'full', programId: null },
+        projectId: 'project-7', onChange: (block: PageBlock) => { updated = block; },
+      });
+      return elements(picker.type(picker.props));
+    }
+    const tree = render('mini-program');
+    assert.deepEqual(tree.filter(node => node.type === 'option').map(node => node.props.value), ['', 'mini']);
+    tree.find(node => node.type === 'select')!.props.onChange({ target: { value: 'mini' } });
+    assert.deepEqual(updated, { id: 'widget', kind: 'mini-program', span: 'full', programId: 'mini' });
+    assert.deepEqual(render('program-link').filter(node => node.type === 'option').map(node => node.props.value),
+      ['', 'legacy', 'mini']);
+  } finally {
+    delete require.cache[require.resolve('./PageBlockSettings')];
+    loader._load = original;
+  }
+});
+
 test('inline settings expose named 44px inputs and preserve block identity on edits', () => {
   const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown };
   const original = loader._load;
