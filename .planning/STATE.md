@@ -104,10 +104,17 @@ Plan: 01/02 SPOT plans complete; operator acceptance and wider integration goal 
 - 101 focused/shared tests, 10 Chromium layouts across five widths and both themes, frontend types, Workspaces build and scoped lint pass. Synthetic provider/history host only; authenticated provider/save/recovery and operator acceptance remain open. See [verification](./quick/261223-jo4-improve-project-page-vectra-ai-proposal-/261223-jo4-VERIFICATION.md).
 - Next independent candidate: page save/recovery keyboard/mobile review. No closure of global 107, held 97.11-09, 98 decisions or broader 104/operator gates.
 
+## Global 107 page save/recovery evidence — 2026-12-24
+
+- Quick 261224-nn1, source `430bd13`: stable retry/save feedback and focus, 44px controls and current-editor Ctrl/Meta+S. Actual same-tab browser reload restores the draft without auto-saving it on opening. Existing queue/storage and identity/page ownership remain authoritative.
+- 37 page/session/history tests, 10 Chromium layouts, frontend types, Workspaces build and scoped lint pass. API/cache/identity/canvas host are synthetic; authenticated persistence/operator acceptance remains open. See [verification](./quick/261224-nn1-improve-page-save-failure-and-draft-reco/261224-nn1-VERIFICATION.md).
+- Next bounded candidate: project-page navigation and loading/not-found/request-failure feedback. Global 107, WS/97.10, held 97.11-09, broader 104/operator and 98 decision gates remain open.
+
 ### Quick Tasks Completed
 
 | # | Description | Date | Directory |
 |---|---|---|---|
+| 261224-nn1 | Page save/retry focus, mobile controls, focused-editor shortcut and explicit recovery; 37 tests, 10 browser layouts; source 430bd13 | 2026-12-24 | [261224-nn1](./quick/261224-nn1-improve-page-save-failure-and-draft-reco/261224-nn1-SUMMARY.md) |
 | 261223-jo4 | Page AI readable review, keyboard/mobile and scope validation; 101 tests, 10 browser layouts; source 15a6425 | 2026-12-24 | [261223-jo4](./quick/261223-jo4-improve-project-page-vectra-ai-proposal-/261223-jo4-SUMMARY.md) |
 | 261105-qo1 | Phase 108 compatible dependency fixes and reachability triage; audit 25→7, 902 API + 768 frontend + 3 runner checks pass; code afbbc9e | 2026-11-05 | [261105-qo1-triage-dependency-reachability-and-repai](./quick/261105-qo1-triage-dependency-reachability-and-repai/) |
 | 261024-lmm | Live browser acceptance: Vectra AI created, saved and ran the two-input Mini Program from a prompt | 2026-10-24 | [261024-lmm-verify-vectra-ai-prompt-created-mini-pro](./quick/261024-lmm-verify-vectra-ai-prompt-created-mini-pro/) |
