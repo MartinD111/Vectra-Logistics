@@ -58,6 +58,13 @@ function block(value: unknown): asserts value is Obj & { id: string; kind: strin
   keys(value, ['id', 'kind', 'span', ...(contentFields[value.kind] ?? [])]);
   const { id, kind, ...rest } = value; fields(kind, rest, true);
 }
+export function isEditablePageBlock(item: PageBlock): boolean {
+  if (!isAiPageKind(item.kind) || (item.kind === 'mini-program' && item.programId !== null)) return false;
+  try {
+    fields(item.kind, Object.fromEntries(['span', ...contentFields[item.kind]].map(key => [key, (item as unknown as Obj)[key]])), true);
+    return true;
+  } catch { return false; }
+}
 export function validatePageOperation(value: unknown): asserts value is PagePatchOperation {
   safePatchValue(value);
   if (!object(value)) fail('Invalid operation.');
@@ -72,7 +79,7 @@ export function validatePageOperation(value: unknown): asserts value is PagePatc
     default: fail('Unsupported page operation. Only insert, update, move and remove are available.');
   }
   if (value.op !== 'insert' && !identifier(value.targetId)) fail('Invalid target ID.');
-  if ('index' in value && (!Number.isInteger(value.index) || (value.index as number) < 0)) fail('Destination must be a zero-based integer.');
+  if ((value.op === 'insert' || value.op === 'move') && (!Number.isInteger(value.index) || (value.index as number) < 0)) fail('Destination must be a zero-based integer.');
 }
 export function parsePageProposal(raw: string) {
   return parsePatchEnvelope<PagePatchOperation>(raw, validatePageOperation);
@@ -105,6 +112,7 @@ export function applyPagePatch(config: PageConfig, operations: PagePatchOperatio
     const current = blocks[index];
     if (!isAiPageKind(current.kind)) fail('This existing block is outside the supported AI content types.');
     if (current.kind === 'mini-program' && current.programId !== null) fail('Linked mini programs are outside this page AI scope.');
+    if (!isEditablePageBlock(current)) fail('This existing block contains content outside this page AI scope. Edit it manually.');
     if (op.op === 'remove') blocks.splice(index, 1);
     else if (op.op === 'move') {
       if (op.index >= blocks.length) fail('Move is outside this page.');
@@ -123,16 +131,15 @@ export function applyPagePatch(config: PageConfig, operations: PagePatchOperatio
 export interface PageAiDocument { config: PageConfig; projectId: string; pageId: string; title: string; insertionIndex?: number }
 function projectedContent(item: PageBlock): Obj {
   const marker = { id: item.id, kind: item.kind, editable: false };
-  if (!isAiPageKind(item.kind)) return marker;
+  if (!isEditablePageBlock(item)) return marker;
   const values = Object.fromEntries(['span', ...contentFields[item.kind]].map(key => [key, (item as unknown as Obj)[key]]));
-  try { fields(item.kind, values, true); } catch { return marker; }
   return { id: item.id, kind: item.kind, ...values };
 }
 export function buildPagePatchRequest(doc: PageAiDocument, task: AiTask, prompt: string, selectedId: string | null) {
   if (!doc.projectId || !doc.pageId) fail('Open a page in the selected project first.');
   if (!prompt.trim() || prompt.length > 4000) fail('Use a prompt of 1–4,000 characters.');
   const selected = doc.config.blocks.find(item => item.id === selectedId);
-  if (task === 'selected' && (!selected || !isAiPageKind(selected.kind) || (selected.kind === 'mini-program' && selected.programId !== null))) fail('Select a supported content block first. Linked mini programs are excluded.');
+  if (task === 'selected' && (!selected || !isEditablePageBlock(selected))) fail('Select a supported content block first. Linked mini programs are excluded.');
   if (doc.insertionIndex !== undefined && (task !== 'create' || !Number.isInteger(doc.insertionIndex) || doc.insertionIndex < 0 || doc.insertionIndex > doc.config.blocks.length)) fail('Use the captured slash insertion scope.');
   // Explicit projection: never serialize widgets, sibling pages, records, runtime
   // results or arbitrary saved extension fields, including on supported blocks.
@@ -154,8 +161,10 @@ function describeValue(value: unknown): string {
 }
 export function describePageOperation(doc: PageAiDocument, op: PagePatchOperation) {
   const target = op.op === 'insert' ? op.block : doc.config.blocks.find(item => item.id === op.targetId) as unknown as Obj;
-  const name = target ? `${pageBlockDef(target.kind as PageBlock['kind'])?.title ?? target.kind} (${target.id})` : 'block';
-  const values = op.op === 'insert' ? op.block : op.op === 'update' ? op.changes : op.op === 'remove' ? target ?? {} : {};
+  const position = target ? doc.config.blocks.findIndex(item => item.id === target.id) : -1;
+  const name = target ? `${pageBlockDef(target.kind as PageBlock['kind'])?.title ?? target.kind}${position >= 0 ? ` at position ${position + 1}` : ''}` : 'content block';
+  const removedValues = target ? Object.fromEntries(['span', ...(contentFields[String(target.kind)] ?? [])].map(key => [key, target[key]])) : {};
+  const values = op.op === 'insert' ? op.block : op.op === 'update' ? op.changes : op.op === 'remove' ? removedValues : {};
   return {
     label: `${op.op[0].toUpperCase()}${op.op.slice(1)} ${name}${'index' in op ? ` to position ${op.index + 1}` : ''}`,
     changes: Object.entries(values).filter(([key]) => !['id', 'kind'].includes(key)).map(([key, value]) => ({

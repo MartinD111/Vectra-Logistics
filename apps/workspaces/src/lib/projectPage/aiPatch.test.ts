@@ -11,6 +11,41 @@ const page = (): PageConfig => ({ version: 1, blocks: [
 const doc = (): PageAiDocument => ({ config: page(), projectId: 'project-a', pageId: 'page-a', title: 'Handover page' });
 const parse = (operations: unknown[]) => parsePageProposal(JSON.stringify({ version: 1, operations })).operations;
 
+test('insert and move must explicitly name a destination; malformed batches leave the draft intact', () => {
+  const config = page(), original = JSON.stringify(config);
+  for (const operation of [
+    { op: 'insert', block: { id: 'new-heading', kind: 'heading', span: 'full', level: 2, text: 'New' } },
+    { op: 'move', targetId: 'heading' },
+  ]) {
+    assert.throws(() => parse([operation]), /Destination/);
+    assert.throws(() => applyPagePatch(config, [operation] as PagePatchOperation[]), /Destination/);
+    assert.equal(JSON.stringify(config), original);
+  }
+});
+
+test('removal review describes supported content without exposing opaque stored extension fields', () => {
+  const document = doc();
+  Object.assign(document.config.blocks[0], { privateExtension: 'DO_NOT_SHOW_STORED_EXTENSION' });
+  const description = describePageOperation(document, { op: 'remove', targetId: 'heading' });
+  assert.ok(!JSON.stringify(description).includes('DO_NOT_SHOW_STORED_EXTENSION'));
+  assert.match(JSON.stringify(description), /Handover/);
+});
+
+test('existing content projected as opaque cannot be selected, replaced, removed or moved by page AI', () => {
+  const document = doc();
+  document.config.blocks.push({ id: 'legacy', kind: 'rich-text', span: 'full', html: '<p><a href="https://example.invalid">Existing link</a></p>' });
+  const context = JSON.parse(buildPagePatchRequest(document, 'change', 'Refine content', null).prompt).context;
+  assert.deepEqual(context.blocks[2], { id: 'legacy', kind: 'rich-text', editable: false });
+  assert.throws(() => buildPagePatchRequest(document, 'selected', 'Rewrite', 'legacy'), /supported content block/);
+  for (const operation of [
+    { op: 'remove', targetId: 'legacy' }, { op: 'move', targetId: 'legacy', index: 0 },
+    { op: 'update', targetId: 'legacy', changes: { html: '<p>Replacement</p>' } },
+  ]) {
+    assert.throws(() => applyPagePatch(document.config, [operation] as PagePatchOperation[]), /outside.*scope/);
+    assert.match(JSON.stringify(document.config.blocks[2]), /Existing link/);
+  }
+});
+
 test('page AI acceptance is one undoable transaction; preserves opaque configuration and manual editing', () => {
   const base = page(), history = new PageConfigHistory(base);
   const ops = parse([

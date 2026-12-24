@@ -3,11 +3,11 @@
 import { useState } from 'react';
 import { InlinePatchCopilot, type PatchReviewAdapter } from '@/components/miniProgram/AiGeneratePanel';
 import { useAiComplete } from '@/lib/hooks/useAi';
-import { applyPagePatch, buildPagePatchRequest, describePageOperation, isAiPageKind, parsePageProposal, type PageAiDocument, type PagePatchOperation } from '@/lib/projectPage/aiPatch';
+import { applyPagePatch, buildPagePatchRequest, describePageOperation, isEditablePageBlock, parsePageProposal, type PageAiDocument, type PagePatchOperation } from '@/lib/projectPage/aiPatch';
 import { pageBlockDef } from '@/lib/projectPage/blocks';
 
 export const pageReviewAdapter: PatchReviewAdapter<PageAiDocument, PagePatchOperation> = {
-  selected: (doc, id) => { const block = doc.config.blocks.find(item => item.id === id); return doc.insertionIndex === undefined && block && isAiPageKind(block.kind) && (block.kind !== 'mini-program' || block.programId === null) ? { name: pageBlockDef(block.kind)?.title ?? block.kind } : undefined; },
+  selected: (doc, id) => { const block = doc.config.blocks.find(item => item.id === id); return doc.insertionIndex === undefined && block && isEditablePageBlock(block) ? { name: pageBlockDef(block.kind)?.title ?? block.kind } : undefined; },
   buildRequest: buildPagePatchRequest,
   parse: parsePageProposal,
   apply: (doc, operations, selectedId) => ({ ...doc, config: applyPagePatch(doc.config, operations, selectedId, doc.insertionIndex) }),

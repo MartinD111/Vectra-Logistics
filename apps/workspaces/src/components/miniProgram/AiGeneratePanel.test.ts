@@ -118,6 +118,60 @@ test('page timeout/unsupported provider result retains prompt and draft, and ret
   } finally { s.restore(); }
 });
 
+test('page review is readable, has no operation JSON editor and revise keeps the request without applying', async () => {
+  const s = setup(true);
+  try {
+    s.prompt('Draft a project handover'); s.click('Generate proposal');
+    s.requests[0].resolve({ text: JSON.stringify({ version: 1, operations: [
+      { op: 'insert', index: 0, block: { id: 'new', kind: 'heading', span: 'full', level: 2, text: 'Handover' } },
+    ] }) }); await s.flush();
+    assert.ok(s.render().some(node => node.props.role === 'region' && node.props['aria-label'] === 'Review page changes'));
+    assert.equal(s.render().filter(node => node.type === 'textarea').length, 1);
+    assert.ok(!s.render().some(node => node.type === 'button' && textContent(node.props.children) === 'Edit proposal'));
+    assert.match(textContent(s.render()), /PAGE ASSISTANT/);
+    assert.doesNotMatch(textContent(s.render()), /PROGRAM ASSISTANT/);
+    s.click('Revise request');
+    assert.equal(s.render().find(node => node.type === 'textarea')!.props.value, 'Draft a project handover');
+    assert.equal(s.counts().applyCount, 0);
+    assert.ok(!s.render().some(node => node.props['aria-label'] === 'Review page changes'));
+  } finally { s.restore(); }
+});
+
+test('page keyboard generation prevents duplicate requests and edited pending text invalidates late results', async () => {
+  const s = setup(true);
+  try {
+    s.prompt('Draft handover');
+    const composer = s.render().find(node => node.type === 'textarea')!;
+    const event = { key: 'Enter', ctrlKey: true, nativeEvent: { isComposing: false }, preventDefault() {} };
+    composer.props.onKeyDown(event); composer.props.onKeyDown(event);
+    assert.equal(s.requests.length, 1);
+    s.prompt('A different request'); assert.equal(s.requests[0].signal.aborted, true);
+    s.requests[0].resolve({ text: JSON.stringify({ version: 1, operations: [{ op: 'insert', index: 0,
+      block: { id: 'old', kind: 'divider', span: 'full' } }] }) }); await s.flush();
+    assert.ok(!s.render().some(node => node.props['aria-label'] === 'Review page changes'));
+    assert.equal(s.render().find(node => node.type === 'textarea')!.props.value, 'A different request');
+  } finally { s.restore(); }
+});
+
+test('changing selected page block aborts the captured request while preserving unsent text', async () => {
+  const s = setup(true);
+  try {
+    s.props.config.config.blocks = [
+      { id: 'first', kind: 'heading', span: 'full', level: 1, text: 'First' },
+      { id: 'second', kind: 'quote', span: 'full', text: 'Second' },
+    ];
+    s.props.selectedId = 'first'; s.props.initialTask = 'selected'; s.render();
+    s.prompt('Refine this content'); s.click('Generate proposal');
+    s.props.selectedId = 'second'; s.render();
+    assert.equal(s.requests[0].signal.aborted, true);
+    assert.equal(s.render().find(node => node.type === 'textarea')!.props.value, 'Refine this content');
+    s.requests[0].resolve({ text: JSON.stringify({ version: 1, operations: [{ op: 'update', targetId: 'first', changes: { text: 'Late edit' } }] }) });
+    await s.flush(); assert.equal(s.counts().applyCount, 0);
+    s.click('Generate proposal');
+    assert.equal(JSON.parse((s.requests[1].req as { prompt: string }).prompt).context.selectedId, 'second');
+  } finally { s.restore(); }
+});
+
 test('cancel, supersede, close and unmount forward abort and ignore late success/error/finally', async () => {
   const s = setup();
   try {

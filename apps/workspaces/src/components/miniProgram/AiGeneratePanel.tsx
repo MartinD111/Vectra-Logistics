@@ -9,6 +9,7 @@ import { applyPatch, buildPatchRequest, describeOperation, parseProposal, type A
 import { attachmentContext, readAiAttachment, type AiAttachment } from '../../lib/miniProgram/aiAttachments';
 import { runProgramWorkflow, type ProgramActivity, type ProgramChatMessage, type ProgramPlan } from '../../lib/miniProgram/aiWorkflow';
 import type { AiCompleteRequest } from '@/lib/api/ai.api';
+import { renderPageProposalReview } from '../projectPage/pageProposalReview';
 
 interface Props {
   config: MiniProgramConfig;
@@ -60,6 +61,7 @@ export function InlineAiCopilot(props: Props & { capability: Capability }) {
 
 /** Shared review/lifecycle for typed document adapters; never renders proposed blocks. */
 export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initialTask = 'change', initialPrompt = '', promptMaxLength = 4_000, workflow = false, intentVersion = 0, onClose, onIntentResolved, onApply, capability, adapter, contextLabel, presentation = 'default' }: PatchReviewProps<C, O>) {
+  const pagePresentation = presentation === 'page';
   const translations = useT();
   const t: typeof translations.t = (key, ...args) => adapter.copy?.[key] ?? translations.t(key, ...args);
   const tn = translations.tn;
@@ -86,6 +88,7 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const lastWorkflowAction = useRef(false);
   const liveRevision = useRef(revision); liveRevision.current = revision;
   const selected = adapter.selected(config, selectedId);
@@ -94,21 +97,22 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
   useEffect(() => { const owner = request, transport = controller; promptRef.current?.focus(); return () => { owner.current++; transport.current?.abort(); }; }, []);
   useEffect(() => {
     const previous = opener.current;
-    const targetChanged = workflow && (task === 'selected' || initialTask === 'selected') && previous.target !== selectedId;
+    const targetChanged = (workflow || pagePresentation) && (task === 'selected' || initialTask === 'selected') && previous.target !== selectedId;
     if (previous.task === initialTask && previous.version === intentVersion && !targetChanged) {
       opener.current = { ...previous, target: selectedId };
       return;
     }
     opener.current = { task: initialTask, target: selectedId, version: intentVersion };
     request.current++; controller.current?.abort(); controller.current = null;
-    setBusy(false); setTask(initialTask); setReview(null); setContextName(null); setError(null); setErrorDetail(''); setStatus('');
+    setBusy(false); setTask(pagePresentation && targetChanged && selected ? 'selected' : initialTask); setReview(null); setContextName(null); setError(null); setErrorDetail(''); setStatus(pagePresentation && targetChanged ? 'Selection changed. Generate a new proposal for the selected block.' : '');
     setActivity('understand'); setPlan(null); setRefining(false);
-    if (!workflow) { setMessages([]); setAttachments([]); setFileError(''); setPrompt(initialPrompt); }
+    if (!workflow) { setMessages([]); setAttachments([]); setFileError(''); if (!pagePresentation || !targetChanged) setPrompt(initialPrompt); }
     // Selecting a runtime input must not steal focus from that input.
-    if (!workflow || previous.version !== intentVersion) promptRef.current?.focus();
+    if ((!workflow || previous.version !== intentVersion) && (!pagePresentation || !targetChanged
+      || (typeof document !== 'undefined' && panelRef.current?.contains(document.activeElement)))) promptRef.current?.focus();
     // `task` is controlled locally by the scope picker; only opener changes reset it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialTask, selectedId, intentVersion, workflow]);
+  }, [initialTask, selectedId, intentVersion, workflow, pagePresentation]);
   useEffect(() => {
     if (previousPrompt.current === initialPrompt) return;
     previousPrompt.current = initialPrompt;
@@ -117,9 +121,18 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
   const staleMessage = t('programs.ai.stale');
   const stale = !!review && review.revision !== revision;
   function close() { invalidate(); onIntentResolved?.(); onClose(); }
-  function cancel() { invalidate(); setBusy(false); setStatus(t('programs.ai.cancelled')); }
+  function cancel() { invalidate(); setBusy(false); setStatus(t('programs.ai.cancelled')); if (pagePresentation) promptRef.current?.focus(); }
+  const hasReview = !!review;
+  useEffect(() => {
+    if (!pagePresentation || !hasReview || typeof document === 'undefined') return;
+    const active = document.activeElement;
+    if (active === document.body || (active && panelRef.current?.contains(active))) {
+      resultRef.current?.focus();
+      resultRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [pagePresentation, hasReview]);
   useEffect(() => { if (workflow) endRef.current?.scrollIntoView({ block: 'nearest' }); }, [messages, activity, busy, workflow]);
-  useEffect(() => { if (workflow && review) resultRef.current?.scrollIntoView({ block: 'nearest' }); }, [!!review, workflow]);
+  useEffect(() => { if (workflow && hasReview) resultRef.current?.scrollIntoView({ block: 'nearest' }); }, [hasReview, workflow]);
   useEffect(() => { if (refining) promptRef.current?.focus(); }, [refining]);
   async function runConversation(build = false) {
     if (busy || controller.current || readingFiles || !configured) return;
@@ -179,6 +192,7 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
     finally { setReadingFiles(false); if (fileRef.current) fileRef.current.value = ''; }
   }
   async function generate() {
+    if (pagePresentation && (busy || controller.current || !configured || capability.isLoading || capability.error || !prompt.trim() || (task === 'selected' && !selected))) return;
     invalidate(); const current = request.current;
     const base = config, baseRevision = revision, target = task === 'selected' ? selectedId : null;
     setError(null); setReview(null); setContextName(target && selected ? selected.name : t('programs.ai.contextProgram'));
@@ -203,6 +217,20 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
         : t('programs.ai.failureSuffix', { message: `${capability.config?.provider === 'local' ? t('programs.ai.localFailure') : t('programs.ai.cloudFailure')} ${message}` }));
       setStatus('');
     } finally { if (request.current === current) { setBusy(false); controller.current = null; } }
+  }
+  function changePrompt(value: string) {
+    setPrompt(value);
+    if (pagePresentation && (busy || review)) {
+      invalidate(); setBusy(false); setReview(null); setContextName(null); setError(null);
+      setStatus('Request changed. Generate a new proposal.');
+    }
+  }
+  function changeTask(next: AiTask) {
+    setTask(next);
+    if (pagePresentation && next !== task) {
+      invalidate(); setBusy(false); setReview(null); setContextName(null); setError(null);
+      setStatus('Scope changed. Generate a new proposal.');
+    } else if (!review) setContextName(null);
   }
   function parsedRows(rows: Review<C>['rows']) { return adapter.parse(JSON.stringify({ version: 1, operations: rows.map(row => JSON.parse(row.text)) })).operations; }
   let editedError: string | null = null;
@@ -248,7 +276,6 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
     ['change', t('programs.ai.task.change')],
     ...(selected ? [['selected', t('programs.ai.task.selected')] as [AiTask, string]] : []),
   ] as [AiTask, string][]).filter(([key]) => !adapter.tasks || adapter.tasks.includes(key));
-  const pagePresentation = presentation === 'page';
   const activityLabels: Record<ProgramActivity, string> = {
     understand: 'Understanding your request', plan: 'Preparing your plan', build: 'Building your program',
     validate: 'Checking the generated draft', repair: 'Fixing a validation issue', review: 'Ready for your review',
@@ -262,7 +289,17 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
       <h3 className="text-vx-heading font-semibold">{t('programs.ai.noProposalTitle')}</h3>
       <p className="mt-2 text-vx-body text-vx-ink-2">{t('programs.ai.noProposalBody')}</p>
       </div>
-    </div>) : <div ref={resultRef} className="copilot-review mt-6 min-w-0 border-t border-vx-line pt-5">
+    </div>) : pagePresentation ? renderPageProposalReview({
+      reviewRef: resultRef, rows: review.rows.map((row, index) => ({ checked: row.checked,
+        description: operations[index] ? adapter.describe(review.base, operations[index]!) : null })),
+      busy, stale, staleMessage, editedError, selectedError,
+      copy: { title: t('programs.ai.reviewTitle'), body: t('programs.ai.reviewBody'),
+        applySelected: t('programs.ai.applySelected'), applyAll: t('programs.ai.applyAll'),
+        rejectSelected: t('programs.ai.rejectSelected'), rejectAll: t('programs.ai.rejectAll') },
+      onToggle: (index, checked) => setReview({ ...review, rows: review.rows.map((row, i) => i === index ? { ...row, checked } : row) }),
+      onApply: apply, onReject: reject,
+      onRefine: () => { invalidate(); setReview(null); setError(null); setStatus('Previous proposal discarded. Edit your request to generate another.'); promptRef.current?.focus(); },
+    }) : <div ref={resultRef} className="copilot-review mt-6 min-w-0 border-t border-vx-line pt-5">
       <h3 className="text-vx-heading font-semibold">{workflow ? 'Your draft is ready' : t('programs.ai.reviewTitle')}</h3>
       <p className="mt-2 text-vx-label text-vx-ink-2">{workflow ? `${review.rows.length} validated changes. Use this draft to update your program, then try it in the builder.` : t('programs.ai.reviewBody')}</p>
       {stale && <p role="alert" className="mt-4 text-vx-label text-vx-danger">{staleMessage}</p>}
@@ -290,9 +327,9 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
       </div>
       </details>
     </div>;
-  return <section id="inline-ai-copilot" aria-label={t('programs.ai.panelLabel')} aria-busy={workflow ? undefined : busy}
-    onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); if (workflow && busy) cancel(); else close(); } }}
-    className={`min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 text-vx-ink sm:p-5 ${pagePresentation ? 'workspace-page-copilot' : ''}`}>
+  return <section ref={panelRef} id="inline-ai-copilot" aria-label={t('programs.ai.panelLabel')} aria-busy={workflow || pagePresentation ? undefined : busy}
+    onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); if ((workflow || pagePresentation) && busy) cancel(); else close(); } }}
+    className={`min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 text-vx-ink sm:p-5 ${pagePresentation ? 'workspace-page-copilot [overflow-wrap:anywhere]' : ''}`}>
     <div className="copilot-header flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
         {(workflow || pagePresentation) && <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-vx-accent-soft text-vx-accent" aria-hidden="true"><Sparkles size={19} /></span>}
@@ -363,15 +400,22 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
         <p>Only your brief, current program configuration and extracted file excerpts are sent to your workspace AI. Long conversations are condensed into the plan; attachments provide up to 6,000 text characters.</p><p>Generated drafts require your review. Save the draft in the program builder to keep applied changes.</p>
       </div></details>
     </> : <>
-      {pagePresentation && <div className="copilot-intro"><span>PROGRAM ASSISTANT</span><h3>{task === 'create' ? 'What should this program do?' : 'What would you like to change?'}</h3></div>}
-      <div className="copilot-modes mt-4 flex flex-wrap gap-2" role="group" aria-label={t('programs.ai.panelLabel')}>
-        {tasks.map(([key, label]) => <button type="button" key={key} aria-pressed={task === key} disabled={busy} className={`${button} ${task === key ? 'bg-vx-accent-soft text-vx-accent' : ''}`} onClick={() => { setTask(key); if (!review) setContextName(null); }}>{label}</button>)}
+      {pagePresentation && <div className="copilot-intro"><span>PAGE ASSISTANT</span><h3>{task === 'create' ? 'What would you like on this page?' : 'What would you like to change?'}</h3></div>}
+      <div className="copilot-modes mt-4 flex max-w-full flex-wrap gap-2" role="group" aria-label={t('programs.ai.panelLabel')}>
+        {tasks.map(([key, label]) => <button type="button" key={key} aria-pressed={task === key} disabled={busy} className={`${button} ${task === key ? 'bg-vx-accent-soft text-vx-accent' : ''}`} onClick={() => changeTask(key)}>{label}</button>)}
       </div>
       <div className="copilot-scope"><p className="mt-3 text-vx-label text-vx-ink-2">{t('programs.ai.context', { name: displayContext })}</p>{contextLabel && <p className="mt-2 text-vx-label text-vx-ink-2">{contextLabel}</p>}</div>
-      <label className="copilot-composer mt-4 block text-vx-body font-semibold"><span>{t('programs.ai.promptLabel')}</span><textarea ref={promptRef} rows={4} maxLength={promptMaxLength} value={prompt} onChange={event => setPrompt(event.target.value)} className={input} placeholder={t('programs.ai.promptPlaceholder')} /></label>
+      <label className="copilot-composer mt-4 block text-vx-body font-semibold"><span>{t('programs.ai.promptLabel')}</span><textarea ref={promptRef} rows={4} maxLength={promptMaxLength} value={prompt} onChange={event => changePrompt(event.target.value)}
+        onKeyDown={event => { if (pagePresentation && event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) { event.preventDefault(); void generate(); } }}
+        className={input} placeholder={t('programs.ai.promptPlaceholder')} /></label>
+      {pagePresentation && <p className="mt-2 text-vx-label text-vx-ink-2">Ctrl/⌘ + Enter generates a proposal. Review it before accepting.</p>}
       <button type="button" aria-label={stale ? t('programs.ai.generateNew') : t('programs.ai.generate')} className={`${button} mt-3 bg-vx-accent text-vx-accent-fg`} disabled={busy || !ready || !prompt.trim() || (task === 'selected' && !selected)} onClick={() => void generate()}>{busy ? <Loader2 size={16} className="animate-spin" /> : <ArrowUpRight size={16} />} {stale ? t('programs.ai.generateNew') : t('programs.ai.generate')}</button>
-      <p className="mt-4 text-vx-label text-vx-ink-2">{t('programs.ai.privacy')}</p><p className="mt-2 text-vx-label text-vx-ink-2">{t('programs.ai.sensitive')}</p>
+      {pagePresentation ? <details className="copilot-details mt-3 min-w-0 text-vx-label text-vx-ink-2">
+        <summary className="min-h-[44px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent">Context and supported content</summary>
+        <p>{t('programs.ai.privacy')}</p><p>{t('programs.ai.sensitive')}</p>
+      </details> : <><p className="mt-4 text-vx-label text-vx-ink-2">{t('programs.ai.privacy')}</p><p className="mt-2 text-vx-label text-vx-ink-2">{t('programs.ai.sensitive')}</p></>}
       {busy && <button type="button" className={button} onClick={cancel}>{t('programs.ai.cancelGeneration')}</button>}
+      {pagePresentation && busy && <p role="status" className="mt-2 text-vx-label text-vx-ink-2">Drafting page changes. Nothing has been applied.</p>}
       {error && <p role="alert" className="mt-4 text-vx-label text-vx-danger">{error}</p>}
     </>}
     {capability.isLoading ? <p role="status" className="mt-3 text-xs text-vx-ink-2">{t('programs.ai.checking')}</p>
