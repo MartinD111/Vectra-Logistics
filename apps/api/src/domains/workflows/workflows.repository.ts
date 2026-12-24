@@ -17,7 +17,7 @@ class WorkflowsRepository {
       ORDER BY created_at DESC,id DESC LIMIT 50`, [id, tenantId, userId]);
     return rows;
   }
-  async list(tenantId: string, client?: PoolClient): Promise<WorkflowRow[]> {
+  async list(tenantId: string, userId: string | null = null, client?: PoolClient): Promise<WorkflowRow[]> {
     const executor = client ?? db;
     const { rows } = await executor.query<WorkflowRow>(
       `SELECT w.*,
@@ -28,12 +28,13 @@ class WorkflowsRepository {
          SELECT status, created_at
          FROM workflow_runs
          WHERE tenant_id = w.tenant_id AND workflow_id = w.id
-         ORDER BY created_at DESC
+           AND (trigger_type <> 'program' OR created_by = $2)
+         ORDER BY created_at DESC, id DESC
          LIMIT 1
        ) lr ON TRUE
        WHERE w.tenant_id = $1
        ORDER BY w.updated_at DESC`,
-      [tenantId],
+      [tenantId, userId],
     );
     return rows;
   }

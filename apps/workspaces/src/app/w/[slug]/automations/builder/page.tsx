@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import WorkflowBuilder, { builderGraphFromState, WorkflowNode } from '@/components/automations/WorkflowBuilder';
 import Link from 'next/link';
 import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Play, Save } from 'lucide-react';
@@ -11,10 +11,11 @@ import { useAuth } from '@/context/AuthContext';
 export default function WorkflowBuilderPage() {
   const { user } = useAuth();
   const query = useSearchParams();
-  return <ScopedWorkflowBuilderPage key={`${user?.company_id}:${user?.id}:${query.get('id') ?? 'new'}`} />;
+  const { slug } = useParams<{ slug: string }>();
+  return <ScopedWorkflowBuilderPage key={`${slug}:${user?.company_id}:${user?.id}:${query.get('id') ?? 'new'}`} slug={slug} />;
 }
 
-function ScopedWorkflowBuilderPage() {
+function ScopedWorkflowBuilderPage({ slug }: { slug: string }) {
   const params = useSearchParams();
   const workflowId = params.get('id');
   const [workflow, setWorkflow] = useState<Workflow | null>(null);
@@ -96,7 +97,7 @@ function ScopedWorkflowBuilderPage() {
     <div className="min-h-screen bg-gray-50/50 dark:bg-dark-bg text-gray-900 dark:text-gray-100 flex flex-col">
       <div className="min-h-16 py-3 bg-white dark:bg-dark-card border-b border-gray-200 dark:border-dark-border flex flex-wrap gap-3 items-center justify-between px-4 lg:px-6 shadow-sm z-10 relative">
         <div className="flex flex-1 basis-56 items-center gap-4 min-w-0">
-          <Link href="/automations" className="p-2 text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition">
+          <Link href={`/w/${encodeURIComponent(slug)}/automations`} aria-label="Nazaj na avtomatizacije" className="p-2 text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition">
             <ArrowLeft className="w-5 h-5" />
           </Link>
           <div className="h-6 w-px bg-gray-200 dark:bg-dark-border"></div>

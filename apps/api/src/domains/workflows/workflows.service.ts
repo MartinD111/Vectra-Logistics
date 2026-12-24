@@ -57,7 +57,7 @@ async function assertProgramOwned(graph: WorkflowGraphV1, companyId: string): Pr
 class WorkflowsService {
   async list(ctx: RequestContext): Promise<WorkflowRow[]> {
     const tenantId = requireCompanyId(ctx);
-    return workflowsRepository.list(tenantId);
+    return workflowsRepository.list(tenantId, requireUserId(ctx));
   }
 
   async create(ctx: RequestContext, body: unknown): Promise<WorkflowRow> {
@@ -151,6 +151,11 @@ class WorkflowsService {
       });
 
       if (!created) {
+        // A workflow can change action between runs. Never return another
+        // action's private execution through a notification replay.
+        if (run.trigger_type !== 'manual' || run.created_by !== userId) {
+          throw new AppError(409, 'Request key already used for another execution');
+        }
         await client.query('COMMIT');
         const detail = await workflowsRepository.runDetail(workflow.id, run.id, tenantId);
         if (!detail) throw new AppError(404, 'Workflow run not found');
@@ -231,7 +236,7 @@ class WorkflowsService {
     event: { event_name: string; event_id: string; correlation_id?: string | null; payload: Record<string, unknown> },
     dbClient?: PoolClient,
   ): Promise<WorkflowRunDetail[]> {
-    const workflows = await workflowsRepository.list(tenantId, dbClient);
+    const workflows = await workflowsRepository.list(tenantId, null, dbClient);
     const activeWorkflows = workflows.filter((w) => w.status === 'active');
     const matchedWorkflows = activeWorkflows.filter((w) => {
       const trigger = w.graph.nodes.find((n) => n.kind === 'trigger.dispatch');

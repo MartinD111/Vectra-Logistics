@@ -3,13 +3,16 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api/client';
 import { workflowsApi, type Workflow, type WorkflowRun, type ProgramExecutionDetail } from '@/lib/api/workflows.api';
 import { evaluateProgramExecution } from '@/lib/automations/programExecution';
+import { ProgramRunRequests } from '@/lib/automations/programRunRequests';
 import type { ExecutionSnapshot, SnapshotMeta } from '@/lib/miniProgram/snapshots';
 
 export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Workflow; onChanged: () => Promise<void>; onClose: () => void }) {
   const params = useParams<{ slug: string }>();
+  const { user } = useAuth();
   const action = workflow.graph.nodes.find(node => node.kind === 'action.program.run');
   const program = action?.kind === 'action.program.run' ? action.config.program_id : '';
   const [snapshots, setSnapshots] = useState<SnapshotMeta[]>([]), [source, setSource] = useState('');
@@ -17,7 +20,14 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
   const [result, setResult] = useState<ExecutionSnapshot | null>(null), [error, setError] = useState('');
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [reload, setReload] = useState(0);
   const active = useRef(true), operation = useRef<AbortController | null>(null), locked = useRef(false);
-  const pending = useRef<{ source: string; key: string } | null>(null);
+  const pending = useRef<ProgramRunRequests | null>(null);
+  if (!pending.current) pending.current = new ProgramRunRequests({
+    company: workflow.tenant_id, user: user?.id ?? '', workspace: params.slug, workflow: workflow.id, program,
+  });
+  const requests = pending.current;
+  const canStart = !!user?.id && user.company_id === workflow.tenant_id && workflow.status === 'active';
+  const missingResult = current?.run.status === 'succeeded' && !!current.execution.result_snapshot_id && !result;
+  const startDisabled = !source || !canStart || current?.run.status === 'running' || missingResult;
   const base = `/api/v1/projects/programs/${encodeURIComponent(program)}/snapshots`;
 
   useEffect(() => {
@@ -29,7 +39,7 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
     setLoading(true); setError('');
     void Promise.all([
       apiFetch<{ snapshots: SnapshotMeta[] }>(base, undefined, undefined, { signal: controller.signal }),
-      workflowsApi.history(workflow.id),
+      workflowsApi.history(workflow.id, controller.signal),
     ]).then(([data, runs]) => {
       if (!controller.signal.aborted) { setSnapshots(data.snapshots); setHistory(runs.filter(run => run.trigger_type === 'program')); }
     }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Nalaganje ni uspelo.'); })
@@ -39,33 +49,50 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
 
   async function showResult(detail: ProgramExecutionDetail, signal: AbortSignal) {
     if (!detail.execution.result_snapshot_id) return;
-    const value = await apiFetch<{ snapshot: ExecutionSnapshot }>(`${base}/${detail.execution.result_snapshot_id}`, undefined, undefined, { signal });
+    const url = `/api/v1/projects/programs/${encodeURIComponent(detail.execution.program_id)}/snapshots/${detail.execution.result_snapshot_id}`;
+    const value = await apiFetch<{ snapshot: ExecutionSnapshot }>(url, undefined, undefined, { signal });
     if (active.current && !signal.aborted) setResult(value.snapshot);
+  }
+  function remember(detail: ProgramExecutionDetail) {
+    setCurrent(detail);
+    if (detail.execution.program_id === program && ['failed', 'succeeded'].includes(detail.run.status)) {
+      requests.finish(detail.execution.input_snapshot_id, detail.run.idempotency_key);
+    }
+  }
+  async function refreshHistory(signal: AbortSignal) {
+    const runs = await workflowsApi.history(workflow.id, signal);
+    if (active.current && !signal.aborted) setHistory(runs.filter(item => item.trigger_type === 'program'));
   }
   async function openRun(runId: string) {
     if (locked.current) return;
-    locked.current = true; setBusy(true); setError(''); setResult(null);
+    locked.current = true; setBusy(true); setError(''); setResult(null); setCurrent(null); setSource('');
+    operation.current?.abort();
     const controller = new AbortController(); operation.current = controller;
     try {
       const detail = await workflowsApi.programExecution(workflow.id, runId, controller.signal);
       if (!active.current || controller.signal.aborted) return;
-      setCurrent(detail); setSource(detail.execution.input_snapshot_id);
+      remember(detail);
+      if (detail.execution.program_id === program) setSource(detail.execution.input_snapshot_id);
       await showResult(detail, controller.signal);
     } catch (reason) { if (active.current && !controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Izvedbe ni mogoče odpreti.'); }
     finally { locked.current = false; if (active.current) setBusy(false); }
   }
   async function run(resume?: ProgramExecutionDetail) {
-    if (locked.current || (!resume && !source)) return;
+    if (locked.current || (!resume && startDisabled)) return;
     locked.current = true; setBusy(true); setError(''); setResult(null);
+    if (!resume) setCurrent(null);
+    operation.current?.abort();
     const controller = new AbortController(); operation.current = controller;
     try {
-      if (!pending.current || pending.current.source !== source) pending.current = { source, key: crypto.randomUUID() };
       const detail = resume
         ? await workflowsApi.programExecution(workflow.id, resume.run.id, controller.signal)
-        : await workflowsApi.startProgram(workflow.id, source, pending.current.key, controller.signal);
+        : await workflowsApi.startProgram(workflow.id, source, requests.begin(source), controller.signal);
       if (!active.current || controller.signal.aborted) return;
-      setCurrent(detail);
-      if (detail.run.status !== 'running') { await showResult(detail, controller.signal); return; }
+      remember(detail);
+      if (detail.run.status !== 'running') {
+        await Promise.all([showResult(detail, controller.signal), refreshHistory(controller.signal), onChanged()]);
+        return;
+      }
       let completion: Parameters<typeof workflowsApi.completeProgram>[2];
       try { completion = { results: await evaluateProgramExecution(detail, controller.signal) }; }
       catch (reason) {
@@ -75,23 +102,20 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
       if (!active.current || controller.signal.aborted) return;
       const completed = await workflowsApi.completeProgram(workflow.id, detail.run.id, completion, controller.signal);
       if (!active.current || controller.signal.aborted) return;
-      setCurrent(completed); pending.current = null;
-      await showResult(completed, controller.signal);
-      const runs = await workflowsApi.history(workflow.id);
-      if (!active.current || controller.signal.aborted) return;
-      setHistory(runs.filter(item => item.trigger_type === 'program'));
-      await onChanged();
+      remember(completed);
+      await Promise.all([showResult(completed, controller.signal), refreshHistory(controller.signal), onChanged()]);
     } catch (reason) {
       if (active.current && !controller.signal.aborted) {
         setError(`${reason instanceof Error ? reason.message : 'Zagon ni uspel.'} Izvedbo lahko varno nadaljuješ ali ponovno odpreš iz zgodovine.`);
         // Start may have committed before its HTTP response was lost.
-        void workflowsApi.history(workflow.id).then(runs => { if (active.current && !controller.signal.aborted) setHistory(runs.filter(item => item.trigger_type === 'program')); }).catch(() => {});
+        void refreshHistory(controller.signal).catch(() => {});
       }
     } finally { locked.current = false; if (active.current) setBusy(false); }
   }
   const output = result?.results.outputOf ?? {};
-  const datasets = Object.entries(output);
-  const rows = datasets.length ? datasets[datasets.length - 1][1] : [];
+  // PostgreSQL JSONB object order can differ from the saved evaluation order.
+  const lastBlock = result?.definition.blocks.at(-1);
+  const rows = lastBlock && Array.isArray(output[lastBlock.id]) ? output[lastBlock.id] : [];
   const button = 'rounded-lg border border-gray-300 dark:border-slate-700 px-3 py-2 text-sm font-semibold disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500';
   return (
     <section aria-label="Zagon mini programa" className="mb-6 min-w-0 border border-gray-200 dark:border-dark-border bg-white dark:bg-dark-card p-4 sm:p-6 space-y-4">
@@ -106,12 +130,12 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-0 flex-1 basis-64 text-sm">Vhodni posnetek
             <select className="mt-1 w-full min-w-0 rounded-lg border border-gray-300 dark:border-slate-700 p-2 bg-white dark:bg-dark-bg" value={source} disabled={busy}
-              onChange={event => { setSource(event.target.value); setCurrent(null); setResult(null); pending.current = null; }}>
+              onChange={event => { setSource(event.target.value); setCurrent(null); setResult(null); setError(''); }}>
               <option value="">Izberi shranjene vhode</option>
               {snapshots.map(snapshot => <option key={snapshot.id} value={snapshot.id}>{snapshot.label} · {snapshot.status} · {new Date(snapshot.created_at).toLocaleString('sl-SI')}</option>)}
             </select>
           </label>
-          <button type="button" className={`${button} bg-primary-600 text-white`} disabled={busy || !source || workflow.status !== 'active'} onClick={() => void run()}>Zaženi</button>
+          <button type="button" className={`${button} bg-primary-600 text-white`} disabled={busy || startDisabled} onClick={() => void run()}>{source && requests.read(source) ? 'Preveri in nadaljuj zagon' : 'Zaženi'}</button>
           <button type="button" className={button} disabled={busy} onClick={() => setReload(value => value + 1)}>Osveži</button>
         </div>
         {workflow.status !== 'active' && <p className="text-sm">Avtomatizacija je ustavljena. Novi zagoni so onemogočeni.</p>}
@@ -121,11 +145,12 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
         <p role="status">Stanje: <strong>{({ running: 'V teku', succeeded: 'Uspešno', failed: 'Napaka', queued: 'V čakalni vrsti' })[current.run.status]}</strong></p>
         {current.run.error_text && <p role="alert" className="text-red-600 break-words">{current.run.error_text}</p>}
         {current.run.status === 'running' && <button type="button" className={button} disabled={busy} onClick={() => void run(current)}>Nadaljuj izvedbo</button>}
-        {current.run.status === 'failed' && <button type="button" className={button} disabled={busy || workflow.status !== 'active'} onClick={() => { pending.current = null; void run(); }}>Ponovi zagon</button>}
+        {current.run.status === 'failed' && source && !requests.read(source) && <button type="button" className={button} disabled={busy || !canStart} onClick={() => void run()}>Ponovi zagon</button>}
+        {missingResult && !busy && <button type="button" className={button} onClick={() => void openRun(current.run.id)}>Ponovno naloži rezultat</button>}
       </div>}
       {result && <div className="space-y-2">
         <h3 className="font-semibold">Rezultat je shranjen</h3>
-        <p className="text-sm">{datasets.length} podatkovnih izhodov; zadnji izhod: {rows.length} vrstic. Celotno izvedbo obnoviš v zgodovini mini programa.</p>
+        <p className="text-sm">Število podatkovnih izhodov je {Object.keys(output).length}. Zadnji izhod ima {rows.length} vrstic. Celotno izvedbo obnoviš v zgodovini mini programa.</p>
         <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-50 dark:bg-dark-bg p-3 text-xs">{JSON.stringify(rows.slice(0, 10), null, 2)}</pre>
       </div>}
       <div className="border-t border-gray-200 dark:border-dark-border pt-4">

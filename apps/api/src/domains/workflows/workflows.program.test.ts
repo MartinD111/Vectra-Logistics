@@ -60,6 +60,10 @@ test('real PostgreSQL program workflow lifecycle: isolation, pause, immutable in
     await assert.rejects(workflowProgramService.get(other, workflow.id, started.run.id), { status: 404 });
     await assert.rejects(workflowsService.runDetail(other, workflow.id, started.run.id), { status: 404 });
     assert.deepEqual(await workflowsService.history(other, workflow.id), []);
+    assert.equal((await workflowsService.list(ctx))[0].last_run_status, 'running');
+    const colleagueView = (await workflowsService.list(other))[0];
+    assert.equal(colleagueView.last_run_status, null);
+    assert.equal(colleagueView.last_run_at, null);
     await workflowsService.pause(ctx, workflow.id);
     assert.equal((await workflowProgramService.start(ctx, workflow.id, request)).run.id, started.run.id);
     await assert.rejects(workflowProgramService.start(ctx, workflow.id, { ...request, idempotency_key: randomUUID() }), { status: 400 });
@@ -85,6 +89,9 @@ test('real PostgreSQL program workflow lifecycle: isolation, pause, immutable in
     const replay = await workflowProgramService.complete(ctx, workflow.id, started.run.id, { error: 'must not overwrite' });
     assert.equal(replay.run.status, 'succeeded');
     assert.equal(replay.execution.result_snapshot_id, completed.execution.result_snapshot_id);
+    const recovered = await workflowProgramService.start(ctx, workflow.id, request);
+    assert.equal(recovered.execution.result_snapshot_id, completed.execution.result_snapshot_id);
+    assert.equal((await workflowsService.history(ctx, workflow.id)).length, 1);
     const saved = await programSnapshotsService.get(company, user, program, completed.execution.result_snapshot_id!);
     assert.deepEqual(saved.definition, definition); assert.deepEqual(saved.state, state); assert.deepEqual(saved.results, results);
     assert.equal((await workflowsService.runDetail(ctx, workflow.id, started.run.id)).steps.length, 1);
@@ -98,6 +105,12 @@ test('real PostgreSQL program workflow lifecycle: isolation, pause, immutable in
     await db.query('UPDATE programs SET archived_at=NULL WHERE id=$1', [program]);
     await programSnapshotsService.remove(company, user, program, source.id);
     await assert.rejects(workflowProgramService.get(ctx, workflow.id, retry.run.id), { status: 404 });
+    const notification: WorkflowGraphV1 = { ...graph, nodes: [graph.nodes[0],
+      { id: 'program', kind: 'action.notification.create', config: { title: 'Notify', target: 'self' } }] };
+    await workflowsService.update(ctx, workflow.id, { name: 'Notify after editing', graph: notification });
+    await workflowsService.publish(ctx, workflow.id);
+    await assert.rejects(workflowsService.manualRun(other, workflow.id, request), { status: 409 });
+    await assert.rejects(workflowsService.manualRun(ctx, workflow.id, request), { status: 409 });
   } finally {
     mock.restoreAll();
     await db.query('DELETE FROM companies WHERE id = ANY($1::uuid[])', [[company, foreign]]);

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import {
   AlertCircle,
   Blocks,
@@ -28,10 +29,11 @@ function makeRunKey(workflowId: string): string {
 
 export default function AutomationsPage() {
   const { user } = useAuth();
-  return <AutomationsDashboard key={`${user?.company_id}:${user?.id}`} />;
+  const { slug } = useParams<{ slug: string }>();
+  return <AutomationsDashboard key={`${slug}:${user?.company_id}:${user?.id}`} base={`/w/${encodeURIComponent(slug)}`} />;
 }
 
-function AutomationsDashboard() {
+function AutomationsDashboard({ base }: { base: string }) {
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [latestRun, setLatestRun] = useState<WorkflowRunDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -95,11 +97,11 @@ function AutomationsDashboard() {
               Workflow <span className="text-primary-600 dark:text-primary-400">Automations</span>
             </h1>
           </div>
-          <div className="flex items-center gap-3">
-            <Link href="/programs" className="flex items-center gap-2 bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white px-5 py-3 rounded-lg font-bold shadow-sm transition hover:bg-gray-50 dark:hover:bg-slate-800 whitespace-nowrap">
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href={`${base}/programs`} className="flex items-center gap-2 bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white px-5 py-3 rounded-lg font-bold shadow-sm transition hover:bg-gray-50 dark:hover:bg-slate-800 whitespace-nowrap">
               <Blocks className="w-5 h-5 text-primary-500" /> Mini Programs
             </Link>
-            <Link href="/automations/builder" className="flex items-center gap-2 bg-primary-600 hover:bg-primary-500 text-white px-5 py-3 rounded-lg font-bold shadow-md transition whitespace-nowrap">
+            <Link href={`${base}/automations/builder`} className="flex items-center gap-2 bg-primary-600 hover:bg-primary-500 text-white px-5 py-3 rounded-lg font-bold shadow-md transition whitespace-nowrap">
               <Plus className="w-5 h-5" /> Create Workflow
             </Link>
           </div>
@@ -126,7 +128,7 @@ function AutomationsDashboard() {
           </div>
         )}
 
-        {programWorkflow && <ProgramRunPanel key={programWorkflow.id} workflow={programWorkflow} onChanged={loadWorkflows} onClose={() => setProgramWorkflowId(null)} />}
+        {programWorkflow && <ProgramRunPanel key={`${programWorkflow.id}:${programWorkflow.version}`} workflow={programWorkflow} onChanged={loadWorkflows} onClose={() => setProgramWorkflowId(null)} />}
 
         {latestRun && (
           <div className="mb-6 bg-white dark:bg-dark-card border border-gray-100 dark:border-dark-border shadow-sm p-5">
@@ -182,7 +184,7 @@ function AutomationsDashboard() {
                             <Zap className="w-5 h-5" />
                           </div>
                           <div>
-                            <Link href={`/automations/builder?id=${workflow.id}`} className="font-bold text-gray-900 dark:text-white hover:text-primary-600 dark:hover:text-primary-400 max-w-[280px] block truncate">
+                            <Link href={`${base}/automations/builder?id=${workflow.id}`} className="font-bold text-gray-900 dark:text-white hover:text-primary-600 dark:hover:text-primary-400 max-w-[280px] block truncate">
                               {workflow.name}
                             </Link>
                             <div className="text-xs text-gray-500 mt-0.5">v{workflow.version} - {workflow.status}</div>

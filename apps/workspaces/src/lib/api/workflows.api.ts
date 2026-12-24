@@ -101,7 +101,7 @@ export const workflowsApi = {
   publish: (id: string) =>
     apiFetch<{ workflow: Workflow }>(`${BASE}/${id}/publish`, 'POST').then((r) => r.workflow),
   pause: (id: string) => apiFetch<{ workflow: Workflow }>(`${BASE}/${id}/pause`, 'POST').then(r => r.workflow),
-  history: (id: string) => apiFetch<{ runs: WorkflowRun[] }>(`${BASE}/${id}/runs`).then(r => r.runs),
+  history: (id: string, signal?: AbortSignal) => apiFetch<{ runs: WorkflowRun[] }>(`${BASE}/${id}/runs`, undefined, undefined, { signal }).then(r => r.runs),
   startProgram: (id: string, snapshot: string, key: string, signal?: AbortSignal) =>
     apiFetch<ProgramExecutionDetail>(`${BASE}/${id}/program-runs`, 'POST', { input_snapshot_id: snapshot, idempotency_key: key }, { signal }),
   programExecution: (id: string, run: string, signal?: AbortSignal) =>
