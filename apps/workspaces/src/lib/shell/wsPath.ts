@@ -6,7 +6,7 @@ export const STAY_FLAT = ['auth', 'invite', 'setup', 'how-it-works', 'dev', 'min
 /** Allowlist of first segments the legacy catch-all redirects under /w/{slug}. */
 export const FLAT_PREFIXES: readonly string[] = [
   'dashboard', 'archive', 'automations', 'billing', 'records', 'clients', 'fleet', 'projects', 'programs',
-  'settings', 'team', 'notifications', 'vehicles', 'drivers', 'company', 'collections',
+  'settings', 'team', 'notifications', 'vehicles', 'drivers', 'driver', 'company', 'collections',
   'integrations', 'plugins', 'profile', 'routes', 'workspaces', 'marketplace', 'dispatch',
   'management', 'tower', 'pipeline', 'today',
 ];

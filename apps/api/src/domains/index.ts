@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import fleetRouter from './fleet/fleet.routes';
+import driverTasksRouter from './fleet/driver-tasks.routes';
 import marketplaceRouter from './marketplace/marketplace.routes';
 import workspaceRouter from './workspace/workspace.routes';
 import workspacesRouter from './workspaces/workspaces.routes';
@@ -37,6 +38,7 @@ import processesRouter from './processes/processes.routes';
 const router = Router();
 
 router.use('/fleet', fleetRouter);
+router.use('/driver', driverTasksRouter);
 router.use('/marketplace', marketplaceRouter);
 router.use('/workspace', workspaceRouter);
 router.use('/workspaces', workspacesRouter);

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { GeistSans } from 'geist/font/sans'
 import { GeistMono } from 'geist/font/mono'
 import './globals.css'
@@ -8,7 +8,23 @@ import { Providers } from '@/components/layout/Providers'
 
 export const metadata: Metadata = {
   title: 'Vectra Workspaces',
-  description: 'Your company operational cockpit — programs, fleet, automations, and KPIs.',
+  description: 'Your company operational cockpit — programs, fleet, automations, driver tasks, and KPIs.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Vectra Voznik',
+  },
+}
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#F5F6F8' },
+    { media: '(prefers-color-scheme: dark)', color: '#0E1726' },
+  ],
 }
 
 export default function RootLayout({

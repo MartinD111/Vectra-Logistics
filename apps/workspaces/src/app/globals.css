@@ -3,6 +3,7 @@
 @import '../components/shell/shellNav.css';
 @import '../components/launch/launch.css';
 @import '../components/auth/auth.css';
+@import '../components/driver/driver.css';
 
 @tailwind base;
 @tailwind components;
