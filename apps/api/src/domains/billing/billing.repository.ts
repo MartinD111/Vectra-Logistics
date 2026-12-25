@@ -163,8 +163,13 @@ class BillingRepository {
   }
 
   /** Atomic balance adjustment (positive = owes more). */
-  async adjustBalance(id: string, companyId: string, delta: number): Promise<ClientRecord | null> {
-    const { rows } = await db.query<ClientRecord>(
+  async adjustBalance(
+    id: string,
+    companyId: string,
+    delta: number,
+    executor: QueryExecutor = db,
+  ): Promise<ClientRecord | null> {
+    const { rows } = await executor.query<ClientRecord>(
       `UPDATE clients SET outstanding_balance = outstanding_balance + $3, updated_at = NOW()
        WHERE id = $1 AND company_id = $2 RETURNING *`,
       [id, companyId, delta]);
@@ -185,12 +190,62 @@ class BillingRepository {
     return rows[0] ? numInvoice(rows[0]) : null;
   }
 
+  async nextNumberTx(client: PoolClient, companyId: string): Promise<string> {
+    const year = new Date().getFullYear();
+    const pattern = `^INV-${year}-([0-9]+)$`;
+    const { rows } = await client.query<{ last_seq: number }>(
+      `INSERT INTO invoice_number_counters (company_id, year, last_seq, updated_at)
+       VALUES (
+         $1,
+         $2::integer,
+         COALESCE(
+           (SELECT MAX(NULLIF(substring(number FROM $4), '')::int)
+            FROM invoices WHERE company_id = $1 AND number LIKE $3),
+           0
+         ) + 1,
+         NOW()
+       )
+       ON CONFLICT (company_id, year)
+       DO UPDATE SET last_seq = invoice_number_counters.last_seq + 1, updated_at = NOW()
+       RETURNING last_seq`,
+      [companyId, year, `INV-${year}-%`, pattern],
+    );
+    return `INV-${year}-${String(rows[0].last_seq).padStart(4, '0')}`;
+  }
+
   async nextNumber(companyId: string): Promise<string> {
     const year = new Date().getFullYear();
-    const { rows } = await db.query<{ n: string }>(
-      `SELECT COUNT(*) AS n FROM invoices WHERE company_id = $1 AND number LIKE $2`,
-      [companyId, `INV-${year}-%`]);
-    return `INV-${year}-${String(Number(rows[0].n) + 1).padStart(4, '0')}`;
+    const pattern = `^INV-${year}-([0-9]+)$`;
+    const { rows } = await db.query<{ last_seq: number }>(
+      `INSERT INTO invoice_number_counters (company_id, year, last_seq, updated_at)
+       VALUES (
+         $1,
+         $2::integer,
+         COALESCE(
+           (SELECT MAX(NULLIF(substring(number FROM $4), '')::int)
+            FROM invoices WHERE company_id = $1 AND number LIKE $3),
+           0
+         ) + 1,
+         NOW()
+       )
+       ON CONFLICT (company_id, year)
+       DO UPDATE SET last_seq = invoice_number_counters.last_seq + 1, updated_at = NOW()
+       RETURNING last_seq`,
+      [companyId, year, `INV-${year}-%`, pattern],
+    );
+    return `INV-${year}-${String(rows[0].last_seq).padStart(4, '0')}`;
+  }
+
+  async findInvoiceByPodRequest(
+    podRequestId: string,
+    companyId: string,
+    executor: QueryExecutor = db,
+  ): Promise<InvoiceRecord | null> {
+    const { rows } = await executor.query<InvoiceRecord>(
+      `SELECT * FROM invoices WHERE pod_request_id = $1 AND company_id = $2 LIMIT 1`,
+      [podRequestId, companyId],
+    );
+    return rows[0] ? numInvoice(rows[0]) : null;
   }
 
   async findInvoiceByLoad(loadId: string, companyId: string): Promise<InvoiceRecord | null> {
@@ -210,8 +265,8 @@ class BillingRepository {
     freightCharge?: number; fuelSurcharge?: number; accessorialCharges?: unknown;
     lineItems?: unknown; carrierScac?: string | null; billToName?: string | null;
     billToAddress?: string | null; paymentTerms?: string | null;
-  }): Promise<InvoiceRecord> {
-    const { rows } = await db.query<InvoiceRecord>(
+  }, executor: QueryExecutor = db): Promise<InvoiceRecord> {
+    const { rows } = await executor.query<InvoiceRecord>(
       `INSERT INTO invoices (company_id, client_id, pod_request_id, number, description,
          amount_net, vat_treatment, vat_rate, vat_amount, amount_total, vat_note, pod_url, due_at,
          load_id, edi_transaction_id, freight_charge, fuel_surcharge, accessorial_charges,
@@ -226,16 +281,27 @@ class BillingRepository {
   }
 
   /** Guarded status transition; returns null when the current status doesn't match. */
-  async transition(id: string, companyId: string, from: string, to: string, stampCol: 'approved_at' | 'paid_at'): Promise<InvoiceRecord | null> {
-    const { rows } = await db.query<InvoiceRecord>(
+  async transition(
+    id: string,
+    companyId: string,
+    from: string,
+    to: string,
+    stampCol: 'approved_at' | 'paid_at',
+    executor: QueryExecutor = db,
+  ): Promise<InvoiceRecord | null> {
+    const { rows } = await executor.query<InvoiceRecord>(
       `UPDATE invoices SET status = $4, ${stampCol} = NOW(), updated_at = NOW()
        WHERE id = $1 AND company_id = $2 AND status = $3 RETURNING *`,
       [id, companyId, from, to]);
     return rows[0] ? numInvoice(rows[0]) : null;
   }
 
-  async settleInvoice(id: string, companyId: string): Promise<InvoiceRecord | null> {
-    const { rows } = await db.query<InvoiceRecord>(
+  async settleInvoice(
+    id: string,
+    companyId: string,
+    executor: QueryExecutor = db,
+  ): Promise<InvoiceRecord | null> {
+    const { rows } = await executor.query<InvoiceRecord>(
       `UPDATE invoices SET status = 'paid', paid_at = NOW(), updated_at = NOW()
        WHERE id = $1 AND company_id = $2 AND status IN ('approved', 'disputed')
        RETURNING *`,

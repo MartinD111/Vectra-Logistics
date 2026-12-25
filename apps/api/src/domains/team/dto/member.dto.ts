@@ -1,10 +1,14 @@
 import { z } from 'zod';
 
+const MemberRoleSchema = z.enum([
+  'carrier', 'shipper', 'admin', 'dispatcher', 'logist', 'finance', 'driver', 'viewer',
+]);
+
 export const AddMemberSchema = z.object({
   email: z.string().email(),
   first_name: z.string().min(1).max(100),
   last_name: z.string().min(1).max(100),
-  role: z.enum(['carrier', 'shipper', 'admin']),
+  role: MemberRoleSchema,
   custom_role_title: z.string().max(80).nullable().optional(),
   phone: z.string().max(50).nullable().optional(),
   // Admin sets an initial password the new member uses to sign in (no email
@@ -13,7 +17,7 @@ export const AddMemberSchema = z.object({
 });
 
 export const UpdateRoleSchema = z.object({
-  role: z.enum(['carrier', 'shipper', 'admin']),
+  role: MemberRoleSchema,
 });
 
 // Free-text display/grouping label — does NOT affect the `role` permission enum.

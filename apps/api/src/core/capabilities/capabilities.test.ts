@@ -53,3 +53,30 @@ test('resolveCapabilityMode returns an explicit demo fallback when the feature i
   assert.equal(result.explicitFallback?.kind, 'demo');
   assert.equal(result.explicitFallback?.label, 'Sample mailbox');
 });
+
+test('business roles separate finance, dispatcher, driver, and read-only viewer capabilities', () => {
+  const admin = makeContext('admin');
+  const finance = makeContext('finance');
+  const dispatcher = makeContext('dispatcher');
+  const driver = makeContext('driver');
+  const viewer = makeContext('viewer');
+
+  assert.equal(capabilityService.can(admin, 'finance.manage').allowed, true);
+  assert.equal(capabilityService.can(finance, 'finance.manage').allowed, true);
+  assert.equal(capabilityService.can(finance, 'crm.credit_limit.edit').allowed, true);
+  assert.equal(capabilityService.can(finance, 'workspace.admin').allowed, false);
+
+  assert.equal(capabilityService.can(dispatcher, 'dispatch.manage').allowed, true);
+  assert.equal(capabilityService.can(dispatcher, 'tendering.approve').allowed, true);
+  assert.equal(capabilityService.can(dispatcher, 'finance.manage').allowed, false);
+  assert.equal(capabilityService.can(dispatcher, 'crm.credit_limit.edit').allowed, false);
+
+  for (const restricted of [driver, viewer]) {
+    assert.equal(capabilityService.can(restricted, 'record.read').allowed, true);
+    assert.equal(capabilityService.can(restricted, 'record.write').allowed, false);
+    assert.equal(capabilityService.can(restricted, 'page.edit').allowed, false);
+    assert.equal(capabilityService.can(restricted, 'finance.manage').allowed, false);
+    assert.equal(capabilityService.can(restricted, 'dispatch.manage').allowed, false);
+    assert.equal(capabilityService.can(restricted, 'tendering.approve').allowed, false);
+  }
+});

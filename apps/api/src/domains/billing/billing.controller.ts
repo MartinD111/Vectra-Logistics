@@ -1,5 +1,7 @@
 import { Response } from 'express';
 import { AuthRequest } from '../../core/auth/middleware';
+import { assertCapability } from '../../core/capabilities';
+import { requireRequestContext } from '../../core/auth/request-context';
 import { AppError } from '../../core/errors/AppError';
 import { asyncHandler } from '../../core/errors/asyncHandler';
 import { invoicingService } from './invoicing.service';
@@ -15,10 +17,16 @@ export const listClients = asyncHandler(async (req: AuthRequest, res: Response) 
 });
 
 export const createClient = asyncHandler(async (req: AuthRequest, res: Response) => {
+  if (req.body && typeof req.body === 'object' && 'credit_limit' in req.body && req.body.credit_limit !== undefined) {
+    assertCapability(requireRequestContext(req), 'crm.credit_limit.edit');
+  }
   res.status(201).json({ client: await invoicingService.createClient(requireCompany(req), req.body) });
 });
 
 export const updateClient = asyncHandler(async (req: AuthRequest, res: Response) => {
+  if (req.body && typeof req.body === 'object' && 'credit_limit' in req.body && req.body.credit_limit !== undefined) {
+    assertCapability(requireRequestContext(req), 'crm.credit_limit.edit');
+  }
   res.status(200).json({ client: await invoicingService.updateClient(req.params.id, requireCompany(req), req.body) });
 });
 

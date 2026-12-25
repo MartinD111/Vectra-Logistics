@@ -110,10 +110,11 @@ one-shot installer:
    docker compose -f docker-compose.prod.yml up -d postgres redis
    ```
 3. **Run the installer** (builds the API image if needed, then runs
-   one-shot inside it):
+   one-shot inside it with your host `.env` bind-mounted so generated secrets
+   persist after `--rm` exits):
    ```bash
    docker compose -f docker-compose.prod.yml build api
-   docker compose -f docker-compose.prod.yml run --rm api npm run install:on-prem
+   docker compose -f docker-compose.prod.yml run --rm -v "$(pwd)/.env:/repo/.env" api npm run install:on-prem
    ```
    This generates a unique `JWT_SECRET` + `ENCRYPTION_KEY` (never a repo or
    prior-install value), creates exactly one company and one real admin

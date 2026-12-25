@@ -17,11 +17,15 @@ export type CapabilityName =
   | 'workflow.run'
   | 'integration.admin'
   | 'module.access'
-  | 'action.invoke';
+  | 'action.invoke'
+  | 'finance.manage'
+  | 'crm.credit_limit.edit'
+  | 'dispatch.manage'
+  | 'tendering.approve';
 
 export interface CapabilityResult {
   allowed: boolean;
-  reason: 'authenticated' | 'admin' | 'missing-company' | 'missing-user';
+  reason: 'authenticated' | 'admin' | 'role' | 'missing-company' | 'missing-user';
   capability: CapabilityName;
   metadata?: Record<string, unknown>;
 }
@@ -45,6 +49,16 @@ function isWorkspaceAdmin(ctx: RequestContext): boolean {
   return ctx.roles.includes('admin');
 }
 
+function hasAnyRole(ctx: RequestContext, allowed: readonly string[]): boolean {
+  return ctx.roles.some((role) => allowed.includes(role));
+}
+
+const READ_ONLY_ROLES = new Set(['viewer', 'driver']);
+
+function canWriteOperationalData(ctx: RequestContext): boolean {
+  return hasAuthenticatedCompany(ctx) && !ctx.roles.every((role) => READ_ONLY_ROLES.has(role));
+}
+
 class CapabilityService {
   can(ctx: RequestContext, capability: CapabilityName, metadata: Record<string, unknown> = {}): CapabilityResult {
     if (!ctx.user) {
@@ -59,22 +73,50 @@ class CapabilityService {
       case 'integration.admin':
         return {
           allowed: isWorkspaceAdmin(ctx),
-          reason: isWorkspaceAdmin(ctx) ? 'admin' : 'admin',
+          reason: 'admin',
+          capability,
+          metadata,
+        };
+      case 'finance.manage':
+      case 'crm.credit_limit.edit':
+        return {
+          allowed: hasAnyRole(ctx, ['admin', 'finance']),
+          reason: 'role',
+          capability,
+          metadata,
+        };
+      case 'dispatch.manage':
+        return {
+          allowed: hasAnyRole(ctx, ['admin', 'dispatcher', 'carrier', 'shipper']),
+          reason: 'role',
+          capability,
+          metadata,
+        };
+      case 'tendering.approve':
+        return {
+          allowed: hasAnyRole(ctx, ['admin', 'dispatcher', 'finance']),
+          reason: 'role',
+          capability,
+          metadata,
+        };
+      case 'record.read':
+      case 'module.access':
+        return {
+          allowed: hasAuthenticatedCompany(ctx),
+          reason: 'authenticated',
           capability,
           metadata,
         };
       case 'page.edit':
-      case 'record.read':
       case 'record.write':
       case 'program.build':
       case 'program.run':
       case 'workflow.build':
       case 'workflow.run':
-      case 'module.access':
       case 'action.invoke':
         return {
-          allowed: hasAuthenticatedCompany(ctx),
-          reason: 'authenticated',
+          allowed: canWriteOperationalData(ctx),
+          reason: canWriteOperationalData(ctx) ? 'authenticated' : 'role',
           capability,
           metadata,
         };

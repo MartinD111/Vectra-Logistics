@@ -17,7 +17,7 @@ const REPO_ROOT = path.join(__dirname, '../../../../');
 const INIT_SQL_PATH = path.join(REPO_ROOT, 'database/init.sql');
 const EXTENSIONS_SQL_PATH = path.join(REPO_ROOT, 'database/extensions.sql');
 const MIGRATE_SCRIPT_PATH = path.join(REPO_ROOT, 'apps/api/dist/scripts/migrate.js');
-const ENV_PATH = path.join(REPO_ROOT, '.env');
+const ENV_PATH = process.env.INSTALL_ENV_FILE || path.join(REPO_ROOT, '.env');
 
 export interface ValidationResult {
   valid: boolean;

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticateToken, requireRole } from '../../core/auth/middleware';
+import { requireCapability } from '../../core/capabilities';
 import {
   listClients, createClient, updateClient, evaluateVat,
   listInvoices, approveInvoice, markInvoicePaid, waiveInvoice,
@@ -8,15 +9,15 @@ import {
 const router = Router();
 router.use(authenticateToken);
 
-router.get('/clients', listClients);
-router.post('/clients', createClient);
-router.patch('/clients/:id', updateClient);
+router.get('/clients', requireCapability('record.read'), listClients);
+router.post('/clients', requireCapability('record.write'), createClient);
+router.patch('/clients/:id', requireCapability('record.write'), updateClient);
 
-router.post('/vat/evaluate', evaluateVat);
+router.post('/vat/evaluate', requireCapability('record.read'), evaluateVat);
 
-router.get('/invoices', listInvoices);
-router.post('/invoices/:id/approve', approveInvoice);
-router.post('/invoices/:id/pay', markInvoicePaid);
+router.get('/invoices', requireCapability('record.read'), listInvoices);
+router.post('/invoices/:id/approve', requireCapability('finance.manage'), approveInvoice);
+router.post('/invoices/:id/pay', requireCapability('finance.manage'), markInvoicePaid);
 router.post('/invoices/:id/waive', requireRole(['admin']), waiveInvoice);
 
 export default router;

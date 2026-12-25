@@ -226,30 +226,52 @@ class InvoicingService {
     label: string; agreedRateEur: number | null; podUrl: string | null;
   }): Promise<InvoiceRecord | null> {
     try {
-      const client = await billingRepository.findClient(input.clientId, input.companyId);
-      if (!client) return null;
-      const net = input.agreedRateEur ?? client.default_rate_eur ?? DEFAULT_RATE_EUR;
-      const vat = evaluateVat({
-        supplier_country: await this.supplierCountry(input.companyId),
-        client_country: client.country,
-        client_vat_id: client.vat_id,
+      const supplier = await this.supplierCountry(input.companyId);
+      const { invoice, created, clientName, vatTreatment } = await withTransaction(async (tx) => {
+        const existing = await billingRepository.findInvoiceByPodRequest(input.podRequestId, input.companyId, tx);
+        if (existing) {
+          return { invoice: existing, created: false, clientName: '', vatTreatment: existing.vat_treatment };
+        }
+        const client = await billingRepository.findClient(input.clientId, input.companyId, tx);
+        if (!client) return { invoice: null, created: false, clientName: '', vatTreatment: '' };
+
+        const net = input.agreedRateEur ?? client.default_rate_eur ?? DEFAULT_RATE_EUR;
+        const vat = evaluateVat({
+          supplier_country: supplier,
+          client_country: client.country,
+          client_vat_id: client.vat_id,
+        });
+        const vatAmount = Math.round(net * vat.rate) / 100;
+        const dueAt = new Date(Date.now() + DUE_DAYS * 86400_000).toISOString().slice(0, 10);
+        const number = await billingRepository.nextNumberTx(tx, input.companyId);
+        const drafted = await billingRepository.createInvoice({
+          companyId: input.companyId, clientId: client.id, podRequestId: input.podRequestId,
+          number,
+          description: `Transport — ${input.label}`,
+          amountNet: net, vatTreatment: vat.treatment, vatRate: vat.rate,
+          vatAmount, amountTotal: net + vatAmount, vatNote: vat.note,
+          podUrl: input.podUrl, dueAt,
+        }, tx);
+        await insertDurableEvent(tx, createDurableEventEnvelope({
+          eventName: 'invoice.drafted',
+          tenantId: input.companyId,
+          actorId: null,
+          objectType: 'invoice',
+          objectId: drafted.id,
+          payloadVersion: 1,
+          payload: { number: drafted.number, client: client.name, total: drafted.amount_total, vat: vat.treatment },
+        }));
+        return { invoice: drafted, created: true, clientName: client.name, vatTreatment: vat.treatment };
       });
-      const vatAmount = Math.round(net * vat.rate) / 100;
-      const dueAt = new Date(Date.now() + DUE_DAYS * 86400_000).toISOString().slice(0, 10);
-      const invoice = await billingRepository.createInvoice({
-        companyId: input.companyId, clientId: client.id, podRequestId: input.podRequestId,
-        number: await billingRepository.nextNumber(input.companyId),
-        description: `Transport — ${input.label}`,
-        amountNet: net, vatTreatment: vat.treatment, vatRate: vat.rate,
-        vatAmount, amountTotal: net + vatAmount, vatNote: vat.note,
-        podUrl: input.podUrl, dueAt,
-      });
-      emitToRoom(`company:${input.companyId}`, 'invoice:new', invoice);
-      await recordEvent({
-        tenantId: input.companyId, verb: 'invoice.drafted',
-        objectType: 'invoice', objectId: invoice.id,
-        payload: { number: invoice.number, client: client.name, total: invoice.amount_total, vat: vat.treatment },
-      });
+      if (!invoice) return null;
+      if (created) {
+        emitToRoom(`company:${input.companyId}`, 'invoice:new', invoice);
+        await recordEvent({
+          tenantId: input.companyId, verb: 'invoice.drafted',
+          objectType: 'invoice', objectId: invoice.id,
+          payload: { number: invoice.number, client: clientName, total: invoice.amount_total, vat: vatTreatment },
+        }).catch(() => undefined);
+      }
       return invoice;
     } catch (err) {
       console.error('[billing] autoDraftInvoice failed', (err as Error).message);
@@ -257,33 +279,59 @@ class InvoicingService {
     }
   }
 
-  /** Approve a draft — the invoice becomes receivable: the client owes it. */
+  /** Approve a draft atomically with client balance increment and durable audit. */
   async approveInvoice(id: string, companyId: string, userId: string | null): Promise<InvoiceRecord> {
-    const invoice = await billingRepository.transition(id, companyId, 'draft', 'approved', 'approved_at');
-    if (!invoice) throw new AppError(409, 'Invoice is not in draft state.');
-    if (invoice.client_id) {
-      await billingRepository.adjustBalance(invoice.client_id, companyId, invoice.amount_total);
-    }
+    const invoice = await withTransaction(async (tx) => {
+      const approved = await billingRepository.transition(id, companyId, 'draft', 'approved', 'approved_at', tx);
+      if (!approved) throw new AppError(409, 'Invoice is not in draft state.');
+      if (approved.client_id) {
+        const updatedClient = await billingRepository.adjustBalance(approved.client_id, companyId, approved.amount_total, tx);
+        if (!updatedClient) throw new AppError(409, 'Invoice client balance could not be updated.');
+      }
+      await insertDurableEvent(tx, createDurableEventEnvelope({
+        eventName: 'invoice.approved',
+        tenantId: companyId,
+        actorId: userId,
+        objectType: 'invoice',
+        objectId: id,
+        payloadVersion: 1,
+        payload: { number: approved.number, amount_total: approved.amount_total },
+      }));
+      return approved;
+    });
     emitToRoom(`company:${companyId}`, 'invoice:updated', invoice);
     await recordEvent({
       tenantId: companyId, actorId: userId, verb: 'invoice.approved',
       objectType: 'invoice', objectId: id, payload: { number: invoice.number },
-    });
+    }).catch(() => undefined);
     return invoice;
   }
 
-  /** Mark paid — releases the client's outstanding balance. */
+  /** Mark paid atomically with client balance release and durable audit. */
   async markPaid(id: string, companyId: string, userId: string | null): Promise<InvoiceRecord> {
-    const invoice = await billingRepository.settleInvoice(id, companyId);
-    if (!invoice) throw new AppError(409, 'Only approved or disputed invoices can be marked paid.');
-    if (invoice.client_id) {
-      await billingRepository.adjustBalance(invoice.client_id, companyId, -invoice.amount_total);
-    }
+    const invoice = await withTransaction(async (tx) => {
+      const paid = await billingRepository.settleInvoice(id, companyId, tx);
+      if (!paid) throw new AppError(409, 'Only approved or disputed invoices can be marked paid.');
+      if (paid.client_id) {
+        const updatedClient = await billingRepository.adjustBalance(paid.client_id, companyId, -paid.amount_total, tx);
+        if (!updatedClient) throw new AppError(409, 'Invoice client balance could not be updated.');
+      }
+      await insertDurableEvent(tx, createDurableEventEnvelope({
+        eventName: 'invoice.paid',
+        tenantId: companyId,
+        actorId: userId,
+        objectType: 'invoice',
+        objectId: id,
+        payloadVersion: 1,
+        payload: { number: paid.number, amount_total: paid.amount_total },
+      }));
+      return paid;
+    });
     emitToRoom(`company:${companyId}`, 'invoice:updated', invoice);
     await recordEvent({
       tenantId: companyId, actorId: userId, verb: 'invoice.paid',
       objectType: 'invoice', objectId: id, payload: { number: invoice.number },
-    });
+    }).catch(() => undefined);
     return invoice;
   }
 }

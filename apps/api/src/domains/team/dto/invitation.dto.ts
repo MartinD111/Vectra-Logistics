@@ -1,11 +1,13 @@
 import { z } from 'zod';
 
-const LegacyRoleSchema = z.enum(['carrier', 'shipper', 'admin']);
+const MemberRoleSchema = z.enum([
+  'carrier', 'shipper', 'admin', 'dispatcher', 'logist', 'finance', 'driver', 'viewer',
+]);
 
 export const CreateInvitationSchema = z.object({
   email: z.string().trim().email().transform((value) => value.toLowerCase()),
-  role: LegacyRoleSchema,
-  role_label: z.enum(['Admin', 'Dispatcher', 'Forwarder', 'Fleet Manager', 'Viewer']).nullable().optional(),
+  role: MemberRoleSchema,
+  role_label: z.enum(['Admin', 'Dispatcher', 'Forwarder', 'Fleet Manager', 'Finance', 'Driver', 'Viewer']).nullable().optional(),
 });
 
 export const AcceptInvitationSchema = z.object({

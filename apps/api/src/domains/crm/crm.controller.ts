@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import { AuthRequest } from '../../core/auth/middleware';
+import { assertCapability } from '../../core/capabilities';
 import { asyncHandler } from '../../core/errors/asyncHandler';
 import { requireCompanyId, requireRequestContext } from '../../core/auth/request-context';
 import { crmService } from './crm.service';
@@ -13,10 +14,16 @@ export const getClient = asyncHandler(async (req: AuthRequest, res: Response) =>
 });
 
 export const createClient = asyncHandler(async (req: AuthRequest, res: Response) => {
+  if (req.body && typeof req.body === 'object' && 'credit_limit' in req.body && req.body.credit_limit !== undefined) {
+    assertCapability(requireRequestContext(req), 'crm.credit_limit.edit');
+  }
   res.status(201).json({ client: await crmService.createClient(requireCompanyId(req), req.body) });
 });
 
 export const updateClient = asyncHandler(async (req: AuthRequest, res: Response) => {
+  if (req.body && typeof req.body === 'object' && 'credit_limit' in req.body && req.body.credit_limit !== undefined) {
+    assertCapability(requireRequestContext(req), 'crm.credit_limit.edit');
+  }
   res.status(200).json({ client: await crmService.updateClient(req.params.id, requireCompanyId(req), req.body) });
 });
 
