@@ -34,3 +34,29 @@ export function getQueue(name: string): Queue {
   }
   return queues.get(name)!;
 }
+
+export interface JobSchedulerQueue {
+  getJobSchedulers?(start?: number, end?: number, asc?: boolean): Promise<Array<{ key: string }>>;
+  removeJobScheduler?(jobSchedulerId: string): Promise<boolean>;
+}
+
+/**
+ * Remove stale repeatable job schedulers (such as BullMQ v5 MD5-hashed keys
+ * left in Redis across upgrades to BullMQ v6 named schedulers) while keeping
+ * the active named scheduler ID intact.
+ */
+export async function pruneLegacyJobSchedulers(
+  queue: JobSchedulerQueue,
+  keepSchedulerId: string,
+): Promise<number> {
+  if (!queue.getJobSchedulers || !queue.removeJobScheduler) return 0;
+  const schedulers = await queue.getJobSchedulers(0, -1);
+  let removed = 0;
+  for (const scheduler of schedulers) {
+    if (scheduler.key && scheduler.key !== keepSchedulerId) {
+      const ok = await queue.removeJobScheduler(scheduler.key);
+      if (ok) removed += 1;
+    }
+  }
+  return removed;
+}

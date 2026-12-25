@@ -6,7 +6,15 @@
 
 // ── Auth ────────────────────────────────────────────────────────────────────
 
-export type UserRole = 'carrier' | 'shipper' | 'admin';
+export type UserRole =
+  | 'carrier'
+  | 'shipper'
+  | 'admin'
+  | 'dispatcher'
+  | 'logist'
+  | 'finance'
+  | 'driver'
+  | 'viewer';
 
 export interface AuthUser {
   id: string;

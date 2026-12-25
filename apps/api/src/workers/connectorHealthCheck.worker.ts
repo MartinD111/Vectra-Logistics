@@ -1,5 +1,5 @@
 import { Worker, Job } from 'bullmq';
-import { queueConnection, getQueue } from '../core/queue';
+import { queueConnection, getQueue, pruneLegacyJobSchedulers } from '../core/queue';
 import { connectorsService } from '../domains/connectors/connectors.service';
 
 interface ConnectorHealthCheckPayload {
@@ -47,6 +47,10 @@ export const startConnectorHealthCheckWorker = (): Worker => {
 
 export async function scheduleConnectorHealthCheckDispatch(): Promise<void> {
   const queue = getQueue(QUEUE_NAME);
+  const pruned = await pruneLegacyJobSchedulers(queue, REPEAT_JOB_ID);
+  if (pruned > 0) {
+    console.log(`[ConnectorHealthCheck] Pruned ${pruned} legacy repeatable scheduler(s)`);
+  }
 
   // The 60-second repeat interval below is only the *poll* frequency — it
   // decides how often we check for due work, not when any given connection

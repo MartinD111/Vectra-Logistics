@@ -14,6 +14,7 @@ export const fleet = {
   'fleet.action.refreshing': 'Refreshing fleet evidence',
   'fleet.action.retry': 'Retry fleet overview',
   'fleet.action.add': 'Add vehicle',
+  'fleet.action.driverPwa': 'Driver PWA',
   'fleet.action.closeForm': 'Close vehicle form',
   'fleet.action.cancel': 'Discard vehicle draft',
   'fleet.action.save': 'Save vehicle',

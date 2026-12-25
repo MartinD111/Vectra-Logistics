@@ -43,11 +43,30 @@ export interface MemberStats {
   last_activity_at: string | null;
 }
 
+export type TeamMemberRole =
+  | 'carrier'
+  | 'shipper'
+  | 'admin'
+  | 'dispatcher'
+  | 'logist'
+  | 'finance'
+  | 'driver'
+  | 'viewer';
+
+export type TeamRoleLabel =
+  | 'Admin'
+  | 'Dispatcher'
+  | 'Forwarder'
+  | 'Fleet Manager'
+  | 'Finance'
+  | 'Driver'
+  | 'Viewer';
+
 export interface AddMemberInput {
   email: string;
   first_name: string;
   last_name: string;
-  role: 'carrier' | 'shipper' | 'admin';
+  role: TeamMemberRole;
   password: string;
   phone?: string;
 }
@@ -56,7 +75,7 @@ export interface TeamInvitation {
   id: string;
   company_id: string;
   email: string;
-  role: 'carrier' | 'shipper' | 'admin';
+  role: TeamMemberRole;
   role_label: string | null;
   status: 'pending' | 'accepted' | 'expired' | 'revoked';
   delivery_status: 'pending' | 'sent' | 'failed';
@@ -74,8 +93,8 @@ export interface PublicInvitation {
 
 export interface InvitationInput {
   email: string;
-  role: 'carrier' | 'shipper' | 'admin';
-  role_label?: 'Admin' | 'Dispatcher' | 'Forwarder' | 'Fleet Manager' | 'Viewer' | null;
+  role: TeamMemberRole;
+  role_label?: TeamRoleLabel | null;
 }
 
 const BASE = '/api/v1/team';

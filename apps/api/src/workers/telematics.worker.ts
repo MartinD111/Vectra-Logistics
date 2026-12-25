@@ -382,8 +382,12 @@ export const startTelematicsWorker = (): Worker => {
 //   scheduleTelematicsSync();
 
 export async function scheduleTelematicsSync(): Promise<void> {
-  const { getQueue } = await import('../core/queue');
+  const { getQueue, pruneLegacyJobSchedulers } = await import('../core/queue');
   const queue = getQueue('telematics');
+  const pruned = await pruneLegacyJobSchedulers(queue, 'telematics-sync-repeatable');
+  if (pruned > 0) {
+    console.log(`[Telematics] Pruned ${pruned} legacy repeatable scheduler(s)`);
+  }
 
   await queue.upsertJobScheduler(
     'telematics-sync-repeatable',

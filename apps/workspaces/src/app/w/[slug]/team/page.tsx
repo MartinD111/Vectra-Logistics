@@ -11,10 +11,26 @@ import {
   useUpdateCustomRoleTitle, useMemberAssignments, useAssignProject, useUpdateAssignment, useRemoveAssignment,
 } from '@/lib/hooks/useTeam';
 import { useProjects } from '@/lib/hooks/useProjects';
-import type { TeamMember } from '@/lib/api/team.api';
+import type { TeamMember, TeamMemberRole } from '@/lib/api/team.api';
+
+const TEAM_ROLE_OPTIONS: { value: TeamMemberRole; label: string }[] = [
+  { value: 'dispatcher', label: 'Dispatcher' },
+  { value: 'logist', label: 'Logist' },
+  { value: 'finance', label: 'Finance' },
+  { value: 'driver', label: 'Driver' },
+  { value: 'viewer', label: 'Viewer' },
+  { value: 'admin', label: 'Admin' },
+  { value: 'carrier', label: 'Carrier (legacy)' },
+  { value: 'shipper', label: 'Shipper (legacy)' },
+];
 
 const ROLE_BADGE: Record<string, string> = {
   admin: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+  dispatcher: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
+  logist: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300',
+  finance: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+  driver: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300',
+  viewer: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
   carrier: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
   shipper: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
 };
@@ -39,15 +55,15 @@ export default function TeamPage() {
 
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<TeamMember | null>(null);
-  const [form, setForm] = useState({ email: '', first_name: '', last_name: '', role: 'carrier', password: '' });
+  const [form, setForm] = useState<{ email: string; first_name: string; last_name: string; role: TeamMemberRole; password: string }>({ email: '', first_name: '', last_name: '', role: 'dispatcher', password: '' });
   const [error, setError] = useState('');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     try {
-      await addMember.mutateAsync({ ...form, role: form.role as 'carrier' | 'shipper' | 'admin' });
-      setForm({ email: '', first_name: '', last_name: '', role: 'carrier', password: '' });
+      await addMember.mutateAsync({ ...form });
+      setForm({ email: '', first_name: '', last_name: '', role: 'dispatcher', password: '' });
       setOpen(false);
     } catch (err: any) {
       setError(err.message ?? 'Could not add member');
@@ -94,10 +110,10 @@ export default function TeamPage() {
                   onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} /></label>
               <label><span className="label-xs">Role</span>
                 <select className="saas-input" value={form.role}
-                  onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}>
-                  <option value="carrier">Carrier</option>
-                  <option value="shipper">Shipper</option>
-                  <option value="admin">Admin</option>
+                  onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as TeamMemberRole }))}>
+                  {TEAM_ROLE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
                 </select></label>
               <label className="sm:col-span-2"><span className="label-xs">Initial password (share with the member)</span>
                 <input className="saas-input" type="text" value={form.password} required minLength={8}
@@ -144,11 +160,11 @@ export default function TeamPage() {
 
                 {/* Role */}
                 {isAdmin && m.id !== user?.id ? (
-                  <select value={m.role} onChange={(e) => updateRole.mutate({ id: m.id, role: e.target.value })}
+                  <select aria-label={`Role for ${m.first_name} ${m.last_name}`} value={m.role} onChange={(e) => updateRole.mutate({ id: m.id, role: e.target.value })}
                     className={`text-xs font-semibold rounded-full px-2 py-1 border-0 focus:ring-2 focus:ring-primary-500 ${ROLE_BADGE[m.role] ?? 'bg-gray-100 text-gray-600'}`}>
-                    <option value="carrier">carrier</option>
-                    <option value="shipper">shipper</option>
-                    <option value="admin">admin</option>
+                    {TEAM_ROLE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.value}</option>
+                    ))}
                   </select>
                 ) : (
                   <span className={`text-xs font-semibold px-2.5 py-1 rounded-full capitalize inline-flex items-center gap-1 ${ROLE_BADGE[m.role] ?? 'bg-gray-100 text-gray-600'}`}>

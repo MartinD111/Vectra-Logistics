@@ -1,15 +1,16 @@
 import {Worker} from 'bullmq';
-import {getQueue,queueConnection} from '../core/queue';
+import {getQueue,pruneLegacyJobSchedulers,queueConnection,type JobSchedulerQueue} from '../core/queue';
 import {processAutomationService} from '../domains/processes/processes.automation';
 import {processAutomationRepository} from '../domains/processes/processes.automation.repository';
 
 interface SweepRunner {sweep():Promise<{publications:number;completed:number;errors:number}>}
-interface SweepQueue {upsertJobScheduler(id:string,repeat:{every:number},template:{name:string;data:Record<string,unknown>;opts:{removeOnComplete:{count:number};removeOnFail:{count:number}}}):Promise<unknown>}
+interface SweepQueue extends JobSchedulerQueue {upsertJobScheduler(id:string,repeat:{every:number},template:{name:string;data:Record<string,unknown>;opts:{removeOnComplete:{count:number};removeOnFail:{count:number}}}):Promise<unknown>}
 export async function runProcessAutomationSweep(runner:SweepRunner=processAutomationService,installed=processAutomationRepository.installed.bind(processAutomationRepository)) {
   if(!await installed()) return {publications:0,completed:0,errors:0};
   return runner.sweep();
 }
 export async function scheduleProcessAutomation(queue:SweepQueue=getQueue('process-automation')):Promise<void> {
+  await pruneLegacyJobSchedulers(queue,'process-automation-sweep');
   await queue.upsertJobScheduler('process-automation-sweep',{every:15000},{name:'sweep',data:{},opts:{removeOnComplete:{count:10},removeOnFail:{count:10}}});
 }
 export function startProcessAutomationWorker():Worker {

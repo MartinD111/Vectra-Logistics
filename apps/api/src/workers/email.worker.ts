@@ -67,8 +67,12 @@ export const startEmailWorker = (): Worker => {
 };
 
 export async function scheduleEmailSync(): Promise<void> {
-  const { getQueue } = await import('../core/queue');
+  const { getQueue, pruneLegacyJobSchedulers } = await import('../core/queue');
   const queue = getQueue('email-sync');
+  const pruned = await pruneLegacyJobSchedulers(queue, 'email-sync-repeatable');
+  if (pruned > 0) {
+    console.log(`[EmailSync] Pruned ${pruned} legacy repeatable scheduler(s)`);
+  }
 
   await queue.upsertJobScheduler(
     'email-sync-repeatable',

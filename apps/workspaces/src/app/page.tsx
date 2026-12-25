@@ -86,9 +86,10 @@ export default function LaunchPage() {
   const enter = useCallback(
     (slug: string, kind: WorkspaceKind, modules: readonly string[]) => {
       writeLastSlug(localStore(), slug);
-      router.push(buildWsHref(slug, landingPath(kind, modules)));
+      const target = user?.role === 'driver' ? '/driver' : landingPath(kind, modules);
+      router.push(buildWsHref(slug, target));
     },
-    [router],
+    [router, user?.role],
   );
 
   const create = useCallback(

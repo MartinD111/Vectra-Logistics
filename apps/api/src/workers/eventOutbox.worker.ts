@@ -1,5 +1,5 @@
 import { Worker, Job } from 'bullmq';
-import { queueConnection, getQueue } from '../core/queue';
+import { queueConnection, getQueue, pruneLegacyJobSchedulers } from '../core/queue';
 import { dispatchDueEvents } from '../core/events';
 
 interface EventOutboxDispatchPayload {
@@ -47,6 +47,10 @@ export const startEventOutboxWorker = (): Worker => {
 
 export async function scheduleEventOutboxDispatch(): Promise<void> {
   const queue = getQueue(QUEUE_NAME);
+  const pruned = await pruneLegacyJobSchedulers(queue, REPEAT_JOB_ID);
+  if (pruned > 0) {
+    console.log(`[EventOutbox] Pruned ${pruned} legacy repeatable scheduler(s)`);
+  }
 
   await queue.upsertJobScheduler(
     REPEAT_JOB_ID,

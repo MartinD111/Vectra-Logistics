@@ -7,7 +7,8 @@
 // lat grows upward, so we map lat = extentHeight - y.
 
 import 'leaflet/dist/leaflet.css';
-import { MapContainer, Rectangle, Marker, Tooltip, useMap } from 'react-leaflet';
+import { Rectangle, Marker, Tooltip, useMap } from 'react-leaflet';
+import { SafeMapContainer as MapContainer } from '@/components/maps/SafeMapContainer';
 import L from 'leaflet';
 import { useEffect, useMemo } from 'react';
 import type { YardZone, YardSlot, YardAsset } from '@/lib/api/yard.api';

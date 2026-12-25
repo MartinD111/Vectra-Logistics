@@ -75,7 +75,7 @@ export interface LiveTrackingMapProps {
 
 // Dynamically import Leaflet components with ssr: false
 const MapContainer = dynamic(
-  () => import('react-leaflet').then((mod) => mod.MapContainer),
+  () => import('./SafeMapContainer').then((mod) => mod.SafeMapContainer),
   { ssr: false, loading: () => <MapSkeleton /> }
 );
 
