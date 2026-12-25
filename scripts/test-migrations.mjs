@@ -254,7 +254,9 @@ async function prepareLegacy(client) {
 async function fixtureRows(client, includeNewColumns = false) {
   const rows = {};
   for (const table of ['companies', 'users', 'clients', 'projects', 'project_pages', 'company_ai_config', 'edi_transactions', 'load_tenders', 'workspaces', 'workspace_presets', 'integration_credentials_retired_034', 'connections']) {
-    const omit = table === 'workspaces' && !includeNewColumns ? " - 'kind' - 'enabled_modules' - 'locale' - 'currency'" : '';
+    const omit = !includeNewColumns
+      ? (table === 'workspaces' ? " - 'kind' - 'enabled_modules' - 'locale' - 'currency'" : table === 'users' ? " - 'token_version'" : '')
+      : '';
     rows[table] = (await client.query(`SELECT to_jsonb(t)${omit} AS value FROM ${table} t ORDER BY to_jsonb(t)::text`)).rows;
   }
   rows.workspace_applied_presets = (await client.query('SELECT * FROM workspace_applied_presets ORDER BY workspace_id, preset_id')).rows;
@@ -298,7 +300,11 @@ test('legacy 021 upgrade preserves tenant data; failed 088 rolls back and retrie
       assert.equal(workspace.locale, 'en');
       assert.equal(workspace.currency, 'EUR');
     }
+    const upgradedUsers = (await client.query('SELECT token_version FROM users')).rows;
+    assert.equal(upgradedUsers.length, 2);
+    for (const upgradedUser of upgradedUsers) assert.equal(upgradedUser.token_version, 0);
     await client.query(`UPDATE workspaces SET kind = 'delivery', enabled_modules = '["fleet"]', locale = 'sl-SI', currency = 'USD'`);
+    await client.query(`UPDATE users SET token_version = 2`);
     const customized = await fixtureRows(client, true);
     await assertNoop('migration_upgrade', client);
     assert.deepEqual(await fixtureRows(client, true), customized, 'rerun must not reset tenant settings or data');

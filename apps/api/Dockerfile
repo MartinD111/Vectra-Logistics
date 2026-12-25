@@ -12,7 +12,7 @@ RUN npm ci --workspace @vectra/api
 
 COPY database ./database
 WORKDIR /repo/apps/api
-RUN npm run build
+RUN mkdir -p /repo/apps/api/uploads && npm run build
 
 EXPOSE 8080
 

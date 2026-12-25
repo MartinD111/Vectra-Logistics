@@ -104,7 +104,7 @@ export default function ProgramsWorkspace() {
       : program.folder_id === folderFilter));
 
   return (
-    <main className="min-h-[calc(100vh-64px)] bg-vx-canvas px-4 py-8 text-vx-ink sm:px-6 lg:px-8">
+    <div className="min-h-[calc(100vh-64px)] bg-vx-canvas px-4 py-8 text-vx-ink sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl space-y-8">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
@@ -154,6 +154,6 @@ export default function ProgramsWorkspace() {
           )}
         </section>
       </div>
-    </main>
+    </div>
   );
 }

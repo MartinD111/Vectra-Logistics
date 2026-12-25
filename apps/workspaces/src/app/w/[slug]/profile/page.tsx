@@ -316,7 +316,7 @@ export default function ProfilePage() {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0">
 
           {/* Toast */}
           {msg && (
@@ -759,7 +759,7 @@ export default function ProfilePage() {
             </div>
           )}
 
-        </main>
+        </div>
       </div>
     </div>
   );

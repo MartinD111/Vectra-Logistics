@@ -48,10 +48,10 @@ release it was built from:
 
 ```bash
 export VERSION=$(cat VERSION)
-docker build -f apps/marketplace/Dockerfile --build-arg VERSION="$VERSION" -t vectra-marketplace .
-docker build -f apps/workspaces/Dockerfile  --build-arg VERSION="$VERSION" -t vectra-workspaces  .
-docker build -f apps/cmr/Dockerfile         --build-arg VERSION="$VERSION" -t vectra-cmr         .
-docker build -f apps/api/Dockerfile         --build-arg VERSION="$VERSION" -t vectra-api         ./apps/api
+docker build -f apps/marketplace/Dockerfile --build-arg VERSION="$VERSION" --build-arg NEXT_PUBLIC_API_URL=https://api.vectra.app -t vectra-marketplace .
+docker build -f apps/workspaces/Dockerfile  --build-arg VERSION="$VERSION" --build-arg NEXT_PUBLIC_API_URL=https://api.vectra.app -t vectra-workspaces  .
+docker build -f apps/cmr/Dockerfile         --build-arg VERSION="$VERSION" --build-arg NEXT_PUBLIC_API_URL=https://api.vectra.app -t vectra-cmr         .
+docker build -f apps/api/Dockerfile         --build-arg VERSION="$VERSION" -t vectra-api         .
 ```
 
 Standalone output is monorepo-aware via `outputFileTracingRoot` in each app's

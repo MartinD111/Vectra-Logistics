@@ -26,9 +26,9 @@ class WorkspaceService {
   async getVerificationStatus(
     companyId: string,
     requestingCompanyId: string | null,
-    requestingRole: string,
+    _requestingRole = '',
   ): Promise<CompanyVerificationStatus> {
-    if (companyId !== requestingCompanyId && requestingRole !== 'admin') {
+    if (!requestingCompanyId || companyId !== requestingCompanyId) {
       throw new AppError(403, 'Forbidden');
     }
     const status = await workspaceRepository.findCompanyVerificationStatus(companyId);

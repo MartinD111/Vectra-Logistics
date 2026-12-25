@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { signup, login, verifyEmail, forgotPassword, resetPassword, getMe } from '../controllers/authController';
+import { signup, login, logout, verifyEmail, forgotPassword, resetPassword, getMe } from '../controllers/authController';
 import { authenticateToken } from '../core/auth/middleware';
 
 const router = Router();
@@ -21,6 +21,7 @@ const authRateLimiter = rateLimit({
 
 router.post('/signup', authRateLimiter, signup);
 router.post('/login', authRateLimiter, login);
+router.post('/logout', authenticateToken, logout);
 router.post('/verify-email', authRateLimiter, verifyEmail);
 router.post('/forgot-password', authRateLimiter, forgotPassword);
 router.post('/reset-password', authRateLimiter, resetPassword);

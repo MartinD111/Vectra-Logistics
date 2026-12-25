@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { db } from '../config/db';
+import { withTransaction } from '../core/db/transaction';
 import { v4 as uuidv4 } from 'uuid';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { recordEvent } from '../core/events/activityLog';
@@ -184,21 +185,25 @@ export const login = async (req: Request, res: Response) => {
 
     // TODO: Handle 2FA check here if enabled
 
-    // Generate JWT
+    // Generate JWT with per-token jti (single-session logout) and user
+    // token_version (`tv`, bumped on password reset / logout-all).
     const token = jwt.sign(
-      { 
-        id: user.id, 
-        role: user.role, 
+      {
+        id: user.id,
+        role: user.role,
         company_id: user.company_id,
-        is_verified: user.is_verified 
+        is_verified: user.is_verified,
+        jti: uuidv4(),
+        tv: Number(user.token_version ?? 0),
       },
       getJwtSecret(),
       { expiresIn: JWT_EXPIRES_IN }
     );
 
-    // Remove password hash from response
+    // Remove credential / internal session fields from response
     delete user.password_hash;
     delete user.two_factor_secret;
+    delete user.token_version;
 
     res.status(200).json({
       message: 'Logged in successfully',
@@ -212,35 +217,77 @@ export const login = async (req: Request, res: Response) => {
   }
 };
 
+// Logout (revokes current JWT via jti, or increments token_version when body.all === true)
+export const logout = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const authHeader = req.headers['authorization'];
+    const rawToken = authHeader && authHeader.split(' ')[1];
+    const decoded = rawToken ? jwt.decode(rawToken) : null;
+    const jti = decoded && typeof decoded === 'object' && typeof decoded.jti === 'string' && decoded.jti
+      ? decoded.jti
+      : null;
+    const exp = decoded && typeof decoded === 'object' && typeof decoded.exp === 'number'
+      ? decoded.exp
+      : null;
+    const revokeAll = req.body?.all === true || !jti || exp === null;
+
+    if (revokeAll) {
+      await db.query(
+        `UPDATE users SET token_version = COALESCE(token_version, 0) + 1, updated_at = NOW() WHERE id = $1`,
+        [userId],
+      );
+      return res.status(200).json({ message: 'Logged out from all sessions', scope: 'all' });
+    }
+
+    await withTransaction(async (client) => {
+      await client.query(`DELETE FROM revoked_jwt_tokens WHERE expires_at <= NOW()`);
+      await client.query(
+        `INSERT INTO revoked_jwt_tokens (jti, user_id, expires_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (jti) DO NOTHING`,
+        [jti, userId, new Date(exp * 1000)],
+      );
+    });
+
+    res.status(200).json({ message: 'Logged out successfully', scope: 'session' });
+  } catch (error) {
+    console.error('Logout error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
 // Verify Email
 export const verifyEmail = async (req: Request, res: Response) => {
   try {
-    const { token } = req.body;
+    const { token } = req.body ?? {};
 
-    if (!token) {
+    if (typeof token !== 'string' || !token.trim()) {
       return res.status(400).json({ error: 'Token is required' });
     }
 
-    const result = await db.query(
-      `SELECT * FROM auth_tokens WHERE token = $1 AND type = 'email_verification' AND expires_at > NOW()`,
-      [token]
-    );
+    const verified = await withTransaction(async (client) => {
+      const consumed = await client.query<{ user_id: string }>(
+        `DELETE FROM auth_tokens
+         WHERE token = $1 AND type = 'email_verification' AND expires_at > NOW()
+         RETURNING user_id`,
+        [token.trim()],
+      );
+      if (consumed.rows.length === 0) return false;
+      await client.query(
+        `UPDATE users SET is_verified = TRUE, updated_at = NOW() WHERE id = $1`,
+        [consumed.rows[0].user_id],
+      );
+      return true;
+    });
 
-    if (result.rows.length === 0) {
+    if (!verified) {
       return res.status(400).json({ error: 'Invalid or expired token' });
     }
-
-    const authToken = result.rows[0];
-
-    await db.query('BEGIN');
-    
-    // Update user
-    await db.query(`UPDATE users SET is_verified = TRUE WHERE id = $1`, [authToken.user_id]);
-    
-    // Delete token
-    await db.query(`DELETE FROM auth_tokens WHERE id = $1`, [authToken.id]);
-
-    await db.query('COMMIT');
 
     res.status(200).json({ message: 'Email verified successfully' });
   } catch (error) {
@@ -252,26 +299,29 @@ export const verifyEmail = async (req: Request, res: Response) => {
 // Forgot Password
 export const forgotPassword = async (req: Request, res: Response) => {
   try {
-    const { email } = req.body;
+    const { email } = req.body ?? {};
 
-    const result = await db.query(`SELECT id FROM users WHERE email = $1`, [email]);
+    if (typeof email !== 'string' || !email.trim()) {
+      return res.status(200).json({ message: 'If that email is registered, you will receive a reset link' });
+    }
+
+    const result = await db.query(`SELECT id FROM users WHERE LOWER(email) = $1`, [email.trim().toLowerCase()]);
     if (result.rows.length === 0) {
-      // Don't leak whether the email exists
       return res.status(200).json({ message: 'If that email is registered, you will receive a reset link' });
     }
 
     const userId = result.rows[0].id;
     const resetToken = uuidv4();
     const expiresAt = new Date();
-    expiresAt.setMinutes(expiresAt.getMinutes() + 30); // 30 mins expiry
+    expiresAt.setMinutes(expiresAt.getMinutes() + 30);
 
-    // Delete any existing reset tokens for this user
-    await db.query(`DELETE FROM auth_tokens WHERE user_id = $1 AND type = 'password_reset'`, [userId]);
-
-    await db.query(
-      `INSERT INTO auth_tokens (user_id, token, type, expires_at) VALUES ($1, $2, 'password_reset', $3)`,
-      [userId, resetToken, expiresAt]
-    );
+    await withTransaction(async (client) => {
+      await client.query(`DELETE FROM auth_tokens WHERE user_id = $1 AND type = 'password_reset'`, [userId]);
+      await client.query(
+        `INSERT INTO auth_tokens (user_id, token, type, expires_at) VALUES ($1, $2, 'password_reset', $3)`,
+        [userId, resetToken, expiresAt],
+      );
+    });
 
     // Here we would normally send an email with the reset token link
 
@@ -282,12 +332,13 @@ export const forgotPassword = async (req: Request, res: Response) => {
   }
 };
 
-// Reset Password
+// Reset Password (atomically consumes token and increments token_version so
+// previously issued JWTs and open sockets lose access immediately)
 export const resetPassword = async (req: Request, res: Response) => {
   try {
-    const { token, newPassword } = req.body;
+    const { token, newPassword } = req.body ?? {};
 
-    if (!token || !newPassword) {
+    if (typeof token !== 'string' || !token.trim() || typeof newPassword !== 'string' || !newPassword) {
       return res.status(400).json({ error: 'Token and new password are required' });
     }
 
@@ -295,27 +346,34 @@ export const resetPassword = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Password must be at least 8 characters long' });
     }
 
-    const result = await db.query(
-      `SELECT * FROM auth_tokens WHERE token = $1 AND type = 'password_reset' AND expires_at > NOW()`,
-      [token]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(400).json({ error: 'Invalid or expired token' });
+    if (Buffer.byteLength(newPassword, 'utf8') > 72) {
+      return res.status(400).json({ error: 'Password must be at most 72 bytes long' });
     }
 
-    const authToken = result.rows[0];
     const passwordHash = await bcrypt.hash(newPassword, 10);
 
-    await db.query('BEGIN');
-    
-    // Update password
-    await db.query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [passwordHash, authToken.user_id]);
-    
-    // Delete token
-    await db.query(`DELETE FROM auth_tokens WHERE id = $1`, [authToken.id]);
+    const updated = await withTransaction(async (client) => {
+      const consumed = await client.query<{ user_id: string }>(
+        `DELETE FROM auth_tokens
+         WHERE token = $1 AND type = 'password_reset' AND expires_at > NOW()
+         RETURNING user_id`,
+        [token.trim()],
+      );
+      if (consumed.rows.length === 0) return false;
+      await client.query(
+        `UPDATE users
+         SET password_hash = $1,
+             token_version = COALESCE(token_version, 0) + 1,
+             updated_at = NOW()
+         WHERE id = $2`,
+        [passwordHash, consumed.rows[0].user_id],
+      );
+      return true;
+    });
 
-    await db.query('COMMIT');
+    if (!updated) {
+      return res.status(400).json({ error: 'Invalid or expired token' });
+    }
 
     res.status(200).json({ message: 'Password reset successfully' });
   } catch (error) {

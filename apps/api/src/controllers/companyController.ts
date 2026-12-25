@@ -73,13 +73,13 @@ export const getCompanyBusinessCard = async (req: Request, res: Response) => {
   }
 };
 
-// GET /api/companies/:id/verify  (auth required — own company or admin)
+// GET /api/companies/:id/verify  (auth required — own company only; tenant 'admin' is never cross-tenant)
 export const getVerificationStatus = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
     const requestingCompanyId = req.user?.company_id;
 
-    if (id !== requestingCompanyId && req.user?.role !== 'admin') {
+    if (!requestingCompanyId || id !== requestingCompanyId) {
       return res.status(403).json({ error: 'Forbidden' });
     }
 

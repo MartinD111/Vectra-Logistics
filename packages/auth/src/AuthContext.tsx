@@ -130,11 +130,19 @@ export function AuthProvider({ children, onSession, onLogout }: AuthProviderProp
   }, []);
 
   const logout = useCallback(() => {
+    const activeToken = token ?? getToken();
+    if (activeToken && typeof fetch === 'function') {
+      void fetch(`${API_BASE}/api/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${activeToken}` },
+        keepalive: true,
+      }).catch(() => undefined);
+    }
     setUser(null);
     setToken(null);
     clearSession();
     onLogout?.();
-  }, [onLogout]);
+  }, [token, onLogout]);
 
   return (
     <AuthContext.Provider value={{ user, token, isLoading, login, signup, logout }}>

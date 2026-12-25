@@ -27,7 +27,7 @@ export default function BillingPage() {
         : 'Free Tier';
 
   return (
-    <main className="mx-auto max-w-5xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-5xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
       <header className="flex items-center gap-3 border-b pb-4 dark:border-dark-border">
         <CreditCard size={28} className="text-primary-500" aria-hidden="true" />
         <div>
@@ -124,6 +124,6 @@ export default function BillingPage() {
           Sign in to see which plan is active for your account.
         </p>
       )}
-    </main>
+    </div>
   );
 }

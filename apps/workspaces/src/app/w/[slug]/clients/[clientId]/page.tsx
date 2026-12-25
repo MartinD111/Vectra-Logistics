@@ -15,7 +15,7 @@ export default function ClientPage() {
   const client = useClientDashboard(clientId);
 
   return (
-    <main className="workspace-dashboard mx-auto w-full min-w-0 max-w-5xl space-y-5 px-4 py-6 text-vx-ink [overflow-wrap:anywhere] lg:px-8">
+    <div className="workspace-dashboard mx-auto w-full min-w-0 max-w-5xl space-y-5 px-4 py-6 text-vx-ink [overflow-wrap:anywhere] lg:px-8">
       <Link href={`/w/${encodeURIComponent(slug)}/clients`}
         className="inline-flex min-h-11 items-center gap-2 rounded-vx-sm text-vx-body font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent">
         <span aria-hidden="true">←</span> Back to clients
@@ -58,6 +58,6 @@ export default function ClientPage() {
           </section>
         </>
       )}
-    </main>
+    </div>
   );
 }

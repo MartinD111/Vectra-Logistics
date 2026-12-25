@@ -2,6 +2,8 @@ import express from "express";
 import http from "http";
 import cors from "cors";
 import { Server } from "socket.io";
+import fs from "fs";
+import path from "path";
 import dotenv from "dotenv";
 import { db } from "./core/db";
 import { redisClient } from "./core/db/redis";
@@ -105,6 +107,7 @@ app.use("/api/webhooks", gatePublicRoutes); // public, gate-JWT-scoped ANPR/OCR 
 app.use("/api/pod", podPublicRoutes); // public, token-scoped driver POD uploads
 app.use("/api/ratings", ratingsRoutes);
 app.use("/api/companies", companyRoutes);
+fs.mkdirSync(path.resolve(process.cwd(), "uploads"), { recursive: true });
 app.use("/uploads", express.static("uploads"));
 
 // Health check — live per-request Postgres/Redis reachability probe (HRD-03,

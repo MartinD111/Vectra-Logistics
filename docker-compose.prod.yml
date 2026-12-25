@@ -73,6 +73,8 @@ services:
       - TRUST_PROXY_HOPS=${TRUST_PROXY_HOPS:-0}
     ports:
       - "8080:8080"
+    volumes:
+      - api_uploads:/repo/apps/api/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -104,6 +106,11 @@ services:
       dockerfile: apps/marketplace/Dockerfile
       args:
         VERSION: ${VERSION:?VERSION is required (export VERSION from the VERSION file before build)}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
+        NEXT_PUBLIC_MARKETPLACE_URL: ${NEXT_PUBLIC_MARKETPLACE_URL:?NEXT_PUBLIC_MARKETPLACE_URL is required}
+        NEXT_PUBLIC_WORKSPACES_URL: ${NEXT_PUBLIC_WORKSPACES_URL:?NEXT_PUBLIC_WORKSPACES_URL is required}
+        NEXT_PUBLIC_CMR_URL: ${NEXT_PUBLIC_CMR_URL:?NEXT_PUBLIC_CMR_URL is required}
+        NEXT_PUBLIC_COOKIE_DOMAIN: ${NEXT_PUBLIC_COOKIE_DOMAIN:-}
     container_name: vectra_marketplace
     restart: unless-stopped
     environment:
@@ -124,6 +131,11 @@ services:
       dockerfile: apps/workspaces/Dockerfile
       args:
         VERSION: ${VERSION:?VERSION is required (export VERSION from the VERSION file before build)}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
+        NEXT_PUBLIC_MARKETPLACE_URL: ${NEXT_PUBLIC_MARKETPLACE_URL:?NEXT_PUBLIC_MARKETPLACE_URL is required}
+        NEXT_PUBLIC_WORKSPACES_URL: ${NEXT_PUBLIC_WORKSPACES_URL:?NEXT_PUBLIC_WORKSPACES_URL is required}
+        NEXT_PUBLIC_CMR_URL: ${NEXT_PUBLIC_CMR_URL:?NEXT_PUBLIC_CMR_URL is required}
+        NEXT_PUBLIC_COOKIE_DOMAIN: ${NEXT_PUBLIC_COOKIE_DOMAIN:-}
     container_name: vectra_workspaces
     restart: unless-stopped
     environment:
@@ -144,6 +156,11 @@ services:
       dockerfile: apps/cmr/Dockerfile
       args:
         VERSION: ${VERSION:?VERSION is required (export VERSION from the VERSION file before build)}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
+        NEXT_PUBLIC_MARKETPLACE_URL: ${NEXT_PUBLIC_MARKETPLACE_URL:?NEXT_PUBLIC_MARKETPLACE_URL is required}
+        NEXT_PUBLIC_WORKSPACES_URL: ${NEXT_PUBLIC_WORKSPACES_URL:?NEXT_PUBLIC_WORKSPACES_URL is required}
+        NEXT_PUBLIC_CMR_URL: ${NEXT_PUBLIC_CMR_URL:?NEXT_PUBLIC_CMR_URL is required}
+        NEXT_PUBLIC_COOKIE_DOMAIN: ${NEXT_PUBLIC_COOKIE_DOMAIN:-}
     container_name: vectra_cmr
     restart: unless-stopped
     environment:
@@ -161,3 +178,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  api_uploads:

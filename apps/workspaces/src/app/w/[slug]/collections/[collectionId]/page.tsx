@@ -43,7 +43,7 @@ export default function CollectionOverviewPage() {
 
   if (collectionQuery.isError || recordsQuery.isError || !collectionQuery.data || !recordsQuery.data) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-16 sm:px-6">
+      <div className="mx-auto max-w-5xl px-4 py-16 sm:px-6">
         <div className="mx-auto max-w-md rounded-xl border border-gray-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <h1 className="text-base font-semibold text-gray-900 dark:text-white">
             Couldn’t load this collection
@@ -59,7 +59,7 @@ export default function CollectionOverviewPage() {
             Try again
           </button>
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -75,7 +75,7 @@ export default function CollectionOverviewPage() {
   };
 
   return (
-    <main className="min-h-[calc(100vh-64px)] bg-gray-50/60 px-4 py-6 dark:bg-dark-bg sm:px-6 lg:px-8">
+    <div className="min-h-[calc(100vh-64px)] bg-gray-50/60 px-4 py-6 dark:bg-dark-bg sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl">
         <Breadcrumbs nodeType="data_collection" id={collectionId} />
 
@@ -164,6 +164,6 @@ export default function CollectionOverviewPage() {
           />
         )}
       </div>
-    </main>
+    </div>
   );
 }

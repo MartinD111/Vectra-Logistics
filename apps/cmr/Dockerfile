@@ -4,17 +4,21 @@
 FROM node:18-alpine AS base
 RUN apk add --no-cache libc6-compat
 
-FROM base AS deps
-WORKDIR /repo
-COPY package.json package-lock.json ./
-COPY apps ./apps
-COPY packages ./packages
-RUN npm ci
-
 FROM base AS builder
 WORKDIR /repo
-COPY --from=deps /repo/node_modules ./node_modules
+COPY package.json package-lock.json ./
 COPY . .
+RUN npm ci
+ARG NEXT_PUBLIC_API_URL=http://localhost:8080
+ARG NEXT_PUBLIC_MARKETPLACE_URL=http://localhost:3000
+ARG NEXT_PUBLIC_WORKSPACES_URL=http://localhost:3001
+ARG NEXT_PUBLIC_CMR_URL=http://localhost:3002
+ARG NEXT_PUBLIC_COOKIE_DOMAIN=
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_MARKETPLACE_URL=$NEXT_PUBLIC_MARKETPLACE_URL
+ENV NEXT_PUBLIC_WORKSPACES_URL=$NEXT_PUBLIC_WORKSPACES_URL
+ENV NEXT_PUBLIC_CMR_URL=$NEXT_PUBLIC_CMR_URL
+ENV NEXT_PUBLIC_COOKIE_DOMAIN=$NEXT_PUBLIC_COOKIE_DOMAIN
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build --workspace @vectra/cmr
 

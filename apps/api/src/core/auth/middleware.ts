@@ -14,7 +14,10 @@ export interface AuthRequest extends Request {
   context?: RequestContext;
 }
 
-interface AuthenticatedUserRow extends RequestUser {}
+interface AuthenticatedUserRow extends RequestUser {
+  token_version?: number;
+  is_revoked?: boolean;
+}
 
 const USER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -34,19 +37,34 @@ export const authenticateToken = (req: AuthRequest, res: Response, next: NextFun
       return res.status(401).json({ error: 'Invalid session' });
     }
 
-    // The JWT identifies the subject only. Role, tenant, and verification are
-    // read from the current membership row so removals and role changes apply
-    // to the very next request, even while a previously issued token is valid.
+    const tokenJti = typeof payload.jti === 'string' && payload.jti ? payload.jti : null;
+    const tokenVersion = typeof payload.tv === 'number' ? payload.tv : 0;
+
+    // The JWT identifies the subject and session version/jti only. Role,
+    // tenant, verification, and revocation state are read from PostgreSQL so
+    // removals, role changes, logouts, and password resets apply immediately.
     void db.query<AuthenticatedUserRow>(
-      'SELECT id, role, company_id, is_verified FROM users WHERE id = $1',
-      [payload.id],
+      `SELECT id, role, company_id, is_verified,
+              COALESCE(token_version, 0) AS token_version,
+              EXISTS (
+                SELECT 1 FROM revoked_jwt_tokens r
+                WHERE r.jti = $2 AND r.expires_at > NOW()
+              ) AS is_revoked
+       FROM users WHERE id = $1`,
+      [payload.id, tokenJti],
     ).then(({ rows }) => {
-      const user = rows[0];
-      if (!user) {
+      const row = rows[0];
+      if (!row || row.is_revoked || Number(row.token_version ?? 0) !== tokenVersion) {
         res.status(401).json({ error: 'Invalid session' });
         return;
       }
 
+      const user: RequestUser = {
+        id: row.id,
+        role: row.role,
+        company_id: row.company_id,
+        is_verified: row.is_verified,
+      };
       req.user = user;
       req.context = buildRequestContext(user, resolveRequestId(req));
       next();

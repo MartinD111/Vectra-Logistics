@@ -5,7 +5,14 @@ import { getJwtSecret } from '../config/secrets';
 import { db } from '../db';
 import { canAccessCapacity, canAccessChat, canAccessShipment, isResourceId } from '../auth/resource-access';
 
-interface SocketUser { id: string; role: string; company_id: string | null; expiresAt: number }
+interface SocketUser {
+  id: string;
+  role: string;
+  company_id: string | null;
+  expiresAt: number;
+  jti: string | null;
+  tokenVersion: number;
+}
 
 interface AuthSocket extends Socket {
   data: { user?: SocketUser };
@@ -15,12 +22,14 @@ interface SocketMembership {
   id: string;
   role: string;
   company_id: string | null;
+  token_version?: number;
+  is_revoked?: boolean;
 }
 
 const MEMBERSHIP_RECHECK_INTERVAL_MS = 3_000;
 const MEMBERSHIP_QUERY_TIMEOUT_MS = 1_500;
 
-async function loadCurrentMembership(userId: string): Promise<SocketMembership | null> {
+async function loadCurrentMembership(userId: string, jti: string | null): Promise<SocketMembership | null> {
   let timeout: NodeJS.Timeout | undefined;
   try {
     const timeoutResult = new Promise<never>((_resolve, reject) => {
@@ -29,12 +38,20 @@ async function loadCurrentMembership(userId: string): Promise<SocketMembership |
     });
     const result = await Promise.race([
       db.query<SocketMembership>(
-        'SELECT id, role, company_id FROM users WHERE id = $1',
-        [userId],
+        `SELECT id, role, company_id,
+                COALESCE(token_version, 0) AS token_version,
+                EXISTS (
+                  SELECT 1 FROM revoked_jwt_tokens r
+                  WHERE r.jti = $2 AND r.expires_at > NOW()
+                ) AS is_revoked
+         FROM users WHERE id = $1`,
+        [userId, jti],
       ),
       timeoutResult,
     ]);
-    return result.rows[0] ?? null;
+    const row = result.rows[0];
+    if (!row || row.is_revoked) return null;
+    return row;
   } finally {
     if (timeout) clearTimeout(timeout);
   }
@@ -43,7 +60,8 @@ async function loadCurrentMembership(userId: string): Promise<SocketMembership |
 function membershipMatchesSession(current: SocketMembership, session: SocketUser): boolean {
   return current.id === session.id
     && current.role === session.role
-    && current.company_id === session.company_id;
+    && current.company_id === session.company_id
+    && Number(current.token_version ?? 0) === session.tokenVersion;
 }
 
 async function canJoinRoom(user: SocketUser, room: string): Promise<boolean> {
@@ -71,9 +89,20 @@ export function configureSocket(io: Server): void {
       if (typeof payload === 'string' || !isResourceId(payload.id) || typeof payload.exp !== 'number') {
         throw new Error('Invalid session');
       }
-      const membership = await loadCurrentMembership(payload.id);
-      if (!membership) throw new Error('Invalid session');
-      socket.data.user = { ...membership, expiresAt: payload.exp * 1000 };
+      const jti = typeof payload.jti === 'string' && payload.jti ? payload.jti : null;
+      const tokenVersion = typeof payload.tv === 'number' ? payload.tv : 0;
+      const membership = await loadCurrentMembership(payload.id, jti);
+      if (!membership || Number(membership.token_version ?? 0) !== tokenVersion) {
+        throw new Error('Invalid session');
+      }
+      socket.data.user = {
+        id: membership.id,
+        role: membership.role,
+        company_id: membership.company_id,
+        expiresAt: payload.exp * 1000,
+        jti,
+        tokenVersion,
+      };
       next();
     })().catch(() => next(new Error('Invalid session')));
   });
@@ -116,12 +145,19 @@ export function configureSocket(io: Server): void {
         return null;
       }
       try {
-        const current = await loadCurrentMembership(user.id);
+        const current = await loadCurrentMembership(user.id, user.jti);
         if (!current || !membershipMatchesSession(current, user)) {
           await revoke();
           return null;
         }
-        return { ...current, expiresAt: user.expiresAt };
+        return {
+          id: current.id,
+          role: current.role,
+          company_id: current.company_id,
+          expiresAt: user.expiresAt,
+          jti: user.jti,
+          tokenVersion: user.tokenVersion,
+        };
       } catch {
         // Authority cannot be verified, so an open private session is revoked.
         await revoke();
