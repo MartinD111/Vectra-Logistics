@@ -74,8 +74,8 @@ export async function completeLocal(
   options: { signal?: AbortSignal } = {},
 ): Promise<AiCompletion> {
   const base = endpoint.replace(/\/+$/, '');
-  const qwenJson = req.json && /^qwen3(?::|$)/i.test(model);
-  const format = qwenJson && req.localJsonSchema
+  const disableReasoning = req.json && /^(?:qwen3|gemma4)(?::|$)/i.test(model);
+  const format = disableReasoning && req.localJsonSchema
     ? { type: 'json_schema', json_schema: { name: 'patch', strict: true, schema: req.localJsonSchema } }
     : { type: 'json_object' };
   const messages: { role: string; content: string }[] = [];
@@ -90,8 +90,8 @@ export async function completeLocal(
       model,
       messages,
       stream: false,
-      // Ollama Qwen3 can exhaust the page editor's 60s budget before emitting any JSON.
-      ...(qwenJson ? { reasoning_effort: 'none', temperature: 0 } : {}),
+      // Local reasoning models (Qwen3, Gemma4) can spend the token/time budget on internal reasoning before emitting JSON.
+      ...(disableReasoning ? { reasoning_effort: 'none', temperature: 0 } : {}),
       ...(req.json ? { response_format: format } : {}),
       ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
     }),

@@ -47,7 +47,7 @@ function ProjectPageSession({ projectId, pageId, identity, projectHref }: {
 
   const { data: page, isLoading, isPending, isFetching, isPaused, error, refetch } = useProjectPage(pageId);
   const status = error && 'status' in error ? error.status : null;
-  const unavailable = status === 401 || status === 403 || status === 404 || (!!page && page.project_id !== projectId);
+  const unavailable = status === 401 || status === 403 || status === 404 || (!!page && (page.id !== pageId || page.project_id !== projectId));
   const update = useUpdateProjectPage(pageId, projectId);
   const { data: allPages } = useProjectPages(projectId);
   const createSubPage = useCreateProjectPage(projectId);
@@ -72,9 +72,14 @@ function ProjectPageSession({ projectId, pageId, identity, projectHref }: {
 
   const [config, setConfig] = useState<PageConfig>(emptyPageConfig());
   const [seeded, setSeeded] = useState(false);
+  const [seedFailure, setSeedFailure] = useState<'unavailable' | 'invalid' | null>(null);
+  const [retried, setRetried] = useState(false);
+  const actions = useRef<HTMLDivElement>(null);
   const [headerDraft, setHeaderDraft] = useState<PageHeaderUpdate>({});
   const [saveState, setSaveState] = useState<SaveState>({ revision: 0, savedRevision: 0, status: 'idle' });
+  const saveStateRef = useRef<SaveState>({ revision: 0, savedRevision: 0, status: 'idle' });
   const [recovered, setRecovered] = useState(false);
+  const recoveredRef = useRef(false);
   const [emptyDraftConflict, setEmptyDraftConflict] = useState(false);
   const [recoveryWarning, setRecoveryWarning] = useState(false);
   const mounted = useRef(true);
@@ -92,20 +97,31 @@ function ProjectPageSession({ projectId, pageId, identity, projectHref }: {
       } : {}),
     }),
     (state) => {
+      saveStateRef.current = state;
       if (state.status === 'saved' && state.revision === state.savedRevision && recoverySnapshot.current) { recovery.acknowledge(recoverySnapshot.current.id); recoverySnapshot.current = null; }
+      if (state.status === 'saved') recoveredRef.current = false;
       if (mounted.current) { setSaveState(state); if (state.status === 'saved') setRecovered(false); }
     },
     (work) => serializeSaveGroup(saveGroup, work),
   ));
 
   useEffect(() => {
-    if (!page || unavailable || seeded || isFetching || isPaused || error || !isPageConfig(page.config)) return;
+    if (!page || unavailable || seeded || isLoading || isPending || isFetching || isPaused || error || !isPageConfig(page.config)) return;
     let cancelled = false;
     // Revisiting a page must not seed from cache before its leaving-session
     // flush updates that cache. Observe the newest response after the drain.
     void waitForSaveGroup(saveGroup).then(() => {
       const current = queryClient.getQueryData<ProjectPage>(projectPageQueryKeys.page(pageId, identity)) ?? pageRef.current;
-      if (cancelled || !current || current.project_id !== projectId || !isPageConfig(current.config)) return;
+      if (cancelled) return;
+      if (!current || current.id !== pageId || current.project_id !== projectId) {
+        setSeedFailure('unavailable');
+        return;
+      }
+      if (!isPageConfig(current.config)) {
+        setSeedFailure('invalid');
+        return;
+      }
+      setSeedFailure(null);
       const snapshot = recovery.read();
       recoverySnapshot.current = snapshot;
       const draft = snapshot?.patch;
@@ -117,13 +133,14 @@ function ProjectPageSession({ projectId, pageId, identity, projectHref }: {
         const { config: _config, ...header } = draft;
         if (snapshot && !restored) recoverySnapshot.current = { ...snapshot, patch: header };
         setHeaderDraft(header);
+        recoveredRef.current = true;
         setRecovered(true);
       }
       setRecoveryWarning(!recovery.durable);
       setSeeded(true);
     });
     return () => { cancelled = true; };
-  }, [page, pageId, projectId, identity, queryClient, seeded, recovery, saveGroup, unavailable, isFetching, isPaused, error]);
+  }, [page, pageId, projectId, identity, queryClient, seeded, recovery, saveGroup, unavailable, isLoading, isPending, isFetching, isPaused, error]);
 
   useEffect(() => {
     mounted.current = true;
@@ -154,8 +171,12 @@ function ProjectPageSession({ projectId, pageId, identity, projectHref }: {
     return recoverySnapshot.current.patch;
   }
   function saveNow() {
-    if (saveState.status === 'saving') return;
-    if (recovered && recoverySnapshot.current && saveState.revision === 0) { queue.enqueue(recoverySnapshot.current.patch, 0); setRecovered(false); }
+    if (saveStateRef.current.status === 'saving') return;
+    if (recoveredRef.current && recoverySnapshot.current && saveStateRef.current.revision === 0) {
+      recoveredRef.current = false;
+      setRecovered(false);
+      queue.enqueue(recoverySnapshot.current.patch, 0);
+    }
     void queue.flush();
   }
 
@@ -176,23 +197,39 @@ function ProjectPageSession({ projectId, pageId, identity, projectHref }: {
 
   const back = <Link href={projectHref} className="inline-flex min-h-[44px] items-center rounded-vx-md px-3 text-vx-label text-vx-ink underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent">← Back to project</Link>;
   const action = 'inline-flex min-h-[44px] items-center rounded-vx-md bg-vx-accent px-4 text-vx-label font-semibold text-vx-accent-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent focus-visible:ring-offset-2';
-  if (!seeded && !isPaused && (isLoading || isPending || isFetching)) {
-    return <div role="status" className="flex items-center gap-2 text-vx-ink-2 py-20 justify-center"><Loader2 aria-hidden="true" className="w-5 h-5 animate-spin motion-reduce:animate-none" /> Loading page…</div>;
-  }
-  if (unavailable || !page || (!seeded && (isPaused || error || !isPageConfig(page.config)))) {
-    const message = unavailable ? 'Page not found in this project.'
+  const denied = unavailable || seedFailure === 'unavailable';
+  const loading = !seeded && !denied && !isPaused && (isLoading || isPending || isFetching);
+  const opening = !seeded && !denied && !isPaused && !error && !seedFailure && !!page && isPageConfig(page.config);
+  const busy = loading || opening;
+  useEffect(() => {
+    // When a retry becomes terminal its button disappears. Keep keyboard navigation in the page.
+    if (retried && denied && typeof document !== 'undefined' && document.activeElement === document.body) {
+      actions.current?.querySelector('a')?.focus();
+    }
+    if (retried && (seeded || denied)) setRetried(false);
+  }, [retried, denied, seeded]);
+
+  if (!seeded || denied || !page) {
+    const message = denied ? 'Page not found in this project.'
+      : loading ? 'Loading page.'
+      : opening ? 'Opening page.'
       : isPaused ? 'You are offline. Reconnect to load this page.'
       : error || !page ? 'Could not load this page. Please try again.'
       : 'This version of the page cannot be opened safely. Your saved content is unchanged.';
     return <div className="max-w-3xl mx-auto px-6 py-16 text-vx-ink">
-      <p role="alert">{message}</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {!unavailable && <button type="button" className={action} onClick={() => void refetch()}>Retry loading</button>}
+      <p role={busy ? 'status' : 'alert'} className="flex items-center gap-2">
+        {busy ? <><Loader2 aria-hidden="true" className="w-5 h-5 animate-spin motion-reduce:animate-none" />{message}</> : message}
+      </p>
+      <div ref={actions} className="mt-4 flex flex-wrap gap-2">
+        {!denied && (!busy || retried) && <button type="button" className={action} aria-disabled={busy} onClick={() => {
+          if (busy) return;
+          setRetried(true);
+          void refetch({ cancelRefetch: false });
+        }}>Retry loading</button>}
         {back}
       </div>
     </div>;
   }
-  if (!seeded) return <p role="status" className="py-20 text-center text-vx-ink-2">Opening page…</p>;
   if (emptyDraftConflict) {
     return <div className="max-w-3xl mx-auto px-6 py-16 text-vx-ink">
       <h1 className="text-xl font-semibold">Review recovered changes</h1>
@@ -203,7 +240,7 @@ function ProjectPageSession({ projectId, pageId, identity, projectHref }: {
           const draft = recoverySnapshot.current;
           if (draft) recovery.acknowledge(draft.id);
           recoverySnapshot.current = null;
-          setHeaderDraft({}); setConfig(page.config); setRecovered(false); setEmptyDraftConflict(false);
+          setHeaderDraft({}); setConfig(page.config); recoveredRef.current = false; setRecovered(false); setEmptyDraftConflict(false);
         }}>Keep saved page</button>
         <button type="button" className="min-h-[44px] rounded-vx-md px-3 text-vx-label underline focus-visible:ring-2 focus-visible:ring-vx-accent"
           onClick={() => setEmptyDraftConflict(false)}>Review empty draft</button>
@@ -259,7 +296,7 @@ function ProjectPageSession({ projectId, pageId, identity, projectHref }: {
 
         <div className="workspace-project-content min-w-0">
           <LivePageCanvas config={config} projectId={projectId} pageId={pageId} onChange={changeConfig}
-            aiContext={{ title: displayPage.title, editRevision: saveState.revision, initiallyOpen: search?.get('ai') === '1' }} />
+            aiContext={{ title: displayPage.title, editRevision: saveState.revision, getEditRevision: () => saveStateRef.current.revision, initiallyOpen: search?.get('ai') === '1' }} />
         </div>
 
         {(allPages ?? []).some((p) => p.parent_page_id === pageId) && (

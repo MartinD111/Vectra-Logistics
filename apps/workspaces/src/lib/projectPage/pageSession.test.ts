@@ -20,10 +20,11 @@ function setup(pageId: string) {
   hooks.useEffect = (effect: () => (() => void) | void, deps?: unknown[]) => { const slot = cursor++, old = effects[slot]; if (!old || !deps || deps.some((v, i) => v !== old.deps?.[i])) { old?.cleanup?.(); effects[slot] = { deps, cleanup: effect() || undefined }; } };
   const Canvas = () => null, Header = () => null, Status = () => null;
   let page = { id: pageId, project_id: 'project', title: 'Saved title', config: emptyPageConfig(), header_settings: {} };
-  const qc = { getQueryData: () => page };
+  let cached: typeof page | undefined;
+  const qc = { getQueryData: () => cached ?? page };
   const links: string[] = [];
   let retries = 0;
-  const query: { isFetching?: boolean; isPaused?: boolean; error?: Error | null } = {};
+  const query: { isPending?: boolean; isFetching?: boolean; isPaused?: boolean; error?: Error | null } = {};
   let failing = false;
   const writes: any[] = [];
   const update = { mutateAsync: async (patch: any) => { writes.push(patch); if (failing) throw new Error('offline'); page = { ...page, ...patch }; return page; } };
@@ -58,6 +59,11 @@ function setup(pageId: string) {
   const cleanup = () => effects.forEach(effect => effect?.cleanup?.());
   const flush = async () => { await new Promise(resolve => setImmediate(resolve)); };
   return { render, Canvas, Header, Status, writes, flush, links, query, retries: () => retries,
+    mismatchId(cacheOnly: boolean) {
+      const wrong = { ...page, id: 'another-page' };
+      if (cacheOnly) cached = wrong;
+      else page = wrong;
+    },
     setServerConfig(config: PageConfig) { page = { ...page, config }; },
     failing(value: boolean) { failing = value; }, mismatch() { page = { ...page, project_id: 'other-project' }; },
     recovery: new PageDraftRecovery<{ config?: PageConfig; title?: string }>(pageRecoveryKey('test-user:tenant', 'project', pageId), () => storage),
@@ -149,6 +155,39 @@ test('wrong-project page is refused before recovery, canvas or AI context is exp
   } finally { s.restore(); }
 });
 
+test('a different page in the project is refused before and after the save queue drains', async () => {
+  for (const cacheOnly of [false, true]) {
+    const s = setup('wrong-page');
+    try {
+      s.recovery.write({ title: 'Private draft' });
+      s.mismatchId(cacheOnly);
+      s.render(); await s.flush();
+      const tree = s.render();
+      assert.ok(tree.some(n => n.props.children === 'Page not found in this project.'));
+      assert.ok(!tree.some(n => n.type === s.Canvas || n.type === s.Header || n.props.children === 'Retry loading'));
+      assert.equal(s.recovery.read()?.patch.title, 'Private draft');
+      assert.equal(s.writes.length, 0);
+    } finally { s.restore(); }
+  }
+});
+
+test('pending and offline pages offer project navigation without opening a stale AI context', async () => {
+  const s = setup('pending-offline');
+  try {
+    s.query.isPending = true;
+    for (const paused of [false, true]) {
+      s.query.isPaused = paused;
+      s.render(); await s.flush();
+      const tree = s.render();
+      assert.ok(tree.some(n => n.props.href === '/w/test-team/projects/project'));
+      assert.ok(tree.some(n => n.props.role === (paused ? 'alert' : 'status')));
+      assert.equal(tree.some(n => n.props.children === 'Retry loading'), paused);
+      assert.ok(!tree.some(n => n.type === s.Canvas || n.type === s.Header));
+    }
+    assert.equal(s.writes.length, 0);
+  } finally { s.restore(); }
+});
+
 test('opening a cached page waits for a successful refresh and retries transient failures without writes', async () => {
   const s = setup('refresh-retry');
   try {
@@ -162,13 +201,21 @@ test('opening a cached page waits for a successful refresh and retries transient
     assert.ok(tree.some(n => n.props.href === '/w/test-team/projects/project'));
     tree.find(n => n.props.children === 'Retry loading')!.props.onClick();
     assert.equal(s.retries(), 1);
+    s.query.isFetching = true;
+    const pending = s.render().find(n => n.props.children === 'Retry loading')!;
+    assert.equal(pending.props['aria-disabled'], true);
+    pending.props.onClick();
+    assert.equal(s.retries(), 1);
     await s.flush();
     assert.ok(!s.render().some(n => n.type === s.Canvas));
+    s.query.isFetching = false;
     const config: PageConfig = { version: 1, blocks: [{ id: 'fresh', kind: 'quote', span: 'full', text: 'Fresh' }] };
     s.setServerConfig(config); s.query.error = null;
-    s.render(); await s.flush();
+    assert.ok(s.render().some(n => n.props.href === '/w/test-team/projects/project'));
+    await s.flush();
     tree = s.render();
     assert.deepEqual(tree.find(n => n.type === s.Canvas)!.props.config, config);
+    assert.equal(tree.find(n => n.type === s.Canvas)!.props.aiContext.initiallyOpen, true);
     await tree.find(n => n.type === 'button' && n.props.children?.includes(' Sub-page'))!.props.onClick();
     assert.deepEqual(s.links, ['/w/test-team/projects/project/pages/created']);
     assert.equal(s.writes.length, 0);

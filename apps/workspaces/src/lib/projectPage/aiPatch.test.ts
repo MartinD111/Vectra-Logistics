@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyPagePatch, buildPagePatchRequest, describePageOperation, parsePageProposal, type PageAiDocument, type PagePatchOperation } from './aiPatch';
+import { applyPagePatch, buildPagePatchRequest, describePageOperation, parsePageProposal, previewPagePatch, type PageAiDocument, type PagePatchOperation } from './aiPatch';
 import { PageConfigHistory } from './canvasCommands';
 import type { PageConfig } from './blocks';
 
@@ -147,4 +147,62 @@ test('AI mini-program spaces stay unconfigured; linked programs and live board p
   assert.throws(() => parse([{ op: 'insert', index: 0, block: { id: 'space', kind: 'mini-program', span: 'full', programId: 'invented-program' } }]), /unconfigured/);
   assert.throws(() => applyPagePatch(page(), [{ op: 'remove', targetId: 'widget' }]), /Linked mini programs/);
   assert.throws(() => parse([{ op: 'insert', index: 0, block: { id: 'board', kind: 'collection-view', span: 'full', collectionId: null, viewId: null } }]), /Unsupported field/);
+});
+
+test('ordered review reflects earlier moves and edits without changing the source document', () => {
+  const document = doc();
+  const ops = parse([
+    { op: 'move', targetId: 'heading', index: 1 },
+    { op: 'update', targetId: 'heading', changes: { text: 'Middle' } },
+    { op: 'remove', targetId: 'heading' },
+  ]);
+  const preview = previewPagePatch(document, ops, null);
+  assert.match(preview[1].label, /at position 2/);
+  assert.equal(preview[2].changes.find(change => change.field === 'text')?.before, 'Middle');
+  assert.equal(previewPagePatch(document, [ops[2]], null)[0].changes.find(change => change.field === 'text')?.before, 'Handover');
+  assert.deepEqual(document, doc());
+});
+
+test('preview and apply require the same inserted target and obey the same selection scope', () => {
+  const document = doc();
+  const ops = parse([
+    { op: 'insert', index: 0, block: { id: 'new', kind: 'heading', level: 2, span: 'full', text: 'Draft' } },
+    { op: 'update', targetId: 'new', changes: { text: 'Final' } },
+  ]);
+  assert.deepEqual(previewPagePatch(document, ops, null)[1].changes, [{ field: 'text', before: 'Draft', after: 'Final' }]);
+  assert.throws(() => previewPagePatch(document, ops.slice(1), null), /Target does not exist/);
+  assert.throws(() => applyPagePatch(document.config, ops.slice(1)), /Target does not exist/);
+  assert.throws(() => previewPagePatch(document, ops, 'heading'));
+  assert.deepEqual(document, doc());
+});
+
+test('crm-clients supports optional title, protects extension fields, and validates title length', () => {
+  const base: PageConfig = {
+    version: 1,
+    blocks: [
+      { id: 'crm-existing', kind: 'crm-clients', span: 'half', internalConfig: 'SECRET_CRM_EXT' } as unknown as PageConfig['blocks'][number],
+    ],
+  };
+  const d: PageAiDocument = { config: base, projectId: 'project-a', pageId: 'page-a', title: 'CRM page' };
+  const req = buildPagePatchRequest(d, 'change', 'Rename CRM block', null);
+  assert.ok(!req.prompt.includes('SECRET_CRM_EXT'));
+  const ctx = JSON.parse(req.prompt).context;
+  assert.deepEqual(ctx.blocks[0], { id: 'crm-existing', kind: 'crm-clients', span: 'half' });
+
+  const ops = parse([
+    { op: 'update', targetId: 'crm-existing', changes: { title: 'Key accounts' } },
+    { op: 'insert', index: 1, block: { id: 'crm-new', kind: 'crm-clients', span: 'full' } },
+  ]);
+  const next = applyPagePatch(base, ops);
+  assert.equal((next.blocks[0] as unknown as { internalConfig: string }).internalConfig, 'SECRET_CRM_EXT');
+  assert.equal((next.blocks[0] as { title?: string }).title, 'Key accounts');
+  assert.equal((next.blocks[1] as { kind: string }).kind, 'crm-clients');
+
+  const desc = describePageOperation(d, ops[1]);
+  assert.match(desc.note, /live CRM client list/);
+  assert.ok(!JSON.stringify(describePageOperation(d, ops[0])).includes('SECRET_CRM_EXT'));
+
+  assert.throws(() => parse([{ op: 'insert', index: 0, block: { id: 'bad-crm', kind: 'crm-clients', span: 'half', title: 'x'.repeat(201) } }]), /200/);
+  assert.throws(() => parse([{ op: 'insert', index: 0, block: { id: 'bad-crm2', kind: 'crm-clients', span: 'half', title: 123 } }]), /text/);
+  assert.throws(() => parse([{ op: 'insert', index: 0, block: { id: 'bad-crm3', kind: 'crm-clients', span: 'half', clients: [] } }]), /Unsupported field/);
 });

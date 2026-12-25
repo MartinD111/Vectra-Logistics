@@ -29,9 +29,9 @@ const bundle=`(()=>{
   const modules={${modules.join(',')}},cache={react:React,'lucide-react':LucideReact};
   function require(id){if(cache[id])return cache[id];if(!modules[id])throw Error('Missing fixture module '+id);const m={exports:{}};modules[id](m,m.exports,require);return cache[id]=m.exports;}
   const f=window.fixture={identity:'synthetic-user:tenant',pageId:'page-a',mode:'success',writes:[],pending:[],pages:{},listeners:new Set(),blocked:false};
-  function savedPage(id){return f.pages[id]??={id,project_id:'project',title:'Saved '+id,config:{version:1,blocks:[]},header_settings:{}};}
+  function savedPage(id){return f.pages[id]??={id:id.split(':')[0],project_id:'project',title:'Saved '+id,config:{version:1,blocks:[]},header_settings:{}};}
   const emit=()=>f.listeners.forEach(fn=>fn());
-  cache['next/navigation']={useParams:()=>({id:'project',pageId:f.pageId}),useRouter:()=>({push(){}}),useSearchParams:()=>new URLSearchParams()};
+  cache['next/navigation']={useParams:()=>({slug:'team',id:'project',pageId:f.pageId}),useRouter:()=>({push(){}}),useSearchParams:()=>new URLSearchParams()};
   cache['@vectra/auth']={sessionIdentity:()=>f.identity};cache['@/context/AuthContext']={useAuth:()=>({user:{}})};
   cache['next/link']={__esModule:true,default:({children,...props})=>React.createElement('a',props,children)};
   cache['@tanstack/react-query']={useQueryClient:()=>({getQueryData:key=>savedPage(key[0]+':'+key[1])})};
@@ -59,6 +59,7 @@ const bundle=`(()=>{
 })();`;
 const origin='https://page-save-fixture.invalid';
 const browser=await chromium.launch();
+const screenshots=process.argv.includes('--screenshots');
 const probe=process.argv.includes('--probe');
 try{
 for(const width of (probe?[360]:[360,390,768,1280,1440]))for(const theme of (probe?['light']:['light','dark'])){
@@ -96,10 +97,10 @@ for(const width of (probe?[360]:[360,390,768,1280,1440]))for(const theme of (pro
     await page.getByText('Save error details',{exact:true}).focus();await page.keyboard.press('Enter');
     await expect(page.getByRole('alert')).toContainText('long-error-');await fits();
     if((width===360&&theme==='light')||(width===1440&&theme==='dark')){
-      await page.screenshot({path:output+'save-error-expanded-'+width+'-'+theme+'.png',fullPage:true});
+      if(screenshots)await page.screenshot({path:output+'save-error-expanded-'+width+'-'+theme+'.png',fullPage:true});
     }
     await page.getByText('Save error details',{exact:true}).press('Enter');
-    await page.screenshot({path:output+'save-error-'+width+'-'+theme+'.png',fullPage:true});
+    if(screenshots)await page.screenshot({path:output+'save-error-'+width+'-'+theme+'.png',fullPage:true});
     await mode('defer');await button('Retry save').focus();await button('Retry save').press('Enter');
     await expect(button('Saving…')).toBeFocused();
     const count=(await writes()).length;await page.keyboard.press('Enter');assert.equal((await writes()).length,count);
@@ -112,7 +113,7 @@ for(const width of (probe?[360]:[360,390,768,1280,1440]))for(const theme of (pro
     page.once('dialog',dialog=>dialog.accept());await page.reload();await expect(content).toHaveValue('Recover after remount');
     await expect(page.getByRole('status')).toContainText(['Review recovered changes']);
     const before=(await writes()).length;await page.waitForTimeout(1700);assert.equal((await writes()).length,before,'Recovery does not auto-save on mount');
-    await fits();await page.screenshot({path:output+'save-recovered-'+width+'-'+theme+'.png',fullPage:true});
+    await fits();if(screenshots)await page.screenshot({path:output+'save-recovered-'+width+'-'+theme+'.png',fullPage:true});
     await mode('defer');await button('Save now').focus();await button('Save now').press('Enter');await expect(button('Saving…')).toBeFocused();
     await page.evaluate(()=>window.fixture.finish());await expect(button('Save now')).toBeFocused();
     await expect(button('Save now')).toHaveAttribute('aria-disabled','true');

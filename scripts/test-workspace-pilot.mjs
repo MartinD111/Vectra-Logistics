@@ -28,10 +28,15 @@ const owner = randomUUID(), colleague = randomUUID(), outsider = randomUUID();
 const company = randomUUID(), foreign = randomUUID();
 const email = id => id + '@workspace-pilot.invalid';
 const insert = blocks => JSON.stringify({ version: 1, operations: blocks.map((block, index) => ({ op: 'insert', index, block })) });
-const pageProposal = insert([
-  { id: 'handover', kind: 'heading', span: 'full', level: 2, text: 'Vehicle handover' },
-  { id: 'space', kind: 'mini-program', span: 'full', programId: null },
-]);
+const pageProposal = JSON.stringify({
+  version: 1,
+  reply: 'Proposed Vehicle handover heading and unconfigured mini program space for your review.',
+  limitations: [],
+  operations: [
+    { op: 'insert', index: 0, block: { id: 'handover', kind: 'heading', span: 'full', level: 2, text: 'Vehicle handover' } },
+    { op: 'insert', index: 1, block: { id: 'space', kind: 'mini-program', span: 'full', programId: null } },
+  ],
+});
 const input = id => ({ id, kind: 'file-input', label: id, accept: ['xlsx'], multiple: false, headerAutoDetect: false });
 const source = blockId => ({ blockId });
 const metrics = [{ op: 'count', into: 'Vehicles' }, { op: 'sum', column: 'Weight', into: 'Weight' }];
@@ -164,7 +169,8 @@ try {
   await button('Generate proposal').click();
   await button('Reject all changes').click();
   assert.equal((await savedPage()).config.blocks.length, 0);
-  await button('Generate proposal').click();
+  await page.locator('textarea:visible').first().fill('Generate the Vehicle handover heading and mini program space again.');
+  await button('Send follow-up').click();
   await button('Apply all changes').click();
   const heading = page.getByRole('textbox', { name: 'Heading 2' });
   await expect(heading).toHaveText('Vehicle handover');
@@ -295,7 +301,8 @@ try {
   console.log('PASS second user and tenant isolation, fresh mobile login and reopen');
   if (process.argv.includes('--restore')) restoreCheck(doc.id, runs[0].id);
   if (process.argv.includes('--local-ai')) {
-    const model = 'qwen3:4b';
+    const modelArg = process.argv.find(a => a.startsWith('--local-model='));
+    const model = modelArg ? modelArg.slice('--local-model='.length) : 'qwen3:4b';
     const warmup = await fetch(ollama + '/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, stream: false, keep_alive: '3m' }), signal: AbortSignal.timeout(90000) });
     assert.ok(warmup.ok, 'Local test model must already be installed');

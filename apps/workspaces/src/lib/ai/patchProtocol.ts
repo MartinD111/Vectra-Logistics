@@ -1,5 +1,25 @@
 /** Shared inert patch protocol. Document adapters validate each operation's schema. */
 export type PatchObject = Record<string, unknown>;
+
+/** Generation aid only. Both document adapters still validate and apply each operation. */
+export function localPatchSchema<T extends PatchObject>(block: T, operations: readonly string[]) {
+  return {
+    type: 'object', additionalProperties: false, required: ['version', 'operations'],
+    properties: {
+      version: { type: 'integer', enum: [1] },
+      operations: {
+        type: 'array', minItems: 1, maxItems: 30,
+        items: {
+          type: 'object', required: ['op'], additionalProperties: false,
+          properties: {
+            op: { type: 'string', enum: operations }, index: { type: 'integer' },
+            block, targetId: { type: 'string' }, changes: { type: 'object' },
+          },
+        },
+      },
+    },
+  };
+}
 export const patchObject = (value: unknown): value is PatchObject => !!value && typeof value === 'object' && !Array.isArray(value);
 export const patchIdentifier = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value);
 export function patchFail(message: string): never { throw new Error(message); }

@@ -18,7 +18,7 @@ import { SlashInsertTrigger } from '@/components/common/SlashInsertTrigger';
 import ProjectPageAiPanel from './ProjectPageAiPanel';
 import { applyPagePatch, type PagePatchOperation } from '@/lib/projectPage/aiPatch';
 
-type Props = { config: PageConfig; projectId?: string; clientId?: string; pageId?: string; onChange: (config: PageConfig) => void; aiContext?: { title: string; editRevision: number; initiallyOpen?: boolean } };
+type Props = { config: PageConfig; projectId?: string; clientId?: string; pageId?: string; onChange: (config: PageConfig) => void; aiContext?: { title: string; editRevision: number; getEditRevision?: () => number; initiallyOpen?: boolean } };
 const action = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded px-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800';
 
 export default function LivePageCanvas(props: Props) {
@@ -29,6 +29,7 @@ export default function LivePageCanvas(props: Props) {
 export function LivePageCanvasSession({ config, projectId, clientId, pageId, onChange, aiContext }: Props) {
   const revision = useRef(0);
   const pageRevision = useRef(aiContext?.editRevision ?? 0); pageRevision.current = aiContext?.editRevision ?? 0;
+  const currentPageRevision = () => aiContext?.getEditRevision ? aiContext.getEditRevision() : pageRevision.current;
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const history = useRef<PageConfigHistory | null>(null);
@@ -64,7 +65,7 @@ export function LivePageCanvasSession({ config, projectId, clientId, pageId, onC
     if (updated !== previous) { revision.current++; onChange(updated); }
   };
   const acceptAi = (operations: PagePatchOperation[], baseRevision: number, target: string | null): string | null => {
-    if (!alive.current || baseRevision !== revision.current + pageRevision.current) return 'Your page changed after this request. Generate a new proposal.';
+    if (!alive.current || baseRevision !== revision.current + currentPageRevision()) return 'Your page changed after this request. Generate a new proposal.';
     try {
       const next = applyPagePatch(history.current!.current, operations, target, aiIntent.insertionIndex);
       history.current!.commit(); emit(next); history.current!.commit();
@@ -143,7 +144,7 @@ export function LivePageCanvasSession({ config, projectId, clientId, pageId, onC
         <button type="button" className={action} aria-label="Redo block changes" title="Redo" disabled={!history.current.canRedo} onClick={() => historyStep(true)}><Redo2 className="h-4 w-4" aria-hidden="true" />Redo</button>
       </div>
     </div>
-    {aiOpen && aiContext && projectId && pageId && !clientId && <ProjectPageAiPanel key={aiIntent.id} document={{ config, projectId, pageId, title: aiContext.title, insertionIndex: aiIntent.insertionIndex }} revision={revision.current + pageRevision.current} selectedId={selectedId} onApply={acceptAi}
+    {aiOpen && aiContext && projectId && pageId && !clientId && <ProjectPageAiPanel key={aiIntent.id} document={{ config, projectId, pageId, title: aiContext.title, insertionIndex: aiIntent.insertionIndex }} revision={revision.current + currentPageRevision()} selectedId={selectedId} onApply={acceptAi}
       onClose={() => { setAiOpen(false); requestAnimationFrame(() => { const target = aiReturnFocus.current; (target?.isConnected ? target : aiOpener.current)?.focus(); }); }} />}
     <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
     {!config.blocks.length && <div className="workspace-canvas-empty"><h2>Start your page</h2><p>Write naturally, or type <kbd>/</kbd> on a new line to add a block.</p><EditableRichText editorRef={node => { emptyEditorTarget.current = node; }} html="" placeholder="Write something, or type / for a block…" slashItems={slashItems}

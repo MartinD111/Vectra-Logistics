@@ -41,6 +41,18 @@ test('API client preserves abort signals and sends expired sessions to the share
     await aiApi.complete({ ...req, localJsonSchema: schema });
     assert.deepEqual(JSON.parse(calls[5].body as string), req);
 
+    await completeLocal('http://127.0.0.1:11434', 'gemma4:e2b', { ...req, localJsonSchema: schema });
+    const gemmaBody = JSON.parse(calls[6].body as string);
+    assert.equal(gemmaBody.reasoning_effort, 'none');
+    assert.equal(gemmaBody.temperature, 0);
+    assert.deepEqual(gemmaBody.response_format.json_schema.schema, schema);
+    await completeLocal('http://127.0.0.1:11434', 'gemma4:e2b', req);
+    assert.deepEqual(JSON.parse(calls[7].body as string).response_format, { type: 'json_object' });
+    await completeLocal('http://127.0.0.1:11434', 'gemma4:e2b', { prompt: 'Free text' });
+    const gemmaTextBody = JSON.parse(calls[8].body as string);
+    assert.equal(gemmaTextBody.reasoning_effort, undefined);
+    assert.equal(gemmaTextBody.temperature, undefined);
+
     let response: (res: Response) => void = () => {};
     globalThis.fetch = () => new Promise<Response>(resolve => { response = resolve; });
     const old = aiApi.complete(req);

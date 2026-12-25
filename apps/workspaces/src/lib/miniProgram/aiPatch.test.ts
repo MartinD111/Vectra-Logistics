@@ -76,6 +76,11 @@ test('16 edited JSON cannot change identity, kind, executable existing block or 
 test('17 request discloses config only; no runtime properties, model keys, or executable catalogue', () => {
   const config = { ...base, runtimeRows: ['PRIVATE_ROWS'], variables: ['PRIVATE_VARS'], files: ['PRIVATE_FILE'] };
   const req = buildPatchRequest(config, 'selected', 'rename empty text', 'table');
+  const schema = req.localJsonSchema.properties.operations.items.properties;
+  assert.ok(schema.op.enum.includes('metadata'));
+  const kinds = schema.block.properties.kind.enum;
+  assert.ok(kinds.includes('file-input') && kinds.includes('table'));
+  assert.ok(!kinds.includes('code') && !kinds.includes('plugin'));
   assert.equal(req.maxTokens, 8192);
   assert.ok(!JSON.stringify(req).includes('PRIVATE_'));
   assert.ok(!req.system.includes('"kind":"code"'));

@@ -367,3 +367,24 @@ test('selected-block feedback keeps conversation, attachments and unsent text wh
     assert.equal(s.counts().applyCount, 0);
   } finally { s.restore(); }
 });
+
+test('page review recalculates the selected sequence before applying anything', async () => {
+  const s = setup(true);
+  try {
+    s.props.config.config.blocks = [{ id: 'heading', kind: 'heading', level: 1, span: 'full', text: 'Handover' }];
+    s.prompt('Revise the heading'); s.click('Generate proposal');
+    const operations = ['Middle', 'Final'].map(text => ({ op: 'update', targetId: 'heading', changes: { text } }));
+    s.requests[0].resolve({ text: JSON.stringify({ version: 1, operations }) });
+    await s.flush();
+    const second = () => textContent(s.render().filter(n => n.type === 'li')[1]);
+    assert.match(second(), /Before: Middle/);
+    s.render().find(n => n.type === 'input' && n.props.type === 'checkbox')!.props.onChange({ target: { checked: false } });
+    assert.match(second(), /Before: Handover/);
+    assert.ok(!s.render().some(n => n.type === 'button' && textContent(n) === 'Apply all changes'));
+    s.click('Select all changes');
+    assert.match(second(), /Before: Middle/);
+    assert.equal(s.counts().applyCount, 0);
+    s.click('Apply all changes');
+    assert.equal(s.counts().applyCount, 1);
+  } finally { s.restore(); }
+});
