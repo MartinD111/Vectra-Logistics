@@ -5,11 +5,12 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Plus, Loader2, Activity, Zap, Clock, FileCode2, Inbox,
-  LayoutDashboard, FileText,
+  LayoutDashboard, FileText, Archive,
 } from 'lucide-react';
 import {
-  useProject, useProjectStats, usePrograms,
+  useProject, useProjectStats, usePrograms, useArchiveProject,
 } from '@/lib/hooks/useProjects';
+import { useAuth } from '@/context/AuthContext';
 import {
   useProjectPages, useCreateProjectPage, useDeleteProjectPage,
 } from '@/lib/hooks/useProjectPages';
@@ -48,6 +49,11 @@ export default function ProjectDetailPage() {
   const id = params?.id as string;
   const router = useRouter();
 
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const archiveProject = useArchiveProject();
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
   const { data: project, isLoading: pLoading } = useProject(id);
   const { data: stats } = useProjectStats(id);
   const { data: programs, isLoading: progLoading } = usePrograms(id);
@@ -201,9 +207,42 @@ export default function ProjectDetailPage() {
               {project.description && <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{project.description}</p>}
             </div>
           </div>
-          <CustomerViewToggle />
-          {tab === 'overview' && !isCustomerView && <ProgramLauncher projectId={id} />}
+          <div className="flex flex-wrap items-center gap-2">
+            <CustomerViewToggle />
+            {tab === 'overview' && !isCustomerView && <ProgramLauncher projectId={id} />}
+            {isAdmin && !isCustomerView && (
+              confirmArchive ? (
+                <div className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5 dark:border-rose-900 dark:bg-rose-950/30">
+                  <span className="text-xs font-semibold text-rose-800 dark:text-rose-200">Archive this project?</span>
+                  <button type="button" disabled={archiveProject.isPending}
+                    onClick={async () => {
+                      setArchiveError(null);
+                      try {
+                        await archiveProject.mutateAsync(id);
+                        router.push(buildWsHref(params.slug, '/projects'));
+                      } catch (err) {
+                        setArchiveError(err instanceof Error ? err.message : 'Could not archive project.');
+                        setConfirmArchive(false);
+                      }
+                    }}
+                    className="min-h-[36px] rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50">
+                    {archiveProject.isPending ? 'Archiving…' : 'Confirm'}
+                  </button>
+                  <button type="button" disabled={archiveProject.isPending} onClick={() => setConfirmArchive(false)}
+                    className="min-h-[36px] rounded-lg px-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-slate-800">
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => { setArchiveError(null); setConfirmArchive(true); }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-slate-700 dark:bg-dark-card dark:text-gray-200 dark:hover:bg-slate-800">
+                  <Archive className="w-3.5 h-3.5" aria-hidden="true" /> Archive
+                </button>
+              )
+            )}
+          </div>
         </div>
+        {archiveError && <p role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400">{archiveError}</p>}
 
         {/* Tabs */}
         <div className="flex flex-wrap items-center gap-1 border-b border-gray-200 dark:border-slate-700 mb-6">

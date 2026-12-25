@@ -59,7 +59,7 @@ export default function AiProviderCard() {
   const onTest = async () => {
     setTest({ state: 'running' });
     try {
-      const res = await complete({ prompt: 'Reply with exactly: OK', maxTokens: 10 });
+      const res = await complete({ prompt: 'Reply with exactly: OK', maxTokens: 1024 });
       setTest({ state: 'ok', msg: res.text.trim().slice(0, 80) || '(empty response)' });
     } catch (e) {
       setTest({ state: 'err', msg: e instanceof Error ? e.message : 'Request failed' });

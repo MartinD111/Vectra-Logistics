@@ -60,7 +60,7 @@ interface PatchReviewProps<C, O> extends Omit<Props, 'config' | 'onApply'> {
   contextLabel?: string;
   presentation?: 'default' | 'page';
 }
-type Review<C> = { base: C; revision: number; target: string | null; rows: { text: string; checked: boolean; editing: boolean }[] };
+type Review<C> = { base: C; revision: number; target: string | null; partiallyApplied?: boolean; rows: { text: string; checked: boolean; editing: boolean }[] };
 const miniProgramAdapter: PatchReviewAdapter<MiniProgramConfig, PatchOperation> = {
   selected: (config, id) => { const block = config.blocks.find(b => b.id === id); return block ? { name: blockDef(block.kind)?.title ?? block.kind } : undefined; },
   buildRequest: buildPatchRequest, parse: parseProposal, apply: applyPatch, describe: describeOperation,
@@ -348,7 +348,7 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
   }) ?? [];
   type Description = ReturnType<typeof describeOperation>;
   const descriptions = new Map<Review<C>['rows'][number], Description>();
-  if (review) {
+  if (review && !review.partiallyApplied) {
     const { base, rows, target } = review;
     const validate = (batch: typeof rows) => {
       const parsed = parsedRows(batch);
@@ -375,7 +375,7 @@ export function InlinePatchCopilot<C, O>({ config, revision, selectedId, initial
       const result = onApply(batch, review.revision, review.target);
       if (result) { setError(result); return; }
       const remaining = all ? [] : review.rows.filter(row => !row.checked);
-      setReview(remaining.length ? { ...review, rows: remaining } : null);
+      setReview(remaining.length ? { ...review, rows: remaining, partiallyApplied: true } : null);
       setStatus(`${tn('programs.ai.applied', batch.length, { count: batch.length })}${remaining.length ? t('programs.ai.appliedWithRemaining') : ''}`);
       setError(null);
       if (!remaining.length) {

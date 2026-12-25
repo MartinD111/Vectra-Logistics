@@ -388,3 +388,22 @@ test('page review recalculates the selected sequence before applying anything', 
     assert.equal(s.counts().applyCount, 1);
   } finally { s.restore(); }
 });
+
+test('partial apply on an empty page leaves remaining insert reference without false destination error', async () => {
+  const s = setup(true);
+  try {
+    s.prompt('Draft heading and note'); s.click('Generate proposal');
+    s.requests[0].resolve({ text: JSON.stringify({ version: 1, operations: [
+      { op: 'insert', index: 0, block: { id: 'h1', kind: 'heading', level: 2, span: 'full', text: 'Title' } },
+      { op: 'insert', index: 1, block: { id: 'c1', kind: 'callout', span: 'full', text: 'Note' } },
+    ] }) });
+    await s.flush();
+    s.render().filter(n => n.type === 'input' && n.props.type === 'checkbox')[1].props.onChange({ target: { checked: false } });
+    s.click('Apply selected changes');
+    s.props.revision = 1;
+    assert.equal(s.counts().applyCount, 1);
+    const alerts = s.render().filter(n => n.props.role === 'alert').map(textContent);
+    assert.ok(!alerts.some(text => /Invalid destination or duplicate block ID/i.test(text)));
+    assert.equal(s.render().find(n => n.type === 'button' && textContent(n) === 'Apply all changes')!.props.disabled, true);
+  } finally { s.restore(); }
+});
