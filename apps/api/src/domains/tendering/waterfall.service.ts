@@ -862,7 +862,7 @@ export class WaterfallTenderingService {
          JOIN data_collections c ON r.collection_id = c.id
          WHERE c.company_id = $1
            AND lower(c.name) = 'loads'
-           AND r.archived_at IS NULL
+           AND r.company_id = $1 AND c.archived_at IS NULL
          ORDER BY r.created_at DESC`,
         [companyId]
       );

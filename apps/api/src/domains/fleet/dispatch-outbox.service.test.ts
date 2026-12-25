@@ -131,6 +131,35 @@ test('assignEquipmentAndDriver rejects over-limit client assignments with HTTP 4
   );
 });
 
+for (const [label, rates, input, expected] of [
+  ['zero keeps the saved amount', { agreed_rate: 4500 }, 0, 4500],
+  ['omitted amount retains a numeric string', { agreed_rate: '3500.25' }, undefined, 3500.25],
+  ['blank amount respects the offered rate', { offered_rate_eur: 2500 }, 0, 2500],
+  ['a replacement rate is checked before persistence', { agreed_rate: 100 }, 1600, 1600],
+] as const) {
+  test('assignment credit checks the final load rate: ' + label, async () => {
+    const queries: string[] = [];
+    const transaction = {
+      query: async (sql: string) => { queries.push(sql); return { rows: [] }; },
+      release: () => {},
+    } as unknown as PoolClient;
+    mock.method(db, 'connect', async () => transaction);
+    mock.method(dispatchPlanningRepository, 'lockRecord', async () => ({
+      props: { status: 'draft', client: 'client-1', ...rates },
+    }));
+    const write = mock.method(recordsRepository, 'updateRecord', async () => null);
+    const guard = mock.method(invoicingService, 'assertCreditOk', async (_id: string, _company: string, amount: number) => {
+      if (amount > 1000) throw Object.assign(new Error('Credit limit exceeded'), { status: 403 });
+    });
+    await assert.rejects(dispatchService.assignEquipmentAndDriver('tenant-1', 'load-1', {
+      agreed_rate: input,
+    }), { status: 403 });
+    assert.deepEqual(guard.mock.calls[0].arguments, ['client-1', 'tenant-1', expected, transaction]);
+    assert.equal(write.mock.callCount(), 0);
+    assert.deepEqual(queries, ['BEGIN', 'ROLLBACK']);
+  });
+}
+
 test('transitionLoadStatus to dispatched emits dispatch.load.dispatched outbox event', async () => {
   mock.method(invoicingService, 'assertCreditOk', async () => ({}));
   const mockLoad: CollectionRecordRow = {

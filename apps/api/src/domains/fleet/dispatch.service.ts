@@ -5,7 +5,7 @@ import { AppError } from '../../core/errors/AppError';
 import { createDurableEventEnvelope, insertDurableEvent } from '../../core/events/outbox';
 import { recordsRepository } from '../records/records.repository';
 import { invoicingService } from '../billing/invoicing.service';
-import { assertLoadCredit, relationIds, CREDIT_ACTIVE_STATUSES } from './dispatch-credit.service';
+import { assertLoadCredit, loadCreditAmount, relationIds, CREDIT_ACTIVE_STATUSES } from './dispatch-credit.service';
 import { dispatchPlanningRepository } from './dispatch-planning.repository';
 import {
   LoadLifecycleStatus,
@@ -115,18 +115,18 @@ export class DispatchService {
         throw new AppError(409, 'Only draft or assigned loads can be assigned equipment');
       }
       const clientId = dto.client_id || relationIds(existingProps.client)[0];
-      const agreedRate = typeof dto.agreed_rate === 'number'
-        ? dto.agreed_rate
-        : (typeof existingProps.agreed_rate === 'number' ? existingProps.agreed_rate : 0);
+      // Quick Assign sends zero for a blank amount. Check the same rate that
+      // survives the update, including legacy numeric strings and offered rates.
+      const agreedRate = dto.agreed_rate == null || dto.agreed_rate === 0
+        ? existingProps.agreed_rate
+        : dto.agreed_rate;
+      const assignment = { ...existingProps, client: clientId, agreed_rate: agreedRate };
 
-      await assertLoadCredit(companyId, { ...existingProps, client: clientId, agreed_rate: agreedRate }, {
-        requireClient: true,
-        client,
-      });
+      await assertLoadCredit(companyId, assignment, { requireClient: true, client });
 
       const assignedAt = new Date().toISOString();
       const updatedProps: LoadRecordProps = {
-        ...existingProps,
+        ...assignment,
         status: 'assigned',
         carrier: dto.carrier_name !== undefined ? (dto.carrier_name || undefined) : existingProps.carrier,
         carrier_email: dto.carrier_email !== undefined ? (dto.carrier_email || undefined) : existingProps.carrier_email,
@@ -135,8 +135,6 @@ export class DispatchService {
         tractor_plate: dto.tractor_plate !== undefined ? (dto.tractor_plate || undefined) : existingProps.tractor_plate,
         trailer_plate: dto.trailer_plate !== undefined ? (dto.trailer_plate || undefined) : existingProps.trailer_plate,
         vehicle_plate: dto.tractor_plate || existingProps.tractor_plate || existingProps.vehicle_plate,
-        client: clientId ?? existingProps.client,
-        agreed_rate: agreedRate > 0 ? agreedRate : existingProps.agreed_rate,
         assigned_at: assignedAt,
         assigned_by: actorId ?? existingProps.assigned_by,
         status_updated_at: assignedAt,
@@ -160,7 +158,7 @@ export class DispatchService {
           tractor_plate: updatedProps.tractor_plate ?? null,
           trailer_plate: updatedProps.trailer_plate ?? null,
           client_id: clientId ?? null,
-          agreed_rate: agreedRate,
+          agreed_rate: loadCreditAmount(updatedProps),
           assigned_at: assignedAt,
           assigned_by: actorId ?? null,
         },

@@ -26,10 +26,6 @@ test('Quick Assign sends the selected persisted load UUID, never its display ref
     load_id: 'f5bbfe3a-788d-4ef8-a16e-d806ebebc293',
     client_id: 'client-1',
     load_amount: 2500,
-    carrier_name: null,
-    carrier_email: null,
-    driver_name: null,
-    driver_email: null,
   });
   assert.equal('load_number' in (input ?? {}), false);
   assert.match(dispatchSource, /loadId=\{assigningLoad\.id\}/);
@@ -89,8 +85,18 @@ test('only a succeeded server invocation sets success; failed and unconfirmed st
   assert.ok(statusCheck >= 0 && statusCheck < success);
   assert.ok(closeAfterSuccess > success);
   assert.match(modalSource, /response\.invocation\.error_code/);
-  assert.match(modalSource, /aria-modal="true"/);
-  assert.match(modalSource, /aria-label="Close assignment dialog"/);
-  assert.match(modalSource, /event\.key === 'Escape'/);
+  assert.match(modalSource, /<VxDrawer/);
   assert.match(modalSource, /grid grid-cols-1 sm:grid-cols-2/);
+});
+
+test('Quick Assign omits blank optional fields and trims the supplied ones', () => {
+  const input = buildQuickAssignInput({
+    loadId: 'f5bbfe3a-788d-4ef8-a16e-d806ebebc293',
+    clientId: 'client-1', loadAmount: 0,
+    carrierName: '  Carrier  ', carrierEmail: ' ', driverName: '', driverEmail: ' d@example.com ',
+  });
+  assert.deepEqual(input, {
+    load_id: 'f5bbfe3a-788d-4ef8-a16e-d806ebebc293', client_id: 'client-1', load_amount: 0,
+    carrier_name: 'Carrier', driver_email: 'd@example.com',
+  });
 });

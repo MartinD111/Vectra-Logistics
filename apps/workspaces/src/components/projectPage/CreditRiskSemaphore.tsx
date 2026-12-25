@@ -6,7 +6,7 @@ import { AlertTriangle, ShieldAlert, CheckCircle2, Lock } from 'lucide-react';
 export interface CreditRiskSemaphoreProps {
   clientName?: string;
   outstandingBalance: number;
-  loadAmount: number;
+  loadAmount: number | null;
   creditLimit: number;
   isOverLimit?: boolean;
   hasOverdueInvoices?: boolean;
@@ -33,11 +33,11 @@ export function CreditRiskSemaphore({
   errorMessage,
   className = '',
 }: CreditRiskSemaphoreProps) {
-  const projectedTotal = outstandingBalance + loadAmount;
+  const projectedTotal = outstandingBalance + (loadAmount ?? 0);
   const isOverLimit =
     forcedIsOverLimit !== undefined
       ? forcedIsOverLimit
-      : (creditLimit > 0 ? projectedTotal > creditLimit : loadAmount > 0 || outstandingBalance > 0);
+      : (creditLimit > 0 ? projectedTotal > creditLimit : projectedTotal > 0);
 
   // Compute calculated utilization if not provided
   const effectiveUtilization =
@@ -62,14 +62,14 @@ export function CreditRiskSemaphore({
   const badgeStyle = isOverLimit
     ? 'bg-red-600 text-white'
     : isCaution
-    ? 'bg-amber-600 text-white'
-    : 'bg-emerald-600 text-white';
+    ? 'bg-amber-800 text-white'
+    : 'bg-emerald-800 text-white';
 
   const titleText = isOverLimit
-    ? 'Projected Credit Above Limit'
+    ? loadAmount === null ? 'Current Balance Above Limit' : 'Projected Credit Above Limit'
     : isCaution
     ? 'Credit Warning / High Risk'
-    : 'Within Credit Estimate';
+    : loadAmount === null ? 'Current Credit Balance' : 'Within Credit Estimate';
 
   const badgeLabel = isOverLimit
     ? 'SERVER CHECK REQUIRED'
@@ -80,13 +80,13 @@ export function CreditRiskSemaphore({
   return (
     <div
       data-testid="credit-risk-semaphore"
-      className={`relative overflow-hidden rounded-xl border p-4 transition-all duration-300 ${containerStyle} ${
+      className={`relative min-w-0 [overflow-wrap:anywhere] rounded-xl border p-3 transition-all duration-300 ${containerStyle} ${
         isPulsing ? 'animate-pulse ring-2 ring-red-500/60 shadow-lg shadow-red-500/20' : ''
       } ${disabled ? 'opacity-75 pointer-events-none' : ''} ${className}`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className={`p-2 rounded-lg flex items-center justify-center ${iconBoxStyle}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className={`shrink-0 p-2 rounded-lg flex items-center justify-center ${iconBoxStyle}`}>
             {isOverLimit ? (
               <ShieldAlert className="w-5 h-5" />
             ) : isCaution ? (
@@ -95,8 +95,8 @@ export function CreditRiskSemaphore({
               <CheckCircle2 className="w-5 h-5" />
             )}
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider">
                 {titleText}
               </span>
@@ -114,47 +114,49 @@ export function CreditRiskSemaphore({
           </div>
         </div>
 
-        <div className="text-right">
+        <div className="max-w-full">
           <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold ${badgeStyle}`}>
             {badgeLabel}
           </span>
         </div>
       </div>
 
-      {/* Math breakdown */}
-      <div className="mt-3 rounded-lg bg-black/5 dark:bg-white/5 p-2.5 text-xs font-mono">
-        <div className="flex flex-wrap items-center justify-between gap-1">
-          <span>Outstanding: <strong className="font-semibold">{formatEur(outstandingBalance)}</strong></span>
-          <span>+</span>
-          <span>Load: <strong className="font-semibold">{formatEur(loadAmount)}</strong></span>
-          <span>=</span>
-          <span>
-            Projected: <strong className="font-bold">{formatEur(projectedTotal)}</strong>
-          </span>
-          <span>{isOverLimit ? '>' : '≤'}</span>
-          <span>
-            Limit: <strong className="font-bold">{formatEur(creditLimit)}</strong>
-          </span>
+      <dl className="mt-3 space-y-1 rounded-lg bg-black/5 p-2.5 text-xs tabular-nums dark:bg-white/5">
+        <div className="flex flex-wrap justify-between gap-1">
+          <dt>Outstanding</dt><dd>{formatEur(outstandingBalance)}</dd>
         </div>
-      </div>
+        {loadAmount !== null && (
+          <>
+            <div className="flex flex-wrap justify-between gap-1">
+              <dt>Load</dt><dd>{formatEur(loadAmount)}</dd>
+            </div>
+            <div className="flex flex-wrap justify-between gap-1 font-bold">
+              <dt>Projected</dt><dd>{formatEur(projectedTotal)}</dd>
+            </div>
+          </>
+        )}
+        <div className="flex flex-wrap justify-between gap-1 font-bold">
+          <dt>Credit limit</dt><dd>{formatEur(creditLimit)}</dd>
+        </div>
+      </dl>
 
       {/* Local estimate is informational; only server errors describe an authoritative block. */}
       {(isOverLimit || errorMessage) && (
-        <div className="mt-2.5 flex items-start gap-1.5 text-xs text-red-700 dark:text-red-300 font-medium">
+        <div className="mt-2.5 flex items-start gap-1.5 text-xs text-red-900 dark:text-red-300 font-medium">
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
           <p>
-            {errorMessage || 'Local estimate only; the server verifies credit status before assignment.'}
+            {errorMessage || 'The server verifies credit status before assignment.'}
           </p>
         </div>
       )}
 
       {isCaution && (
-        <div className="mt-2.5 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300 font-medium">
+        <div className="mt-2.5 flex items-start gap-1.5 text-xs text-amber-900 dark:text-amber-300 font-medium">
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
           <p>
             {hasOverdueInvoices
               ? 'Client has overdue invoices. Exercise caution before confirming dispatch assignment.'
-              : `High credit utilization (${effectiveUtilization.toFixed(0)}% ≥ 80%). Exercise caution before confirming dispatch assignment.`}
+              : `High credit utilization (${effectiveUtilization.toFixed(0)}% of the limit). Exercise caution before confirming dispatch assignment.`}
           </p>
         </div>
       )}

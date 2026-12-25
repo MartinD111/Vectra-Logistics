@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, AlertTriangle, ArrowRight, Boxes, CheckCircle2, Loader2, Radio, ShieldAlert, Truck, Waypoints } from 'lucide-react';
 import { useDispatchToday } from '@/lib/hooks/useDispatchToday';
@@ -24,8 +24,8 @@ export function isAssignableTodayLoad(load: DispatchTodayLoad): boolean {
   return load.status === 'open' && !load.credit.blocked;
 }
 
-function isTypingOrDialogTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]'));
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && Boolean(target.closest('button, a[href], input, textarea, select, [contenteditable="true"], [role="dialog"]'));
 }
 
 function formatCapacity(load: DispatchTodayLoad): string {
@@ -49,15 +49,15 @@ export function DispatchToday({ slug }: { slug: string }) {
   const [assigningLoad, setAssigningLoad] = useState<DispatchTodayLoad | null>(null);
   const [hubOpen, setHubOpen] = useState(false);
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const loads = today.data?.loads ?? [];
+  const loads = useMemo(() => today.data?.loads ?? [], [today.data?.loads]);
 
   useEffect(() => setSelectedIndex((index) => Math.min(index, Math.max(loads.length - 1, 0))), [loads.length]);
   const selectedLoad = loads[selectedIndex];
-  const openTower = (loadId?: string) => {
+  const openTower = useCallback((loadId?: string) => {
     const query = new URLSearchParams();
     if (loadId) query.set('load', loadId);
     router.push(`/w/${encodeURIComponent(slug)}/tower${query.size ? `?${query}` : ''}`);
-  };
+  }, [router, slug]);
 
   useEffect(() => {
     const move = (delta: number) => {
@@ -69,7 +69,8 @@ export function DispatchToday({ slug }: { slug: string }) {
       });
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isTypingOrDialogTarget(event.target) || !loads.length) return;
+      if (assigningLoad || hubOpen || !loads.length || isInteractiveTarget(event.target)) return;
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === 'j' || event.key === 'ArrowDown') { event.preventDefault(); move(1); }
       else if (event.key === 'k' || event.key === 'ArrowUp') { event.preventDefault(); move(-1); }
       else if (event.key === 'Enter' && selectedLoad) { event.preventDefault(); openTower(selectedLoad.id); }
@@ -77,7 +78,7 @@ export function DispatchToday({ slug }: { slug: string }) {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [loads, selectedLoad]);
+  }, [loads, selectedLoad, assigningLoad, hubOpen, openTower]);
 
   const attention = useMemo(() => {
     const exceptions = loads.filter((load) => load.status === 'exception').map((load) => ({ id: load.id, label: load.load_number, detail: 'Active dispatch exception', tone: 'rose' as const }));
@@ -98,10 +99,10 @@ export function DispatchToday({ slug }: { slug: string }) {
     <section aria-label="Today summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">{cards.map(({ label, value, icon: Icon, tone }) => <article key={label} className="rounded-xl border border-border bg-card p-4 shadow-sm"><div className="flex items-start justify-between"><p className="text-sm text-muted-foreground">{label}</p><Icon className={`h-5 w-5 ${tone}`} /></div><p className="mt-3 text-3xl font-bold tabular-nums">{value}</p></article>)}</section>
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]"><section aria-labelledby="load-queue-title" className="overflow-hidden rounded-xl border border-border bg-card shadow-sm"><div className="flex flex-col gap-2 border-b border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 id="load-queue-title" className="font-semibold">Load queue</h2><p className="text-xs text-muted-foreground">J/K or arrows to select · A assigns eligible loads · Enter opens Control Tower</p></div><span className="text-xs text-muted-foreground">{summary.total} active</span></div>{loads.length === 0 ? <div className="px-5 py-16 text-center"><CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" /><h3 className="mt-3 font-semibold">No active loads today</h3><p className="mt-1 text-sm text-muted-foreground">New dispatch work will appear here when it is ready.</p></div> : <div role="listbox" aria-label="Today load queue" className="divide-y divide-border">{loads.map((load, index) => {
       const creditBlock = creditBlockLabel(load); const assignable = isAssignableTodayLoad(load);
-      return <div key={load.id} ref={(element) => { rowRefs.current[index] = element; }} role="option" aria-selected={index === selectedIndex} tabIndex={index === selectedIndex ? 0 : -1} onFocus={() => setSelectedIndex(index)} onClick={() => setSelectedIndex(index)} onDoubleClick={() => openTower(load.id)} className={`grid cursor-pointer gap-3 px-4 py-4 outline-none transition-colors sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center ${index === selectedIndex ? 'bg-primary-50/70 dark:bg-primary-950/20' : 'hover:bg-muted/60'} focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600`}><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{load.load_number}</span><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ring-1 ring-inset ${statusStyle[load.status]}`}>{load.status}</span>{creditBlock && <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:bg-rose-950/50 dark:text-rose-200"><ShieldAlert className="h-3 w-3" /> Credit blocked: {creditBlock}</span>}</div><p className="mt-1 truncate text-sm text-muted-foreground">{load.client || 'Client pending'} · {formatCapacity(load)}</p></div><p className="text-sm text-muted-foreground">{load.driver || load.vehicle_plate || 'Unassigned'}</p><div className="flex items-center gap-2"><button type="button" disabled={!assignable} onClick={(event) => { event.stopPropagation(); if (assignable) setAssigningLoad(load); }} className="rounded-md border border-border px-2.5 py-1.5 text-xs font-semibold hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45">Assign</button><button type="button" aria-label={`Open ${load.load_number} in Control Tower`} onClick={(event) => { event.stopPropagation(); openTower(load.id); }} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><ArrowRight className="h-4 w-4" /></button></div></div>;
+      return <div key={load.id} ref={(element) => { rowRefs.current[index] = element; }} role="option" aria-selected={index === selectedIndex} tabIndex={index === selectedIndex ? 0 : -1} onFocus={() => setSelectedIndex(index)} onClick={() => setSelectedIndex(index)} onDoubleClick={() => openTower(load.id)} className={`grid cursor-pointer gap-3 px-4 py-4 outline-none transition-colors sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center ${index === selectedIndex ? 'bg-primary-50/70 dark:bg-primary-950/20' : 'hover:bg-muted/60'} focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600`}><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{load.load_number}</span><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ring-1 ring-inset ${statusStyle[load.status]}`}>{load.status}</span>{creditBlock && <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:bg-rose-950/50 dark:text-rose-200"><ShieldAlert className="h-3 w-3" /> Credit blocked: {creditBlock}</span>}</div><p className="mt-1 truncate text-sm text-muted-foreground">{load.client || 'Client pending'} · {formatCapacity(load)}</p></div><p className="text-sm text-muted-foreground">{load.driver || load.vehicle_plate || 'Unassigned'}</p><div className="flex items-center gap-2"><button type="button" disabled={!assignable} onClick={(event) => { event.stopPropagation(); if (assignable) setAssigningLoad(load); }} aria-haspopup="dialog" className="min-h-11 rounded-md border border-border px-2.5 py-1.5 text-xs font-semibold hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45">Assign</button><button type="button" aria-label={`Open ${load.load_number} in Control Tower`} onClick={(event) => { event.stopPropagation(); openTower(load.id); }} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><ArrowRight className="h-4 w-4" /></button></div></div>;
     })}</div>}</section>
       <aside className="space-y-5"><section className="rounded-xl border border-border bg-card p-4 shadow-sm"><div className="flex items-center justify-between"><h2 className="font-semibold">Needs attention</h2><AlertTriangle className="h-4 w-4 text-amber-600" /></div>{attention.length === 0 ? <p className="mt-5 text-sm text-muted-foreground">Nothing needs intervention right now.</p> : <ul className="mt-3 space-y-2">{attention.slice(0, 6).map((item) => <li key={`${item.detail}-${item.id}`}><button type="button" onClick={() => openTower(item.id)} className="w-full rounded-lg border border-border p-3 text-left hover:bg-muted"><p className={`text-xs font-semibold ${item.tone === 'rose' ? 'text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'}`}>{item.detail}</p><p className="mt-1 text-sm font-medium">{item.label}</p></button></li>)}</ul>}</section><section className="rounded-xl border border-border bg-card p-4 shadow-sm"><div className="flex items-center justify-between"><h2 className="font-semibold">Tender summary</h2><Radio className="h-4 w-4 text-primary-600" /></div>{tower.isLoading ? <p className="mt-4 text-sm text-muted-foreground">Loading tender status…</p> : <dl className="mt-4 grid grid-cols-2 gap-3 text-sm"><div><dt className="text-muted-foreground">Active offers</dt><dd className="mt-1 text-xl font-bold">{tower.funnel?.metrics.active_tenders_count ?? '—'}</dd></div><div><dt className="text-muted-foreground">Margin review</dt><dd className="mt-1 text-xl font-bold">{tower.funnel?.metrics.pending_margin_review_count ?? '—'}</dd></div><div><dt className="text-muted-foreground">Win rate</dt><dd className="mt-1 text-xl font-bold">{tower.funnel ? `${tower.funnel.metrics.auto_tender_win_rate}%` : '—'}</dd></div><div><dt className="text-muted-foreground">Avg. acceptance</dt><dd className="mt-1 text-xl font-bold">{tower.funnel ? `${tower.funnel.metrics.avg_acceptance_minutes}m` : '—'}</dd></div></dl>}<button type="button" onClick={() => openTower()} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary-700 hover:underline dark:text-primary-300">Open tender workflow <ArrowRight className="h-4 w-4" /></button></section></aside></div>
-    <LoadAssignmentModal isOpen={Boolean(assigningLoad)} onClose={() => setAssigningLoad(null)} onAssigned={() => { setAssigningLoad(null); void today.refetch(); }} loadId={assigningLoad?.id} initialLoadNumber={assigningLoad?.load_number} />
+    <LoadAssignmentModal isOpen={Boolean(assigningLoad)} onClose={() => setAssigningLoad(null)} onAssigned={() => { void today.refetch(); }} loadId={assigningLoad?.id} initialLoadNumber={assigningLoad?.load_number} />
     <ConsolidationHubDrawer isOpen={hubOpen} onClose={() => setHubOpen(false)} onPreviewRoute={() => undefined} onClearPreview={() => undefined} onCommitSuccess={() => { void today.refetch(); }} />
   </main>;
 }

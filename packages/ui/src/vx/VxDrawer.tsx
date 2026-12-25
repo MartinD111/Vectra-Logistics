@@ -48,7 +48,7 @@ function DrawerPanel({ onClose, title, width, footer, children, className }: Req
     >
       <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-vx-line">
         <h2 id={titleId} className="text-vx-heading font-semibold text-vx-ink">{title}</h2>
-        <VxIconButton aria-label={t('common.action.closePanel')} icon={<X size={16} strokeWidth={1.75} />} onClick={onClose} />
+        <VxIconButton tooltip={false} className="shrink-0" aria-label={t('common.action.closePanel')} icon={<X size={16} strokeWidth={1.75} />} onClick={onClose} />
       </div>
       <div className="flex-1 overflow-y-auto p-6">{children}</div>
       {footer ? <div className="border-t border-vx-line px-6 py-4">{footer}</div> : null}

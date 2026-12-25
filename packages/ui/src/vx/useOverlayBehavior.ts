@@ -13,12 +13,13 @@ export interface UseOverlayBehaviorOptions {
   closeOnEscape?: boolean;
 }
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]';
 
 function focusableIn(panel: HTMLElement): HTMLElement[] {
-  return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (element) => element.getClientRects().length > 0 || element === document.activeElement,
+  // A tablist has one Tab stop. Its other buttons are reached with arrow keys.
+  return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(element =>
+    element.tabIndex >= 0 && !element.matches(':disabled') && !element.closest('[inert]') &&
+    element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible',
   );
 }
 

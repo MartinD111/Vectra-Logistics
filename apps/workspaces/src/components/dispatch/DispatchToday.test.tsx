@@ -51,7 +51,7 @@ function today(loads: DispatchTodayLoad[]): DispatchToday {
 
 function setup() {
   const hooks = React as unknown as Record<string, (...args: never[]) => unknown>;
-  const savedHooks = { useState: hooks.useState, useRef: hooks.useRef, useEffect: hooks.useEffect, useMemo: hooks.useMemo };
+  const savedHooks = { useState: hooks.useState, useRef: hooks.useRef, useEffect: hooks.useEffect, useMemo: hooks.useMemo, useCallback: hooks.useCallback };
   const values: unknown[] = [];
   const effects: Array<{ deps?: readonly unknown[]; cleanup?: () => void }> = [];
   let cursor = 0;
@@ -65,6 +65,7 @@ function setup() {
     if (!(slot in values)) values[slot] = { current: initial };
     return values[slot];
   }) as (...args: never[]) => unknown;
+  hooks.useCallback = ((fn: unknown) => fn) as (...args: never[]) => unknown;
   hooks.useMemo = ((factory: () => unknown) => factory()) as (...args: never[]) => unknown;
   hooks.useEffect = ((effect: () => (() => void) | void, deps?: readonly unknown[]) => {
     const slot = cursor++;
@@ -80,9 +81,9 @@ function setup() {
   const originalWindow = globalThis.window;
   const originalHTMLElement = globalThis.HTMLElement;
   class FakeElement {
-    constructor(private readonly kind: 'plain' | 'typing' | 'dialog' = 'plain') {}
+    constructor(private readonly kind: 'plain' | 'typing' | 'dialog' | 'button' = 'plain') {}
     closest(selector: string) {
-      if (this.kind === 'dialog') return {};
+      if (this.kind === 'dialog' || (this.kind === 'button' && selector.includes('button'))) return {};
       return this.kind === 'typing' && selector.includes('input') ? {} : null;
     }
   }
@@ -133,6 +134,7 @@ function setup() {
     pushed: () => pushed,
     refetches: () => refetches,
     assignmentOpen() { return Boolean(nodes(render()).find(node => node.type === AssignmentModal)?.props.isOpen); },
+    buttonTarget: () => new FakeElement('button') as unknown as EventTarget,
     typingTarget: () => new FakeElement('typing') as unknown as EventTarget,
     dialogTarget: () => new FakeElement('dialog') as unknown as EventTarget,
     restore() {
@@ -196,10 +198,12 @@ test('keyboard navigation, tower routing, and assignment respect safeguards', ()
     assert.equal(s.assignmentOpen(), false);
     assert.equal(s.key('ArrowUp'), true);
     s.render();
+    assert.equal(s.key('Enter', s.buttonTarget()), false);
     assert.equal(s.key('Enter'), true);
     assert.deepEqual(s.pushed(), ['/w/acme/tower?load=ready']);
     assert.equal(s.key('a'), true);
     assert.equal(s.assignmentOpen(), true);
+    assert.equal(s.key('Enter'), false);
     assert.equal(s.key('a', s.typingTarget()), false);
     assert.equal(s.key('a', s.dialogTarget()), false);
   } finally { s.restore(); }

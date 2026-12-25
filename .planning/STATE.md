@@ -5,9 +5,9 @@ milestone_name: Automated Load Tendering Waterfall
 current_phase: 104
 current_plan: 104-01/02 SPOT slice complete; operator acceptance and broader integration goal open
 status: in_progress
-stopped_at: SPOT slice implemented and verified; wider 104 integrations and held 97.11-09 actual-process checkpoint remain open
-last_updated: "2026-11-05T18:56:27.725Z"
-last_activity: 2026-11-05
+stopped_at: Quick 261225-g3q local page AI review and navigation verified. SPOT operator acceptance, broader 104 and held 97.11-09 remain open
+last_updated: "2026-12-25T10:42:23.318Z"
+last_activity: 2026-12-25
 progress:
   total_phases: 20
   completed_phases: 14
@@ -24,9 +24,9 @@ Phase: 104 (bounded SPOT cost calculator slice) — IMPLEMENTED; BROADER PHASE O
 Plan: 01/02 SPOT plans complete; operator acceptance and wider integration goal open
 **Status:** SPOT implementation verified on focused tests/component browser; complete Phase 104 not closed
 **Current Phase:** 104
-**Next Priority:** A bounded Phase 107 accessibility/mobile pass over implemented workspace flows is independent work. SPOT still needs an actual workspace/operator walkthrough; broader 104 provider work needs an active pilot. Phase 98 retains explicit role/bootstrap/driver-binding decisions. Held 97.11-09 actual-process checkpoint is unchanged; see its CHECKPOINT, HUMAN-UAT and REAL-INPUTS. No source is selected/activated by this continuation.
-**Last Activity:** 2026-11-05
-**Last Activity Description:** Phase 104 SPOT slice implemented: explicit cost inputs, correct markup/margin, provenance and stale-response protection; 28 API/24 frontend tests and 360/1280 component browser pass
+**Next Priority:** SPOT still needs an actual workspace/operator walkthrough; broader 104 provider work needs an active pilot. Global 107 real-device/screen-reader and live cloud AI provider checks remain open; authenticated isolated `vectra_test` E2E walkthroughs for Page AI/save/recovery, CRM, and Quick Assign passed. Phase 98 retains explicit role/bootstrap/driver-binding decisions. Held 97.11-09 actual-process checkpoint is unchanged; see its CHECKPOINT, HUMAN-UAT and REAL-INPUTS. No source is selected/activated by this continuation.
+**Last Activity:** 2026-12-25
+**Last Activity Description:** Multi-turn project page AI (`32ff270`) + real Ollama (`gemma4:e2b` / `qwen3:4b`) verified, plus authenticated `vectra_test` E2E for CRM + Quick Assign (`waterfall.service.ts` `c.archived_at` funnel 500 fixed). 347 CRM/VX + 44 fleet/crm/actions + 19 waterfall tests pass.
 **Release Readiness:** Not ready for public production; confirmed source-level security, assignment/data-integrity and integration blockers
 
 ## Context Separation
@@ -114,8 +114,13 @@ Plan: 01/02 SPOT plans complete; operator acceptance and wider integration goal 
 
 | # | Description | Date | Directory |
 |---|---|---|---|
+| 261224-omz | Workspace 110A integration. Project AI, XLSX, manual automation replay and restore verified in isolated tests. Real-file operator acceptance pending | 2026-12-24 | [261224-omz](./quick/261224-omz-connect-and-verify-workspace-mvp-110a-pr/261224-omz-SUMMARY.md) |
 | 261224-nn1 | Page save/retry focus, mobile controls, focused-editor shortcut and explicit recovery; 37 tests, 10 browser layouts; source 430bd13 | 2026-12-24 | [261224-nn1](./quick/261224-nn1-improve-page-save-failure-and-draft-reco/261224-nn1-SUMMARY.md) |
 | 261223-jo4 | Page AI readable review, keyboard/mobile and scope validation; 101 tests, 10 browser layouts; source 15a6425 | 2026-12-24 | [261223-jo4](./quick/261223-jo4-improve-project-page-vectra-ai-proposal-/261223-jo4-SUMMARY.md) |
+| 261225-g3q | Ordered AI review and page navigation. Local verification only | 2026-12-25 | [261225-g3q](./quick/261225-g3q-project-page-ai-navigation-and-loading-r/261225-g3q-SUMMARY.md) |
+| 261225-aiw | Multi-turn page AI workflow, CRM block support, UI/UX, race fixes and real Ollama (`qwen3:4b` / `gemma4:e2b`) + `vectra_test` E2E; 818/818 web tests, 30/30 browser, live `gemma4:e2b` E2E pass | 2026-12-25 | [261225-aiw](./quick/261225-aiw-project-page-multi-turn-real-ai/261225-aiw-SUMMARY.md) |
+| 261223-jh4 | CRM client review, risk labels, shared detail evidence, mobile and keyboard navigation. 347 tests, 10 CRM and 5 Quick Assign browser cases passed. Local only | 2026-12-23 | [261223-jh4](./quick/261223-jh4-improve-crm-client-list-and-credit-risk-/261223-jh4-SUMMARY.md) |
+| 261223-j6l | Dispatch Today Quick Assign identity, credit rate and mobile dialog. 41 API + 38 web tests and 5 browser widths passed. Local only | 2026-12-23 | [261223-j6l](./quick/261223-j6l-fix-quick-assign-load-identity-and-acces/261223-j6l-SUMMARY.md) |
 | 261105-qo1 | Phase 108 compatible dependency fixes and reachability triage; audit 25→7, 902 API + 768 frontend + 3 runner checks pass; code afbbc9e | 2026-11-05 | [261105-qo1-triage-dependency-reachability-and-repai](./quick/261105-qo1-triage-dependency-reachability-and-repai/) |
 | 261024-lmm | Live browser acceptance: Vectra AI created, saved and ran the two-input Mini Program from a prompt | 2026-10-24 | [261024-lmm-verify-vectra-ai-prompt-created-mini-pro](./quick/261024-lmm-verify-vectra-ai-prompt-created-mini-pro/) |
 | 261024-k1h | Generic two-input key lookup for AI Mini Programs; 117 focused tests and build pass | 2026-10-24 | [261024-k1h-add-generic-two-input-key-lookup-to-ai-m](./quick/261024-k1h-add-generic-two-input-key-lookup-to-ai-m/) |

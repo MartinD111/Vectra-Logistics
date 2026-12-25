@@ -37,7 +37,7 @@ async function relatedRecord(
   return record;
 }
 
-function amount(props: Record<string, unknown>): number {
+export function loadCreditAmount(props: Record<string, unknown>): number {
   const value = props.agreed_rate ?? props.offered_rate_eur ?? 0;
   if (value === null || value === '') return 0;
   const parsed = Number(value);
@@ -53,7 +53,7 @@ export async function assertLoadCredit(
 ): Promise<void> {
   const charges = new Map<string, number>();
   const loadClients = relationIds(props.client);
-  for (const id of loadClients) charges.set(id, amount(props));
+  for (const id of loadClients) charges.set(id, loadCreditAmount(props));
   const shipmentCharges = new Map<string, number>();
   const shipments = new Map((options.extraShipments ?? []).map((shipment) => [shipment.id, shipment]));
   for (const id of relationIds(props.shipments)) {
@@ -62,7 +62,7 @@ export async function assertLoadCredit(
   for (const shipment of shipments.values()) {
     const clients = relationIds(shipment.props.client);
     for (const id of clients.length ? clients : loadClients) {
-      shipmentCharges.set(id, (shipmentCharges.get(id) ?? 0) + amount(shipment.props));
+      shipmentCharges.set(id, (shipmentCharges.get(id) ?? 0) + loadCreditAmount(shipment.props));
     }
   }
   for (const [id, charge] of shipmentCharges) charges.set(id, Math.max(charges.get(id) ?? 0, charge));

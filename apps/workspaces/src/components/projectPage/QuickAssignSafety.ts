@@ -26,15 +26,22 @@ export function isPersistedLoadId(loadId: string | null | undefined): loadId is 
 
 export function buildQuickAssignInput(fields: QuickAssignFields): Record<string, unknown> | null {
   if (!isPersistedLoadId(fields.loadId)) return null;
-  return {
+  const input: Record<string, unknown> = {
     load_id: fields.loadId,
     client_id: fields.clientId,
     load_amount: fields.loadAmount,
-    carrier_name: fields.carrierName || null,
-    carrier_email: fields.carrierEmail || null,
-    driver_name: fields.driverName || null,
-    driver_email: fields.driverEmail || null,
   };
+  // Optional action fields accept strings only. Omission preserves existing details.
+  const optional = {
+    carrier_name: fields.carrierName,
+    carrier_email: fields.carrierEmail,
+    driver_name: fields.driverName,
+    driver_email: fields.driverEmail,
+  };
+  for (const [key, value] of Object.entries(optional)) {
+    if (value.trim()) input[key] = value.trim();
+  }
+  return input;
 }
 
 function isFiniteNumber(value: unknown): value is number {
