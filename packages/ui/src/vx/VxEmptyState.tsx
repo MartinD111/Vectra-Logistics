@@ -12,6 +12,8 @@ interface VxEmptyStateBase {
   icon?: ReactNode;
   action?: ReactNode;
   className?: string;
+  /** Heading level for document outline continuity (default `h3`; pass `h2` directly beneath a page `h1`). */
+  headingAs?: 'h2' | 'h3';
 }
 
 /**
@@ -57,11 +59,13 @@ export function VxEmptyState(props: VxEmptyStateProps) {
     }
   }
 
+  const Heading = props.headingAs ?? 'h3';
+
   return (
     <div role={variant === 'error' ? 'alert' : undefined} className={cn('flex flex-col items-center text-center py-12 gap-3', className)}>
       {icon}
       {variant === 'roadmap' ? <VxBadge variant="accent">{t('common.roadmap.badge')}</VxBadge> : null}
-      <h3 className="text-vx-heading font-semibold text-vx-ink">{title}</h3>
+      <Heading className="text-vx-heading font-semibold text-vx-ink">{title}</Heading>
       <p className="text-vx-body text-vx-ink-2">{body}</p>
       {action}
     </div>

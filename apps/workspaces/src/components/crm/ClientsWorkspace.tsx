@@ -114,12 +114,12 @@ export function ClientsWorkspace({ slug }: ClientsWorkspaceProps) {
         <p className="mt-1 text-vx-body text-vx-ink-2">Select a client to review credit risk, sent mail and linked loads.</p>
       </header>
       {clients.isError ? (
-        <VxEmptyState variant="error" title="Clients could not load" body="Try again to see the latest credit and activity data."
+        <VxEmptyState headingAs="h2" variant="error" title="Clients could not load" body="Try again to see the latest credit and activity data."
           onRetry={() => void clients.refetch()} />
       ) : clients.isLoading ? (
         <p role="status" className="py-10 text-vx-body text-vx-ink-2">Loading clients.</p>
       ) : !rows.length ? (
-        <VxEmptyState variant="empty" title="No clients yet" body="Clients added to this workspace will appear here." />
+        <VxEmptyState headingAs="h2" variant="empty" title="No clients yet" body="Clients added to this workspace will appear here." />
       ) : (
         <>
           <div className="grid grid-cols-3 gap-2 [overflow-wrap:anywhere] sm:gap-3">
@@ -155,7 +155,7 @@ export function ClientsWorkspace({ slug }: ClientsWorkspaceProps) {
             )}
           </div>
           {filtered.length === 0 ? (
-            <VxEmptyState variant="empty" title="No clients match these filters" body="Clear filters or try a different search." />
+            <VxEmptyState headingAs="h2" variant="empty" title="No clients match these filters" body="Clear filters or try a different search." />
           ) : (
             <div className="lg:overflow-hidden lg:rounded-vx-lg lg:border lg:border-vx-line">
               <div aria-hidden="true" className={`${rowLayout} hidden border-b border-vx-line bg-vx-surface-2 py-2 text-vx-label font-semibold text-vx-ink-2 lg:grid`}>

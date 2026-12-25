@@ -74,6 +74,12 @@ test('error without onRetry has no retry button and an explicit action replaces 
   assert.ok(!html.includes('Try again'));
 });
 
+test('headingAs lets callers emit h2 directly below a page h1 without skipping levels', () => {
+  const html = empty({ headingAs: 'h2' });
+  assert.match(html, /<h2[^>]*>No loads match these filters<\/h2>/);
+  assert.doesNotMatch(html, /<h3/);
+});
+
 test('source has no legacy classes, dark: variants or unsafe HTML and no Error prop', () => {
   const text = source('VxEmptyState.tsx');
   for (const bad of ['saas-card', 'dark:', 'dangerouslySetInnerHTML', ': Error']) assert.ok(!text.includes(bad), bad);

@@ -13,14 +13,30 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const rootRequire = createRequire(import.meta.url);
 const apiRequire = createRequire(new URL('../apps/api/package.json', import.meta.url));
-const { chromium, expect } = apiRequire('@playwright/test');
+function loadPlaywright() {
+  for (const loader of [rootRequire, apiRequire]) {
+    try { return loader('@playwright/test'); } catch { /* fallback */ }
+  }
+  const candidates = [
+    ...(process.env.NODE_PATH ? process.env.NODE_PATH.split(path.delimiter) : []),
+    process.env.APPDATA ? path.join(process.env.APPDATA, 'npm/node_modules') : '',
+    '/usr/local/lib/node_modules',
+  ].filter(Boolean);
+  for (const dir of candidates) {
+    const pkg = path.join(dir, '@playwright/test');
+    if (existsSync(pkg)) return rootRequire(pkg);
+  }
+  throw new Error('Could not locate @playwright/test');
+}
+const { chromium, expect } = loadPlaywright();
 const express = apiRequire('express');
 
 function parseArgs(argv) {
@@ -192,6 +208,9 @@ try {
   });
   await context.route('**/*', route => {
     const u = new URL(route.request().url());
+    if (u.origin === 'http://localhost:8080') {
+      return route.continue({ url: route.request().url().replace('http://localhost:8080', apiUrl) });
+    }
     return [webOrigin, apiOrigin, 'null'].includes(u.origin) ? route.continue() : route.abort();
   });
 

@@ -94,6 +94,7 @@ async function startWebServer() {
 
 async function auditPage(page, routeName) {
   await page.waitForSelector('main#main-content', { state: 'visible', timeout: 15_000 });
+  await page.waitForSelector('main#main-content h1', { state: 'visible', timeout: 15_000 }).catch(() => undefined);
   await page.waitForLoadState('networkidle').catch(() => undefined);
 
   const report = await page.evaluate(() => {
@@ -138,6 +139,15 @@ async function auditPage(page, routeName) {
     }
 
     const headings = [...document.querySelectorAll('h1, h2, h3, h4')].filter(isVisible).map(h => h.tagName);
+    let skippedHeading = null;
+    for (let i = 1; i < headings.length; i += 1) {
+      const prev = Number(headings[i - 1].slice(1));
+      const curr = Number(headings[i].slice(1));
+      if (curr - prev > 1) {
+        skippedHeading = `${headings[i - 1]} -> ${headings[i]}`;
+        break;
+      }
+    }
     const imagesMissingAlt = [...document.querySelectorAll('img')]
       .filter(isVisible)
       .filter(img => !img.hasAttribute('alt'))
@@ -153,6 +163,7 @@ async function auditPage(page, routeName) {
       unlabeledButtons,
       unlabeledInputs,
       headings,
+      skippedHeading,
       imagesMissingAlt,
     };
   });
@@ -163,6 +174,8 @@ async function auditPage(page, routeName) {
   assert.equal(report.hasNav, true, `${routeName}: missing <nav>`);
   assert.equal(report.hasSkip, true, `${routeName}: missing skip link to #main-content`);
   assert.ok(report.overflowX <= 1, `${routeName}: horizontal overflow ${report.overflowX}px`);
+  assert.ok(report.headings.includes('H1'), `${routeName}: missing visible <h1> (got [${report.headings.join(',')}]) — page may have failed to load workspace`);
+  assert.equal(report.skippedHeading, null, `${routeName}: heading hierarchy skip (${report.skippedHeading}) in [${report.headings.join(',')}]`);
   assert.deepEqual(report.unlabeledButtons, [], `${routeName}: unlabeled buttons/links found`);
   assert.deepEqual(report.unlabeledInputs, [], `${routeName}: unlabeled inputs found`);
   assert.deepEqual(report.imagesMissingAlt, [], `${routeName}: visible images missing alt attribute`);
@@ -214,6 +227,12 @@ try {
 
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // Route baked NEXT_PUBLIC_API_URL (localhost:8080) to the isolated vectra_test Express API
+  await context.route('http://localhost:8080/**', (route) => {
+    const reqUrl = route.request().url();
+    const targetUrl = reqUrl.replace('http://localhost:8080', apiUrl);
+    return route.continue({ url: targetUrl });
+  });
   await context.addInitScript(
     ({ tok, usr }) => {
       window.localStorage.setItem('vectra_token', tok);
@@ -233,6 +252,7 @@ try {
     ['CRM Clients', `${opts.webUrl}/w/${ws.slug}/clients`],
     ['Project Page', `${opts.webUrl}/w/${ws.slug}/projects/${project.id}/pages/${projectPage.id}`],
     ['Control Tower', `${opts.webUrl}/w/${ws.slug}/tower`],
+    ['Driver PWA', `${opts.webUrl}/w/${ws.slug}/driver`],
   ];
 
   // Desktop 1280px light + dark audit

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import dotenv from 'dotenv';
@@ -12,6 +12,12 @@ const envPath = path.join(root, '.env.test.local');
 const windowsDocker = 'C:/Program Files/Docker/Docker/resources/bin/docker.exe';
 const docker = process.env.DOCKER_BINARY || (process.platform === 'win32' && existsSync(windowsDocker) ? windowsDocker : 'docker');
 const container = 'vectra_validation_postgres';
+
+const migrationsDir = path.join(root, 'database/migrations');
+const releaseMigrations = readdirSync(migrationsDir)
+  .filter((file) => /^\d+_[\w-]+\.sql$/.test(file) && file !== '017_seed_admin_user.sql')
+  .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10) || a.localeCompare(b));
+const latestMigration = releaseMigrations.at(-1);
 
 if (!existsSync(envPath)) {
   console.error('Run npm run test:setup first.');
@@ -64,7 +70,7 @@ async function main() {
 
     // 1. Fresh migrate on source DB
     const migrateOut = runMigrate(srcDb);
-    assert.match(migrateOut, /103_user_token_revocation\.sql/);
+    assert.ok(latestMigration && migrateOut.includes(latestMigration), `Expected ${latestMigration} in migrate output`);
 
     // 2. Seed representative multi-table state
     const companyId = randomUUID();
@@ -88,6 +94,12 @@ async function main() {
       );
       await srcClient.query(`INSERT INTO projects (id, company_id, name, created_by) VALUES ($1, $2, 'Restore Project', $3)`, [projectId, companyId, userId]);
       await srcClient.query(`INSERT INTO clients (id, company_id, name, credit_limit, outstanding_balance) VALUES ($1, $2, 'Restore Client', 25000, 4200)`, [clientId, companyId]);
+      await srcClient.query(`INSERT INTO invoice_number_counters (company_id, year, last_seq) VALUES ($1, 2026, 7)`, [companyId]);
+      await srcClient.query(
+        `INSERT INTO driver_task_events (company_id, user_id, load_id, stop_id, idempotency_key, action)
+         VALUES ($1, $2, $3, 'primary', $4, 'arrived')`,
+        [companyId, userId, randomUUID(), `bk-ev-${suffix}`],
+      );
     } finally {
       await srcClient.end();
     }
@@ -107,8 +119,14 @@ async function main() {
     await dstClient.connect();
     try {
       const { rows: [mig] } = await dstClient.query(`SELECT max(filename) AS max_file, count(*)::int AS cnt FROM schema_migrations`);
-      assert.equal(mig.max_file, '103_user_token_revocation.sql');
-      assert.ok(mig.cnt >= 70);
+      assert.equal(mig.max_file, latestMigration);
+      assert.equal(mig.cnt, releaseMigrations.length);
+
+      const { rows: [seq] } = await dstClient.query(`SELECT last_seq FROM invoice_number_counters WHERE company_id = $1 AND year = 2026`, [companyId]);
+      assert.equal(seq.last_seq, 7);
+
+      const { rows: [drvEv] } = await dstClient.query(`SELECT action FROM driver_task_events WHERE company_id = $1 AND idempotency_key = $2`, [companyId, `bk-ev-${suffix}`]);
+      assert.equal(drvEv.action, 'arrived');
 
       const { rows: [restoredUser] } = await dstClient.query(
         `SELECT email, role, is_verified, token_version FROM users WHERE id = $1`,
