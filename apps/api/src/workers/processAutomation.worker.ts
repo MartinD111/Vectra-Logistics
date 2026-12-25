@@ -4,13 +4,13 @@ import {processAutomationService} from '../domains/processes/processes.automatio
 import {processAutomationRepository} from '../domains/processes/processes.automation.repository';
 
 interface SweepRunner {sweep():Promise<{publications:number;completed:number;errors:number}>}
-interface SweepQueue {add(name:string,data:Record<string,unknown>,options:{repeat:{every:number};jobId:string;removeOnComplete:{count:number};removeOnFail:{count:number}}):Promise<unknown>}
+interface SweepQueue {upsertJobScheduler(id:string,repeat:{every:number},template:{name:string;data:Record<string,unknown>;opts:{removeOnComplete:{count:number};removeOnFail:{count:number}}}):Promise<unknown>}
 export async function runProcessAutomationSweep(runner:SweepRunner=processAutomationService,installed=processAutomationRepository.installed.bind(processAutomationRepository)) {
   if(!await installed()) return {publications:0,completed:0,errors:0};
   return runner.sweep();
 }
 export async function scheduleProcessAutomation(queue:SweepQueue=getQueue('process-automation')):Promise<void> {
-  await queue.add('sweep',{}, {repeat:{every:15000},jobId:'process-automation-sweep',removeOnComplete:{count:10},removeOnFail:{count:10}});
+  await queue.upsertJobScheduler('process-automation-sweep',{every:15000},{name:'sweep',data:{},opts:{removeOnComplete:{count:10},removeOnFail:{count:10}}});
 }
 export function startProcessAutomationWorker():Worker {
   let active:Promise<unknown>|null=null;

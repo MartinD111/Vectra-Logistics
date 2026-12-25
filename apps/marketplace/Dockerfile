@@ -2,7 +2,7 @@
 #   docker build -f apps/marketplace/Dockerfile -t vectra-marketplace .
 # (root context is required so the workspace packages in packages/* resolve.)
 
-FROM node:18-alpine AS base
+FROM node:20-alpine AS base
 RUN apk add --no-cache libc6-compat
 
 # ── Install & build in one builder stage (preserves workspace-nested node_modules) ──

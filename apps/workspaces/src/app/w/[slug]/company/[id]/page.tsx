@@ -172,7 +172,7 @@ function StatCard({
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-export default function CompanyPage({ params }: { params: { id: string } }) {
+export default function CompanyPage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 pb-16 animate-fade-in">
       {/* ── Hero Header ───────────────────────────────────────────────────── */}

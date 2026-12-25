@@ -3,7 +3,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { db } from '../config/db';
 import { withTransaction } from '../core/db/transaction';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'node:crypto';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { recordEvent } from '../core/events/activityLog';
 import { getJwtSecret, getDeploymentMode } from '../core/config/secrets';

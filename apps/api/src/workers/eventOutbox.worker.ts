@@ -48,14 +48,16 @@ export const startEventOutboxWorker = (): Worker => {
 export async function scheduleEventOutboxDispatch(): Promise<void> {
   const queue = getQueue(QUEUE_NAME);
 
-  await queue.add(
-    'dispatch',
-    { limit: 25 },
+  await queue.upsertJobScheduler(
+    REPEAT_JOB_ID,
+    { every: 30 * 1000 },
     {
-      repeat: { every: 30 * 1000 },
-      jobId: REPEAT_JOB_ID,
-      removeOnComplete: { count: 10 },
-      removeOnFail: { count: 10 },
+      name: 'dispatch',
+      data: { limit: 25 },
+      opts: {
+        removeOnComplete: { count: 10 },
+        removeOnFail: { count: 10 },
+      },
     },
   );
 

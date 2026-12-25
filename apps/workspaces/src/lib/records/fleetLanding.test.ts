@@ -29,8 +29,9 @@ moduleApi._load = function loadFleetLandingDependencies(request, parent, isMain)
 const { default: FleetLandingPage } = require('../../app/w/[slug]/fleet/page') as typeof import('../../app/w/[slug]/fleet/page');
 moduleApi._load = originalLoad;
 
-test('fleet sidebar destination mounts the authoritative scoped fleet overview', () => {
-  const markup = renderToStaticMarkup(React.createElement(FleetLandingPage, { params: { slug: 'acme' } }));
+test('fleet sidebar destination mounts the authoritative scoped fleet overview', async () => {
+  const element = await FleetLandingPage({ params: Promise.resolve({ slug: 'acme' }) });
+  const markup = renderToStaticMarkup(element);
 
   assert.match(markup, /<h1>My Fleet<\/h1>/);
   assert.match(markup, /Vehicles/);

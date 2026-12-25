@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 
-export default function PluginsReviewPage({ params }: { params: { slug: string } }) {
-  redirect(`/w/${encodeURIComponent(params.slug)}/programs`);
+export default async function PluginsReviewPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  redirect(`/w/${encodeURIComponent(slug)}/programs`);
 }

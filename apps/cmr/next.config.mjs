@@ -9,9 +9,7 @@ const nextConfig = {
   output: 'standalone',
   // Trace from the monorepo root so standalone output bundles workspace packages.
   // (In Next 14 this lives under `experimental`.)
-  experimental: {
-    outputFileTracingRoot: repoRoot,
-  },
+  outputFileTracingRoot: repoRoot,
   transpilePackages: ['@vectra/ui', '@vectra/auth', '@vectra/api-client', '@vectra/types', 'geist'],
   eslint: {
     ignoreDuringBuilds: true,

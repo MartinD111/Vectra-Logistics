@@ -54,14 +54,16 @@ export async function scheduleConnectorHealthCheckDispatch(): Promise<void> {
   // connections.next_health_check_at (set by connectorsService, Plan 40-03),
   // so most poll ticks find zero-to-few connections due and this stays cheap
   // even as the connection count scales up.
-  await queue.add(
-    'dispatch',
-    { limit: 25 },
+  await queue.upsertJobScheduler(
+    REPEAT_JOB_ID,
+    { every: 60 * 1000 },
     {
-      repeat: { every: 60 * 1000 },
-      jobId: REPEAT_JOB_ID,
-      removeOnComplete: { count: 10 },
-      removeOnFail: { count: 10 },
+      name: 'dispatch',
+      data: { limit: 25 },
+      opts: {
+        removeOnComplete: { count: 10 },
+        removeOnFail: { count: 10 },
+      },
     },
   );
 

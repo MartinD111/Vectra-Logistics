@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import { VxEmptyState, useT } from '@vectra/ui';
 import AppShell from '@/components/layout/AppShell';
 import { useAuth } from '@/context/AuthContext';
@@ -23,13 +23,15 @@ function decodeSlug(raw: string): string | null {
 const LINK_CLASS =
   'inline-flex items-center h-10 px-4 rounded-vx-md border border-vx-line-strong bg-vx-surface text-vx-body font-semibold text-vx-ink hover:bg-vx-surface-2';
 
-export default function WorkspaceLayout({ children, params }: { children: ReactNode; params: { slug: string } }) {
+export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   const { t } = useT();
   const router = useRouter();
   const pathname = usePathname();
+  const params = useParams<{ slug?: string | string[] }>();
   const { user, isLoading } = useAuth();
 
-  const slug = decodeSlug(params.slug);
+  const rawSlug = Array.isArray(params?.slug) ? params.slug[0] ?? '' : params?.slug ?? '';
+  const slug = decodeSlug(rawSlug);
   const validSlug = slug !== null;
   const { workspace, workspaces, state, refetch } = useWorkspaceBySlug(slug);
   const shellState = shellStateFor(validSlug, state, workspace);

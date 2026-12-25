@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {runProcessAutomationSweep,scheduleProcessAutomation} from './processAutomation.worker';
 
 test('queue delivery failure does not replace or prevent independent SQL reconciliation',async()=>{
-  await assert.rejects(scheduleProcessAutomation({add:async()=>{throw new Error('Redis unavailable');}}),/Redis unavailable/);
+  await assert.rejects(scheduleProcessAutomation({upsertJobScheduler:async()=>{throw new Error('Redis unavailable');}}),/Redis unavailable/);
   let count=0;
   const result=await runProcessAutomationSweep({sweep:async()=>{count++;return {publications:1,completed:1,errors:0};}},async()=>true);
   assert.equal(count,1);assert.equal(result.completed,1);

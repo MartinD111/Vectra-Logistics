@@ -385,14 +385,16 @@ export async function scheduleTelematicsSync(): Promise<void> {
   const { getQueue } = await import('../core/queue');
   const queue = getQueue('telematics');
 
-  await queue.add(
-    'sync',
-    {},
+  await queue.upsertJobScheduler(
+    'telematics-sync-repeatable',
+    { every: 5 * 60 * 1000 }, // every 5 minutes
     {
-      repeat: { every: 5 * 60 * 1000 }, // every 5 minutes
-      jobId:  'telematics-sync-repeatable',
-      removeOnComplete: { count: 10 },
-      removeOnFail:     { count: 5 },
+      name: 'sync',
+      data: {},
+      opts: {
+        removeOnComplete: { count: 10 },
+        removeOnFail: { count: 5 },
+      },
     },
   );
 

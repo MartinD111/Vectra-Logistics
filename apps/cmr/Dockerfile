@@ -1,7 +1,7 @@
 # Production image for the CMR Manager app. Build from the REPO ROOT context:
 #   docker build -f apps/cmr/Dockerfile -t vectra-cmr .
 
-FROM node:18-alpine AS base
+FROM node:20-alpine AS base
 RUN apk add --no-cache libc6-compat
 
 FROM base AS builder

@@ -70,14 +70,16 @@ export async function scheduleEmailSync(): Promise<void> {
   const { getQueue } = await import('../core/queue');
   const queue = getQueue('email-sync');
 
-  await queue.add(
-    'sync',
-    {},
+  await queue.upsertJobScheduler(
+    'email-sync-repeatable',
+    { every: 15 * 60 * 1000 }, // every 15 minutes
     {
-      repeat: { every: 15 * 60 * 1000 }, // every 15 minutes
-      jobId: 'email-sync-repeatable',
-      removeOnComplete: { count: 10 },
-      removeOnFail: { count: 5 },
+      name: 'sync',
+      data: {},
+      opts: {
+        removeOnComplete: { count: 10 },
+        removeOnFail: { count: 5 },
+      },
     },
   );
 
