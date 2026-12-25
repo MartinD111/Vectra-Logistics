@@ -29,9 +29,16 @@ Upgraded project-page Vectra AI from single-shot proposals to a safe multi-turn 
 - Workspaces production build (`npm run build:workspaces`): **PASS**.
 - Browser suites (360/390/768/1280/1440 × light/dark): `verify-page-ai-browser.mjs` **10/10 PASS**, `verify-navigation.mjs` **10/10 PASS**, `verify-save-browser.mjs` **10/10 PASS** (30/30 total).
 
+- **Live Google Gemini (`gemini-3.8-flash`) authenticated browser run (`http://localhost:3001/w/vectra-hq/`):**
+  - S1/S5 (`~4.0s`): generated 4 Slovenian blocks (`Heading 2`, `Callout`, `Table`, `To-do list`), `limitations: []`.
+  - S6 (`8.8s`): multi-turn follow-up preserved conversation log and added `Voznik` table column + 4th checklist item (`Preveri CMR dokumente`).
+  - S8/S9: selective apply (3 of 4), Undo/Redo, autosave, and full `page.reload()` preserved all 3 blocks (16 table cells).
+  - S10 (`5.3s`): unsupported email + live GPS request returned 0 operations and 2 exact Slovenian limitations.
+  - Disposable project `Gemini AI Test Temp` (`e2400fd2-b3f2-4507-8477-0f2d1f04def5`) deleted afterwards.
+
 ## Open items before production
 
 - Improve turn-2 `previousProposal` block-ID/index reliability for smaller local models (`qwen3:4b` `S6-SL` and `gemma4:e2b` `S4/S5/S6`).
-- Test live cloud provider (Gemini/OpenAI) with real credentials in an authenticated pilot workspace.
-- Fix minor dark-theme visual contrast on the active `Change page` pill and disabled `Generate proposal` button seen in `real-1280-dark.png` / `real-390-dark.png`.
+- UX polish: after partial apply of 3/4 changes, remaining unselected `insert` at index 3 stays visible as `Invalid destination` on stale `review.base` (safe/blocked, could auto-hide or rebase).
+- Also in `AiProviderCard.tsx`, `Test connection` uses `maxTokens: 10` which returns `(empty response)` on thinking model `gemini-3.8-flash`.
 - Existing global production blockers (auth/tenant/credit/deployment/UAT gates recorded in `STATE.md`) remain unchanged.
