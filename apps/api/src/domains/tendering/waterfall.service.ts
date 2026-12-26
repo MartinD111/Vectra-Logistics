@@ -318,7 +318,7 @@ export class WaterfallTenderingService {
     const expiredTender = await withTransaction(async (client) => {
       const { load, tenders } = await this.lockLoadTenders(client, reference.company_id, reference.load_id);
       const currentTender = tenders.find((tender) => tender.id === tenderId);
-      if (!currentTender || currentTender.status !== 'offered') return null;
+      if (!currentTender || currentTender.status !== 'offered' || tenders.some((tender) => tender.status === 'accepted')) return null;
 
       const { rows } = await client.query<LoadTender>(
         `UPDATE load_tenders SET status = 'expired', responded_at = NOW(), updated_at = NOW()
@@ -393,7 +393,13 @@ export class WaterfallTenderingService {
     const acceptedTender = await withTransaction(async (client) => {
       const { load, tenders } = await this.lockLoadTenders(client, companyId, reference.load_id);
       const currentTender = tenders.find((tender) => tender.id === tenderId);
-      if (!currentTender || currentTender.status !== 'offered' || tenders.some((tender) => tender.status === 'accepted')) {
+      const expiresAtMs = currentTender?.expires_at ? new Date(currentTender.expires_at).getTime() : NaN;
+      if (
+        !currentTender
+        || currentTender.status !== 'offered'
+        || tenders.some((tender) => tender.status === 'accepted')
+        || (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now())
+      ) {
         throw new AppError(
           409,
           'Tender is no longer available to accept (it may have expired or already been responded to)',

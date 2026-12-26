@@ -2,12 +2,17 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { buildWsHref, isValidSlug } from '@/lib/shell/wsPath';
 import { ArrowRight, Blocks, Search } from 'lucide-react';
 import { ComingSoonBadge } from '@/components/common/ComingSoonBadge';
 import { BlockIcon } from '@/components/miniProgram/icon';
 import { STARTERS } from '@/lib/miniProgram/templates';
 
 export default function TemplatesTab() {
+  const params = useParams<{ slug?: string | string[] }>();
+  const rawSlug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const programsHref = rawSlug && isValidSlug(rawSlug) ? buildWsHref(rawSlug, '/programs') : '/programs';
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
   const templates = STARTERS.filter((starter) =>
@@ -23,7 +28,7 @@ export default function TemplatesTab() {
           <h2 className="mt-1 text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">Templates</h2>
           <p className="mt-1 max-w-2xl text-sm text-gray-500 dark:text-gray-400">Start from an editable program template. Nothing is created until you submit the program form.</p>
         </div>
-        <Link href="/programs" className="saas-button !w-auto inline-flex items-center justify-center gap-2 px-4">
+        <Link href={programsHref} className="saas-button !w-auto inline-flex items-center justify-center gap-2 px-4">
           Manage Mini Programs <ArrowRight size={16} />
         </Link>
       </header>
@@ -69,7 +74,7 @@ export default function TemplatesTab() {
                     <Blocks size={15} /> Coming soon
                   </button>
                 ) : (
-                  <Link href={`/programs?template=${encodeURIComponent(starter.id)}`} className="mt-4 inline-flex w-fit items-center gap-2 rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-primary-500">
+                  <Link href={`${programsHref}?template=${encodeURIComponent(starter.id)}`} className="mt-4 inline-flex w-fit items-center gap-2 rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-primary-500">
                     Use starter <ArrowRight size={15} />
                   </Link>
                 )}

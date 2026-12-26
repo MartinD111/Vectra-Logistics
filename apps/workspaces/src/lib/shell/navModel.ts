@@ -17,7 +17,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import type { PlainKey } from '@vectra/ui';
+import { crossAppUrl, type PlainKey } from '@vectra/ui';
 import type { WorkspaceKind } from '@/lib/api/tenantWorkspace.api';
 
 export type NavKey =
@@ -47,6 +47,7 @@ export interface ExtraDef {
   icon: LucideIcon;
   path?: string;
   external?: boolean;
+  externalUrl?: string;
 }
 
 const today = (path: string, icon: LucideIcon = LayoutDashboard): NavItemDef => ({
@@ -68,7 +69,7 @@ const clients: NavItemDef = {
   labelKey: 'shell.nav.label.clients',
   shortKey: 'shell.nav.short.clients',
   icon: Building2,
-  path: '/records',
+  path: '/clients',
   module: 'records',
 };
 const fleet: NavItemDef = {
@@ -136,12 +137,12 @@ export const EXTRAS: readonly ExtraDef[] = [
   { key: 'team', labelKey: 'shell.menu.team', icon: Users, path: '/team' },
   { key: 'billing', labelKey: 'shell.menu.billing', icon: CreditCard, path: '/billing' },
   { key: 'documents', labelKey: 'shell.menu.documents', icon: FolderArchive, path: '/archive' },
-  { key: 'marketplace', labelKey: 'shell.menu.marketplace', icon: Store, path: '/marketplace' },
+  { key: 'marketplace', labelKey: 'shell.menu.marketplace', icon: Store, path: '/marketplace', externalUrl: crossAppUrl('marketplace', '/board') },
   { key: 'cmr', labelKey: 'shell.menu.cmr', icon: FileText, external: true },
 ];
 
 /** Routes that are placeholders until their roadmap phase ships. */
-export const ROADMAP_PATHS = ['/tower', '/pipeline', '/today'] as const;
+export const ROADMAP_PATHS = ['/today'] as const;
 
 export function visibleNav(kind: WorkspaceKind, enabled: readonly string[]): NavItemDef[] {
   const set = new Set(enabled);

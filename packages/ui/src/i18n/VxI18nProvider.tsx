@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   formatDate as formatDateBase,
   formatNumber as formatNumberBase,
@@ -12,6 +12,21 @@ import {
   type TranslateVars,
   type VxLocale,
 } from './translate';
+
+export const VX_LOCALE_STORAGE_KEY = 'vectra:locale';
+export const VX_LOCALE_CHANGE_EVENT = 'vectra:locale-change';
+
+function readClientLocale(): VxLocale | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = window.localStorage?.getItem(VX_LOCALE_STORAGE_KEY);
+    if (stored) return resolveLocale(stored);
+  } catch {
+    // Storage access can throw in restricted browser contexts; fall back to document attribute.
+  }
+  const attr = window.document?.documentElement?.getAttribute('data-vx-locale');
+  return attr ? resolveLocale(attr) : null;
+}
 
 export interface VxI18n {
   locale: VxLocale;
@@ -42,7 +57,27 @@ function bundleFor(locale: VxLocale): VxI18n {
 const VxI18nContext = createContext<VxI18n>(bundleFor('en'));
 
 export function VxI18nProvider({ locale, children }: { locale?: VxLocale; children: ReactNode }) {
-  const resolved = resolveLocale(locale);
+  const propLocale = resolveLocale(locale);
+  const [clientLocale, setClientLocale] = useState<VxLocale | null>(null);
+
+  useEffect(() => {
+    const sync = (event?: Event) => {
+      if (event && 'detail' in event && typeof (event as CustomEvent<unknown>).detail === 'string') {
+        setClientLocale(resolveLocale((event as CustomEvent<string>).detail));
+        return;
+      }
+      setClientLocale(readClientLocale());
+    };
+    sync();
+    window.addEventListener('storage', sync);
+    window.addEventListener(VX_LOCALE_CHANGE_EVENT, sync);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener(VX_LOCALE_CHANGE_EVENT, sync);
+    };
+  }, []);
+
+  const resolved = clientLocale ?? propLocale;
   const value = useMemo(() => bundleFor(resolved), [resolved]);
   return <VxI18nContext.Provider value={value}>{children}</VxI18nContext.Provider>;
 }

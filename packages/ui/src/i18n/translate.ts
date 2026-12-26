@@ -1,6 +1,7 @@
 import { en } from './en';
+import { sl } from './sl';
 
-export type VxLocale = 'en';
+export type VxLocale = 'en' | 'sl';
 
 type EnDict = typeof en;
 type PluralBase<K> = K extends `${infer B}_one` ? B : never;
@@ -10,7 +11,7 @@ export type PlainKey = Exclude<keyof EnDict, `${string}_one` | `${string}_other`
 export type TranslationKey = PlainKey | PluralKey;
 export type TranslateVars = Record<string, string | number>;
 
-const dictionaries: Record<VxLocale, Record<string, string>> = { en };
+const dictionaries: Record<VxLocale, Record<string, string>> = { en, sl };
 
 function isDev(): boolean {
   return typeof process !== 'undefined' && process.env.NODE_ENV !== 'production';
@@ -51,9 +52,13 @@ export function translatePlural(
   return interpolate(lookup(rawKey, locale), key, { count, ...vars });
 }
 
-/** Today every input resolves to 'en'; the VxLocale union is the extension point for 97.7. */
+/** Resolves supported locale tags ('sl', 'sl-SI', etc.) to a VxLocale, falling back to 'en'. */
 export function resolveLocale(input: string | undefined): VxLocale {
-  void input;
+  if (!input) return 'en';
+  const normalized = input.trim().toLowerCase();
+  if (normalized === 'sl' || normalized.startsWith('sl-') || normalized.startsWith('sl_')) {
+    return 'sl';
+  }
   return 'en';
 }
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { crmService } from './crm.service';
 import { crmRepository } from './crm.repository';
 import { projectsRepository } from '../projects/projects.repository';
+import { teamRepository } from '../team/team.repository';
 import { kpiRepository } from '../kpi/kpi.repository';
 import { outlookRepository } from '../outlook/outlook.repository';
 
@@ -169,4 +170,73 @@ test('import rejects malformed worksheet row envelopes before attempting creates
     (error: unknown) => error instanceof Error && (error as { status?: number }).status === 400,
   );
   assert.equal(create.mock.calls.length, 0);
+});
+
+test('import isolates per-row lookup/insert failures without aborting valid rows', async () => {
+  mock.method(crmRepository, 'findClientByVatId', async (vatId: string) => {
+    if (vatId === 'SI999') throw new Error('Transient lookup failure');
+    return null;
+  });
+  let createCalls = 0;
+  mock.method(crmRepository, 'createClient', async (_companyId: string, input: any) => {
+    createCalls += 1;
+    if (input.name === 'Fail Insert') throw new Error('DB constraint error');
+    return client({ id: `client-${createCalls}`, ...input }) as any;
+  });
+
+  const result = await crmService.importClients('company-1', [
+    { source_row: 2, values: { name: 'Lookup Error', country: 'SI', vat_id: 'SI999' } },
+    { source_row: 3, values: { name: 'Fail Insert', country: 'SI' } },
+    { source_row: 4, values: { name: 'Valid Client', country: 'AT' } },
+  ]);
+
+  assert.equal(result.created, 1);
+  assert.equal(result.failed, 2);
+  assert.equal(result.skipped, 0);
+  assert.deepEqual(
+    result.results.map((r) => [r.row, r.status, r.reason ?? null]),
+    [
+      [2, 'failed', 'Transient lookup failure'],
+      [3, 'failed', 'DB constraint error'],
+      [4, 'created', null],
+    ],
+  );
+});
+
+test('createClient and updateClient reject responsible_employee_id outside the company', async () => {
+  const employeeId = '22222222-2222-4222-8222-222222222222';
+  const findMember = mock.method(teamRepository, 'findMember', async () => null);
+  const create = mock.method(crmRepository, 'createClient', async () => client() as any);
+  const update = mock.method(crmRepository, 'updateClient', async () => client() as any);
+
+  await assert.rejects(
+    crmService.createClient('company-1', { name: 'Acme', country: 'SI', responsible_employee_id: employeeId }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+  await assert.rejects(
+    crmService.updateClient('client-1', 'company-1', { responsible_employee_id: employeeId }),
+    (error: unknown) => error instanceof Error && (error as { status?: number }).status === 404,
+  );
+  assert.equal(findMember.mock.calls.length, 2);
+  assert.equal(create.mock.calls.length, 0);
+  assert.equal(update.mock.calls.length, 0);
+});
+
+test('createClient and updateClient accept responsible_employee_id belonging to the company', async () => {
+  const employeeId = '22222222-2222-4222-8222-222222222222';
+  mock.method(teamRepository, 'findMember', async () => ({ id: employeeId } as any));
+  const create = mock.method(crmRepository, 'createClient', async (_c: string, input: any) => client(input) as any);
+  const update = mock.method(crmRepository, 'updateClient', async (_id: string, _c: string, patch: any) => client(patch) as any);
+
+  const created = await crmService.createClient('company-1', {
+    name: 'Acme', country: 'SI', responsible_employee_id: employeeId,
+  });
+  const updated = await crmService.updateClient('client-1', 'company-1', {
+    responsible_employee_id: employeeId,
+  });
+
+  assert.equal(created.responsible_employee_id, employeeId);
+  assert.equal(updated.responsible_employee_id, employeeId);
+  assert.equal(create.mock.calls.length, 1);
+  assert.equal(update.mock.calls.length, 1);
 });

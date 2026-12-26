@@ -16,6 +16,8 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { buildWsHref, isValidSlug } from '@/lib/shell/wsPath';
 import { Sparkles, Loader2, X, AlertTriangle, Wand2, Settings, ChevronDown, Info } from 'lucide-react';
 import { ApiError } from '@vectra/api-client';
 import { useAiComplete } from '@/lib/hooks/useAi';
@@ -37,6 +39,9 @@ function errMsg(e: unknown, fallback: string): string {
 type Step = 'edit' | 'preview';
 
 export default function AiPluginAuthoring() {
+  const params = useParams<{ slug?: string | string[] }>();
+  const rawSlug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const settingsHref = rawSlug && isValidSlug(rawSlug) ? buildWsHref(rawSlug, '/settings') : '/settings';
   const { complete, config: aiConfig } = useAiComplete();
   const runtime = useRuntime();
   const authorPlugin = useAuthorPlugin();
@@ -202,7 +207,7 @@ export default function AiPluginAuthoring() {
                 <div className="rounded-xl bg-amber-50 dark:bg-amber-900/15 border border-amber-200 dark:border-amber-800/40 p-4 text-sm text-amber-800 dark:text-amber-300">
                   <p className="font-semibold flex items-center gap-2 mb-1"><Settings className="w-4 h-4" /> No AI provider configured</p>
                   <p>An admin needs to set an AI provider (OpenAI, Gemini, or a local model) before you can generate plugins.{' '}
-                    <Link href="/settings" className="underline font-semibold">Open Settings</Link>.</p>
+                    <Link href={settingsHref} className="underline font-semibold">Open Settings</Link>.</p>
                 </div>
               ) : step === 'edit' ? (
                 <>

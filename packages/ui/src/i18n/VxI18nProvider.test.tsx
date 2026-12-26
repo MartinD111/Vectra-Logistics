@@ -25,6 +25,17 @@ test('useT works inside VxI18nProvider locale en', () => {
   assert.equal(html, '<span>Save changes</span>');
 });
 
+test('useT works inside VxI18nProvider locale sl', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(VxI18nProvider, { locale: 'sl', children: React.createElement(Saver) }),
+  );
+  assert.equal(html, '<span>Shrani spremembe</span>');
+  const countHtml = renderToStaticMarkup(
+    React.createElement(VxI18nProvider, { locale: 'sl', children: React.createElement(Counter) }),
+  );
+  assert.equal(countHtml, '<span>sl:2 elementov</span>');
+});
+
 test('tn pluralizes and locale is en', () => {
   assert.equal(renderToStaticMarkup(React.createElement(Counter)), '<span>en:2 items</span>');
 });

@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Vectra Voznik',
+    title: 'Vectra Workspaces',
   },
 }
 

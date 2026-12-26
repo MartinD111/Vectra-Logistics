@@ -32,7 +32,6 @@ export default function AuthPage() {
   // Login fields
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(false);
 
   // Signup extra fields
   const [firstName, setFirstName] = useState('');
@@ -43,7 +42,6 @@ export default function AuthPage() {
   const [isShipper, setIsShipper] = useState(false);
   const [companyName, setCompanyName] = useState('');
   const [companyVat, setCompanyVat] = useState('');
-  const [companyAddress, setCompanyAddress] = useState('');
   const [companyCity, setCompanyCity] = useState('');
   const [companyCountry, setCompanyCountry] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -96,7 +94,7 @@ export default function AuthPage() {
       await signup({
         email, password, first_name: firstName, last_name: lastName, role: primaryRole, phone,
         company_name: companyName, company_vat: companyVat,
-        company_address: companyAddress, company_city: companyCity, company_country: companyCountry,
+        company_address: '', company_city: companyCity, company_country: companyCountry,
       });
       setSuccess(t('auth.success.signup'));
       setTimeout(() => setMode('login'), 3000);
@@ -155,7 +153,7 @@ export default function AuthPage() {
       type="button"
       aria-pressed={active}
       onClick={() => {
-        if (!isCarrier && !isShipper) return;
+        if (active && isCarrier !== isShipper) return;
         toggle();
       }}
       className={`rounded-vx-md border px-3 py-3 text-left ${active ? 'border-vx-accent bg-vx-accent-soft' : 'border-vx-line-strong bg-vx-surface'}`}
@@ -217,10 +215,6 @@ export default function AuthPage() {
               </button>
             }
           />
-          <label className="flex cursor-pointer items-center gap-2 text-vx-body text-vx-ink-2">
-            <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} className="h-4 w-4 accent-[var(--vx-accent)]" />
-            {t('auth.rememberMe')}
-          </label>
           {submit('login-submit', t('auth.submit.login'), t('auth.submit.loginBusy'))}
           <p className="text-vx-label text-vx-ink-2">{t('auth.footnote')}</p>
           <p className="text-vx-body text-vx-ink-2">
@@ -277,9 +271,9 @@ export default function AuthPage() {
             <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} className="mt-1 h-4 w-4 accent-[var(--vx-accent)]" />
             <span>
               {t('auth.terms.before')}{' '}
-              <Link href="#" className={LINK_BTN}>{t('auth.terms.tos')}</Link>{' '}
+              <Link href="/how-it-works" className={LINK_BTN}>{t('auth.terms.tos')}</Link>{' '}
               {t('auth.terms.and')}{' '}
-              <Link href="#" className={LINK_BTN}>{t('auth.terms.privacy')}</Link>
+              <Link href="/how-it-works" className={LINK_BTN}>{t('auth.terms.privacy')}</Link>
             </span>
           </label>
           {submit('signup-submit', t('auth.submit.signup'), t('auth.submit.signupBusy'))}

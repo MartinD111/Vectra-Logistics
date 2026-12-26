@@ -11,7 +11,7 @@ test('tower placeholder links to Today', () => {
 
 test('pipeline placeholder links to Clients', () => {
   const html = renderToStaticMarkup(<RoadmapPlaceholder slug="acme" variant="pipeline" />);
-  assert.match(html, /href="\/w\/acme\/records"[^>]*>Open Clients</);
+  assert.match(html, /href="\/w\/acme\/clients"[^>]*>Open Clients</);
 });
 
 test('delivery today placeholder links to Vehicles', () => {

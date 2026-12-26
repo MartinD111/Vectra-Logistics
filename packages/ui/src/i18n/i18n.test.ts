@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { en } from './en';
+import { sl } from './sl';
 import { translate, translatePlural, resolveLocale } from './translate';
 import type { VxLocale } from './translate';
 
@@ -37,32 +38,65 @@ test('translatePlural selects one/other and injects count', () => {
   assert.equal(translatePlural('common.items.count', 2), '2 items');
 });
 
-test('resolveLocale always resolves to en today', () => {
+test('resolveLocale resolves supported locales and falls back to en', () => {
   assert.equal(resolveLocale('en'), 'en');
-  assert.equal(resolveLocale('sl'), 'en');
+  assert.equal(resolveLocale('en-US'), 'en');
+  assert.equal(resolveLocale('sl'), 'sl');
+  assert.equal(resolveLocale('sl-SI'), 'sl');
+  assert.equal(resolveLocale('SL'), 'sl');
+  assert.equal(resolveLocale('de'), 'en');
   assert.equal(resolveLocale(undefined), 'en');
 });
 
-test('no key is defined in two namespace files', () => {
-  const dir = path.join(__dirname, 'en');
-  const seen = new Map<string, string>();
-  for (const file of readdirSync(dir)) {
-    if (file === 'index.ts') continue;
-    const source = readFileSync(path.join(dir, file), 'utf8');
-    for (const match of source.matchAll(/^\s*'([\w.]+)'\s*:/gm)) {
-      const key = match[1];
-      assert.equal(seen.has(key), false, `duplicate key ${key} in ${file} and ${seen.get(key)}`);
-      seen.set(key, file);
-    }
-  }
-  assert.equal(seen.size, Object.keys(en).length);
+test('translate and translatePlural support Slovenian (sl)', () => {
+  assert.equal(translate('common.action.saveChanges', undefined, 'sl'), 'Shrani spremembe');
+  assert.equal(translate('common.pagination.showing', { count: 3, total: 10 }, 'sl'), 'Prikazano 3 od 10');
+  assert.equal(translatePlural('common.items.count', 1, undefined, 'sl'), '1 element');
+  assert.equal(translatePlural('common.items.count', 0, undefined, 'sl'), '0 elementov');
+  assert.equal(translatePlural('common.items.count', 2, undefined, 'sl'), '2 elementov');
+  assert.equal(translatePlural('shell.palette.results', 1, undefined, 'sl'), '1 rezultat');
+  assert.equal(translatePlural('shell.palette.results', 4, undefined, 'sl'), '4 rezultatov');
 });
 
-test('every value is a non-empty string without markup characters', () => {
-  for (const [key, value] of Object.entries(en)) {
-    assert.equal(typeof value, 'string', key);
-    assert.ok(value.length > 0, key);
-    assert.ok(!value.includes('<') && !value.includes('>'), `${key} contains markup`);
+test('sl dictionary has 100% key and placeholder parity with en', () => {
+  const enKeys = Object.keys(en).sort();
+  const slKeys = Object.keys(sl).sort();
+  assert.deepEqual(slKeys, enKeys);
+
+  const placeholders = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  for (const key of enKeys as Array<keyof typeof en>) {
+    assert.deepEqual(
+      placeholders(sl[key]),
+      placeholders(en[key]),
+      `placeholder mismatch for ${String(key)}`,
+    );
+  }
+});
+
+test('no key is defined in two namespace files for en or sl', () => {
+  for (const [localeName, dict] of [['en', en], ['sl', sl]] as const) {
+    const dir = path.join(__dirname, localeName);
+    const seen = new Map<string, string>();
+    for (const file of readdirSync(dir)) {
+      if (file === 'index.ts') continue;
+      const source = readFileSync(path.join(dir, file), 'utf8');
+      for (const match of source.matchAll(/^\s*'([\w.]+)'\s*:/gm)) {
+        const key = match[1];
+        assert.equal(seen.has(key), false, `duplicate key ${key} in ${localeName}/${file} and ${seen.get(key)}`);
+        seen.set(key, file);
+      }
+    }
+    assert.equal(seen.size, Object.keys(dict).length);
+  }
+});
+
+test('every value in en and sl is a non-empty string without markup characters', () => {
+  for (const [localeName, dict] of [['en', en], ['sl', sl]] as const) {
+    for (const [key, value] of Object.entries(dict)) {
+      assert.equal(typeof value, 'string', `${localeName}.${key}`);
+      assert.ok(value.length > 0, `${localeName}.${key}`);
+      assert.ok(!value.includes('<') && !value.includes('>'), `${localeName}.${key} contains markup`);
+    }
   }
 });
 

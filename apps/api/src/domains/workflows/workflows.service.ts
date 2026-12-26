@@ -120,6 +120,11 @@ class WorkflowsService {
     if (workflow.status !== 'active') throw new AppError(400, 'Workflow must be active before manual run');
     assertMvpGraph(workflow.graph);
 
+    const programAction = workflow.graph.nodes.find((node) => node.kind === 'action.program.run');
+    if (programAction) {
+      throw new AppError(400, 'Program workflows must be started via program-runs with an input snapshot');
+    }
+
     const action = workflow.graph.nodes.find(
       (node): node is NotificationActionNode => node.kind === 'action.notification.create',
     );
@@ -290,7 +295,7 @@ class WorkflowsService {
         const body = substitute(action.config.body) || JSON.stringify(event.payload);
 
         const userRes = await client.query<{ id: string }>(
-          `SELECT id FROM users WHERE company_id = $1 ORDER BY created_at ASC LIMIT 5`,
+          `SELECT id FROM users WHERE company_id = $1 ORDER BY created_at ASC`,
           [tenantId],
         );
 

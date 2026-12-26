@@ -241,3 +241,89 @@ test('repository tenant scoping is present on workflow read/write SQL paths', as
   assert.ok(captured.some((sql) => /WHERE w\.tenant_id = \$1/.test(sql)));
   assert.ok(captured.some((sql) => /WHERE id = \$1 AND tenant_id = \$2/.test(sql)));
 });
+
+test('manualRun rejects program workflows with a clear message directing callers to program-runs', async () => {
+  const programGraph: WorkflowGraphV1 = {
+    version: 1,
+    nodes: [
+      { id: 'trigger-1', kind: 'trigger.manual', config: {} },
+      { id: 'program-1', kind: 'action.program.run', config: { program_id: '11111111-1111-4111-8111-111111111111' } },
+    ],
+    edges: [{ from: 'trigger-1', to: 'program-1' }],
+  };
+  mock.method(workflowsRepository, 'find', async () => workflow({ graph: programGraph }));
+
+  await assert.rejects(
+    workflowsService.manualRun(ctx(), 'workflow-1', { idempotency_key: 'prog-key' }),
+    (error: unknown) => error instanceof Error
+      && (error as { status?: number }).status === 400
+      && /program-runs/i.test(error.message),
+  );
+});
+
+test('triggerEventRun notifies all company users without an arbitrary LIMIT 5 cap', async () => {
+  const dispatchGraph: WorkflowGraphV1 = {
+    version: 1,
+    nodes: [
+      { id: 'trigger-1', kind: 'trigger.dispatch', config: { event_name: 'dispatch.load.assigned' } },
+      {
+        id: 'notify-1',
+        kind: 'action.notification.create',
+        config: { title: 'Load {{load_number}} assigned', body: 'Carrier {{carrier_name}}', target: 'self' },
+      },
+    ],
+    edges: [{ from: 'trigger-1', to: 'notify-1' }],
+  };
+  mock.method(workflowsRepository, 'list', async () => [workflow({ graph: dispatchGraph })]);
+  mock.method(workflowsRepository, 'createOrFindManualRun', async () => ({
+    run: run({ trigger_type: 'dispatch' }),
+    created: true,
+  }));
+  mock.method(workflowsRepository, 'markRunRunning', async () => run({ status: 'running', attempts: 1, trigger_type: 'dispatch' }));
+  mock.method(workflowsRepository, 'insertStep', async () => step());
+  mock.method(workflowsRepository, 'markRunComplete', async () => run({ status: 'succeeded', attempts: 1, trigger_type: 'dispatch' }));
+  mock.method(workflowsRepository, 'runDetail', async () => ({
+    run: run({ status: 'succeeded', attempts: 1, trigger_type: 'dispatch' }),
+    steps: [step()],
+  }));
+
+  const users = Array.from({ length: 7 }, (_, i) => ({ id: `user-${i + 1}` }));
+  const queriedSql: string[] = [];
+  const fakeClient = {
+    query: async (sql: string) => {
+      queriedSql.push(sql);
+      if (sql.includes('FROM users')) return { rows: users };
+      return { rows: [] };
+    },
+    release: mock.fn(),
+  } as unknown as PoolClient;
+
+  const notifiedUsers: string[] = [];
+  mock.method(notificationsService, 'create', async (input: { userId: string }) => {
+    notifiedUsers.push(input.userId);
+    return {
+      id: `notif-${input.userId}`,
+      user_id: input.userId,
+      type: 'workflow',
+      title: 'Load LD-1 assigned',
+      body: 'Carrier Acme',
+      link: '/dispatch',
+      is_read: false,
+      created_at: new Date(),
+    };
+  });
+
+  const details = await workflowsService.triggerEventRun(
+    'tenant-1',
+    {
+      event_name: 'dispatch.load.assigned',
+      event_id: 'evt-1',
+      payload: { load_number: 'LD-1', carrier_name: 'Acme' },
+    },
+    fakeClient,
+  );
+
+  assert.equal(details.length, 1);
+  assert.equal(notifiedUsers.length, 7);
+  assert.ok(queriedSql.some((sql) => sql.includes('FROM users') && !/LIMIT\s+5\b/i.test(sql)));
+});

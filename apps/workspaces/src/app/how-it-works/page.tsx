@@ -15,9 +15,9 @@ export default function HowItWorksPage() {
             VECTRA is an AI-powered freight marketplace that dynamically connects carriers with available truck space to shippers who need cost-effective LTL transport — in real time.
           </p>
           <div className="flex justify-center gap-10 flex-wrap">
-            {[['94%', 'Average truck utilization'], ['&lt;3min', 'Average match time'], ['15%', 'Max allowed detour'], ['€0', 'Subscription required']].map(([val, label]) => (
+            {[['94%', 'Average truck utilization'], ['<3min', 'Average match time'], ['15%', 'Max allowed detour'], ['€0', 'Subscription required']].map(([val, label]) => (
               <div key={label} className="text-center">
-                <div className="text-3xl font-black text-white" dangerouslySetInnerHTML={{ __html: val }} />
+                <div className="text-3xl font-black text-white">{val}</div>
                 <div className="text-xs text-primary-200 mt-1">{label}</div>
               </div>
             ))}
@@ -25,7 +25,7 @@ export default function HowItWorksPage() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 lg:px-8 mt-[-48px]">
+      <div className="relative z-20 max-w-7xl mx-auto px-6 lg:px-8 mt-[-48px]">
 
         {/* For Carriers & Shippers */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
@@ -73,7 +73,7 @@ export default function HowItWorksPage() {
               </div>
             </div>
             <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              Zakaj plačevati za celoten tovornjak, ko pošiljate le delni tovor? VECTRA vam omogoča, da hitro in pregledno poiščete razpoložljivega prevoznika, ki gre v pravo smer — in plačate samo za prostor, ki ga dejansko využijete.
+              Zakaj plačevati za celoten tovornjak, ko pošiljate le delni tovor? VECTRA vam omogoča, da hitro in pregledno poiščete razpoložljivega prevoznika, ki gre v pravo smer — in plačate samo za prostor, ki ga dejansko izkoristite.
             </p>
             <ol className="list-none space-y-4 w-full">
               {[
@@ -148,9 +148,9 @@ export default function HowItWorksPage() {
         {/* Extra Feature Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {[
-            { icon: FileCheck, color: 'text-green-500', bg: 'bg-green-100 dark:bg-green-900/30', title: 'e-CMR & Dokumenti', desc: 'Avtomatska generacija CMR in e-CMR dokumentov prek Transfollow API. Možnost ZIP prenosa večih dokumentov z filtri.' },
+            { icon: FileCheck, color: 'text-green-500', bg: 'bg-green-100 dark:bg-green-900/30', title: 'e-CMR & Dokumenti', desc: 'Avtomatska generacija CMR in e-CMR dokumentov prek Transfollow API. Možnost ZIP prenosa več dokumentov s filtri.' },
             { icon: BarChart3, color: 'text-blue-500', bg: 'bg-blue-100 dark:bg-blue-900/30', title: 'Dashboard & Analytics', desc: 'Pregled aktivnih kapacitet, ujemanj, ocen in prihodkov na enem mestu. Ločen pogled za Carrier in Shipper.' },
-            { icon: Zap, color: 'text-amber-500', bg: 'bg-amber-100 dark:bg-amber-900/30', title: 'Instant Booking', desc: 'Po potrditvi ujemanja se booking ustvari takoj — brez dolginegociacije. Transparentna cena in provizija.' },
+            { icon: Zap, color: 'text-amber-500', bg: 'bg-amber-100 dark:bg-amber-900/30', title: 'Instant Booking', desc: 'Po potrditvi ujemanja se booking ustvari takoj — brez dolgih pogajanj. Transparentna cena in provizija.' },
             { icon: ShieldCheck, color: 'text-purple-500', bg: 'bg-purple-100 dark:bg-purple-900/30', title: 'Verifikacija in varnost', desc: 'Vsak prevoznik je verificiran z registracijskimi dokumenti. GDPR-skladno upravljanje podatkov in šifriranje gesel.' },
           ].map(({ icon: Icon, color, bg, title, desc }) => (
             <div key={title} className="saas-card group">

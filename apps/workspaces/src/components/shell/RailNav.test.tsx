@@ -11,12 +11,12 @@ test('one Primary nav with an anchor per item in order', () => {
   assert.match(html, /aria-label="Primary"/);
   const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(hrefs, NAV.dispatcher.map((i) => `/w/acme${i.path}`));
-  assert.ok(hrefs.includes('/w/acme/records'));
+  assert.ok(hrefs.includes('/w/acme/clients'));
 });
 
 test('only the active item has aria-current', () => {
   assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
-  assert.match(html, /<a [^>]*href="\/w\/acme\/records"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/w\/acme\/records"/);
+  assert.match(html, /<a [^>]*href="\/w\/acme\/clients"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/w\/acme\/clients"/);
 });
 
 test('short labels shown, no Settings', () => {

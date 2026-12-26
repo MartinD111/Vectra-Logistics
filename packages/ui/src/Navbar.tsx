@@ -56,6 +56,12 @@ export interface NavbarProps {
   rightSlot?: ReactNode;
   /** Where "Sign In" and post-logout routing point. Defaults to "/auth". */
   authHref?: string;
+  /** Where "My Profile" links point. Defaults to "/profile". */
+  profileHref?: string;
+  /** Where "Billing" links point. Defaults to "/billing". */
+  billingHref?: string;
+  /** Where "Settings" links point. Defaults to "/settings". */
+  settingsHref?: string;
 }
 
 /**
@@ -64,7 +70,7 @@ export interface NavbarProps {
  * specific content of its own. With no `navigation`, it renders a minimal
  * header: logo (links home) + Sign In / profile menu.
  */
-export function Navbar({ navigation = [], mobileNavigation = navigation, className = '', branding, leftSlot, rightSlot, authHref = '/auth' }: NavbarProps) {
+export function Navbar({ navigation = [], mobileNavigation = navigation, className = '', branding, leftSlot, rightSlot, authHref = '/auth', profileHref = '/profile', billingHref = '/billing', settingsHref = '/settings' }: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
@@ -93,7 +99,7 @@ export function Navbar({ navigation = [], mobileNavigation = navigation, classNa
         {/* Logo / brand — far left */}
         <div className="flex items-center gap-3 flex-shrink-0">
           {leftSlot}
-          <Link href={homeHref} className="flex items-center">
+          <Link href={homeHref} className="flex items-center no-underline">
             {branding.logoSrc ? (
               branding.logoDarkSrc ? (
                 <>
@@ -241,7 +247,7 @@ export function Navbar({ navigation = [], mobileNavigation = navigation, classNa
                     className="fixed inset-0 z-10"
                     onClick={() => setProfileDropdownOpen(false)}
                   />
-                  <div className="absolute right-0 z-20 mt-2 w-56 rounded-xl bg-white dark:bg-dark-card shadow-lg border border-gray-100 dark:border-dark-border py-1 animate-fade-in">
+                  <div className="absolute right-0 z-30 mt-2 w-56 rounded-xl bg-white dark:bg-slate-900 shadow-xl border border-gray-200 dark:border-slate-700 py-1">
                     <div className="px-4 py-3 border-b border-gray-100 dark:border-dark-border">
                       <p className="text-sm font-bold text-gray-900 dark:text-white">
                         {user.first_name} {user.last_name}
@@ -264,7 +270,7 @@ export function Navbar({ navigation = [], mobileNavigation = navigation, classNa
 
                     <Link
                       id="nav-profile"
-                      href="/profile"
+                      href={profileHref}
                       onClick={() => setProfileDropdownOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-800 transition"
                     >
@@ -272,7 +278,7 @@ export function Navbar({ navigation = [], mobileNavigation = navigation, classNa
                     </Link>
                     <Link
                       id="nav-billing"
-                      href="/billing"
+                      href={billingHref}
                       onClick={() => setProfileDropdownOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-800 transition"
                     >
@@ -280,7 +286,7 @@ export function Navbar({ navigation = [], mobileNavigation = navigation, classNa
                     </Link>
                     <Link
                       id="nav-settings"
-                      href="/settings"
+                      href={settingsHref}
                       onClick={() => setProfileDropdownOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-800 transition"
                     >
@@ -323,8 +329,9 @@ export function Navbar({ navigation = [], mobileNavigation = navigation, classNa
             </button>
           ) : user ? (
             <Link
-              href="/profile"
-              className="h-8 w-8 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-white text-xs font-black shadow"
+              href={profileHref}
+              aria-label="My Profile"
+              className="h-8 w-8 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-white text-xs font-black shadow no-underline"
             >
               {initials}
             </Link>
@@ -350,7 +357,7 @@ export function Navbar({ navigation = [], mobileNavigation = navigation, classNa
             <div className="flex items-center justify-between">
               <Link
                 href={homeHref}
-                className="-m-1.5 p-1.5"
+                className="-m-1.5 p-1.5 no-underline"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 <span className="text-xl font-black tracking-tight text-primary-600 dark:text-primary-400">
@@ -447,21 +454,21 @@ export function Navbar({ navigation = [], mobileNavigation = navigation, classNa
                       </div>
 
                       <Link
-                        href="/profile"
+                        href={profileHref}
                         onClick={() => setMobileMenuOpen(false)}
                         className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-semibold leading-7 text-gray-900 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-slate-800 transition"
                       >
                         <User className="h-5 w-5 flex-shrink-0" /> My Profile
                       </Link>
                       <Link
-                        href="/billing"
+                        href={billingHref}
                         onClick={() => setMobileMenuOpen(false)}
                         className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-semibold leading-7 text-gray-900 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-slate-800 transition"
                       >
                         <CreditCard className="h-5 w-5 flex-shrink-0" /> Billing
                       </Link>
                       <Link
-                        href="/settings"
+                        href={settingsHref}
                         onClick={() => setMobileMenuOpen(false)}
                         className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-semibold leading-7 text-gray-900 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-slate-800 transition"
                       >

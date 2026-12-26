@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { buildWsHref, isValidSlug } from '@/lib/shell/wsPath';
 import { ArrowLeft, Gauge, Plus, Loader2, Trash2, Play, Info } from 'lucide-react';
 import {
   useKpiRules, useKpiSummary, useCreateKpiRule, useDeleteKpiRule, useRunKpiEvaluation,
@@ -44,6 +46,9 @@ const SOURCE_LABELS: Record<KpiSourceType, { label: string; description: string;
 };
 
 export default function TeamKpisPage() {
+  const params = useParams<{ slug?: string | string[] }>();
+  const rawSlug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const teamHref = rawSlug && isValidSlug(rawSlug) ? buildWsHref(rawSlug, '/team') : '/team';
   const { data: rules, isLoading } = useKpiRules();
   const { data: summary } = useKpiSummary();
   const { data: projects } = useProjects();
@@ -69,7 +74,7 @@ export default function TeamKpisPage() {
   return (
     <div className="min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
       <div className="max-w-5xl mx-auto px-4 lg:px-8 py-8">
-        <Link href="/team" className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 mb-4">
+        <Link href={teamHref} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 mb-4">
           <ArrowLeft className="w-4 h-4" /> Back to Team
         </Link>
 

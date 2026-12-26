@@ -529,7 +529,7 @@ class LtlService {
       ...shipment.props,
       load: load.id,
       status: 'assigned',
-    });
+    }, shipment.id);
 
     const collections = await recordsRepository.listCollections(companyId);
     const stopsColl = collections.find((c) => c.name.toLowerCase() === 'stops');

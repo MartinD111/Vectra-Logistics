@@ -34,6 +34,7 @@ export const VxSelect = forwardRef<HTMLSelectElement, VxSelectProps>(function Vx
           aria-label={ariaLabel}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(id, error, hint, describedByProp)}
+          style={{ WebkitAppearance: 'none', MozAppearance: 'none', appearance: 'none', backgroundImage: 'none', ...rest.style }}
           className={cn(FIELD_BASE, 'appearance-none pr-9', FIELD_BORDER[error ? 'invalid' : 'valid'], FIELD_SIZE[size], FOCUS_RING, TOUCH_TARGET, disabled && FIELD_DISABLED, className)}
         >
           {children}

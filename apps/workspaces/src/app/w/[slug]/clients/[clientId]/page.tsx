@@ -5,6 +5,9 @@ import { useParams } from 'next/navigation';
 import { VxEmptyState } from '@vectra/ui';
 import { ClientCreditOverview, EmailEvidence, LoadEvidence } from '@/components/crm/ClientEvidence';
 import { useClientDashboard } from '@/lib/hooks/useCrm';
+import { useTeam } from '@/lib/hooks/useTeam';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const panel = 'min-w-0 space-y-3 rounded-vx-lg border border-vx-line bg-vx-surface p-4 sm:p-5';
 const heading = 'text-vx-heading font-semibold text-vx-ink';
@@ -13,6 +16,17 @@ const heading = 'text-vx-heading font-semibold text-vx-ink';
 export default function ClientPage() {
   const { slug, clientId } = useParams<{ slug: string; clientId: string }>();
   const client = useClientDashboard(clientId);
+  const { data: members } = useTeam();
+
+  const resolveOwner = (ownerId: string | null): string => {
+    if (!ownerId) return 'Unassigned';
+    const member = members?.find((m) => m.id === ownerId);
+    if (member) {
+      const full = `${member.first_name} ${member.last_name}`.trim();
+      return full || member.email || 'Assigned';
+    }
+    return UUID_RE.test(ownerId) ? 'Assigned' : ownerId;
+  };
 
   return (
     <div className="workspace-dashboard mx-auto w-full min-w-0 max-w-5xl space-y-5 px-4 py-6 text-vx-ink [overflow-wrap:anywhere] lg:px-8">
@@ -44,7 +58,7 @@ export default function ClientPage() {
               </div>
               <div>
                 <dt className="text-vx-label text-vx-ink-2">Responsible employee</dt>
-                <dd className="text-vx-body font-semibold">{client.data.client.responsible_employee_id ?? 'Unassigned'}</dd>
+                <dd className="text-vx-body font-semibold">{resolveOwner(client.data.client.responsible_employee_id)}</dd>
               </div>
             </dl>
           </div>

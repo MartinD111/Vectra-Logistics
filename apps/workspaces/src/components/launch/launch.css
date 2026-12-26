@@ -26,6 +26,7 @@
 .launch-root {
   position: relative;
   min-height: 100vh;
+  overflow-x: hidden;
   overflow-y: auto;
   background: var(--vx-canvas);
   color: var(--vx-ink);
@@ -53,6 +54,21 @@
   gap: 16px;
   padding: 24px 32px;
   background: var(--vx-shell-glass, color-mix(in oklch, var(--vx-surface) 82%, transparent));
+}
+
+@media (max-width: 639px) {
+  .launch-topbar {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 14px 16px;
+  }
+  .launch-topbar > span {
+    flex: 1 1 100%;
+  }
+  .launch-search-label,
+  .launch-search-kbd {
+    display: none !important;
+  }
 }
 
 .launch-pill {

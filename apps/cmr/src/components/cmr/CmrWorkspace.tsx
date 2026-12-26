@@ -56,8 +56,8 @@ const GOODS_UNITS = [
 ];
 
 const DEFAULT_TEMPLATES: Record<string, any> = {
-  'Sample EU':   { name: 'Sample EU',   country: 'EU', sender: 'Your Company Name\nYour Address\nCity, Country', consignee: 'Receiver Company\nReceiver Address\nCity, Country', delivery: 'Receiver warehouse', instructions: '' },
-  'Sample EX':   { name: 'Sample EX',   country: 'EX', sender: '', consignee: '', delivery: '', instructions: '' },
+  'Sample EU':   { name: 'Vzorčna relacija EU',       country: 'EU',       sender: 'Vaše podjetje d.o.o.\nVaš naslov\nKraj, država', consignee: 'Podjetje prejemnika\nNaslov prejemnika\nKraj, država', delivery: 'Skladišče prejemnika', instructions: '' },
+  'Sample EX':   { name: 'Vzorčna relacija izven EU', country: 'Izven EU', sender: '', consignee: '', delivery: '', instructions: '' },
 };
 
 const createDefaultFormData = () => ({
@@ -525,7 +525,7 @@ export default function CmrWorkspace() {
         .catch(() => undefined)
         .then(() => archive.setState(nextState));
       statePersistQueueRef.current = stateWrite.catch(() => undefined);
-      if (!await stateWrite) throw new Error('CMR archive is unavailable for this session.');
+      if (!await stateWrite) throw new Error('Arhiv CMR za to sejo ni na voljo.');
       guard.assertCurrent();
 
       setHistory(nextHistory);
@@ -587,7 +587,7 @@ export default function CmrWorkspace() {
           customCmrTemplates,
         }));
       statePersistQueueRef.current = stateWrite.catch(() => undefined);
-      if (!await stateWrite) throw new Error('CMR archive is unavailable for this session.');
+      if (!await stateWrite) throw new Error('Arhiv CMR za to sejo ni na voljo.');
       guard.assertCurrent();
 
       setHistory(nextHistory);
@@ -699,7 +699,7 @@ export default function CmrWorkspace() {
     return templates[key].name;
   };
   const templateDisplayConsignee = (key: string, consignee: string | undefined) => {
-    if (key === 'Sample EU' && consignee === DEFAULT_TEMPLATES['Sample EU'].consignee) {
+    if (key === 'Sample EU' && consignee === 'Receiver Company\nReceiver Address\nCity, Country') {
       return 'Podjetje prejemnika\nNaslov prejemnika\nKraj, država';
     }
     return consignee;
@@ -789,23 +789,24 @@ export default function CmrWorkspace() {
     <div className={`h-full min-h-0 flex flex-col ${isDark ? 'dark bg-slate-950 text-slate-50' : 'bg-slate-50 text-slate-900'}`}>
 
       {/* HEADER */}
-      <header className="h-14 bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 flex items-center justify-between px-4 shrink-0 gap-4">
-        <div className="flex items-center gap-3 shrink-0">
+      <header className="min-h-14 w-full bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 flex flex-wrap items-center justify-between px-3 py-2 sm:px-4 shrink-0 gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0 w-full sm:w-auto sm:flex-1">
 
           {/* Cargo type dropdown */}
-          <div className="relative">
+          <div className="relative w-full sm:w-auto max-w-full">
             <button
+              type="button"
               onClick={() => setCargoDropOpen(v => !v)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 transition text-sm font-bold min-w-[200px] justify-between"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 transition text-xs sm:text-sm font-bold w-full sm:w-auto sm:min-w-[200px] justify-between"
             >
-              <span className={`flex items-center gap-2 ${selectedCargo.color}`}>
+              <span className={`flex items-center gap-2 min-w-0 ${selectedCargo.color}`}>
                 {selectedCargo.icon}
-                <span className="text-gray-800 dark:text-gray-100">{selectedCargo.label}</span>
+                <span className="text-gray-800 dark:text-gray-100 truncate">{selectedCargo.label}</span>
               </span>
-              <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform ${cargoDropOpen ? 'rotate-180' : ''}`}/>
+              <ChevronDown className={`w-3.5 h-3.5 text-gray-400 shrink-0 transition-transform ${cargoDropOpen ? 'rotate-180' : ''}`}/>
             </button>
             {cargoDropOpen && (
-              <div className="absolute top-full left-0 mt-1 z-50 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl shadow-xl w-72 overflow-hidden animate-fade-in">
+              <div className="absolute top-full left-0 mt-1 z-50 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl shadow-xl w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden animate-fade-in">
                 {CARGO_TYPES.map(c => (
                   <button
                     key={c.type}
@@ -824,23 +825,25 @@ export default function CmrWorkspace() {
             )}
           </div>
 
-          <div className="h-5 w-px bg-gray-200 dark:bg-slate-700"/>
+          <div className="hidden sm:block h-5 w-px bg-gray-200 dark:bg-slate-700"/>
 
           {/* Nav tabs */}
-          <nav className="flex items-center gap-0.5">
+          <nav className="flex flex-wrap items-center gap-1 min-w-0">
             {([['production','Izdelava',FileText],['templates','Predloge',Copy],['settings','Nastavitve',Settings],['history','Zgodovina',HistoryIcon]] as const).map(([tab, label, Icon]) => (
-              <button key={tab} onClick={() => setActiveTab(tab as any)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${activeTab === tab ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800'}`}>
+              <button type="button" key={tab} onClick={() => setActiveTab(tab as any)}
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${activeTab === tab ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800'}`}>
                 <Icon className="w-3.5 h-3.5" aria-hidden="true" /> {label}
               </button>
             ))}
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0 max-w-full">
           <button
+            type="button"
             onClick={() => setTheme(isDark ? 'light' : 'dark')}
             className={`p-2 rounded-lg border transition ${isDark ? 'border-slate-700 bg-slate-800 text-amber-400 hover:bg-slate-700' : 'border-gray-200 bg-white text-indigo-600 hover:bg-gray-50'}`}
+            aria-label={isDark ? "Preklopi na svetli način" : "Preklopi na temni način"}
             title={isDark ? "Preklopi na svetli način" : "Preklopi na temni način"}
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -855,15 +858,15 @@ export default function CmrWorkspace() {
       </header>
 
       {/* MAIN */}
-      <main className="flex-1 min-h-0 flex overflow-hidden bg-white dark:bg-slate-950" onClick={() => cargoDropOpen && setCargoDropOpen(false)}>
+      <main className="flex-1 min-h-0 flex flex-col overflow-y-auto lg:overflow-hidden bg-white dark:bg-slate-950" onClick={() => cargoDropOpen && setCargoDropOpen(false)}>
 
         {/* ═══ TAB: PRODUCTION ═══ */}
         {activeTab === 'production' && (
-          <div className="flex w-full h-full">
+          <div className="flex flex-col lg:flex-row w-full min-h-0 lg:h-full">
 
             {/* Sidebar */}
-            <div className="w-[420px] bg-white dark:bg-slate-900 border-r border-gray-200 dark:border-slate-800 flex flex-col shadow-lg z-10 shrink-0">
-              <div className="p-4 overflow-y-auto flex-1">
+            <div className="w-full lg:w-[380px] xl:w-[420px] bg-white dark:bg-slate-900 border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-slate-800 flex flex-col shadow-lg z-10 shrink-0 lg:h-full lg:min-h-0">
+              <div className="p-3 sm:p-4 lg:overflow-y-auto flex-1 min-w-0">
 
                 {/* Excel Import Summary (if batch) */}
                 {isTenantArchiveReady && batchJobs.length > 0 && (
@@ -892,8 +895,8 @@ export default function CmrWorkspace() {
                     </div>
                   </div>
                   <div className="space-y-3">
-                    <div><label className="label-xs">Pošiljatelj (Sender)</label><textarea rows={3} value={formData.sender} onChange={e=>setFormData(p=>({...p,sender:e.target.value}))} className="input-field shadow-inner"/></div>
-                    <div><label className="label-xs">Prejemnik (Consignee)</label><textarea rows={3} value={formData.consignee} onChange={e=>setFormData(p=>({...p,consignee:e.target.value}))} className="input-field shadow-inner"/></div>
+                    <div><label className="label-xs">Pošiljatelj</label><textarea rows={3} value={formData.sender} onChange={e=>setFormData(p=>({...p,sender:e.target.value}))} className="input-field shadow-inner"/></div>
+                    <div><label className="label-xs">Prejemnik</label><textarea rows={3} value={formData.consignee} onChange={e=>setFormData(p=>({...p,consignee:e.target.value}))} className="input-field shadow-inner"/></div>
                     <button onClick={() => setActiveStep(1)} className="w-full bg-primary-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-primary-500 transition">Naslednji korak</button>
                   </div>
                 </Accordion>
@@ -901,16 +904,16 @@ export default function CmrWorkspace() {
                 {/* Step 2: Transport & Tablica */}
                 <Accordion title="2. Transportni podatki" index={1} icon={<MapPin className="w-4 h-4"/>}>
                   <div className="space-y-3">
-                    <div><label className="label-xs">Razklad (Place of Delivery)</label><textarea rows={2} value={formData.delivery} onChange={e=>setFormData(p=>({...p,delivery:e.target.value}))} className="input-field"/></div>
-                    <div><label className="label-xs">Naklad (Place of Loading)</label><input value={formData.loading} onChange={e=>setFormData(p=>({...p,loading:e.target.value}))} className="input-field"/></div>
-                    <div><label className="label-xs">Tablica vozila (Plate)</label><input value={formData.plate} onChange={e=>setFormData(p=>({...p,plate:e.target.value}))} placeholder="npr. LJ-123-ABC" className="input-field font-bold uppercase"/></div>
-                    <div><label className="label-xs">Prevoznik (Carrier)</label><textarea rows={2} value={formData.carrier} onChange={e=>setFormData(p=>({...p,carrier:e.target.value}))} className="input-field"/></div>
+                    <div><label className="label-xs">Kraj razklada</label><textarea rows={2} value={formData.delivery} onChange={e=>setFormData(p=>({...p,delivery:e.target.value}))} className="input-field"/></div>
+                    <div><label className="label-xs">Kraj naklada</label><input value={formData.loading} onChange={e=>setFormData(p=>({...p,loading:e.target.value}))} className="input-field"/></div>
+                    <div><label className="label-xs">Registrska tablica</label><input value={formData.plate} onChange={e=>setFormData(p=>({...p,plate:e.target.value}))} placeholder="npr. LJ-123-ABC" className="input-field font-bold uppercase"/></div>
+                    <div><label className="label-xs">Prevoznik</label><textarea rows={2} value={formData.carrier} onChange={e=>setFormData(p=>({...p,carrier:e.target.value}))} className="input-field"/></div>
                     <button onClick={() => setActiveStep(2)} className="w-full bg-primary-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-primary-500 transition">Naslednji korak</button>
                   </div>
                 </Accordion>
 
                 {/* Step 3: Tip tovora (ADR/Frigo) */}
-                <Accordion title="3. Detajli tovora" index={2} icon={<AlertTriangle className="w-4 h-4"/>}>
+                <Accordion title="3. Podrobnosti tovora" index={2} icon={<AlertTriangle className="w-4 h-4"/>}>
                    <div className="mb-4">
                     <label className="label-xs">Izberi tip prevoza</label>
                     <select value={cargoType} onChange={e => setCargoType(e.target.value as any)} className="input-field font-bold bg-white dark:bg-slate-800 border-l-4 border-primary-500">
@@ -969,15 +972,15 @@ export default function CmrWorkspace() {
                           <button onClick={() => removeGoods(item.id)} className="text-gray-300 hover:text-red-500 transition"><X className="w-3.5 h-3.5"/></button>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
-                          <div className="col-span-2"><input value={item.description} onChange={e=>updateGoods(item.id,'description',e.target.value)} placeholder="Opis blaga *" className="input-field text-xs"/></div>
-                          <div className="flex gap-1">
-                            <input type="number" value={item.quantity} onChange={e=>updateGoods(item.id,'quantity',parseFloat(e.target.value)||0)} className="input-field text-xs w-16" min={0}/>
-                            <select value={item.unit} onChange={e => updateGoods(item.id,'unit',e.target.value)} className="input-field text-xs flex-1">
+                          <div className="col-span-2 min-w-0"><input value={item.description} onChange={e=>updateGoods(item.id,'description',e.target.value)} placeholder="Opis blaga *" className="input-field text-xs"/></div>
+                          <div className="flex gap-1 min-w-0">
+                            <input type="number" value={item.quantity} onChange={e=>updateGoods(item.id,'quantity',parseFloat(e.target.value)||0)} className="input-field text-xs w-14 sm:w-16 shrink-0" min={0}/>
+                            <select value={item.unit} onChange={e => updateGoods(item.id,'unit',e.target.value)} className="input-field text-xs flex-1 min-w-0">
                                {GOODS_UNITS.map(unit=><option key={unit.value} value={unit.value}>{unit.label}</option>)}
                             </select>
                           </div>
-                          <div className="flex items-center gap-1">
-                            <input type="number" value={item.weight} onChange={e=>updateGoods(item.id,'weight',parseFloat(e.target.value)||0)} className="input-field text-xs" min={0} step={0.1}/>
+                          <div className="flex items-center gap-1 min-w-0">
+                            <input type="number" value={item.weight} onChange={e=>updateGoods(item.id,'weight',parseFloat(e.target.value)||0)} className="input-field text-xs min-w-0" min={0} step={0.1}/>
                             <span className="text-[10px] text-gray-400 font-bold shrink-0">kg</span>
                           </div>
                         </div>
@@ -1029,7 +1032,7 @@ export default function CmrWorkspace() {
                   {goods.length === 0 ? (
                     <span className="text-[9px] font-bold mt-1 text-amber-600 flex items-center gap-1"><AlertTriangle className="w-3 h-3"/> Dodajte blago</span>
                   ) : isTenantArchiveReady && !currentUser ? (
-                    <span className="text-[9px] font-bold mt-1 text-amber-600 flex items-center gap-1"><Users className="w-3 h-3"/> Izberite uporabnika</span>
+                    <span className="text-[9px] font-bold mt-1 text-amber-600 flex items-center gap-1"><Users className="w-3 h-3"/> Izberite operaterja</span>
                   ) : isTenantArchiveReady && currentUser ? (
                     <span className="text-[9px] opacity-70 mt-1 uppercase tracking-widest">{currentUser.initials} • {String(formData.startCmr).padStart(4,'0')}</span>
                   ) : (
@@ -1040,55 +1043,55 @@ export default function CmrWorkspace() {
             </div>
 
             {/* Preview Area */}
-            <div className="flex-1 bg-gray-100 dark:bg-[#0f172a] p-4 md:p-8 flex flex-col overflow-auto items-center">
+            <div className="flex-1 min-w-0 bg-gray-100 dark:bg-[#0f172a] p-3 sm:p-4 md:p-8 flex flex-col lg:overflow-auto items-center">
               {!generatedPdf ? (
                 <div className="w-full max-w-[800px] flex flex-col items-center">
                   {/* Blank CMR preview mockup - A4 Aspect Ratio */}
                   <div className="relative bg-white shadow-[0_20px_50px_rgba(0,0,0,0.15)] border border-gray-300 w-full aspect-[210/297] overflow-hidden flex flex-col origin-top shrink-0" style={{fontFamily:'Arial, sans-serif', fontSize: '10px', maxWidth: '640px'}}>
                     {/* PREVIEW watermark */}
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-10" style={{transform:'rotate(-22deg)'}}>
-                      <span className="text-gray-50/50 font-black tracking-widest uppercase" style={{fontSize:'80px'}}>PREDOGLED</span>
+                      <span className="text-gray-50/50 font-black tracking-widest uppercase text-4xl sm:text-6xl md:text-[80px]">PREDOGLED</span>
                     </div>
                     {/* Header */}
                     <div className="flex border-b-2 border-black">
-                      <div className="flex-1 p-3 border-r border-black">
-                        <div className="text-[7px] font-black text-gray-500 uppercase tracking-wider mb-1">1. Sender</div>
-                        <div className="text-[9px] text-gray-600 whitespace-pre-wrap min-h-[40px]">{formData.sender || <span className="text-gray-300 italic">Enter sender in the form</span>}</div>
+                      <div className="flex-1 min-w-0 p-2 sm:p-3 border-r border-black">
+                        <div className="text-[7px] font-black text-gray-500 uppercase tracking-wider mb-1">1. Pošiljatelj</div>
+                        <div className="text-[9px] text-gray-600 whitespace-pre-wrap break-words min-h-[40px]">{formData.sender || <span className="text-gray-300 italic">Vnesite pošiljatelja v obrazec</span>}</div>
                       </div>
-                      <div className="w-48 p-2 flex flex-col items-center justify-center border-r border-black bg-gray-50">
-                        <div className="text-2xl font-black tracking-widest text-gray-800">CMR</div>
-                        <div className="text-[7px] text-gray-500 text-center leading-tight mt-0.5">International Consignment Note</div>
-                        <div className="mt-2 text-[7px] font-bold text-gray-400 uppercase">Document No.</div>
-                        <div className="mt-0.5 border border-dashed border-gray-300 rounded w-full text-center py-1 text-[10px] font-mono font-bold text-primary-600">
+                      <div className="w-28 sm:w-40 md:w-48 p-1.5 sm:p-2 flex flex-col items-center justify-center border-r border-black bg-gray-50 shrink-0">
+                        <div className="text-lg sm:text-2xl font-black tracking-widest text-gray-800">CMR</div>
+                        <div className="text-[7px] text-gray-500 text-center leading-tight mt-0.5">Mednarodni tovorni list</div>
+                        <div className="mt-2 text-[7px] font-bold text-gray-400 uppercase">Št. dokumenta</div>
+                        <div className="mt-0.5 border border-dashed border-gray-300 rounded w-full text-center py-1 text-[9px] sm:text-[10px] font-mono font-bold text-primary-600 truncate px-1">
                           {currentUser ? `${currentUser.initials}${String(formData.startCmr).padStart(7,'0')}` : '??0000001'}
                         </div>
                       </div>
-                      <div className="flex-1 p-3">
-                        <div className="text-[7px] font-black text-gray-500 uppercase tracking-wider mb-1">3. Consignee</div>
-                        <div className="text-[9px] text-gray-600 whitespace-pre-wrap min-h-[40px]">{formData.consignee || <span className="text-gray-300 italic">Enter consignee in the form</span>}</div>
+                      <div className="flex-1 min-w-0 p-2 sm:p-3">
+                        <div className="text-[7px] font-black text-gray-500 uppercase tracking-wider mb-1">3. Prejemnik</div>
+                        <div className="text-[9px] text-gray-600 whitespace-pre-wrap break-words min-h-[40px]">{formData.consignee || <span className="text-gray-300 italic">Vnesite prejemnika v obrazec</span>}</div>
                       </div>
                     </div>
                     {/* Row 2 */}
                     <div className="flex border-b border-gray-300">
-                      <div className="flex-1 p-3 border-r border-gray-300">
-                        <div className="text-[7px] font-black text-gray-500 uppercase tracking-wider mb-0.5">4. Place of Delivery</div>
-                        <div className="text-[9px] text-gray-600">{formData.delivery || <span className="text-gray-300 italic">—</span>}</div>
+                      <div className="flex-1 min-w-0 p-2 sm:p-3 border-r border-gray-300">
+                        <div className="text-[7px] font-black text-gray-500 uppercase tracking-wider mb-0.5">4. Kraj razklada</div>
+                        <div className="text-[9px] text-gray-600 break-words">{formData.delivery || <span className="text-gray-300 italic">—</span>}</div>
                       </div>
-                      <div className="flex-1 p-3 border-r border-gray-300">
-                        <div className="text-[7px] font-black text-gray-500 uppercase tracking-wider mb-0.5">17. Carrier</div>
-                        <div className="text-[9px] text-gray-600 whitespace-pre-wrap">{formData.carrier || <span className="text-gray-300 italic">—</span>}</div>
+                      <div className="flex-1 min-w-0 p-2 sm:p-3 border-r border-gray-300">
+                        <div className="text-[7px] font-black text-gray-500 uppercase tracking-wider mb-0.5">17. Prevoznik</div>
+                        <div className="text-[9px] text-gray-600 whitespace-pre-wrap break-words">{formData.carrier || <span className="text-gray-300 italic">—</span>}</div>
                       </div>
-                      <div className="flex-1 p-3">
-                        <div className="text-[7px] font-black text-gray-500 uppercase tracking-wider mb-0.5">Plate / Date</div>
-                        <div className="text-[9px] text-gray-700 font-bold">{formData.plate || '—'}</div>
+                      <div className="flex-1 min-w-0 p-2 sm:p-3">
+                        <div className="text-[7px] font-black text-gray-500 uppercase tracking-wider mb-0.5">Tablica / Datum</div>
+                        <div className="text-[9px] text-gray-700 font-bold break-words">{formData.plate || '—'}</div>
                         <div className="text-[9px] text-gray-500">{formData.date}</div>
                       </div>
                     </div>
                     {/* Goods table */}
                     <div className="border-b border-gray-300">
                       <div className="grid grid-cols-5 bg-gray-100 border-b border-gray-300">
-                        {['Marks & Nos','Description of Goods','Qty / Unit','Weight (kg)','HS Code'].map(h => (
-                          <div key={h} className="p-1.5 text-[7px] font-black text-gray-500 uppercase border-r border-gray-300 last:border-r-0">{h}</div>
+                        {['Oznake in št.','Opis blaga','Kol. / Enota','Teža (kg)','Oznaka HS'].map(h => (
+                          <div key={h} className="p-1.5 text-[7px] font-black text-gray-500 uppercase border-r border-gray-300 last:border-r-0 truncate">{h}</div>
                         ))}
                       </div>
                       {goods.length === 0 ? (
@@ -1103,25 +1106,25 @@ export default function CmrWorkspace() {
                         <div key={item.id} className="grid grid-cols-5 border-t border-gray-100">
                           <div className="p-1.5 text-[8px] text-gray-600 border-r border-gray-200 truncate">{item.marks||'—'}</div>
                           <div className="p-1.5 text-[8px] text-gray-700 font-semibold border-r border-gray-200 truncate">{item.description}</div>
-                          <div className="p-1.5 text-[8px] text-gray-600 border-r border-gray-200">{item.quantity} {item.unit}</div>
-                          <div className="p-1.5 text-[8px] text-gray-600 border-r border-gray-200">{item.weight} kg</div>
-                          <div className="p-1.5 text-[8px] text-gray-500">{item.hsCode||'—'}</div>
+                          <div className="p-1.5 text-[8px] text-gray-600 border-r border-gray-200 truncate">{item.quantity} {GOODS_UNITS.find(u => u.value === item.unit)?.label ?? item.unit}</div>
+                          <div className="p-1.5 text-[8px] text-gray-600 border-r border-gray-200 truncate">{item.weight} kg</div>
+                          <div className="p-1.5 text-[8px] text-gray-500 truncate">{item.hsCode||'—'}</div>
                         </div>
                       ))}
                       {goods.length > 8 && (
-                        <div className="p-2 text-[8px] text-gray-400 text-center border-t border-dashed border-gray-200">+{goods.length-8} more items</div>
+                        <div className="p-2 text-[8px] text-gray-400 text-center border-t border-dashed border-gray-200">+ še {goods.length-8} postavk</div>
                       )}
                     </div>
                     {/* Totals row */}
                     <div className="flex border-b border-gray-300 bg-gray-50">
-                      <div className="flex-1 p-2 border-r border-gray-300 text-[7px] text-gray-500 font-bold uppercase">Total Items: {goods.length}</div>
-                      <div className="flex-1 p-2 border-r border-gray-300 text-[7px] text-gray-500 font-bold uppercase">Total Weight: {goods.reduce((s,g)=>s+(g.weight||0),0).toFixed(1)} kg</div>
+                      <div className="flex-1 p-2 border-r border-gray-300 text-[7px] text-gray-500 font-bold uppercase">Skupaj postavk: {goods.length}</div>
+                      <div className="flex-1 p-2 border-r border-gray-300 text-[7px] text-gray-500 font-bold uppercase">Skupaj teža: {goods.reduce((s,g)=>s+(g.weight||0),0).toFixed(1)} kg</div>
                       <div className="flex-1 p-2"/>
                     </div>
                     {/* Signatures */}
                     <div className="flex">
-                      {['Sender Signature & Stamp','Carrier Signature & Stamp','Consignee Signature'].map(s => (
-                        <div key={s} className="flex-1 p-3 border-r border-gray-200 last:border-r-0">
+                      {['Podpis in žig pošiljatelja','Podpis in žig prevoznika','Podpis prejemnika'].map(s => (
+                        <div key={s} className="flex-1 min-w-0 p-2 sm:p-3 border-r border-gray-200 last:border-r-0">
                           <div className="text-[7px] font-bold text-gray-400 uppercase mb-2">{s}</div>
                           <div className="h-12 border border-dashed border-gray-200 rounded"/>
                         </div>
@@ -1129,7 +1132,7 @@ export default function CmrWorkspace() {
                     </div>
                   </div>
                   
-                  <div className="mt-6 flex flex-col items-center gap-4">
+                  <div className="mt-6 flex flex-col items-center gap-4 max-w-full">
                     {isTenantArchiveReady && pdfReadyToSave && !isSavedToHistory && (
                       <button 
                         onClick={handleSaveToHistory}
@@ -1145,8 +1148,8 @@ export default function CmrWorkspace() {
                       </div>
                     )}
 
-                    <div className="flex items-center gap-2 bg-white/5 backdrop-blur-md px-5 py-2.5 rounded-full border border-white/10 shadow-xl">
-                      <p className="text-[11px] font-medium text-gray-400">← Izpolnite obrazec in izberite <span className="font-bold text-primary-500">Generiraj CMR</span> za pripravo PDF dokumenta</p>
+                    <div className="flex items-center gap-2 bg-white/5 backdrop-blur-md px-4 sm:px-5 py-2.5 rounded-2xl sm:rounded-full border border-white/10 shadow-xl max-w-full">
+                      <p className="text-[11px] font-medium text-gray-400 text-center">← Izpolnite obrazec in izberite <span className="font-bold text-primary-500">Generiraj CMR</span> za pripravo PDF dokumenta</p>
                     </div>
                   </div>
                 </div>
@@ -1165,7 +1168,7 @@ export default function CmrWorkspace() {
                         <Download className="h-5 w-5" /> Prenesi PDF
                       </a>
                     )}
-                  <iframe src={generatedPdf || undefined} className="flex-1 w-full rounded-2xl shadow-[0_40px_100px_rgba(0,0,0,0.5)] bg-white border border-gray-300 dark:border-slate-800"/>
+                  <iframe src={generatedPdf || undefined} className="min-h-[480px] lg:min-h-0 flex-1 w-full rounded-2xl shadow-[0_40px_100px_rgba(0,0,0,0.5)] bg-white border border-gray-300 dark:border-slate-800"/>
                   <button onClick={() => {
                     if (generatedPdf) objectUrlsRef.current.revoke(generatedPdf);
                     setGeneratedPdf(null);
@@ -1181,14 +1184,14 @@ export default function CmrWorkspace() {
 
         {/* ═══ TAB: TEMPLATES ═══ */}
         {activeTab === 'templates' && (
-          <div className={`flex-1 overflow-y-auto p-8 ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
+          <div className={`flex-1 overflow-y-auto p-4 sm:p-8 ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
 
             {/* Standard templates */}
             <h2 className="text-xl font-black mb-2 flex items-center gap-2"><Copy className="w-5 h-5 text-primary-500"/> Predloge relacij</h2>
             <p className={`text-xs mb-5 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>S predlogami hitro izpolnite običajne relacije. Izberite kartico, da podatke prenesete v obrazec.</p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-10">
               {Object.keys(templates).length === 0 && (
-                <div className={`col-span-3 text-center py-10 rounded-xl border-2 border-dashed text-sm ${isDark ? 'border-slate-700 text-slate-500' : 'border-gray-200 text-gray-400'}`}>Še ni shranjenih predlog relacij.</div>
+                <div className={`col-span-full text-center py-10 rounded-xl border-2 border-dashed text-sm ${isDark ? 'border-slate-700 text-slate-500' : 'border-gray-200 text-gray-400'}`}>Še ni shranjenih predlog relacij.</div>
               )}
               {Object.keys(templates).map(k => (
                 <div key={k}
@@ -1229,9 +1232,9 @@ export default function CmrWorkspace() {
                   </div>
                 </div>
 
-                <div className="flex gap-0 overflow-hidden" style={{height: 840}}>
+                <div className="flex flex-col md:flex-row gap-0 overflow-hidden md:h-[840px]">
                   {/* Left: Add field control */}
-                  <div className={`w-64 border-r p-4 overflow-y-auto shrink-0 ${isDark ? 'border-slate-700' : 'border-gray-200'}`}>
+                  <div className={`w-full md:w-64 border-b md:border-b-0 md:border-r p-4 overflow-y-auto shrink-0 ${isDark ? 'border-slate-700' : 'border-gray-200'}`}>
                     <p className={`text-[10px] font-black uppercase mb-3 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>Dodaj polje</p>
                     <div className="space-y-1.5 mb-4">
                       <label className="label-xs">Vrsta polja</label>
@@ -1334,7 +1337,7 @@ export default function CmrWorkspace() {
 
         {/* ═══ TAB: SETTINGS ═══ */}
         {activeTab === 'settings' && (
-          <div className={`flex-1 overflow-y-auto p-8 ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
+          <div className={`flex-1 overflow-y-auto p-4 sm:p-8 ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
             <h2 className="text-xl font-black mb-6 flex items-center gap-2"><Settings className="w-5 h-5 text-primary-500"/> Nastavitve in CMR operaterji</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { buildWsHref, isValidSlug } from '@/lib/shell/wsPath';
 import { AlertCircle, ArrowRight, Clock3, FileSpreadsheet, LayoutTemplate, Loader2, RefreshCw, Truck } from 'lucide-react';
 import { fleetApi } from '@/lib/api/fleet.api';
 import type { FleetVehicle } from '@/lib/api/fleet.api';
@@ -10,6 +12,9 @@ import { summarizeFleetVehicles } from '@/lib/workspaces/dashboardSummary';
 type WorkspaceTabId = 'templates' | 'excel-tool' | 'fleet';
 
 export default function DashboardTab({ onNavigateToTab }: { onNavigateToTab: (tab: WorkspaceTabId) => void }) {
+  const params = useParams<{ slug?: string | string[] }>();
+  const rawSlug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const automationsHref = rawSlug && isValidSlug(rawSlug) ? buildWsHref(rawSlug, '/automations') : '/automations';
   const [vehicles, setVehicles] = useState<FleetVehicle[]>([]);
   const [loadingFleet, setLoadingFleet] = useState(true);
   const [fleetError, setFleetError] = useState(false);
@@ -40,7 +45,7 @@ export default function DashboardTab({ onNavigateToTab }: { onNavigateToTab: (ta
           <h2 className="mt-1 text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">Dashboard</h2>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Jump back into the tools and records you use here.</p>
         </div>
-        <Link href="/automations" className="saas-button !w-auto inline-flex items-center justify-center gap-2 px-4">
+        <Link href={automationsHref} className="saas-button !w-auto inline-flex items-center justify-center gap-2 px-4">
           Automations <ArrowRight size={16} />
         </Link>
       </header>

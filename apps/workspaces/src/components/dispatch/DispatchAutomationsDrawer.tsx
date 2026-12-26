@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { buildWsHref, isValidSlug } from '@/lib/shell/wsPath';
 import {
   X,
   Zap,
@@ -35,6 +37,9 @@ interface DispatchAutomationsDrawerProps {
 }
 
 export function DispatchAutomationsDrawer({ isOpen, onClose }: DispatchAutomationsDrawerProps) {
+  const params = useParams<{ slug?: string | string[] }>();
+  const rawSlug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const automationsHref = rawSlug && isValidSlug(rawSlug) ? buildWsHref(rawSlug, '/automations') : '/automations';
   const [activeTab, setActiveTab] = useState<'automations' | 'webhooks' | 'outbox'>('automations');
 
   // Webhook form state
@@ -190,7 +195,7 @@ export function DispatchAutomationsDrawer({ isOpen, onClose }: DispatchAutomatio
                       <RefreshCw className="w-3.5 h-3.5" />
                     </button>
                     <Link
-                      href="/automations"
+                      href={automationsHref}
                       className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-md bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition shadow-sm"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -211,7 +216,7 @@ export function DispatchAutomationsDrawer({ isOpen, onClose }: DispatchAutomatio
                       Create a workflow triggered by load assignment, dispatch status transitions, or transit exceptions.
                     </p>
                     <Link
-                      href="/automations"
+                      href={automationsHref}
                       className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md bg-primary text-primary-foreground font-medium mt-4"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -255,7 +260,7 @@ export function DispatchAutomationsDrawer({ isOpen, onClose }: DispatchAutomatio
                               </div>
                             </div>
                             <Link
-                              href="/automations"
+                              href={automationsHref}
                               className="p-1.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition"
                               title="Edit in Workflow Builder"
                             >

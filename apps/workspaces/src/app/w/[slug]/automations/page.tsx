@@ -84,7 +84,7 @@ function AutomationsDashboard({ base }: { base: string }) {
     try {
       const saved = workflow.status === 'active' ? await workflowsApi.pause(workflow.id) : await workflowsApi.publish(workflow.id);
       setWorkflows(current => current.map(item => item.id === saved.id ? { ...item, ...saved } : item));
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Sprememba stanja ni uspela.'); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Failed to update workflow status.'); }
     finally { setRunningId(null); }
   }
 
@@ -191,7 +191,7 @@ function AutomationsDashboard({ base }: { base: string }) {
                           </div>
                         </div>
                       </td>
-                      <td className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">{workflow.graph.nodes.some(node => node.kind === 'trigger.dispatch') ? 'Dispatch' : 'Ročni'}{workflow.graph.nodes.some(node => node.kind === 'action.program.run') ? ' · Mini program' : ''}</td>
+                      <td className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">{workflow.graph.nodes.some(node => node.kind === 'trigger.dispatch') ? 'Dispatch' : 'Manual'}{workflow.graph.nodes.some(node => node.kind === 'action.program.run') ? ' · Mini program' : ''}</td>
                       <td className="p-4">
                         <div className="flex items-center gap-1.5 text-sm font-medium text-gray-500">
                           {workflow.last_run_status === 'succeeded' ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Clock className="w-4 h-4" />}
@@ -206,9 +206,9 @@ function AutomationsDashboard({ base }: { base: string }) {
                           className="text-xs font-bold text-gray-600 dark:text-gray-300 bg-white dark:bg-dark-bg border border-gray-200 dark:border-slate-700 hover:bg-gray-50 hover:text-gray-900 dark:hover:bg-slate-800 dark:hover:text-white transition px-3 py-1.5 rounded-lg flex items-center gap-1 whitespace-nowrap shadow-sm disabled:opacity-50"
                         >
                           {runningId === workflow.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
-                          {workflow.graph.nodes.some(node => node.kind === 'action.program.run') ? 'Zagon / zgodovina' : 'Run Now'}
+                          {workflow.graph.nodes.some(node => node.kind === 'action.program.run') ? 'Run / History' : 'Run Now'}
                         </button>
-                        <button type="button" onClick={() => void toggleWorkflow(workflow)} disabled={runningId !== null} className="mt-2 text-xs font-semibold underline disabled:opacity-50">{workflow.status === 'active' ? 'Začasno ustavi' : 'Vklopi'}</button>
+                        <button type="button" onClick={() => void toggleWorkflow(workflow)} disabled={runningId !== null} className="mt-2 text-xs font-semibold underline disabled:opacity-50">{workflow.status === 'active' ? 'Pause' : 'Activate'}</button>
                       </td>
                     </tr>
                   ))}

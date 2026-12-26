@@ -6,6 +6,7 @@ import {
   Container, Truck, Car, Leaf, Plane, Boxes, Check, Loader2, ArrowRight,
 } from 'lucide-react';
 import { useCurrentWorkspace, useWorkspacePresets, useApplyPresets } from '@/lib/hooks/useTenantWorkspace';
+import { buildWsHref } from '@/lib/shell/wsPath';
 
 // Generic icon resolver — presets carry an icon key (data), the app maps it to
 // a component. Unknown keys fall back to a neutral icon. No vertical is
@@ -43,10 +44,12 @@ export default function SetupPage() {
     });
 
   async function finish() {
+    let targetSlug = workspace?.slug;
     if (workspace && selected.size > 0) {
-      await apply.mutateAsync(Array.from(selected));
+      const updated = await apply.mutateAsync(Array.from(selected));
+      targetSlug = updated.slug;
     }
-    router.push('/dashboard');
+    router.push(targetSlug ? buildWsHref(targetSlug, '/dashboard') : '/');
   }
 
   const loading = wsLoading || presetsLoading;

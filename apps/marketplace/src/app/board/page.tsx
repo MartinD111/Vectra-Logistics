@@ -397,6 +397,7 @@ function ShipmentRow({ shipment, isSelected, onClick }: RowProps) {
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 type Tab = 'available' | 'bids' | 'completed';
+type BoardShipment = Shipment & { carrier_company_id?: string | null };
 
 const CARGO_TYPES = ['All Types', 'Pallets', 'Refrigerated', 'Vehicles', 'Livestock', 'General'];
 
@@ -432,6 +433,21 @@ export default function FreightBoardPage() {
     },
   });
 
+  const bookedIds = useMemo(() => {
+    const ids = new Set(booked);
+    if (data && user?.company_id) {
+      for (const s of data as BoardShipment[]) {
+        if (
+          s.carrier_company_id === user.company_id &&
+          (s.status === 'booked' || s.status === 'matched' || s.status === 'in_transit')
+        ) {
+          ids.add(s.id);
+        }
+      }
+    }
+    return ids;
+  }, [booked, data, user?.company_id]);
+
   // ── Filter logic ─────────────────────────────────────────────────────────
 
   const filtered = useMemo(() => {
@@ -442,7 +458,7 @@ export default function FreightBoardPage() {
     // Tab filter
     if (activeTab === 'available') list = list.filter((s) => s.status === 'pending');
     else if (activeTab === 'completed') list = list.filter((s) => s.status === 'completed');
-    else if (activeTab === 'bids') list = list.filter((s) => booked.has(s.id));
+    else if (activeTab === 'bids') list = list.filter((s) => bookedIds.has(s.id));
 
     // Cargo type
     if (cargoFilter !== 'All Types') {
@@ -465,7 +481,7 @@ export default function FreightBoardPage() {
     }
 
     return list;
-  }, [data, activeTab, cargoFilter, dateFilter, search, booked]);
+  }, [data, activeTab, cargoFilter, dateFilter, search, bookedIds]);
 
   const hasActiveFilters = Boolean(search || cargoFilter !== 'All Types' || dateFilter);
   const emptyState = getFreightBoardEmptyState(activeTab, hasActiveFilters);
@@ -531,9 +547,10 @@ export default function FreightBoardPage() {
             />
             <VxSelect
               aria-label="Filter by cargo type"
+              size="lg"
               value={cargoFilter}
               onChange={(event) => setCargoFilter(event.target.value)}
-              className="min-h-11"
+              className="h-11 pr-9 leading-normal"
             >
               {CARGO_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
             </VxSelect>
@@ -563,7 +580,7 @@ export default function FreightBoardPage() {
             onValueChange={(value) => setActiveTab(value as Tab)}
             variant="underline"
             aria-label="Shipment views"
-            className="min-w-0 overflow-x-auto"
+            className="min-w-0 [&>[role=tablist]]:flex-wrap [&>[role=tablist]]:gap-y-1 [&_[role=tab]]:whitespace-nowrap [&_[role=tab]]:px-2.5 [&_[role=tab]]:text-xs sm:[&_[role=tab]]:px-3 sm:[&_[role=tab]]:text-vx-body"
           />
         </div>
 
@@ -644,7 +661,7 @@ export default function FreightBoardPage() {
         shipment={selected}
         onClose={() => { setSelected(null); setBookError(null); }}
         onBook={handleBook}
-        booked={booked}
+        booked={bookedIds}
         isBooking={bookMutation.isPending}
         bookError={bookError}
       />

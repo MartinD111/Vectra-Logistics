@@ -902,6 +902,13 @@ describe('LTL Service Integration Tests', () => {
             offered_rate_eur: 450,
           });
         }
+        if (id === 'sh-base') {
+          return mockRecord('sh-base', shipmentsCollId, {
+            status: 'assigned',
+            client: 'cl-1',
+            offered_rate_eur: 300,
+          });
+        }
         if (id === 'ld-1') {
           return mockRecord('ld-1', loadsCollId, {
             status: 'assigned',

@@ -103,26 +103,82 @@ async function persistResult(
   shipmentId: string,
   vehicleId: string,
   result: PredictResponse,
+): Promise<boolean> {
+  try {
+    await db.query(
+      `INSERT INTO assignment_scores
+         (shipment_id, vehicle_id, score, detour_pct, recommendation, notes, evaluated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, NOW())
+       ON CONFLICT (shipment_id, vehicle_id) DO UPDATE
+         SET score          = EXCLUDED.score,
+             detour_pct     = EXCLUDED.detour_pct,
+             recommendation = EXCLUDED.recommendation,
+             notes          = EXCLUDED.notes,
+             evaluated_at   = EXCLUDED.evaluated_at`,
+      [
+        shipmentId,
+        vehicleId,
+        result.score,
+        result.detour_pct,
+        result.recommendation,
+        result.notes ?? null,
+      ],
+    );
+    return true;
+  } catch (err) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code === '42P01') {
+      console.warn('[Worker] Skipping assignment_scores persistence — table does not exist');
+      return false;
+    }
+    throw err;
+  }
+}
+
+export async function processMatchingJob(
+  job: Pick<Job<EvaluateAssignmentPayload>, 'id' | 'data'>,
 ): Promise<void> {
-  await db.query(
-    `INSERT INTO assignment_scores
-       (shipment_id, vehicle_id, score, detour_pct, recommendation, notes, evaluated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, NOW())
-     ON CONFLICT (shipment_id, vehicle_id) DO UPDATE
-       SET score          = EXCLUDED.score,
-           detour_pct     = EXCLUDED.detour_pct,
-           recommendation = EXCLUDED.recommendation,
-           notes          = EXCLUDED.notes,
-           evaluated_at   = EXCLUDED.evaluated_at`,
-    [
-      shipmentId,
-      vehicleId,
-      result.score,
-      result.detour_pct,
-      result.recommendation,
-      result.notes ?? null,
-    ],
+  const { shipmentId, vehicleId } = job.data;
+
+  console.log(
+    `[Worker] Processing job ${job.id} — shipment=${shipmentId} vehicle=${vehicleId}`,
   );
+
+  if (!process.env.MATCHING_ENGINE_URL) {
+    console.warn(`[Worker] Skipping job ${job.id} — MATCHING_ENGINE_URL is not configured`);
+    return;
+  }
+
+  // 1. Fetch both records in parallel — fail fast if either is missing.
+  const [shipment, vehicle] = await Promise.all([
+    fetchShipment(shipmentId),
+    fetchVehicle(vehicleId),
+  ]);
+
+  // 2. Call the Predictive Empty Truck Engine.
+  let result: PredictResponse;
+  try {
+    result = await callPredictEngine(shipment, vehicle);
+  } catch (err) {
+    if (err instanceof AxiosError && err.response?.status === 404) {
+      console.warn(
+        `[Worker] Skipping job ${job.id} — matching engine /api/predict returned 404`,
+      );
+      return;
+    }
+    const msg = err instanceof AxiosError
+      ? `HTTP ${err.response?.status ?? 'timeout'}: ${err.message}`
+      : String(err);
+    throw new Error(`[Worker] Python engine call failed: ${msg}`);
+  }
+
+  console.log(
+    `[Worker] Engine result for job ${job.id}: ` +
+    `score=${result.score} detour=${result.detour_pct}% recommendation=${result.recommendation}`,
+  );
+
+  // 3. Persist the score so the dispatcher UI can surface it.
+  await persistResult(shipmentId, vehicleId, result);
 }
 
 // ── Worker initialisation ─────────────────────────────────────────────────────
@@ -130,38 +186,7 @@ async function persistResult(
 export const startMatchingWorker = (): Worker => {
   const worker = new Worker<EvaluateAssignmentPayload>(
     'matching',
-    async (job: Job<EvaluateAssignmentPayload>) => {
-      const { shipmentId, vehicleId } = job.data;
-
-      console.log(
-        `[Worker] Processing job ${job.id} — shipment=${shipmentId} vehicle=${vehicleId}`,
-      );
-
-      // 1. Fetch both records in parallel — fail fast if either is missing.
-      const [shipment, vehicle] = await Promise.all([
-        fetchShipment(shipmentId),
-        fetchVehicle(vehicleId),
-      ]);
-
-      // 2. Call the Predictive Empty Truck Engine.
-      let result: PredictResponse;
-      try {
-        result = await callPredictEngine(shipment, vehicle);
-      } catch (err) {
-        const msg = err instanceof AxiosError
-          ? `HTTP ${err.response?.status ?? 'timeout'}: ${err.message}`
-          : String(err);
-        throw new Error(`[Worker] Python engine call failed: ${msg}`);
-      }
-
-      console.log(
-        `[Worker] Engine result for job ${job.id}: ` +
-        `score=${result.score} detour=${result.detour_pct}% recommendation=${result.recommendation}`,
-      );
-
-      // 3. Persist the score so the dispatcher UI can surface it.
-      await persistResult(shipmentId, vehicleId, result);
-    },
+    processMatchingJob,
     {
       connection: queueConnection,
       concurrency: 5, // process up to 5 assignments simultaneously

@@ -101,7 +101,7 @@ class RecordsService {
 
     if (parsed.data.props !== undefined) {
       this.validateProps(collection.schema, parsed.data.props);
-      await assertRecordAssignmentCredit(companyId, collection.name, parsed.data.props);
+      await assertRecordAssignmentCredit(companyId, collection.name, parsed.data.props, id);
     }
 
     const updated = await recordsRepository.updateRecord(id, companyId, {

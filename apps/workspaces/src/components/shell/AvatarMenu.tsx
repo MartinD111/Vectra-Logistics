@@ -61,12 +61,19 @@ export function AvatarMenu({
     }
     if (!slug || !extra.path) return;
     const href = buildWsHref(slug, extra.path);
+    const externalUrl = extra.externalUrl;
     entries.push({
       type: 'item',
       id: extra.key,
       label: t(extra.labelKey),
       icon: <Icon {...ICON} />,
-      onSelect: () => onNavigate(href),
+      onSelect: externalUrl
+        ? () => {
+            if (typeof window !== 'undefined') {
+              window.open(externalUrl, '_blank', 'noopener,noreferrer');
+            }
+          }
+        : () => onNavigate(href),
     });
   });
 
@@ -118,7 +125,7 @@ export function AvatarMenu({
             aria-label={t('shell.header.account')}
             className="launch-pill inline-flex h-10 items-center gap-2 rounded-vx-full border border-vx-line-strong py-1 pl-4 pr-1"
           >
-            <span className="max-w-[160px] truncate text-vx-body text-vx-ink">{name}</span>
+            <span className="max-w-[105px] sm:max-w-[160px] truncate text-vx-body text-vx-ink">{name}</span>
             <VxAvatar name={name} size={32} decorative />
           </button>
         ) : (

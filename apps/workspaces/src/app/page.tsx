@@ -155,21 +155,24 @@ export default function LaunchPage() {
   };
 
   return (
-    <div className="launch-root" data-intro={intro === 'pending' ? 'done' : intro} data-ws="dispatcher">
+    <div className="launch-root overflow-x-hidden" data-intro={intro === 'pending' ? 'done' : intro} data-ws="dispatcher">
       <div className="launch-glow" aria-hidden="true" />
-      <header className="launch-topbar">
-        <span className="text-vx-body text-vx-ink-2">
+      <header className="launch-topbar flex-wrap gap-x-3 gap-y-2 px-4 py-4 sm:flex-nowrap sm:gap-4 sm:px-8 sm:py-6">
+        <span className="min-w-0 max-w-full truncate text-vx-body text-vx-ink-2">
           {ready ? tn('launch.topbar.workspaceCount', workspaces.length, { company }) : ''}
         </span>
-        <div className="flex items-center gap-3">
+        <div className="ml-auto flex max-w-full shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={openPalette}
-            className="launch-pill inline-flex h-10 items-center gap-2 rounded-vx-full border border-vx-line-strong px-4 text-vx-body text-vx-ink-2"
+            aria-label={t('launch.search')}
+            className="launch-pill inline-flex h-10 shrink-0 items-center gap-2 rounded-vx-full border border-vx-line-strong px-3 text-vx-body text-vx-ink-2 sm:px-4"
           >
             <Search size={16} aria-hidden="true" />
-            {t('launch.search')}
-            <VxKbd keys="Mod+K" />
+            <span className="launch-search-label hidden sm:inline">{t('launch.search')}</span>
+            <span className="launch-search-kbd hidden sm:inline-flex">
+              <VxKbd keys="Mod+K" />
+            </span>
           </button>
           <AvatarMenu
             triggerVariant="pill"
@@ -189,9 +192,9 @@ export default function LaunchPage() {
         </div>
       </header>
 
-      <main className="relative mx-auto flex max-w-[1080px] flex-col items-center gap-10 px-6 pb-16 pt-6">
-        <div className="launch-wordmark-wrap">
-          <img src="/brand/vectra-wordmark.png" alt={t('auth.wordmark.alt')} className="launch-wordmark" />
+      <main className="relative mx-auto flex max-w-[1080px] flex-col items-center gap-10 px-4 pb-16 pt-6 sm:px-6">
+        <div className="launch-wordmark-wrap max-w-full">
+          <img src="/brand/vectra-wordmark.png" alt={t('auth.wordmark.alt')} className="launch-wordmark max-w-full object-contain" />
           <span className="launch-sweep" aria-hidden="true" />
         </div>
 

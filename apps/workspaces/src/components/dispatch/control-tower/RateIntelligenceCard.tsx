@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { buildWsHref, isValidSlug } from '@/lib/shell/wsPath';
 import {
   TrendingUp,
   CheckCircle2,
@@ -44,6 +46,9 @@ export function RateIntelligenceCard({
   agreedRevenue,
   targetRate,
 }: RateIntelligenceCardProps) {
+  const params = useParams<{ slug?: string | string[] }>();
+  const rawSlug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const integrationsHref = rawSlug && isValidSlug(rawSlug) ? buildWsHref(rawSlug, '/integrations') : '/integrations';
   const [sliderBaseRate, setSliderBaseRate] = useState<number | undefined>(undefined);
   const [isSensitivityOpen, setIsSensitivityOpen] = useState(false);
 
@@ -156,7 +161,7 @@ export function RateIntelligenceCard({
           {/* Simulated Badge */}
           {metadata.isSimulated && (
             <Link
-              href="/settings/integrations"
+              href={integrationsHref}
               title="Click to configure live exchange credentials"
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/40 hover:bg-purple-100 dark:hover:bg-purple-900/60 transition-colors"
             >

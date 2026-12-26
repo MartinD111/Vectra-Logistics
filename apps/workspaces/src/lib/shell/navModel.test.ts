@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { crossAppUrl } from '@vectra/ui';
 import { en } from '@vectra/ui/src/i18n/en';
-import { EXTRAS, NAV, landingPath, splitForMobileDock, visibleNav } from './navModel';
+import { EXTRAS, NAV, ROADMAP_PATHS, landingPath, splitForMobileDock, visibleNav } from './navModel';
 
 type Kind = 'dispatcher' | 'spedition' | 'delivery';
 const keys = (kind: Kind, enabled: string[]) => visibleNav(kind, enabled).map((i) => i.key);
@@ -22,7 +23,7 @@ test('spedition and delivery full lists', () => {
 test('paths per D-06', () => {
   const p = (k: Kind) => Object.fromEntries(NAV[k].map((i) => [i.key, i.path]));
   assert.deepEqual(p('dispatcher'), {
-    today: '/dashboard', tower: '/tower', clients: '/records', fleet: '/fleet',
+    today: '/dashboard', tower: '/tower', clients: '/clients', fleet: '/fleet',
     projects: '/projects', programs: '/programs', automations: '/automations',
   });
   assert.equal(p('spedition').pipeline, '/pipeline');
@@ -39,6 +40,12 @@ test('splitForMobileDock', () => {
 test('landingPath is first visible item', () => {
   assert.equal(landingPath('dispatcher', []), '/dashboard');
   assert.equal(landingPath('spedition', []), '/pipeline');
+});
+
+test('roadmap paths and marketplace externalUrl reflect live features', () => {
+  assert.deepEqual(ROADMAP_PATHS, ['/today']);
+  const mp = EXTRAS.find((e) => e.key === 'marketplace');
+  assert.equal(mp?.externalUrl, crossAppUrl('marketplace', '/board'));
 });
 
 test('every label/short/menu key exists in the dictionary', () => {

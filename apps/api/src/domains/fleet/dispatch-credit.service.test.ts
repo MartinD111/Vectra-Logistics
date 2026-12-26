@@ -86,3 +86,46 @@ test('empty optional fields and legacy scalar relationships remain usable for dr
   });
   assert.equal(result.props.client, null);
 });
+
+test('updating a shipment attached to a load includes existing shipments on that load without double-counting', async () => {
+  const loadsCollectionId = '22222222-2222-4222-8222-222222222222';
+  const loadRecord: CollectionRecordRow = {
+    ...record({
+      status: 'assigned',
+      client: ['client-a'],
+      agreed_rate: 300,
+      shipments: ['shipment-1', 'shipment-2'],
+    }, 'load-1'),
+    collection_id: loadsCollectionId,
+  };
+  const existingShipment1 = record({ client: ['client-a'], agreed_rate: 100, load: 'load-1' }, 'shipment-1');
+  const existingShipment2 = record({ client: ['client-a'], agreed_rate: 400, load: 'load-1' }, 'shipment-2');
+
+  mock.method(recordsRepository, 'findCollection', async (id: string) =>
+    id === loadsCollectionId ? collection('Loads') : collection('Shipments'),
+  );
+  mock.method(recordsRepository, 'findRecord', async (id: string) => {
+    if (id === 'shipment-1') return existingShipment1;
+    if (id === 'shipment-2') return existingShipment2;
+    if (id === 'load-1') return loadRecord;
+    return null;
+  });
+
+  const guard = mock.method(invoicingService, 'assertCreditOk', async () => {
+    throw new AppError(403, 'Credit limit exceeded');
+  });
+  const write = mock.method(recordsRepository, 'updateRecord', async () => existingShipment1);
+
+  await assert.rejects(
+    recordsService.updateRecord('shipment-1', companyId, {
+      props: { status: 'assigned', client: ['client-a'], agreed_rate: 700, load: 'load-1' },
+    }),
+    { status: 403 },
+  );
+
+  // Combined charge: updated shipment-1 (700) + existing shipment-2 (400) = 1100 (NOT 700 + 100 + 400)
+  assert.deepEqual(guard.mock.calls.map((call) => call.arguments), [
+    ['client-a', companyId, 1100, undefined],
+  ]);
+  assert.equal(write.mock.calls.length, 0);
+});

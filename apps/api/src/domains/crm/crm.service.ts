@@ -79,6 +79,9 @@ class CrmService {
     const parsed = CreateClientSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
     const d = parsed.data;
+    if (d.responsible_employee_id) {
+      await this.assertResponsibleEmployee(d.responsible_employee_id, companyId);
+    }
     return crmRepository.createClient(companyId, {
       name: d.name,
       country: d.country.toUpperCase(),
@@ -95,6 +98,9 @@ class CrmService {
   async updateClient(id: string, companyId: string, body: unknown): Promise<ClientRecord> {
     const parsed = UpdateClientSchema.safeParse(body);
     if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
+    if (parsed.data.responsible_employee_id) {
+      await this.assertResponsibleEmployee(parsed.data.responsible_employee_id, companyId);
+    }
     const patch = { ...parsed.data, country: parsed.data.country?.toUpperCase() };
     const updated = await crmRepository.updateClient(id, companyId, patch);
     if (!updated) throw new AppError(404, 'Client not found');
@@ -124,6 +130,9 @@ class CrmService {
     if (!parsed.success) throw new AppError(400, parsed.error.issues[0].message);
     const client = await this.getClient(clientId, companyId);
     await this.assertOwnedProject(parsed.data.project_id, companyId);
+    if (parsed.data.override_responsible_employee_id) {
+      await this.assertResponsibleEmployee(parsed.data.override_responsible_employee_id, companyId);
+    }
     const link = await crmRepository.upsertProjectLink(companyId, {
       client_id: clientId,
       project_id: parsed.data.project_id,
@@ -229,50 +238,52 @@ class CrmService {
     const results: ImportRowResult[] = [];
 
     for (const { source_row: row, values: raw } of rows) {
-
-      let responsibleEmployeeId: string | null = null;
-      const rawEmail = raw.responsible_employee_email;
-      if (typeof rawEmail === 'string' && rawEmail.trim() !== '') {
-        try {
+      try {
+        let responsibleEmployeeId: string | null = null;
+        const rawEmail = raw.responsible_employee_email;
+        if (typeof rawEmail === 'string' && rawEmail.trim() !== '') {
           responsibleEmployeeId = await this.resolveResponsibleEmployee(rawEmail, companyId);
-        } catch (err) {
-          const reason = err instanceof AppError ? err.message : 'No team member found with this email';
-          results.push({ row, status: 'failed', reason });
+        }
+
+        const rawVatId = raw.vat_id;
+        if (typeof rawVatId === 'string' && rawVatId.trim() !== '') {
+          const existing = await crmRepository.findClientByVatId(rawVatId, companyId);
+          if (existing) {
+            results.push({ row, status: 'skipped', reason: 'Client with this VAT ID already exists' });
+            continue;
+          }
+        }
+
+        const { responsible_employee_email: _ignored, ...rest } = raw;
+        const candidate = { ...rest, responsible_employee_id: responsibleEmployeeId };
+
+        const parsed = CreateClientSchema.safeParse(candidate);
+        if (!parsed.success) {
+          results.push({ row, status: 'failed', reason: parsed.error.issues[0].message });
           continue;
         }
+
+        const d = parsed.data;
+        const client = await crmRepository.createClient(companyId, {
+          name: d.name,
+          country: d.country.toUpperCase(),
+          vat_id: d.vat_id ?? null,
+          email: d.email ?? null,
+          credit_limit: d.credit_limit ?? 10000,
+          default_rate_eur: d.default_rate_eur ?? null,
+          notes: d.notes ?? null,
+          address: d.address ?? null,
+          responsible_employee_id: d.responsible_employee_id ?? null,
+        });
+        results.push({ row, status: 'created', client });
+      } catch (err) {
+        const reason = err instanceof AppError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Unexpected error importing row';
+        results.push({ row, status: 'failed', reason });
       }
-
-      const rawVatId = raw.vat_id;
-      if (typeof rawVatId === 'string' && rawVatId.trim() !== '') {
-        const existing = await crmRepository.findClientByVatId(rawVatId, companyId);
-        if (existing) {
-          results.push({ row, status: 'skipped', reason: 'Client with this VAT ID already exists' });
-          continue;
-        }
-      }
-
-      const { responsible_employee_email: _ignored, ...rest } = raw;
-      const candidate = { ...rest, responsible_employee_id: responsibleEmployeeId };
-
-      const parsed = CreateClientSchema.safeParse(candidate);
-      if (!parsed.success) {
-        results.push({ row, status: 'failed', reason: parsed.error.issues[0].message });
-        continue;
-      }
-
-      const d = parsed.data;
-      const client = await crmRepository.createClient(companyId, {
-        name: d.name,
-        country: d.country.toUpperCase(),
-        vat_id: d.vat_id ?? null,
-        email: d.email ?? null,
-        credit_limit: d.credit_limit ?? 10000,
-        default_rate_eur: d.default_rate_eur ?? null,
-        notes: d.notes ?? null,
-        address: d.address ?? null,
-        responsible_employee_id: d.responsible_employee_id ?? null,
-      });
-      results.push({ row, status: 'created', client });
     }
 
     return {
@@ -281,6 +292,11 @@ class CrmService {
       failed: results.filter((r) => r.status === 'failed').length,
       results,
     };
+  }
+
+  private async assertResponsibleEmployee(employeeId: string, companyId: string): Promise<void> {
+    const member = await teamRepository.findMember(employeeId, companyId);
+    if (!member) throw new AppError(404, 'Responsible employee not found');
   }
 
   private async resolveResponsibleEmployee(email: string, companyId: string): Promise<string> {

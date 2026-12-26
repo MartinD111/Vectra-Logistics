@@ -34,7 +34,7 @@ test('legacyTarget rejects unsafe or unknown input (evil.com payloads)', () => {
 test('activeNavKey', () => {
   const items = NAV.dispatcher;
   assert.equal(activeNavKey('/projects/9', items), 'projects');
-  assert.equal(activeNavKey('/recordsX', items), null);
-  assert.equal(activeNavKey('/records', items), 'clients');
+  assert.equal(activeNavKey('/clientsX', items), null);
+  assert.equal(activeNavKey('/clients', items), 'clients');
   assert.equal(activeNavKey('/nope', items), null);
 });

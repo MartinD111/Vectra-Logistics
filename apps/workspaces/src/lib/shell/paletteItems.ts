@@ -65,6 +65,17 @@ function goToItems(ctx: PaletteContext): VxPaletteItem[] {
       });
       return;
     }
+    if (extra.externalUrl) {
+      const targetUrl = extra.externalUrl;
+      items.push({
+        id: `extra-${extra.key}`,
+        label: t(extra.labelKey),
+        hint: '↗',
+        icon: icon(extra.icon),
+        run: () => handlers.openExternal(targetUrl),
+      });
+      return;
+    }
     const path = extra.path;
     if (!slug || !path) return;
     items.push({

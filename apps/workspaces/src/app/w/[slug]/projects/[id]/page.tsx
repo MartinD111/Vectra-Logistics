@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Plus, Loader2, Activity, Zap, Clock, FileCode2, Inbox,
   LayoutDashboard, FileText, Archive,
@@ -10,6 +11,7 @@ import {
 import {
   useProject, useProjectStats, usePrograms, useArchiveProject,
 } from '@/lib/hooks/useProjects';
+import { projectsApi, type ProgramRun } from '@/lib/api/projects.api';
 import { useAuth } from '@/context/AuthContext';
 import {
   useProjectPages, useCreateProjectPage, useDeleteProjectPage,
@@ -27,8 +29,9 @@ import { CustomerViewToggle } from '@/components/dashboard/CustomerViewToggle';
 import { RoadblocksBanner, RoadblockItem } from '@/components/dashboard/RoadblocksBanner';
 import { MetricCardGrid, DashboardMetric } from '@/components/dashboard/MetricCardGrid';
 import { OperatingModelWidgets } from '@/components/dashboard/OperatingModelWidgets';
-import { InspectorDrawer } from '@/components/dashboard/InspectorDrawer';
+import { InspectorDrawer, type InspectorDrawerProps } from '@/components/dashboard/InspectorDrawer';
 import { useDashboardSummary } from '@/lib/hooks/useDashboard';
+import { useRecalculateMetrics, qkMetrics } from '@/lib/hooks/useMetrics';
 import { buildWsHref } from '@/lib/shell/wsPath';
 
 type Tab = 'overview' | 'pages' | 'dashboard';
@@ -97,7 +100,10 @@ export default function ProjectDetailPage() {
     : summaryError || !summarySuccess || !Array.isArray(summaryData) ? 'error' : 'success';
 
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [inspectorData, setInspectorData] = useState<any>({ entityName: '' });
+  const [inspectorData, setInspectorData] = useState<Omit<InspectorDrawerProps, 'isOpen' | 'onClose'>>({ entityName: '' });
+  const [actionError, setActionError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const recalculateMetrics = useRecalculateMetrics(id);
 
   const roadblocks = useMemo(() => {
     if (!Array.isArray(summaryData)) return [];
@@ -123,24 +129,99 @@ export default function ProjectDetailPage() {
     return items;
   }, [summaryData]);
 
-  const dashboardMetrics = useMemo<DashboardMetric[]>(() => {
+  const rawMetrics = useMemo(() => {
     if (!Array.isArray(summaryData) || summaryData.length === 0) return [];
-    const p = summaryData[0];
-    return p.latestMetrics?.map(m => ({
-      id: m.metricId || (m as any).id,
-      name: m.name,
-      value: String(m.value),
-      qualityStatus: m.qualityStatus || (m as any).quality_status,
-      trend: 'flat' as const,
-    })) || [];
+    return summaryData[0].latestMetrics ?? [];
   }, [summaryData]);
 
-  const handleAction = (actionId: string, actionType: string) => {
+  const dashboardMetrics = useMemo<DashboardMetric[]>(() => {
+    return rawMetrics.map(m => ({
+      id: m.metricId || (m as any).id,
+      name: m.name,
+      value: m.value === null || m.value === undefined ? '—' : String(m.value),
+      qualityStatus: m.qualityStatus || (m as any).quality_status,
+      trend: 'flat' as const,
+    }));
+  }, [rawMetrics]);
+
+  const openMetricInspector = (metricId: string) => {
+    const metric = rawMetrics.find(m => (m.metricId || (m as any).id) === metricId);
+    if (!metric) return;
+    const formattedValue = metric.value === null || metric.value === undefined
+      ? 'No value recorded'
+      : `${String(metric.value)}${metric.unit ? ` ${metric.unit}` : ''}`;
     setInspectorData({
-      entityName: `Action Required`,
-      excerpt: `Handling ${actionType} for blockage ${actionId}...`,
+      entityName: metric.name,
+      excerpt: `Value: ${formattedValue} · Source: ${metric.source} · Period: ${metric.period} · Updated ${timeAgo(metric.updatedAt)}`,
+      metricQuality: {
+        status: metric.qualityStatus,
+        hint: metric.remediationHint ?? undefined,
+      },
     });
     setInspectorOpen(true);
+  };
+
+  const handleApproveRun = async (runId: string) => {
+    setActionError(null);
+    try {
+      await projectsApi.updateProgramRun(id, runId, {
+        status: 'completed',
+        completed_at: new Date().toISOString(),
+      });
+      await Promise.all([
+        refetchSummary(),
+        queryClient.invalidateQueries({ queryKey: ['projects', user?.company_id, id, 'runs'] }),
+        queryClient.invalidateQueries({ queryKey: qkMetrics.projectMetrics(id) }),
+      ]);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not approve program run.');
+    }
+  };
+
+  const handleRetryRun = async (runId: string) => {
+    setActionError(null);
+    try {
+      const cachedRuns = queryClient.getQueryData<ProgramRun[]>(['projects', user?.company_id, id, 'runs']);
+      const runs = cachedRuns ?? await projectsApi.listProgramRuns(id);
+      const run = runs.find(r => r.id === runId);
+      if (run?.program_id) {
+        const program = (programs ?? []).find(p => p.id === run.program_id);
+        const target = program && isMiniProgramConfig(program.config)
+          ? `/programs/${run.program_id}/run`
+          : `/programs/${run.program_id}`;
+        router.push(buildWsHref(params.slug, target));
+        return;
+      }
+      router.push(buildWsHref(params.slug, '/programs'));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not locate program run to retry.');
+    }
+  };
+
+  const handleRecalculateAndRefresh = async (metricId?: string) => {
+    setActionError(null);
+    try {
+      await recalculateMetrics.mutateAsync();
+      const refreshed = await refetchSummary();
+      if (metricId) {
+        const updatedMetric = refreshed.data?.[0]?.latestMetrics?.find(
+          m => (m.metricId || (m as any).id) === metricId,
+        );
+        if (updatedMetric?.qualityStatus === 'missing') {
+          setInspectorData({
+            entityName: updatedMetric.name,
+            excerpt: `Metrics recalculated, but "${updatedMetric.name}" is still missing data.`,
+            metricQuality: {
+              status: updatedMetric.qualityStatus,
+              hint: updatedMetric.remediationHint ?? undefined,
+            },
+          });
+          setInspectorOpen(true);
+        }
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not recalculate project metrics.');
+    }
   };
 
   const defaultPage = (pages ?? []).find((p) => p.is_default) ?? null;
@@ -266,14 +347,20 @@ export default function ProjectDetailPage() {
           <div className="space-y-8">
             {/* Project Command Center View */}
             
+            {actionError && (
+              <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+                {actionError}
+              </p>
+            )}
+
             {!isCustomerView && (
               <RoadblocksBanner 
                 items={roadblocks}
                 summaryState={summaryState}
                 onRefresh={() => { void refetchSummary(); }}
-                onApprove={(actionId) => handleAction(actionId, 'Approve')}
-                onRetry={(actionId) => handleAction(actionId, 'Retry')}
-                onResolve={(actionId) => handleAction(actionId, 'Resolve')}
+                onApprove={(actionId) => { void handleApproveRun(actionId); }}
+                onRetry={(actionId) => { void handleRetryRun(actionId); }}
+                onResolve={(actionId) => { void handleRecalculateAndRefresh(actionId); }}
               />
             )}
 
@@ -282,14 +369,8 @@ export default function ProjectDetailPage() {
                 <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Key Metrics</h2>
                 <MetricCardGrid 
                   metrics={dashboardMetrics}
-                  onMetricClick={(mId) => {
-                    setInspectorData({ entityName: `Metric ${mId}`, excerpt: `Viewing details...` });
-                    setInspectorOpen(true);
-                  }}
-                  onRecalculate={(mId) => {
-                    setInspectorData({ entityName: `Recalculating Metric`, excerpt: `Recalculating ${mId}...` });
-                    setInspectorOpen(true);
-                  }}
+                  onMetricClick={openMetricInspector}
+                  onRecalculate={() => { void handleRecalculateAndRefresh(); }}
                 />
               </div>
             )}

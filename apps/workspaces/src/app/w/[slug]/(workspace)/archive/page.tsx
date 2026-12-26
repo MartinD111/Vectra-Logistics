@@ -40,15 +40,15 @@ function driverName(log: ArchiveLog): string {
 // ── Status badge ──────────────────────────────────────────────────────────────
 
 const STATUS_CFG: Record<string, { label: string; cls: string }> = {
-  completed: { label: 'Completed', cls: 'bg-emerald-500/15 text-emerald-400 ring-emerald-500/30' },
-  delivered: { label: 'Delivered', cls: 'bg-emerald-500/15 text-emerald-400 ring-emerald-500/30' },
-  cancelled: { label: 'Cancelled', cls: 'bg-red-500/15 text-red-400 ring-red-500/30' },
+  completed: { label: 'Completed', cls: 'bg-emerald-100 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-400 dark:ring-emerald-500/30' },
+  delivered: { label: 'Delivered', cls: 'bg-emerald-100 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-400 dark:ring-emerald-500/30' },
+  cancelled: { label: 'Cancelled', cls: 'bg-red-100 text-red-800 ring-red-600/20 dark:bg-red-500/15 dark:text-red-400 dark:ring-red-500/30' },
 };
 
 function StatusBadge({ status }: { status: string }) {
   const cfg = STATUS_CFG[status?.toLowerCase()] ?? {
     label: status ?? '—',
-    cls: 'bg-slate-500/15 text-slate-400 ring-slate-500/30',
+    cls: 'bg-slate-100 text-slate-700 ring-slate-500/20 dark:bg-slate-500/15 dark:text-slate-400 dark:ring-slate-500/30',
   };
   return (
     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${cfg.cls}`}>
@@ -60,14 +60,14 @@ function StatusBadge({ status }: { status: string }) {
 // ── Settlement badge ──────────────────────────────────────────────────────────
 
 const SETTLEMENT_CFG: Record<string, string> = {
-  pending:  'bg-yellow-500/15 text-yellow-400 ring-yellow-500/30',
-  approved: 'bg-blue-500/15 text-blue-400 ring-blue-500/30',
-  paid:     'bg-emerald-500/15 text-emerald-400 ring-emerald-500/30',
+  pending:  'bg-amber-100 text-amber-800 ring-amber-600/20 dark:bg-yellow-500/15 dark:text-yellow-400 dark:ring-yellow-500/30',
+  approved: 'bg-blue-100 text-blue-800 ring-blue-600/20 dark:bg-blue-500/15 dark:text-blue-400 dark:ring-blue-500/30',
+  paid:     'bg-emerald-100 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-400 dark:ring-emerald-500/30',
 };
 
 function SettlementBadge({ status }: { status: string | null }) {
-  if (!status) return <span className="text-white/25 text-xs">—</span>;
-  const cls = SETTLEMENT_CFG[status] ?? 'bg-slate-500/15 text-slate-400 ring-slate-500/30';
+  if (!status) return <span className="text-slate-500 dark:text-white/40 text-xs">—</span>;
+  const cls = SETTLEMENT_CFG[status] ?? 'bg-slate-100 text-slate-700 ring-slate-500/20 dark:bg-slate-500/15 dark:text-slate-400 dark:ring-slate-500/30';
   return (
     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset capitalize ${cls}`}>
       {status}

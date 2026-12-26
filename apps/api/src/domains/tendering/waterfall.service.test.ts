@@ -485,7 +485,7 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         rank_order: 2,
         status: 'accepted',
         offered_at: new Date().toISOString(),
-        expires_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 1800000).toISOString(),
         timeout_minutes: 30,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -587,7 +587,7 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
         rank_order: 1,
         status: 'offered',
         offered_at: new Date().toISOString(),
-        expires_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 1800000).toISOString(),
         timeout_minutes: 30,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -628,6 +628,50 @@ describe('WaterfallTenderingService (TENDER-03)', () => {
       assert.ok(executedQueries.some((sql) => sql.includes('FOR UPDATE')));
       assert.ok(executedQueries.some((sql) => sql.includes("SET status = 'accepted'")));
       assert.ok(executedQueries.includes('COMMIT'));
+    });
+
+    it('throws 409 conflict when offered tender expires_at has passed', async () => {
+      const timedOutTender: LoadTender = {
+        id: 'tender-timed-out',
+        company_id: 'comp-1',
+        load_id: 'load-100',
+        carrier_id: 'carrier-2',
+        carrier_scac: 'BETA',
+        rank_order: 2,
+        status: 'offered',
+        offered_at: new Date(Date.now() - 3600_000).toISOString(),
+        expires_at: new Date(Date.now() - 60_000).toISOString(),
+        timeout_minutes: 30,
+        created_at: new Date(Date.now() - 3600_000).toISOString(),
+        updated_at: new Date(Date.now() - 3600_000).toISOString(),
+      };
+      const executedQueries: string[] = [];
+      const client = {
+        query: mock.fn(async (sql: string) => {
+          executedQueries.push(sql);
+          return sql.includes('SELECT * FROM load_tenders')
+            ? { rows: [timedOutTender] }
+            : { rows: [] };
+        }),
+        release: mock.fn(),
+      };
+      mockTenderReference();
+      mock.method(db, 'connect', async () => client as any);
+
+      await assert.rejects(
+        async () => {
+          await waterfallTenderingService.acceptTender('comp-1', 'tender-timed-out');
+        },
+        {
+          name: 'AppError',
+          status: 409,
+          message: 'Tender is no longer available to accept (it may have expired or already been responded to)',
+        },
+      );
+      assert.ok(executedQueries.includes('BEGIN'));
+      assert.ok(executedQueries.includes('ROLLBACK'));
+      assert.ok(!executedQueries.some((sql) => sql.includes('UPDATE load_tenders')));
+      assert.ok(!executedQueries.includes('COMMIT'));
     });
   });
 

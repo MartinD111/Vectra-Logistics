@@ -114,7 +114,7 @@ export default function ProgramsWorkspace() {
             <h1 className="text-vx-display font-semibold text-vx-ink">{t('programs.launcher.title')}</h1>
             <p className="mt-3 max-w-xl text-vx-body text-vx-ink-2">{t('programs.launcher.intro')}</p>
             <Link href={`/w/${encodeURIComponent(workspaceSlug)}/pipeline`} className="mt-3 inline-flex min-h-11 items-center gap-2 text-vx-label font-semibold text-vx-accent underline">
-              <Sparkles className="h-4 w-4" aria-hidden="true" />Z AI sestavi avtomatiziran proces in poglede
+              <Sparkles className="h-4 w-4" aria-hidden="true" />Build an automated process and views with AI
             </Link>
           </div>
           <ProgramLauncher />

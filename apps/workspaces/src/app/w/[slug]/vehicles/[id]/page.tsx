@@ -8,11 +8,14 @@ import {
 } from 'lucide-react';
 import { useVehicle, useUpdateVehicle } from '@vectra/data';
 import { ApiError } from '@/lib/api/client';
+import { buildWsHref, isValidSlug } from '@/lib/shell/wsPath';
 import { FileUploader, DocumentList } from '@vectra/data';
 import type { Vehicle } from '@vectra/data';
 
 export default function VehicleDetailPage() {
-  const params = useParams<{ id: string }>();
+  const params = useParams<{ slug?: string | string[]; id: string }>();
+  const rawSlug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const fleetHref = rawSlug && isValidSlug(rawSlug) ? buildWsHref(rawSlug, '/fleet') : '/fleet';
   const id = params?.id;
   const router = useRouter();
   const { data: v, isLoading, error } = useVehicle(id);
@@ -36,7 +39,7 @@ export default function VehicleDetailPage() {
           <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
           <div>
             <p className="font-semibold text-red-700 dark:text-red-300">Vehicle not found</p>
-            <Link href="/fleet/management" className="text-sm text-primary-600 underline mt-2 inline-block">← Back to fleet</Link>
+            <Link href={fleetHref} className="text-sm text-primary-600 underline mt-2 inline-block">← Back to fleet</Link>
           </div>
         </div>
       </div>

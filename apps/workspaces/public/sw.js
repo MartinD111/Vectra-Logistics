@@ -2,7 +2,7 @@
  * Security invariant: NEVER cache /api/*, /uploads/*, non-GET requests,
  * or requests carrying Authorization headers. Purge all caches on logout. */
 
-const SHELL_CACHE = 'vectra-driver-shell-v1';
+const SHELL_CACHE = 'vectra-driver-shell-v2';
 const STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/pwa-icon-192.png',
@@ -75,12 +75,19 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(SHELL_CACHE).then(async (cache) => {
         const cached = await cache.match(request);
-        if (cached) return cached;
-        const response = await fetch(request);
-        if (response && response.ok && response.type === 'basic') {
-          cache.put(request, response.clone()).catch(() => undefined);
+        const networkPromise = fetch(request)
+          .then((response) => {
+            if (response && response.ok && response.type === 'basic') {
+              cache.put(request, response.clone()).catch(() => undefined);
+            }
+            return response;
+          })
+          .catch(() => undefined);
+        // Prefer fresh network assets for unhashed dev bundles, while keeping offline cache fallback.
+        if (url.pathname.startsWith('/_next/static/')) {
+          return (await networkPromise) || cached || Response.error();
         }
-        return response;
+        return cached || (await networkPromise) || Response.error();
       }),
     );
     return;

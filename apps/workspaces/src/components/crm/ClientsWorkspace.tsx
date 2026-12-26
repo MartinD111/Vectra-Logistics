@@ -20,6 +20,13 @@ const metricLayout = 'grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1.5fr)_minma
 const metricLabel = 'mb-1 text-vx-label text-vx-ink-2 lg:sr-only';
 const filterStyle = 'min-h-11 min-w-0 rounded-vx-md border border-vx-line-strong bg-vx-surface px-2 text-vx-body text-vx-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function formatOwner(ownerId: string | null): string {
+  if (!ownerId) return 'Unassigned';
+  return UUID_RE.test(ownerId) ? 'Assigned' : ownerId;
+}
+
 function lastEmail(value: string | null): string {
   if (!value) return 'No synced sent mail';
   const date = new Date(value);
@@ -67,7 +74,7 @@ function ClientRow({ row, onSelect }: { row: ClientDashboardProjection; onSelect
         </div>
         <div>
           <dt className={metricLabel}>Owner</dt>
-          <dd className="text-vx-ink-2">{client.responsible_employee_id ?? 'Unassigned'}</dd>
+          <dd className="text-vx-ink-2">{formatOwner(client.responsible_employee_id)}</dd>
         </div>
       </dl>
     </li>
@@ -122,7 +129,7 @@ export function ClientsWorkspace({ slug }: ClientsWorkspaceProps) {
         <VxEmptyState headingAs="h2" variant="empty" title="No clients yet" body="Clients added to this workspace will appear here." />
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-2 [overflow-wrap:anywhere] sm:gap-3">
+          <div className="grid grid-cols-1 gap-2 [overflow-wrap:anywhere] min-[400px]:grid-cols-3 sm:gap-3">
             <VxKpiTile label="Clients" value={rows.length} className="max-sm:!p-2" />
             <VxKpiTile label="Credit blocks" value={blocked} className="max-sm:!p-2" />
             <VxKpiTile label="Open loads" value={openLoads} className="max-sm:!p-2" />

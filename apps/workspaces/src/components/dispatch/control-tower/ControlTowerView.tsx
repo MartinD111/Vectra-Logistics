@@ -6,6 +6,7 @@ import { Globe, Map, Radio, RefreshCw, Search } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCurrentWorkspace } from '@/lib/hooks/useTenantWorkspace';
 import { useControlTower } from '@/lib/hooks/useControlTower';
+import { buildWsHref, isValidSlug } from '@/lib/shell/wsPath';
 import type { TenderStageLoad } from '@/lib/api/tendering.api';
 import { ControlTowerFunnel } from './ControlTowerFunnel';
 import { ControlTowerMap } from './ControlTowerMap';
@@ -15,6 +16,9 @@ import { TenderDetailDrawer } from './TenderDetailDrawer';
 type TowerSurface = 'map' | 'tenders';
 
 function TenderMonitoring() {
+  const params = useParams<{ slug?: string | string[] }>();
+  const rawSlug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const integrationsHref = rawSlug && isValidSlug(rawSlug) ? buildWsHref(rawSlug, '/integrations') : '/integrations';
   const { data: workspace } = useCurrentWorkspace();
   const { funnel, isLoading, isError, error, refetch, forceTimeout, withdrawTender, extendTimeout, approveMargin, startWaterfall } = useControlTower(workspace?.company_id);
   const [searchQuery, setSearchQuery] = useState('');
@@ -24,7 +28,7 @@ function TenderMonitoring() {
     <section aria-labelledby="tender-monitoring-title" className="mt-5">
       <div className="flex flex-col items-start justify-between gap-3 border-b border-vx-line pb-4 sm:flex-row sm:items-center">
         <div><h2 id="tender-monitoring-title" className="text-vx-heading font-semibold text-vx-ink">Tender monitoring</h2><p className="mt-1 text-vx-body text-vx-ink-2">Monitor waterfall tenders and make supported operational interventions.</p></div>
-        <div className="flex w-full items-center gap-2 sm:w-auto"><label className="relative flex-1 sm:w-64"><Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-vx-ink-2" size={16} /><input type="search" aria-label="Search tenders" placeholder="Load, route, carrier" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} className="h-9 w-full rounded-vx-sm border border-vx-line bg-vx-canvas pl-9 pr-3 text-vx-body" /></label><button type="button" aria-label="Refresh tender monitoring" onClick={() => refetch()} disabled={isLoading} className="rounded-vx-sm border border-vx-line bg-vx-surface p-2 hover:bg-vx-surface-2 disabled:opacity-50"><RefreshCw size={16} className={isLoading ? 'animate-spin' : ''} /></button><Link href="/integrations" className="inline-flex items-center gap-1 rounded-vx-sm border border-vx-line bg-vx-surface px-3 py-2 text-vx-label font-semibold hover:bg-vx-surface-2"><Globe size={15} aria-hidden="true" /><span className="hidden sm:inline">Spot exchanges</span></Link></div>
+        <div className="flex w-full items-center gap-2 sm:w-auto"><label className="relative flex-1 sm:w-64"><Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-vx-ink-2" size={16} /><input type="search" aria-label="Search tenders" placeholder="Load, route, carrier" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} className="h-9 w-full rounded-vx-sm border border-vx-line bg-vx-canvas pl-9 pr-3 text-vx-body" /></label><button type="button" aria-label="Refresh tender monitoring" onClick={() => refetch()} disabled={isLoading} className="rounded-vx-sm border border-vx-line bg-vx-surface p-2 hover:bg-vx-surface-2 disabled:opacity-50"><RefreshCw size={16} className={isLoading ? 'animate-spin' : ''} /></button><Link href={integrationsHref} className="inline-flex items-center gap-1 rounded-vx-sm border border-vx-line bg-vx-surface px-3 py-2 text-vx-label font-semibold hover:bg-vx-surface-2"><Globe size={15} aria-hidden="true" /><span className="hidden sm:inline">Spot exchanges</span></Link></div>
       </div>
       {isError ? <div role="alert" className="mt-4 rounded-vx-md border border-vx-risk-r-dot bg-vx-risk-r-bg p-3 text-vx-body text-vx-risk-r-fg">Tender monitoring could not be refreshed: {error instanceof Error ? error.message : 'Unknown error'}. <button type="button" onClick={() => refetch()} className="font-semibold underline">Retry</button></div> : null}
       <div className="mt-5"><ControlTowerMetrics metrics={funnel?.metrics} isLoading={isLoading} /></div>

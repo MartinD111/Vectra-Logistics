@@ -1,3 +1,15 @@
 /* App globals import the shared base; app-specific overrides (if any) go below. */
 @import '@vectra/ui/src/vx/tokens.css';
 @import '@vectra/config/globals.css';
+
+/* Ensure native select carets never double up alongside custom chevron icons. */
+select.appearance-none {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: none;
+}
+
+select.appearance-none::-ms-expand {
+  display: none;
+}

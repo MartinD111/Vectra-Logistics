@@ -79,6 +79,7 @@ export async function assertRecordAssignmentCredit(
   companyId: string,
   collectionName: string,
   props: Record<string, unknown>,
+  recordId?: string,
 ): Promise<void> {
   const name = collectionName.toLowerCase();
   if (name === 'loads' && CREDIT_ACTIVE_STATUSES.has(String(props.status))) {
@@ -88,9 +89,10 @@ export async function assertRecordAssignmentCredit(
     if (loadIds.length > 1) throw new AppError(400, 'A shipment can belong to only one load');
     if (loadIds.length) {
       const load = await relatedRecord(loadIds[0], companyId, 'loads');
-      await assertLoadCredit(companyId, { ...load.props, shipments: [] }, {
-        extraShipments: [{ props } as CollectionRecordRow],
-        requireClient: CREDIT_ACTIVE_STATUSES.has(String(load.props.status)),
+      await assertLoadCredit(companyId, load.props, {
+        extraShipments: [{ id: recordId ?? '__pending__', props } as CollectionRecordRow],
+        requireClient: CREDIT_ACTIVE_STATUSES.has(String(load.props.status))
+          || CREDIT_ACTIVE_STATUSES.has(String(props.status)),
       });
     } else if (CREDIT_ACTIVE_STATUSES.has(String(props.status))) {
       await assertLoadCredit(companyId, props, { requireClient: true });
