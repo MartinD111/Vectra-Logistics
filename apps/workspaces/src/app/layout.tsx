@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   title: 'Vectra Workspaces',
   description: 'Your company operational cockpit — programs, fleet, automations, driver tasks, and KPIs.',
   manifest: '/manifest.webmanifest',
+  icons: {
+    apple: [{ url: '/pwa-icon-192.png', sizes: '192x192', type: 'image/png' }],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',

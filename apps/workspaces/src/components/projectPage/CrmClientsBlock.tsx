@@ -8,6 +8,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Loader2, Building2, Plus, AlertTriangle, Truck } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import type { CrmClientsBlock as CrmClientsBlockType } from '@/lib/projectPage/blocks';
 import { useClients, useCreateClient } from '@/lib/hooks/useCrm';
 import type { CrmClient } from '@/lib/api/crm.api';
@@ -41,6 +42,9 @@ function CreditBar({ client }: { client: CrmClient }) {
 
 export function CrmClientsView({ block }: { block: CrmClientsBlockType }) {
   const params = useParams<{ slug?: string }>();
+  const { user } = useAuth();
+  const canCreateClient = user?.role !== 'viewer' && user?.role !== 'driver';
+  const canAssignLoad = user?.role !== 'viewer' && user?.role !== 'driver' && user?.role !== 'finance';
   const { data: clients, isLoading } = useClients();
   const create = useCreateClient();
   const [showForm, setShowForm] = useState(false);
@@ -74,14 +78,18 @@ export function CrmClientsView({ block }: { block: CrmClientsBlockType }) {
         </h3>
         <div className="flex items-center gap-2">
           {params.slug && <Link href={`/w/${encodeURIComponent(params.slug)}/clients`} className="text-xs font-semibold text-primary-600 hover:underline">Open CRM</Link>}
-          <button onClick={() => { setSelectedClientForAssign(''); setShowAssignModal(true); }}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:underline">
-            <Truck className="w-3.5 h-3.5" /> Assign Load
-          </button>
-          <button onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:underline">
-            <Plus className="w-3.5 h-3.5" /> Client
-          </button>
+          {canAssignLoad && (
+            <button onClick={() => { setSelectedClientForAssign(''); setShowAssignModal(true); }}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:underline">
+              <Truck className="w-3.5 h-3.5" /> Assign Load
+            </button>
+          )}
+          {canCreateClient && (
+            <button onClick={() => setShowForm((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:underline">
+              <Plus className="w-3.5 h-3.5" /> Client
+            </button>
+          )}
         </div>
       </div>
 
@@ -100,6 +108,11 @@ export function CrmClientsView({ block }: { block: CrmClientsBlockType }) {
             className="w-full py-1.5 rounded-lg bg-primary-600 text-white text-xs font-semibold hover:bg-primary-700 disabled:opacity-60">
             {create.isPending ? 'Adding…' : 'Add client'}
           </button>
+          {create.error && (
+            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+              {create.error instanceof Error ? create.error.message : 'Could not add client.'}
+            </p>
+          )}
         </div>
       )}
 
@@ -118,12 +131,14 @@ export function CrmClientsView({ block }: { block: CrmClientsBlockType }) {
                 <span className="text-sm font-semibold text-gray-900 dark:text-white truncate">{c.name}</span>
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-300">{c.country}</span>
                 {c.vat_id && <span className="text-[10px] text-gray-400 font-mono truncate">{c.vat_id}</span>}
-                <button
-                  onClick={() => { setSelectedClientForAssign(c.id); setShowAssignModal(true); }}
-                  className="text-[10px] font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 ml-auto flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800"
-                >
-                  <Truck className="w-3 h-3" /> Assign Load
-                </button>
+                {canAssignLoad && (
+                  <button
+                    onClick={() => { setSelectedClientForAssign(c.id); setShowAssignModal(true); }}
+                    className="text-[10px] font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 ml-auto flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800"
+                  >
+                    <Truck className="w-3 h-3" /> Assign Load
+                  </button>
+                )}
               </div>
               <CreditBar client={c} />
             </div>

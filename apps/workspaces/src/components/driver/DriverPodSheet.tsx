@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera, CheckCircle2, CloudOff, Loader2, RefreshCw, X } from 'lucide-react';
 import type { DriverStopView, DriverTaskView } from '../../lib/api/driver.api';
+import { useDialogFocusTrap } from '../../lib/driver/useDialogFocusTrap';
 import { SignaturePad } from './SignaturePad';
 
 export interface DriverPodSheetProps {
@@ -41,6 +42,7 @@ export function DriverPodSheet({
 }: DriverPodSheetProps) {
   const titleId = useId();
   const formId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -66,14 +68,7 @@ export function DriverPodSheet({
     };
   }, [previewUrl]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !submitting) onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, submitting, onClose]);
+  useDialogFocusTrap(dialogRef, open && Boolean(task && stop), onClose, submitting);
 
   if (!open || !task || !stop || typeof document === 'undefined') return null;
 
@@ -131,7 +126,7 @@ export function DriverPodSheet({
         if (event.target === event.currentTarget && !submitting) onClose();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="drv-sheet">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} className="drv-sheet">
         <div className="drv-sheet-header">
           <div className="drv-sheet-handle" aria-hidden="true" />
           <div className="flex items-start justify-between gap-3">

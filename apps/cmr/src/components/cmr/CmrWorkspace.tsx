@@ -828,10 +828,10 @@ export default function CmrWorkspace() {
 
           {/* Nav tabs */}
           <nav className="flex items-center gap-0.5">
-            {([['production','Izdelava',<FileText className="w-3.5 h-3.5"/>],['templates','Predloge',<Copy className="w-3.5 h-3.5"/>],['settings','Nastavitve',<Settings className="w-3.5 h-3.5"/>],['history','Zgodovina',<HistoryIcon className="w-3.5 h-3.5"/>]] as const).map(([tab, label, icon]) => (
+            {([['production','Izdelava',FileText],['templates','Predloge',Copy],['settings','Nastavitve',Settings],['history','Zgodovina',HistoryIcon]] as const).map(([tab, label, Icon]) => (
               <button key={tab} onClick={() => setActiveTab(tab as any)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${activeTab === tab ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800'}`}>
-                {icon} {label}
+                <Icon className="w-3.5 h-3.5" aria-hidden="true" /> {label}
               </button>
             ))}
           </nav>

@@ -25,6 +25,8 @@
 }
 
 .shell-header {
+  position: relative;
+  z-index: 40;
   height: 56px;
   flex: none;
   display: flex;

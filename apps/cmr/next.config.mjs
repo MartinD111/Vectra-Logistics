@@ -7,13 +7,8 @@ const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '
 const nextConfig = {
   reactStrictMode: true,
   output: 'standalone',
-  // Trace from the monorepo root so standalone output bundles workspace packages.
-  // (In Next 14 this lives under `experimental`.)
   outputFileTracingRoot: repoRoot,
   transpilePackages: ['@vectra/ui', '@vectra/auth', '@vectra/api-client', '@vectra/types', 'geist'],
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
   typescript: {
     ignoreBuildErrors: false,
   },

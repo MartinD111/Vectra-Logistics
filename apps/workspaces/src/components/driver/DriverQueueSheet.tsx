@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId } from 'react';
+import { useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, Camera, Clock, Loader2, RefreshCw, Trash2, X } from 'lucide-react';
 import type { QueuedDriverOp } from '../../lib/driver/offlineQueue';
+import { useDialogFocusTrap } from '../../lib/driver/useDialogFocusTrap';
 
 export interface DriverQueueSheetProps {
   open: boolean;
@@ -45,15 +46,9 @@ export function DriverQueueSheet({
   onDiscard,
 }: DriverQueueSheetProps) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  useDialogFocusTrap(dialogRef, open, onClose);
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -65,7 +60,7 @@ export function DriverQueueSheet({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="drv-sheet">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} className="drv-sheet">
         <div className="drv-sheet-header">
           <div className="drv-sheet-handle" aria-hidden="true" />
           <div className="flex items-start justify-between gap-3">

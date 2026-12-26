@@ -178,7 +178,7 @@ async function login(page, targetPath) {
   await page.goto(`${opts.webUrl}/auth?next=${encodeURIComponent(targetPath)}`);
   await page.locator('#login-email').fill(ownerEmail);
   await page.locator('#login-password').fill(password);
-  const resPromise = page.waitForResponse(r => r.url() === `${apiUrl}/api/auth/login` && r.request().method() === 'POST');
+  const resPromise = page.waitForResponse(r => r.url().endsWith('/api/auth/login') && r.request().method() === 'POST');
   await page.locator('#login-submit').click();
   const { token } = await (await resPromise).json();
   assert.ok(token, 'Login did not return token');
@@ -244,7 +244,11 @@ try {
   page.setDefaultTimeout(20_000);
   page.on('pageerror', err => { pageErrors.push(err.message); console.error('[pageerror]', err.message); });
   await page.route('**/*', route => {
-    const origin = new URL(route.request().url()).origin;
+    const reqUrl = route.request().url();
+    if (reqUrl.startsWith('http://localhost:8080/')) {
+      return route.continue({ url: reqUrl.replace('http://localhost:8080', apiUrl) });
+    }
+    const origin = new URL(reqUrl).origin;
     return [webOrigin, apiOrigin, ollamaOrigin, 'null'].includes(origin) ? route.continue() : route.abort();
   });
 

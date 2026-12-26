@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -32,6 +32,7 @@ import type {
   DriverTaskView,
 } from '../../lib/api/driver.api';
 import { useDriverTasks } from '../../lib/hooks/useDriverTasks';
+import { useDialogFocusTrap } from '../../lib/driver/useDialogFocusTrap';
 import { DriverIssueSheet, FAILURE_REASON_OPTIONS } from './DriverIssueSheet';
 import { DriverPodSheet } from './DriverPodSheet';
 import { DriverQueueSheet } from './DriverQueueSheet';
@@ -177,6 +178,7 @@ export function DriverCockpit({ slug: _slug }: DriverCockpitProps) {
   const [issueTarget, setIssueTarget] = useState<FlattenedStop | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [previewPod, setPreviewPod] = useState<{ url: string; label: string; recipient: string | null } | null>(null);
+  const previewDialogRef = useRef<HTMLDivElement | null>(null);
 
   // Auto-dismiss transient success toast after 4.5s.
   useEffect(() => {
@@ -185,14 +187,7 @@ export function DriverCockpit({ slug: _slug }: DriverCockpitProps) {
     return () => window.clearTimeout(timer);
   }, [feedback, clearFeedback]);
 
-  useEffect(() => {
-    if (!previewPod) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPreviewPod(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewPod]);
+  useDialogFocusTrap(previewDialogRef, Boolean(previewPod), () => setPreviewPod(null));
 
   const flattenedStops = useMemo<FlattenedStop[]>(() => {
     if (!data) return [];
@@ -998,7 +993,7 @@ export function DriverCockpit({ slug: _slug }: DriverCockpitProps) {
                 if (event.target === event.currentTarget) setPreviewPod(null);
               }}
             >
-              <div role="dialog" aria-modal="true" aria-label="Predogled POD fotografije" className="drv-sheet">
+              <div ref={previewDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Predogled POD fotografije" className="drv-sheet">
                 <div className="drv-sheet-header">
                   <div className="drv-sheet-handle" aria-hidden="true" />
                   <div className="flex items-start justify-between gap-3">

@@ -5,7 +5,7 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { once } from 'node:events';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 const require = createRequire(new URL('../apps/api/package.json', import.meta.url));
 const { chromium, expect } = require('@playwright/test');
@@ -79,11 +79,36 @@ function startApi() {
   app.use(require('./dist/core/errors/errorHandler').errorHandler);
   return app.listen(8086, '127.0.0.1');
 }
+async function startWebServer() {
+  const proc = spawn(
+    process.execPath,
+    ['../../node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', '3012'],
+    { cwd: new URL('../apps/workspaces', import.meta.url), env: process.env, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  let output = '';
+  proc.stdout.on('data', chunk => { output += chunk.toString(); });
+  proc.stderr.on('data', chunk => { output += chunk.toString(); });
+  const deadline = Date.now() + 45000;
+  while (Date.now() < deadline) {
+    if (proc.exitCode !== null) throw new Error('Web server exited: ' + output.slice(-400));
+    try {
+      const r = await fetch(web + '/auth', { signal: AbortSignal.timeout(1500) });
+      if (r.ok) return proc;
+    } catch { /* retry */ }
+    await new Promise(r => setTimeout(r, 300));
+  }
+  proc.kill('SIGKILL');
+  throw new Error('Timed out starting Next server: ' + output.slice(-400));
+}
 async function newPage(width, height) {
   const tab = await browser.newPage({ viewport: { width, height } });
   tab.setDefaultTimeout(15000);
   await tab.route('**/*', route => {
-    const url = new URL(route.request().url());
+    const reqUrl = route.request().url();
+    if (reqUrl.startsWith('http://localhost:8080/')) {
+      return route.continue({ url: reqUrl.replace('http://localhost:8080', api) });
+    }
+    const url = new URL(reqUrl);
     if (url.origin === ollama && process.argv.includes('--local-ai')) return route.continue();
     return [web, api, 'null'].includes(url.origin) ? route.continue() : route.abort();
   });
@@ -91,8 +116,8 @@ async function newPage(width, height) {
 }
 async function fixtureAI(tab) {
   const controlled = { provider: 'gemini', model: 'controlled-test-only' };
-  await tab.route(api + '/api/v1/ai/config', route => route.fulfill({ json: { ...controlled, hasApiKey: true } }));
-  await tab.route(api + '/api/v1/ai/complete', route => {
+  await tab.route('**/api/v1/ai/config', route => route.fulfill({ json: { ...controlled, hasApiKey: true } }));
+  await tab.route('**/api/v1/ai/complete', route => {
     const request = route.request().postDataJSON();
     if (request.system?.includes('short conversational response')) {
       return route.fulfill({ json: { ...controlled, text: JSON.stringify({ reply: 'Build the loading report.', action: 'build',
@@ -133,18 +158,19 @@ async function login(page, target) {
   await page.goto(web + '/auth?next=' + encodeURIComponent(target));
   await page.locator('#login-email').fill(email(owner));
   await page.locator('#login-password').fill(password);
-  const response = page.waitForResponse(r => r.url() === api + '/api/auth/login' && r.request().method() === 'POST');
+  const response = page.waitForResponse(r => r.url().endsWith('/api/auth/login') && r.request().method() === 'POST');
   await page.locator('#login-submit').click();
   const { token } = await (await response).json();
   assert.ok(token);
   await page.waitForURL(web + target, { timeout: 60000 });
   return token;
 }
-let browser, server, page;
+let browser, server, webProc, page;
 try {
   const base = await setup();
   server = startApi();
   await once(server, 'listening');
+  if (process.argv.includes('--start-server')) webProc = await startWebServer();
   browser = await chromium.launch();
   page = await newPage(1440, 900);
   await fixtureAI(page);
@@ -179,8 +205,8 @@ try {
   await button('Redo block changes').click();
   await expect(heading).toHaveText('Vehicle handover');
   await expect.poll(async () => (await savedPage()).config.blocks.length).toBe(2);
-  const interrupt = route => route.request().method() === 'PATCH' ? route.abort() : route.continue();
-  await page.route(api + '/api/' + pageApi, interrupt);
+  const interrupt = route => route.request().method() === 'PATCH' ? route.abort() : route.fallback();
+  await page.route('**/api/' + pageApi, interrupt);
   await heading.fill('Edited handover');
   await heading.press('Control+s');
   await button('Retry save').waitFor();
@@ -188,7 +214,7 @@ try {
   await expect(heading).toHaveText('Edited handover');
   await page.getByText(/Recovered unsaved changes in this tab/).waitFor();
   assert.equal((await savedPage()).config.blocks[0].text, 'Vehicle handover');
-  await page.unroute(api + '/api/' + pageApi, interrupt);
+  await page.unroute('**/api/' + pageApi, interrupt);
   await button('Save now').click();
   await expect.poll(async () => (await savedPage()).config.blocks[0].text).toBe('Edited handover');
   console.log('PASS page proposal, rejection, save failure, reload and explicit recovery');
@@ -253,8 +279,8 @@ try {
   };
   await selectInput();
   const cutoff = async route => {
-    if (route.request().method() !== 'POST') return route.continue();
-    const response = await route.fetch();
+    if (route.request().method() !== 'POST') return route.fallback();
+    const response = await route.fetch({ url: route.request().url().replace('http://localhost:8080', api) });
     assert.ok(response.ok());
     await route.abort();
   };
@@ -331,6 +357,7 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
+  if (webProc) webProc.kill('SIGTERM');
   if (server?.listening) await new Promise(resolve => server.close(resolve));
   try {
     await db.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [[owner, colleague, outsider]]);
