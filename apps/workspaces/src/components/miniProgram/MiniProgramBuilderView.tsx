@@ -48,7 +48,9 @@ function MiniProgramSession({ program, workspaceSlug }: { program: Program; work
   const lastStatus = useRef<'draft' | 'published'>('draft');
   const previousToken = useRef(auth.token);
   const dirty = !sameConfig(config, savedConfig);
-  const buttonClass = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-vx-md border border-vx-line px-3 text-vx-label font-semibold text-vx-ink hover:bg-vx-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent disabled:opacity-40';
+  const baseButtonClass = 'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-vx-md px-3 text-vx-label font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent disabled:opacity-40';
+  const secondaryButtonClass = `${baseButtonClass} border border-vx-line-strong bg-vx-surface text-vx-ink hover:bg-vx-surface-2`;
+  const primaryButtonClass = `${baseButtonClass} bg-vx-accent text-vx-accent-fg hover:brightness-95`;
 
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
@@ -136,22 +138,22 @@ function MiniProgramSession({ program, workspaceSlug }: { program: Program; work
   }}>
     <div className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-vx-line pb-4">
-        {program.project_id && <Link href={`/w/${encodeURIComponent(workspaceSlug)}/projects/${encodeURIComponent(program.project_id)}`} className={buttonClass}><ArrowLeft className="h-4 w-4" aria-hidden="true" />{t('programs.builder.project')}</Link>}
+        {program.project_id && <Link href={`/w/${encodeURIComponent(workspaceSlug)}/projects/${encodeURIComponent(program.project_id)}`} className={secondaryButtonClass}><ArrowLeft className="h-4 w-4" aria-hidden="true" />{t('programs.builder.project')}</Link>}
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span role="status" aria-live="polite" className="mr-1 text-vx-label text-vx-ink-2">{saving ? t('programs.builder.saving') : dirty ? t('programs.builder.unsaved') : t('programs.builder.saved')}</span>
-          <button type="button" aria-label={t('programs.builder.undo')} className={buttonClass} disabled={!history.current.canUndo} onClick={undo}><Undo2 className="h-4 w-4" aria-hidden="true" />{t('programs.builder.undo')}</button>
-          <button type="button" aria-label={t('programs.builder.redo')} className={buttonClass} disabled={!history.current.canRedo} onClick={redo}><Redo2 className="h-4 w-4" aria-hidden="true" />{t('programs.builder.redo')}</button>
-          <button type="button" ref={aiButton} className={`${buttonClass} bg-vx-accent text-vx-accent-fg`} aria-expanded={aiOpen} aria-controls="inline-ai-copilot" onClick={event => openAi(event.currentTarget)}>{t('programs.builder.askAi')}</button>
-          <Link href={`/w/${encodeURIComponent(workspaceSlug)}/programs/${encodeURIComponent(program.id)}/run`} target="_blank" rel="noopener noreferrer" aria-label={`${t('programs.builder.openSaved')} — ${t('programs.builder.openSavedDescription')}`} className={buttonClass}><Play className="h-4 w-4" aria-hidden="true" />{t('programs.builder.openSaved')}</Link>
-          <button type="button" onClick={() => void save('draft')} disabled={saving} className={buttonClass}>
+          <button type="button" aria-label={t('programs.builder.undo')} className={secondaryButtonClass} disabled={!history.current.canUndo} onClick={undo}><Undo2 className="h-4 w-4" aria-hidden="true" />{t('programs.builder.undo')}</button>
+          <button type="button" aria-label={t('programs.builder.redo')} className={secondaryButtonClass} disabled={!history.current.canRedo} onClick={redo}><Redo2 className="h-4 w-4" aria-hidden="true" />{t('programs.builder.redo')}</button>
+          <button type="button" ref={aiButton} className={primaryButtonClass} aria-expanded={aiOpen} aria-controls="inline-ai-copilot" onClick={event => openAi(event.currentTarget)}>{t('programs.builder.askAi')}</button>
+          <Link href={`/w/${encodeURIComponent(workspaceSlug)}/programs/${encodeURIComponent(program.id)}/run`} target="_blank" rel="noopener noreferrer" aria-label={`${t('programs.builder.openSaved')} — ${t('programs.builder.openSavedDescription')}`} className={secondaryButtonClass}><Play className="h-4 w-4" aria-hidden="true" />{t('programs.builder.openSaved')}</Link>
+          <button type="button" onClick={() => void save('draft')} disabled={saving} className={secondaryButtonClass}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}{t('programs.builder.saveDraft')}
           </button>
-          <button type="button" onClick={() => void save('published')} disabled={saving || !config.blocks.length} className={buttonClass}>{t('programs.builder.publish')}</button>
+          <button type="button" onClick={() => void save('published')} disabled={saving || !config.blocks.length} className={secondaryButtonClass}>{t('programs.builder.publish')}</button>
         </div>
       </div>
       <p role="status" aria-live="polite" className="min-h-6 py-2 text-vx-label text-vx-ink-2">{announcement}</p>
-      {saveError && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-vx-md border border-vx-danger bg-vx-surface p-3 text-vx-label text-vx-danger">
-        <p>{saveError}</p><button type="button" className={buttonClass} disabled={saving} onClick={() => void save(lastStatus.current)}>{t('programs.builder.saveRetry')}</button>
+      {saveError && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-vx-md border border-vx-danger bg-vx-risk-r-bg p-3 text-vx-body text-vx-risk-r-fg shadow-vx-1">
+        <p>{saveError}</p><button type="button" className={secondaryButtonClass} disabled={saving} onClick={() => void save(lastStatus.current)}>{t('programs.builder.saveRetry')}</button>
       </div>}
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(320px,0.84fr)_minmax(0,1.16fr)]">
         <div className="min-w-0" aria-label={t('programs.ai.panelLabel')}>
@@ -159,13 +161,13 @@ function MiniProgramSession({ program, workspaceSlug }: { program: Program; work
             initialTask={aiTask} initialPrompt={intentHandoff?.prompt ?? ''} onClose={closeAi}
             onIntentResolved={resolveIntent} onApply={applyAi} /></div>
           {!aiOpen && (
-            <div className="rounded-vx-lg border border-vx-line bg-vx-surface p-5">
+            <div className="rounded-vx-lg border border-vx-line bg-vx-surface p-5 shadow-vx-1">
               <p className="text-vx-body text-vx-ink-2">{t('programs.ai.intro')}</p>
-              <button type="button" className={`${buttonClass} mt-3 bg-vx-accent text-vx-accent-fg`} onClick={event => openAi(event.currentTarget)}>{t('programs.builder.askAi')}</button>
+              <button type="button" className={`${primaryButtonClass} mt-3`} onClick={event => openAi(event.currentTarget)}>{t('programs.builder.askAi')}</button>
             </div>
           )}
         </div>
-        <section aria-labelledby="program-builder-heading" className="min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 sm:p-6">
+        <section aria-labelledby="program-builder-heading" className="min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 shadow-vx-1 sm:p-6">
           <h2 id="program-builder-heading" className="mb-5 text-vx-heading font-semibold text-vx-ink">{t('programs.builder.title')}</h2>
           <MiniProgramBuilder config={config} selectedId={selectedId} onSelectionChange={selectBlock}
             onCreateAi={initiator => openAi(initiator)} onAskAi={(id, initiator) => openAi(initiator, id)} />

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   Container, Truck, Car, Leaf, Plane, Boxes, Check, Loader2, ArrowRight,
 } from 'lucide-react';
+import { VxBadge, VxButton } from '@vectra/ui';
 import { useCurrentWorkspace, useWorkspacePresets, useApplyPresets } from '@/lib/hooks/useTenantWorkspace';
 import { buildWsHref } from '@/lib/shell/wsPath';
 
@@ -55,28 +56,28 @@ export default function SetupPage() {
   const loading = wsLoading || presetsLoading;
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
-      <div className="max-w-4xl mx-auto px-4 lg:px-8 py-12">
+    <div className="min-h-[calc(100dvh-64px)] bg-vx-canvas text-vx-ink">
+      <div className="mx-auto max-w-4xl px-4 py-12 lg:px-8">
         <div className="mb-8">
-          <p className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-primary-400 mb-2">
+          <p className="mb-2 text-vx-label font-semibold uppercase tracking-wider text-vx-accent">
             Workspace setup
           </p>
-          <h1 className="text-3xl font-black tracking-tight text-gray-900 dark:text-white">
+          <h1 className="text-vx-display font-semibold tracking-tight text-vx-ink sm:text-3xl">
             Choose your workspace type
           </h1>
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400 max-w-2xl">
+          <p className="mt-2 max-w-2xl text-vx-body text-vx-ink-2">
             Pick one or more types that match how your company operates. Each one turns on a
             tailored set of modules. You can change this anytime in Settings.
           </p>
         </div>
 
         {loading ? (
-          <div className="flex items-center gap-2 text-gray-500 py-20 justify-center">
-            <Loader2 className="w-5 h-5 animate-spin" /> Loading types…
+          <div role="status" className="flex items-center justify-center gap-2 py-20 text-vx-body text-vx-ink-2">
+            <Loader2 className="h-5 w-5 animate-vx-spin" aria-hidden="true" /> Loading types…
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {(presets ?? []).map((preset) => {
                 const Icon = iconFor(preset.icon);
                 const isOn = selected.has(preset.id);
@@ -84,35 +85,33 @@ export default function SetupPage() {
                   <button
                     key={preset.id}
                     type="button"
+                    aria-pressed={isOn}
                     onClick={() => toggle(preset.id)}
-                    className={`relative text-left p-5 rounded-2xl border-2 transition-all ${
+                    className={`relative rounded-vx-lg border-2 p-5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent ${
                       isOn
-                        ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                        : 'border-gray-200 dark:border-slate-700 hover:border-primary-300 bg-white dark:bg-dark-card'
+                        ? 'border-vx-accent bg-vx-accent-soft'
+                        : 'border-vx-line-strong bg-vx-surface hover:border-vx-accent hover:bg-vx-surface-2'
                     }`}
                   >
                     {isOn && (
-                      <span className="absolute top-3 right-3 w-5 h-5 rounded-full bg-primary-500 flex items-center justify-center">
-                        <Check className="w-3 h-3 text-white" />
+                      <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-vx-full bg-vx-accent text-vx-accent-fg">
+                        <Check className="h-3 w-3" aria-hidden="true" />
                       </span>
                     )}
-                    <div className="w-11 h-11 rounded-xl bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center mb-3">
-                      <Icon className="w-5 h-5 text-primary-600 dark:text-primary-400" />
+                    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-vx-md bg-vx-accent-soft text-vx-accent">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <p className="font-bold text-gray-900 dark:text-white">{preset.name}</p>
+                    <p className="font-semibold text-vx-ink">{preset.name}</p>
                     {preset.description && (
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                      <p className="mt-1 text-vx-label text-vx-ink-2">
                         {preset.description}
                       </p>
                     )}
-                    <div className="flex flex-wrap gap-1 mt-3">
+                    <div className="mt-3 flex flex-wrap gap-1">
                       {preset.enabled_modules.slice(0, 4).map((m) => (
-                        <span
-                          key={m}
-                          className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300"
-                        >
+                        <VxBadge key={m} variant="neutral" className="rounded-vx-full text-[10px]">
                           {m}
-                        </span>
+                        </VxBadge>
                       ))}
                     </div>
                   </button>
@@ -120,21 +119,22 @@ export default function SetupPage() {
               })}
             </div>
 
-            <div className="mt-8 flex items-center justify-between">
-              <p className="text-sm text-gray-500 dark:text-gray-400">
+            <div className="mt-8 flex items-center justify-between gap-4">
+              <p className="text-vx-body text-vx-ink-2">
                 {selected.size === 0
                   ? 'Select at least one to enable its modules.'
                   : `${selected.size} type${selected.size > 1 ? 's' : ''} selected`}
               </p>
-              <button
+              <VxButton
+                type="button"
+                variant="primary"
+                size="lg"
+                loading={apply.isPending}
                 onClick={finish}
-                disabled={apply.isPending}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-500 disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+                rightIcon={<ArrowRight className="h-4 w-4" />}
               >
-                {apply.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
                 {selected.size === 0 ? 'Skip for now' : 'Continue'}
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              </VxButton>
             </div>
           </>
         )}

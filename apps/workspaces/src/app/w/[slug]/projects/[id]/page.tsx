@@ -5,9 +5,12 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  Plus, Loader2, Activity, Zap, Clock, FileCode2, Inbox,
+  Plus, Activity, Zap, Clock, FileCode2, Inbox,
   LayoutDashboard, FileText, Archive,
 } from 'lucide-react';
+import {
+  VxBadge, VxButton, VxCard, VxEmptyState, VxKpiTile, VxSkeleton, VxTabs,
+} from '@vectra/ui';
 import {
   useProject, useProjectStats, usePrograms, useArchiveProject,
 } from '@/lib/hooks/useProjects';
@@ -249,43 +252,322 @@ export default function ProjectDetailPage() {
 
   if (pLoading) {
     return (
-      <div className="flex items-center gap-2 text-gray-400 py-20 justify-center">
-        <Loader2 className="w-5 h-5 animate-spin" /> Loading project…
+      <div className="min-h-[calc(100vh-64px)] bg-vx-canvas px-4 py-8 text-vx-ink sm:px-6 lg:px-8">
+        <div role="status" className="mx-auto max-w-5xl space-y-6">
+          <VxSkeleton shape="line" width="28%" height={28} announce />
+          <VxSkeleton shape="block" height={72} />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <VxSkeleton shape="block" height={96} />
+            <VxSkeleton shape="block" height={96} />
+            <VxSkeleton shape="block" height={96} />
+          </div>
+        </div>
       </div>
     );
   }
   if (!project) {
     return (
-      <div className="max-w-3xl mx-auto px-6 py-16">
-        <p className="text-gray-500">Project not found.</p>
-        <Link href={buildWsHref(params.slug, '/projects')} className="text-primary-600 text-sm underline mt-2 inline-block">← Back to projects</Link>
+      <div className="min-h-[calc(100vh-64px)] bg-vx-canvas px-4 py-16 text-vx-ink">
+        <div className="mx-auto max-w-3xl">
+          <VxCard padding="lg">
+            <h1 className="text-vx-display font-semibold text-vx-ink">Project not found</h1>
+            <p className="mt-2 text-vx-body text-vx-ink-2">
+              This project may have been archived or you no longer have access to it.
+            </p>
+            <Link
+              href={buildWsHref(params.slug, '/projects')}
+              className="mt-4 inline-flex min-h-11 items-center rounded-vx-md border border-vx-line-strong bg-vx-surface px-4 text-vx-body font-semibold text-vx-ink hover:bg-vx-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
+            >
+              Back to projects
+            </Link>
+          </VxCard>
+        </div>
       </div>
     );
   }
 
   const kpis = [
-    { label: 'Programs', value: stats?.program_count ?? 0, icon: <FileCode2 className="w-4 h-4 text-white" />, accent: 'bg-primary-500' },
-    { label: 'Total events', value: stats?.total_events ?? 0, icon: <Activity className="w-4 h-4 text-white" />, accent: 'bg-violet-500' },
-    { label: 'Last 7 days', value: stats?.events_last_7d ?? 0, icon: <Zap className="w-4 h-4 text-white" />, accent: 'bg-amber-500' },
+    { label: 'Programs', value: stats?.program_count ?? 0, icon: <FileCode2 className="h-4 w-4" aria-hidden="true" /> },
+    { label: 'Total events', value: stats?.total_events ?? 0, icon: <Activity className="h-4 w-4" aria-hidden="true" /> },
+    { label: 'Last 7 days', value: stats?.events_last_7d ?? 0, icon: <Zap className="h-4 w-4" aria-hidden="true" /> },
   ];
 
+  const overviewPanel = (
+    <div className="space-y-8 pt-6">
+      {actionError && (
+        <p role="alert" className="rounded-vx-md border border-vx-danger bg-vx-risk-r-bg px-3 py-2 text-vx-body text-vx-risk-r-fg">
+          {actionError}
+        </p>
+      )}
+
+      {!isCustomerView && (
+        <div>
+          <h2 className="mb-3 text-vx-heading font-semibold text-vx-ink">Blockers &amp; approvals</h2>
+          <RoadblocksBanner
+            items={roadblocks}
+            summaryState={summaryState}
+            onRefresh={() => { void refetchSummary(); }}
+            onApprove={(actionId) => { void handleApproveRun(actionId); }}
+            onRetry={(actionId) => { void handleRetryRun(actionId); }}
+            onResolve={(actionId) => { void handleRecalculateAndRefresh(actionId); }}
+          />
+        </div>
+      )}
+
+      {dashboardMetrics.length > 0 && (
+        <div>
+          <h2 className="mb-1 text-vx-heading font-semibold text-vx-ink">Key Metrics</h2>
+          <h3 className="mb-3 text-vx-label font-semibold text-vx-ink-2">Latest project values</h3>
+          <MetricCardGrid
+            metrics={dashboardMetrics}
+            onMetricClick={openMetricInspector}
+            onRecalculate={() => { void handleRecalculateAndRefresh(); }}
+          />
+        </div>
+      )}
+
+      <div>
+        <h2 className="mb-3 text-vx-heading font-semibold text-vx-ink">Program execution</h2>
+        <OperatingModelWidgets project={project} />
+      </div>
+
+      <div>
+        <h2 className="mb-3 text-vx-heading font-semibold text-vx-ink">Activity &amp; Statistics</h2>
+        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {kpis.map((k) => (
+            <VxKpiTile
+              key={k.label}
+              label={k.label}
+              value={k.value}
+              status={
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-vx-md bg-vx-accent-soft text-vx-accent" aria-hidden="true">
+                  {k.icon}
+                </span>
+              }
+            />
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-vx-label text-vx-ink-2">
+          <span className="inline-flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" /> Last activity: {timeAgo(stats?.last_activity_at ?? null)}
+          </span>
+          {stats && stats.by_verb.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {stats.by_verb.slice(0, 4).map((v) => (
+                <VxBadge key={v.verb} variant="neutral">
+                  {v.verb} · {v.count}
+                </VxBadge>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {!isCustomerView && (
+        <div>
+          <h2 className="mb-3 text-vx-heading font-semibold text-vx-ink">Programs</h2>
+          {progLoading ? (
+            <div role="status" className="space-y-2">
+              <VxSkeleton shape="block" height={72} announce />
+              <VxSkeleton shape="block" height={72} />
+            </div>
+          ) : (programs ?? []).length === 0 ? (
+            <VxCard padding="lg">
+              <VxEmptyState
+                variant="empty"
+                headingAs="h3"
+                icon={<Inbox className="h-8 w-8 text-vx-ink-3" aria-hidden="true" />}
+                title="No programs in this project yet"
+                body="Launch a program above to start automating work in this project."
+              />
+            </VxCard>
+          ) : (
+            <div className="space-y-2">
+              {(programs ?? []).map((pr) => (
+                <VxCard key={pr.id} padding="md" className="flex flex-wrap items-center gap-3">
+                  <Link
+                    href={buildWsHref(params.slug, `/programs/${pr.id}`)}
+                    className="min-w-0 flex-1 rounded-vx-md py-1 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
+                  >
+                    <h3 className="truncate text-vx-body font-semibold text-vx-ink">{pr.name}</h3>
+                    <p className="text-vx-label text-vx-ink-2 capitalize">{pr.type} · {pr.status}</p>
+                  </Link>
+                  <VxBadge
+                    variant={pr.status === 'published' ? 'accent' : 'neutral'}
+                    className={pr.status === 'published' ? 'bg-vx-st-delivered-bg text-vx-st-delivered-fg' : ''}
+                  >
+                    {pr.status}
+                  </VxBadge>
+                  {isMiniProgramConfig(pr.config) && (
+                    <Link
+                      href={buildWsHref(params.slug, `/programs/${pr.id}/run`)}
+                      aria-label={`Run ${pr.name}`}
+                      className="inline-flex min-h-11 items-center rounded-vx-md border border-vx-line-strong bg-vx-surface px-3 text-vx-label font-semibold text-vx-accent hover:bg-vx-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
+                    >
+                      Run
+                    </Link>
+                  )}
+                </VxCard>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const dashboardPanel = (
+    <div className="pt-6">
+      {pagesLoading ? (
+        <div role="status" className="space-y-4">
+          <VxSkeleton shape="line" width="25%" announce />
+          <VxSkeleton shape="block" height={240} />
+        </div>
+      ) : defaultPage ? (
+        <>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-vx-heading font-semibold text-vx-ink">{defaultPage.title}</h2>
+            <Link
+              href={buildWsHref(params.slug, `/projects/${id}/pages/${defaultPage.id}`)}
+              className="inline-flex min-h-11 items-center rounded-vx-md px-3 text-vx-body font-semibold text-vx-accent hover:bg-vx-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
+            >
+              Edit dashboard
+            </Link>
+          </div>
+          <PageView
+            config={isPageConfig(defaultPage.config) ? defaultPage.config : emptyPageConfig()}
+            projectId={id}
+          />
+        </>
+      ) : (
+        <VxCard padding="lg">
+          <VxEmptyState
+            variant="empty"
+            headingAs="h2"
+            icon={<LayoutDashboard className="h-8 w-8 text-vx-ink-3" aria-hidden="true" />}
+            title="No dashboard yet"
+            body="Create a dashboard page — KPI cards, charts and activity, built from a starter template."
+            action={
+              <VxButton
+                variant="primary"
+                size="lg"
+                className="min-h-11"
+                loading={createPage.isPending}
+                disabled={createPage.isPending}
+                leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => createFromStarter('dashboard', true)}
+              >
+                Create dashboard
+              </VxButton>
+            }
+          />
+        </VxCard>
+      )}
+    </div>
+  );
+
+  const pagesPanel = (
+    <div className="pt-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-vx-heading font-semibold text-vx-ink">Pages</h2>
+        <VxButton
+          variant="primary"
+          size="lg"
+          className="min-h-11"
+          aria-expanded={pageStarterOpen}
+          leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+          onClick={() => setPageStarterOpen((v) => !v)}
+        >
+          New page
+        </VxButton>
+      </div>
+
+      {pageStarterOpen && (
+        <VxCard variant="raised" padding="lg" className="mb-6 space-y-3">
+          <p className="text-vx-label font-semibold uppercase tracking-wide text-vx-ink-2">Start from</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {PAGE_STARTERS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => createFromStarter(s.id, false)}
+                disabled={createPage.isPending}
+                className="min-h-11 rounded-vx-md border border-vx-line bg-vx-surface p-3 text-left transition hover:border-vx-accent hover:bg-vx-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent disabled:opacity-50"
+              >
+                <p className="text-vx-body font-semibold text-vx-ink">{s.name}</p>
+                <p className="mt-0.5 line-clamp-2 text-vx-label text-vx-ink-2">{s.description}</p>
+              </button>
+            ))}
+          </div>
+        </VxCard>
+      )}
+
+      {pagesLoading ? (
+        <div role="status" className="space-y-2">
+          <VxSkeleton shape="block" height={52} announce />
+          <VxSkeleton shape="block" height={52} />
+        </div>
+      ) : (pages ?? []).length === 0 ? (
+        <VxCard padding="lg">
+          <VxEmptyState
+            variant="empty"
+            headingAs="h3"
+            icon={<FileText className="h-8 w-8 text-vx-ink-3" aria-hidden="true" />}
+            title="No pages in this project yet"
+            body="Create a blank page with Vectra AI or start from a template."
+          />
+        </VxCard>
+      ) : (
+        <PageTree
+          pages={pages ?? []}
+          projectId={id}
+          onDelete={(pageId) => deletePage.mutate(pageId)}
+          onAddSubPage={addSubPage}
+          addingUnder={addingUnder}
+        />
+      )}
+    </div>
+  );
+
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
-      <div className="max-w-5xl mx-auto px-4 lg:px-8 py-8">
+    <div className="min-h-[calc(100vh-64px)] bg-vx-canvas text-vx-ink">
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
         <Breadcrumbs nodeType="project" id={id} />
         <div className="my-4 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => void createAiPage()} disabled={createPage.isPending}
-            className="min-h-[44px] rounded-vx-md bg-vx-accent px-4 text-sm font-semibold text-vx-accent-fg focus-visible:ring-2 focus-visible:ring-vx-accent disabled:opacity-40">New page with Vectra AI</button>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Create a blank page in {project.name}, then review AI content before applying it.</p>
+          <VxButton
+            type="button"
+            variant="primary"
+            size="lg"
+            className="min-h-11"
+            loading={createPage.isPending}
+            disabled={createPage.isPending}
+            onClick={() => void createAiPage()}
+          >
+            New page with Vectra AI
+          </VxButton>
+          <p className="text-vx-body text-vx-ink-2">
+            Create a blank page in {project.name}, then review AI content before applying it.
+          </p>
         </div>
-        {aiPageError && <p role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400">{aiPageError}</p>}
+        {aiPageError && (
+          <p role="alert" className="mb-4 rounded-vx-md border border-vx-danger bg-vx-risk-r-bg px-3 py-2 text-vx-body text-vx-risk-r-fg">
+            {aiPageError}
+          </p>
+        )}
 
-        <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
-          <div className="flex items-center gap-3">
-            <span className="h-9 w-9 rounded-xl flex-shrink-0" style={{ backgroundColor: project.color ?? '#94a3b8' }} />
-            <div>
-              <h1 className="text-3xl font-black tracking-tight text-gray-900 dark:text-white">{project.name}</h1>
-              {project.description && <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{project.description}</p>}
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className="h-9 w-9 shrink-0 rounded-vx-md border border-vx-line"
+              style={{ backgroundColor: project.color ?? '#94a3b8' }}
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <h1 className="text-vx-display font-semibold text-vx-ink [overflow-wrap:anywhere]">{project.name}</h1>
+              {project.description && (
+                <p className="mt-1 text-vx-body text-vx-ink-2 [overflow-wrap:anywhere]">{project.description}</p>
+              )}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -293,9 +575,15 @@ export default function ProjectDetailPage() {
             {tab === 'overview' && !isCustomerView && <ProgramLauncher projectId={id} />}
             {isAdmin && !isCustomerView && (
               confirmArchive ? (
-                <div className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5 dark:border-rose-900 dark:bg-rose-950/30">
-                  <span className="text-xs font-semibold text-rose-800 dark:text-rose-200">Archive this project?</span>
-                  <button type="button" disabled={archiveProject.isPending}
+                <div className="flex flex-wrap items-center gap-2 rounded-vx-md border border-vx-danger bg-vx-risk-r-bg px-3 py-1.5">
+                  <span className="text-vx-label font-semibold text-vx-risk-r-fg">Archive this project?</span>
+                  <VxButton
+                    type="button"
+                    variant="danger"
+                    size="md"
+                    className="min-h-11"
+                    loading={archiveProject.isPending}
+                    disabled={archiveProject.isPending}
                     onClick={async () => {
                       setArchiveError(null);
                       try {
@@ -306,224 +594,55 @@ export default function ProjectDetailPage() {
                         setConfirmArchive(false);
                       }
                     }}
-                    className="min-h-[36px] rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50">
+                  >
                     {archiveProject.isPending ? 'Archiving…' : 'Confirm'}
-                  </button>
-                  <button type="button" disabled={archiveProject.isPending} onClick={() => setConfirmArchive(false)}
-                    className="min-h-[36px] rounded-lg px-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-slate-800">
+                  </VxButton>
+                  <VxButton
+                    type="button"
+                    variant="ghost"
+                    size="md"
+                    className="min-h-11"
+                    disabled={archiveProject.isPending}
+                    onClick={() => setConfirmArchive(false)}
+                  >
                     Cancel
-                  </button>
+                  </VxButton>
                 </div>
               ) : (
-                <button type="button" onClick={() => { setArchiveError(null); setConfirmArchive(true); }}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-slate-700 dark:bg-dark-card dark:text-gray-200 dark:hover:bg-slate-800">
-                  <Archive className="w-3.5 h-3.5" aria-hidden="true" /> Archive
-                </button>
+                <VxButton
+                  type="button"
+                  variant="secondary"
+                  size="lg"
+                  className="min-h-11"
+                  leftIcon={<Archive className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={() => { setArchiveError(null); setConfirmArchive(true); }}
+                >
+                  Archive
+                </VxButton>
               )
             )}
           </div>
         </div>
-        {archiveError && <p role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400">{archiveError}</p>}
-
-        {/* Tabs */}
-        <div className="flex flex-wrap items-center gap-1 border-b border-gray-200 dark:border-slate-700 mb-6">
-          {([
-            { id: 'overview', label: 'Overview', icon: Activity },
-            { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-            { id: 'pages', label: 'Pages', icon: FileText },
-          ] as { id: Tab; label: string; icon: typeof Activity }[]).map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors ${
-                tab === t.id
-                  ? 'border-primary-600 text-primary-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-              }`}>
-              <t.icon className="w-4 h-4" /> {t.label}
-            </button>
-          ))}
-        </div>
-
-        {tab === 'overview' && (
-          <div className="space-y-8">
-            {/* Project Command Center View */}
-            
-            {actionError && (
-              <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-                {actionError}
-              </p>
-            )}
-
-            {!isCustomerView && (
-              <RoadblocksBanner 
-                items={roadblocks}
-                summaryState={summaryState}
-                onRefresh={() => { void refetchSummary(); }}
-                onApprove={(actionId) => { void handleApproveRun(actionId); }}
-                onRetry={(actionId) => { void handleRetryRun(actionId); }}
-                onResolve={(actionId) => { void handleRecalculateAndRefresh(actionId); }}
-              />
-            )}
-
-            {dashboardMetrics.length > 0 && (
-              <div>
-                <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Key Metrics</h2>
-                <MetricCardGrid 
-                  metrics={dashboardMetrics}
-                  onMetricClick={openMetricInspector}
-                  onRecalculate={() => { void handleRecalculateAndRefresh(); }}
-                />
-              </div>
-            )}
-
-            <div>
-              <OperatingModelWidgets project={project} />
-            </div>
-
-            <div>
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Activity & Statistics</h2>
-              <div className="grid grid-cols-1 gap-4 mb-6 sm:grid-cols-3">
-                {kpis.map((k) => (
-                  <div key={k.label} className="saas-card !p-5">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{k.label}</span>
-                      <span className={`inline-flex items-center justify-center h-9 w-9 rounded-xl ${k.accent}`}>{k.icon}</span>
-                    </div>
-                    <p className="text-3xl font-black text-gray-900 dark:text-white">{k.value}</p>
-                  </div>
-                ))}
-              </div>
-
-              <p className="text-xs text-gray-400 mb-8 flex flex-wrap items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" /> Last activity: {timeAgo(stats?.last_activity_at ?? null)}
-                {stats && stats.by_verb.length > 0 && (
-                  <span className="ml-3">
-                    {stats.by_verb.slice(0, 4).map((v) => (
-                      <span key={v.verb} className="inline-block ml-2 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">
-                        {v.verb} · {v.count}
-                      </span>
-                    ))}
-                  </span>
-                )}
-              </p>
-            </div>
-
-            {!isCustomerView && (
-              <div>
-                <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Programs</h2>
-                {progLoading ? (
-                  <div className="flex items-center gap-2 text-gray-400 py-10 justify-center">
-                    <Loader2 className="w-5 h-5 animate-spin" /> Loading…
-                  </div>
-                ) : (programs ?? []).length === 0 ? (
-                  <div className="saas-card flex flex-col items-center gap-2 py-12 text-gray-400">
-                    <Inbox className="w-8 h-8" />
-                    <p className="text-sm">No programs in this project yet.</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {(programs ?? []).map((pr) => (
-                      <div key={pr.id} className="saas-card !py-4 flex flex-wrap items-center gap-3">
-                        <Link href={buildWsHref(params.slug, `/programs/${pr.id}`)}
-                          className="min-w-0 flex-1 hover:underline">
-                          <p className="font-semibold text-gray-900 dark:text-white truncate">{pr.name}</p>
-                          <p className="text-xs text-gray-400 capitalize">{pr.type} · {pr.status}</p>
-                        </Link>
-                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                          pr.status === 'published'
-                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                            : 'bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300'
-                        }`}>{pr.status}</span>
-                        {isMiniProgramConfig(pr.config) && (
-                          <Link href={buildWsHref(params.slug, `/programs/${pr.id}/run`)} aria-label={`Run ${pr.name}`}
-                            className="inline-flex min-h-11 items-center rounded-vx-md border border-vx-line px-3 text-sm font-semibold text-vx-accent hover:underline">Run</Link>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+        {archiveError && (
+          <p role="alert" className="mb-4 rounded-vx-md border border-vx-danger bg-vx-risk-r-bg px-3 py-2 text-vx-body text-vx-risk-r-fg">
+            {archiveError}
+          </p>
         )}
 
-        {tab === 'dashboard' && (
-          <div>
-            {pagesLoading ? (
-              <div className="flex items-center gap-2 text-gray-400 py-20 justify-center">
-                <Loader2 className="w-5 h-5 animate-spin" /> Loading…
-              </div>
-            ) : defaultPage ? (
-              <>
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-lg font-bold text-gray-900 dark:text-white">{defaultPage.title}</h2>
-                  <Link href={buildWsHref(params.slug, `/projects/${id}/pages/${defaultPage.id}`)}
-                    className="text-sm text-primary-600 hover:underline">Edit dashboard</Link>
-                </div>
-                <PageView
-                  config={isPageConfig(defaultPage.config) ? defaultPage.config : emptyPageConfig()}
-                  projectId={id}
-                />
-              </>
-            ) : (
-              <div className="saas-card flex flex-col items-center gap-3 py-16 text-center">
-                <LayoutDashboard className="w-8 h-8 text-gray-300" />
-                <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">No dashboard yet</p>
-                <p className="text-xs text-gray-400 max-w-sm">Create a dashboard page — KPI cards, charts and activity, built from a starter template.</p>
-                <button onClick={() => createFromStarter('dashboard', true)} disabled={createPage.isPending}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-500 disabled:opacity-60 text-white text-sm font-semibold">
-                  {createPage.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Create dashboard
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {tab === 'pages' && (
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Pages</h2>
-              <button onClick={() => setPageStarterOpen((v) => !v)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-primary-600 hover:bg-primary-500 text-white text-sm font-semibold">
-                <Plus className="w-4 h-4" /> New page
-              </button>
-            </div>
-
-            {pageStarterOpen && (
-              <div className="saas-card mb-6 space-y-3">
-                <span className="label-xs">Start from</span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {PAGE_STARTERS.map((s) => (
-                    <button key={s.id} type="button" onClick={() => createFromStarter(s.id, false)}
-                      disabled={createPage.isPending}
-                      className="text-left rounded-xl border p-3 transition border-gray-200 dark:border-slate-700 hover:border-primary-300 disabled:opacity-60">
-                      <p className="text-sm font-semibold text-gray-900 dark:text-white">{s.name}</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-2">{s.description}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {pagesLoading ? (
-              <div className="flex items-center gap-2 text-gray-400 py-10 justify-center">
-                <Loader2 className="w-5 h-5 animate-spin" /> Loading…
-              </div>
-            ) : (pages ?? []).length === 0 ? (
-              <div className="saas-card flex flex-col items-center gap-2 py-12 text-gray-400">
-                <FileText className="w-8 h-8" />
-                <p className="text-sm">No pages in this project yet.</p>
-              </div>
-            ) : (
-              <PageTree pages={pages ?? []} projectId={id}
-                onDelete={(pageId) => deletePage.mutate(pageId)}
-                onAddSubPage={addSubPage}
-                addingUnder={addingUnder} />
-            )}
-          </div>
-        )}
+        <VxTabs
+          aria-label="Project sections"
+          value={tab}
+          onValueChange={(next) => setTab(next as Tab)}
+          className="mb-6 [&_[role=tab]]:min-h-11"
+          tabs={[
+            { id: 'overview', label: 'Overview', panel: overviewPanel },
+            { id: 'dashboard', label: 'Dashboard', panel: dashboardPanel },
+            { id: 'pages', label: 'Pages', panel: pagesPanel },
+          ]}
+        />
       </div>
 
-      <InspectorDrawer 
+      <InspectorDrawer
         isOpen={inspectorOpen}
         onClose={() => setInspectorOpen(false)}
         {...inspectorData}

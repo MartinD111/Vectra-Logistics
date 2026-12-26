@@ -4,9 +4,10 @@
 // standalone /run experience and as the builder's live preview.
 
 import { useEffect, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
+import { VxButton } from '@vectra/ui';
 import { useAuth } from '@/context/AuthContext';
 import { ExecutionHistory } from './ExecutionHistory';
-import { RotateCcw } from 'lucide-react';
 import type { MiniProgramConfig } from '@/lib/miniProgram/blocks';
 import { RuntimeProvider, useRuntime } from '@/lib/miniProgram/runtime';
 import { BlockView } from './BlockView';
@@ -26,10 +27,10 @@ function PlayerSession({ config: original, compact, editHref, programId }: { con
   return (
     <RuntimeProvider config={config}>
       <PluginTransformRunner blocks={config.blocks} />
-      <div className={compact ? '' : 'max-w-4xl mx-auto px-4 py-8'}>
-        <PlayerHeader config={config} />
+      <div className={compact ? 'min-w-0' : 'mx-auto min-w-0 max-w-4xl px-4 py-8 text-vx-ink'}>
+        <PlayerHeader config={config} compact={compact} />
         {programId && <PlayerHistory config={config} programId={programId} onConfig={setConfig} />}
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <ProgramPages blocks={config.blocks} renderBlock={b => <BlockView block={b} />} />
           {config.blocks.length === 0 && (
             <MiniProgramEmptyState editHref={editHref} compact={compact} />
@@ -40,24 +41,44 @@ function PlayerSession({ config: original, compact, editHref, programId }: { con
   );
 }
 
-function PlayerHeader({ config }: { config: MiniProgramConfig }) {
+function PlayerHeader({ config, compact }: { config: MiniProgramConfig; compact: boolean }) {
   const rt = useRuntime();
+  const TitleTag = compact ? 'h4' : 'h1';
   return (
-    <div className="flex items-center justify-between gap-3 mb-6">
-      <div className="flex items-center gap-3">
-        <span className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0"
-          style={{ backgroundColor: config.meta.accent ?? '#2563eb' }}>
-          <BlockIcon name={config.meta.icon} className="w-5 h-5" />
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <span
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-vx-lg bg-vx-accent text-vx-accent-fg shadow-vx-1"
+          style={config.meta.accent ? { backgroundColor: config.meta.accent, color: '#FFFFFF' } : undefined}
+        >
+          <BlockIcon name={config.meta.icon} className="h-5 w-5" />
         </span>
-        <div>
-          <h1 className="text-xl font-black tracking-tight text-gray-900 dark:text-white">{config.meta.title}</h1>
-          {config.meta.subtitle && <p className="text-sm text-gray-500 dark:text-gray-400">{config.meta.subtitle}</p>}
+        <div className="min-w-0">
+          <TitleTag
+            className={
+              compact
+                ? 'text-vx-heading font-semibold text-vx-ink [overflow-wrap:anywhere]'
+                : 'text-vx-display font-semibold text-vx-ink [overflow-wrap:anywhere]'
+            }
+          >
+            {config.meta.title}
+          </TitleTag>
+          {config.meta.subtitle && (
+            <p className="mt-0.5 text-vx-body text-vx-ink-2 [overflow-wrap:anywhere]">{config.meta.subtitle}</p>
+          )}
         </div>
       </div>
-      <button onClick={rt.resetAll} title="Reset"
-        className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
-        <RotateCcw className="w-3.5 h-3.5" /> Reset
-      </button>
+      <VxButton
+        type="button"
+        variant="secondary"
+        size="md"
+        className="min-h-11"
+        onClick={rt.resetAll}
+        title="Reset"
+        leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+      >
+        Reset
+      </VxButton>
     </div>
   );
 }

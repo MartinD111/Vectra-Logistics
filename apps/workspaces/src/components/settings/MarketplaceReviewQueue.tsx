@@ -2,18 +2,14 @@
 
 // Reviewer-only surface for MKT-02 (review gate) and MKT-04 (reject/revoke):
 // a single page listing cross-company submissions pending review
-// (approve/reject) and already-published versions available for revocation
-// (D-02's "single list+action view" framing). No client-derivable role
-// check exists — a non-reviewer's visit degrades to an inline access-denied
-// state, since the backend's `requireMarketplaceReviewer` is the only real
-// gate. Mirrors InstalledPluginsCard.tsx's saas-card shape, per-row action
-// pattern, and errMsg() helper.
+// (approve/reject) and already-published versions available for revocation.
 
 import { useState } from 'react';
 import {
-  Loader2, AlertTriangle, CheckCircle2, XCircle, ShieldAlert, RotateCcw,
+  Loader2, AlertTriangle, CheckCircle2, XCircle, ShieldAlert,
 } from 'lucide-react';
 import { ApiError } from '@vectra/api-client';
+import { VxBadge, VxButton, VxCard, VxEmptyState } from '@vectra/ui';
 import {
   useReviewQueue, usePublishedCatalog, useApproveVersion, useRejectVersion, useRevokeVersion,
 } from '@/lib/hooks/usePluginReview';
@@ -26,9 +22,9 @@ function errMsg(e: unknown, fallback: string): string {
 }
 
 const STATUS_TONE: Record<string, string> = {
-  submitted: 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400',
-  published: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400',
-  revoked: 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400',
+  submitted: 'bg-vx-st-assigned-bg text-vx-st-assigned-fg',
+  published: 'bg-vx-risk-g-bg text-vx-risk-g-fg',
+  revoked: 'bg-vx-risk-a-bg text-vx-risk-a-fg',
 };
 
 export default function MarketplaceReviewQueue() {
@@ -51,17 +47,14 @@ export default function MarketplaceReviewQueue() {
 
   if (accessDenied) {
     return (
-      <div className="saas-card">
-        <div className="flex flex-col items-center text-center py-8 gap-2">
-          <ShieldAlert className="w-8 h-8 text-gray-400" />
-          <p className="font-semibold text-gray-700 dark:text-gray-200">
-            You don&rsquo;t have marketplace reviewer access.
-          </p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Ask an operator to add your email to the MARKETPLACE_REVIEWERS allow-list.
-          </p>
-        </div>
-      </div>
+      <VxCard variant="raised">
+        <VxEmptyState
+          variant="empty"
+          icon={<ShieldAlert className="h-8 w-8 text-vx-ink-3" aria-hidden="true" />}
+          title="You don’t have marketplace reviewer access."
+          body="Ask an operator to add your email to the MARKETPLACE_REVIEWERS allow-list."
+        />
+      </VxCard>
     );
   }
 
@@ -70,21 +63,14 @@ export default function MarketplaceReviewQueue() {
 
   if (hasOtherError) {
     return (
-      <div className="saas-card">
-        <div className="flex flex-col items-center text-center py-8 gap-3">
-          <AlertTriangle className="w-8 h-8 text-red-400" />
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            Couldn&rsquo;t load the review queue. Check your connection and try again.
-          </p>
-          <button
-            type="button"
-            onClick={() => { refetchQueue(); refetchCatalog(); }}
-            className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> Retry
-          </button>
-        </div>
-      </div>
+      <VxCard variant="raised">
+        <VxEmptyState
+          variant="error"
+          title="Couldn’t load the review queue"
+          body="Check your connection and try again."
+          onRetry={() => { void refetchQueue(); void refetchCatalog(); }}
+        />
+      </VxCard>
     );
   }
 
@@ -92,11 +78,11 @@ export default function MarketplaceReviewQueue() {
 
   if (isLoading) {
     return (
-      <div className="saas-card">
-        <div className="flex items-center gap-2 text-sm text-gray-400">
-          <Loader2 className="w-4 h-4 animate-spin" /> Loading…
+      <VxCard variant="raised">
+        <div role="status" className="flex items-center gap-2 text-vx-body text-vx-ink-2">
+          <Loader2 className="h-4 w-4 animate-vx-spin" aria-hidden="true" /> Loading…
         </div>
-      </div>
+      </VxCard>
     );
   }
 
@@ -136,195 +122,203 @@ export default function MarketplaceReviewQueue() {
   return (
     <div className="space-y-8">
       {/* Pending Review */}
-      <div className="saas-card">
-        <h3 className="text-lg font-bold flex items-center gap-2 mb-2 dark:text-white">
-          <ShieldAlert size={20} className="text-primary-500" /> Pending Review
+      <VxCard variant="raised">
+        <h3 className="mb-2 flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+          <ShieldAlert size={20} className="text-vx-accent" aria-hidden="true" /> Pending Review
         </h3>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 border-b pb-4 dark:border-dark-border border-gray-100">
+        <p className="mb-6 border-b border-vx-line pb-4 text-vx-body text-vx-ink-2">
           Cross-company marketplace submissions awaiting approval. Approve publishes the version
           immediately; rejecting requires an explanation the publisher will see.
         </p>
 
         {(queue ?? []).length === 0 ? (
-          <div className="flex flex-col items-center text-center py-8 gap-2">
-            <p className="font-semibold text-gray-700 dark:text-gray-200">
-              No submissions waiting for review
-            </p>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              New cross-company marketplace submissions will appear here for approval.
-            </p>
-          </div>
+          <VxEmptyState
+            variant="empty"
+            title="No submissions waiting for review"
+            body="New cross-company marketplace submissions will appear here for approval."
+          />
         ) : (
           <div className="space-y-3">
             {(queue ?? []).map((item) => (
-              <div key={item.id} className="rounded-xl border-2 border-gray-200 dark:border-dark-border p-4">
+              <div key={item.id} className="rounded-vx-lg border border-vx-line-strong bg-vx-surface p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-semibold text-gray-900 dark:text-white truncate">{item.title}</span>
-                    <span className="text-xs text-gray-400 font-mono">v{item.version}</span>
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${STATUS_TONE[item.status] ?? STATUS_TONE.submitted}`}>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-semibold text-vx-ink">{item.title}</span>
+                    <span className="font-mono text-vx-label text-vx-ink-2">v{item.version}</span>
+                    <VxBadge className={STATUS_TONE[item.status] ?? STATUS_TONE.submitted}>
                       {item.status}
-                    </span>
+                    </VxBadge>
                   </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <button
+                  <div className="flex shrink-0 items-center gap-2">
+                    <VxButton
                       type="button"
+                      size="sm"
+                      variant="primary"
+                      loading={approve.isPending}
                       onClick={() => onApprove(item)}
-                      disabled={approve.isPending}
-                      className="saas-button bg-primary-600 hover:bg-primary-500 text-white inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                      leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                     >
-                      {approve.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Approve & publish
-                    </button>
-                    <button
+                      Approve &amp; publish
+                    </VxButton>
+                    <VxButton
                       type="button"
+                      size="sm"
+                      variant="danger"
                       onClick={() => setConfirmReject({ versionId: item.id, reason: '' })}
-                      className="saas-button bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs"
+                      leftIcon={<XCircle className="h-3.5 w-3.5" />}
                     >
-                      <XCircle className="w-3.5 h-3.5" /> Reject submission
-                    </button>
+                      Reject submission
+                    </VxButton>
                   </div>
                 </div>
 
-                <p className="mt-3 text-xs font-semibold text-gray-500 dark:text-gray-400">Publisher</p>
-                <p className="text-sm text-gray-700 dark:text-gray-200">{item.publisher_company_name}</p>
+                <p className="mt-3 text-vx-label font-semibold text-vx-ink-2">Publisher</p>
+                <p className="text-vx-body text-vx-ink">{item.publisher_company_name}</p>
 
-                <p className="mt-3 text-xs font-semibold text-gray-500 dark:text-gray-400">Declared actions</p>
-                <p className="font-mono text-xs text-gray-700 dark:text-gray-200">
+                <p className="mt-3 text-vx-label font-semibold text-vx-ink-2">Declared actions</p>
+                <p className="font-mono text-vx-label text-vx-ink">
                   {item.declared_action_kinds.length > 0 ? item.declared_action_kinds.join(', ') : '(none)'}
                 </p>
 
-                <p className="mt-3 text-xs font-semibold text-gray-500 dark:text-gray-400">Manifest</p>
-                <pre className="text-xs bg-slate-50 dark:bg-slate-800 rounded-lg p-3 overflow-x-auto max-h-64">
+                <p className="mt-3 text-vx-label font-semibold text-vx-ink-2">Manifest</p>
+                <pre className="mt-1 max-h-64 overflow-x-auto rounded-vx-md border border-vx-line bg-vx-surface-2 p-3 font-mono text-vx-label text-vx-ink">
                   {JSON.stringify(item.manifest, null, 2)}
                 </pre>
 
                 {confirmReject?.versionId === item.id && (
-                  <div className="mt-3 rounded-lg border border-red-200 dark:border-red-900/40 bg-red-50 dark:bg-red-900/10 p-3">
+                  <div className="mt-3 rounded-vx-md border border-vx-risk-r-dot bg-vx-risk-r-bg p-3">
                     <textarea
-                      className="saas-input w-full text-sm"
+                      aria-label="Rejection reason"
+                      className="w-full rounded-vx-md border border-vx-line-strong bg-vx-surface px-3 py-2 text-vx-body text-vx-ink placeholder:text-vx-ink-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
                       placeholder="Explain why this submission is being rejected (the publisher will see this)."
                       value={confirmReject.reason}
                       onChange={(e) => setConfirmReject({ ...confirmReject, reason: e.target.value })}
                       rows={3}
                     />
-                    <div className="flex items-center gap-2 mt-2">
-                      <button
+                    <div className="mt-2 flex items-center gap-2">
+                      <VxButton
                         type="button"
+                        size="sm"
+                        variant="danger"
+                        loading={reject.isPending}
+                        disabled={!confirmReject.reason.trim()}
                         onClick={onConfirmReject}
-                        disabled={!confirmReject.reason.trim() || reject.isPending}
-                        className="saas-button bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                        leftIcon={<XCircle className="h-3.5 w-3.5" />}
                       >
-                        {reject.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />} Reject submission
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmReject(null)}
-                        className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 !py-1.5 !px-3 text-xs"
-                      >
+                        Reject submission
+                      </VxButton>
+                      <VxButton type="button" size="sm" variant="secondary" onClick={() => setConfirmReject(null)}>
                         Cancel
-                      </button>
+                      </VxButton>
                     </div>
                   </div>
                 )}
 
                 {actionErrors[item.id] && (
-                  <p className="mt-2 text-xs text-red-500 flex items-start gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {actionErrors[item.id]}
+                  <p role="alert" className="mt-2 flex items-start gap-1.5 text-vx-label text-vx-risk-r-fg">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {actionErrors[item.id]}
                   </p>
                 )}
               </div>
             ))}
           </div>
         )}
-      </div>
+      </VxCard>
 
       {/* Published — Revoke */}
-      <div className="saas-card">
-        <h3 className="text-lg font-bold flex items-center gap-2 mb-2 dark:text-white">
-          <ShieldAlert size={20} className="text-primary-500" /> Published — Revoke
+      <VxCard variant="raised">
+        <h3 className="mb-2 flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+          <ShieldAlert size={20} className="text-vx-accent" aria-hidden="true" /> Published — Revoke
         </h3>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 border-b pb-4 dark:border-dark-border border-gray-100">
+        <p className="mb-6 border-b border-vx-line pb-4 text-vx-body text-vx-ink-2">
           Already-published cross-company versions. Revoking is permanent — the publisher must
           ship a new version number to resubmit.
         </p>
 
         {(catalog ?? []).length === 0 ? (
-          <p className="text-sm text-gray-400">No published marketplace versions yet.</p>
+          <VxEmptyState
+            variant="empty"
+            className="py-8"
+            title="No published marketplace versions yet"
+            body="Approved marketplace submissions will appear here."
+          />
         ) : (
           <div className="space-y-3">
             {(catalog ?? []).map((item) => (
-              <div key={item.id} className="rounded-xl border-2 border-gray-200 dark:border-dark-border p-4">
+              <div key={item.id} className="rounded-vx-lg border border-vx-line-strong bg-vx-surface p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-semibold text-gray-900 dark:text-white truncate">{item.title}</span>
-                    <span className="text-xs text-gray-400 font-mono">v{item.version}</span>
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${STATUS_TONE[item.status] ?? STATUS_TONE.published}`}>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-semibold text-vx-ink">{item.title}</span>
+                    <span className="font-mono text-vx-label text-vx-ink-2">v{item.version}</span>
+                    <VxBadge className={STATUS_TONE[item.status] ?? STATUS_TONE.published}>
                       {item.status}
-                    </span>
+                    </VxBadge>
                   </div>
                   {item.status === 'published' && (
-                    <button
+                    <VxButton
                       type="button"
+                      size="sm"
+                      variant="danger"
                       onClick={() => setConfirmRevoke({ versionId: item.id, reason: '' })}
-                      className="saas-button bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs"
+                      leftIcon={<XCircle className="h-3.5 w-3.5" />}
                     >
-                      <XCircle className="w-3.5 h-3.5" /> Revoke this version
-                    </button>
+                      Revoke this version
+                    </VxButton>
                   )}
                 </div>
 
-                <p className="mt-3 text-xs font-semibold text-gray-500 dark:text-gray-400">Publisher</p>
-                <p className="text-sm text-gray-700 dark:text-gray-200">{item.publisher_company_name}</p>
+                <p className="mt-3 text-vx-label font-semibold text-vx-ink-2">Publisher</p>
+                <p className="text-vx-body text-vx-ink">{item.publisher_company_name}</p>
 
                 {item.status === 'revoked' && (
-                  <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                  <p className="mt-3 text-vx-label text-vx-ink-2">
                     {item.review_reason ?? '(no reason recorded)'}
                   </p>
                 )}
 
                 {confirmRevoke?.versionId === item.id && (
-                  <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/10 p-3">
-                    <p className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+                  <div className="mt-3 rounded-vx-md border border-vx-risk-a-dot bg-vx-risk-a-bg p-3">
+                    <p className="mb-2 text-vx-label text-vx-risk-a-fg">
                       This is permanent. A revoked version can&rsquo;t be resubmitted — the publisher
                       must ship a new version number.
                     </p>
                     <textarea
-                      className="saas-input w-full text-sm"
+                      aria-label="Revocation reason"
+                      className="w-full rounded-vx-md border border-vx-line-strong bg-vx-surface px-3 py-2 text-vx-body text-vx-ink placeholder:text-vx-ink-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
                       placeholder="Explain why this version is being revoked (visible to the publisher and to companies with it installed)."
                       value={confirmRevoke.reason}
                       onChange={(e) => setConfirmRevoke({ ...confirmRevoke, reason: e.target.value })}
                       rows={3}
                     />
-                    <div className="flex items-center gap-2 mt-2">
-                      <button
+                    <div className="mt-2 flex items-center gap-2">
+                      <VxButton
                         type="button"
+                        size="sm"
+                        variant="danger"
+                        loading={revoke.isPending}
+                        disabled={!confirmRevoke.reason.trim()}
                         onClick={onConfirmRevoke}
-                        disabled={!confirmRevoke.reason.trim() || revoke.isPending}
-                        className="saas-button bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                        leftIcon={<XCircle className="h-3.5 w-3.5" />}
                       >
-                        {revoke.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />} Revoke this version
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmRevoke(null)}
-                        className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 !py-1.5 !px-3 text-xs"
-                      >
+                        Revoke this version
+                      </VxButton>
+                      <VxButton type="button" size="sm" variant="secondary" onClick={() => setConfirmRevoke(null)}>
                         Cancel
-                      </button>
+                      </VxButton>
                     </div>
                   </div>
                 )}
 
                 {actionErrors[item.id] && (
-                  <p className="mt-2 text-xs text-red-500 flex items-start gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {actionErrors[item.id]}
+                  <p role="alert" className="mt-2 flex items-start gap-1.5 text-vx-label text-vx-risk-r-fg">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {actionErrors[item.id]}
                   </p>
                 )}
               </div>
             ))}
           </div>
         )}
-      </div>
+      </VxCard>
     </div>
   );
 }

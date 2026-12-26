@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Bell, Check, CheckCheck, Loader2 } from 'lucide-react';
+import { AlertTriangle, Bell, Check, CheckCheck, Loader2 } from 'lucide-react';
+import { VxButton, VxCard, VxEmptyState } from '@vectra/ui';
 import {
   useMarkAllRead, useMarkNotificationRead, useNotifications,
 } from '@vectra/data';
@@ -11,66 +12,101 @@ function fmt(iso: string) {
 }
 
 export default function NotificationsPage() {
-  const { data, isLoading, error } = useNotifications();
+  const { data, isLoading, error, refetch } = useNotifications();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllRead();
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center">
-            <Bell className="w-5 h-5 text-primary-600 dark:text-primary-400" />
-          </div>
-          <h1 className="text-2xl font-bold dark:text-white">Notifications</h1>
-        </div>
-        <button
-          onClick={() => markAll.mutate()}
-          disabled={markAll.isPending}
-          className="inline-flex items-center gap-2 px-3 py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-600 disabled:opacity-50"
-        >
-          <CheckCheck className="w-4 h-4" /> Mark all read
-        </button>
-      </div>
-
-      {isLoading && <p className="text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>}
-      {error && <p className="text-red-500">Failed to load notifications.</p>}
-      {data && data.length === 0 && (
-        <div className="saas-card text-center py-12 text-slate-500">
-          No notifications yet.
-        </div>
-      )}
-
-      <ul className="space-y-2">
-        {data?.map((n) => {
-          const inner = (
-            <div className={`saas-card flex items-start gap-3 hover:shadow-md transition-shadow ${!n.is_read ? 'border-primary-300 dark:border-primary-700' : ''}`}>
-              <div className={`w-2 h-2 mt-2 rounded-full flex-shrink-0 ${n.is_read ? 'bg-slate-300 dark:bg-slate-600' : 'bg-primary-500'}`} />
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-slate-800 dark:text-white">{n.title}</p>
-                {n.body && <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">{n.body}</p>}
-                <p className="text-xs text-slate-500 mt-2">{fmt(n.created_at)}</p>
-              </div>
-              {!n.is_read && (
-                <button
-                  onClick={(e) => { e.preventDefault(); markRead.mutate(n.id); }}
-                  className="p-1.5 text-slate-400 hover:text-primary-600 rounded-lg"
-                  title="Mark read"
-                >
-                  <Check className="w-4 h-4" />
-                </button>
-              )}
+    <div className="min-h-[calc(100dvh-60px)] bg-vx-canvas text-vx-ink">
+      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-vx-md bg-vx-accent-soft text-vx-accent">
+              <Bell className="h-5 w-5" aria-hidden="true" />
             </div>
-          );
-          return (
-            <li key={n.id}>
-              {n.link ? (
-                <Link href={n.link} onClick={() => { if (!n.is_read) markRead.mutate(n.id); }}>{inner}</Link>
-              ) : inner}
-            </li>
-          );
-        })}
-      </ul>
+            <h1 className="text-vx-display font-semibold text-vx-ink">Notifications</h1>
+          </div>
+          <VxButton
+            type="button"
+            variant="secondary"
+            size="lg"
+            loading={markAll.isPending}
+            onClick={() => markAll.mutate()}
+            leftIcon={<CheckCheck className="h-4 w-4" />}
+          >
+            Mark all read
+          </VxButton>
+        </div>
+
+        {isLoading && (
+          <p role="status" className="flex items-center gap-2 py-8 text-vx-body text-vx-ink-2">
+            <Loader2 className="h-4 w-4 animate-vx-spin" aria-hidden="true" /> Loading…
+          </p>
+        )}
+
+        {error && (
+          <VxCard className="border-vx-risk-r-dot bg-vx-risk-r-bg text-vx-risk-r-fg">
+            <VxEmptyState
+              headingAs="h2"
+              variant="error"
+              title="Notifications could not load"
+              body="We couldn’t load your notifications. Check your connection and try again."
+              icon={<AlertTriangle className="h-8 w-8 text-vx-risk-r-fg" aria-hidden="true" />}
+              onRetry={() => void refetch()}
+            />
+          </VxCard>
+        )}
+
+        {data && data.length === 0 && (
+          <VxCard variant="raised">
+            <VxEmptyState
+              headingAs="h2"
+              variant="empty"
+              title="No notifications yet"
+              body="Load updates, invitations, and approvals will appear here."
+            />
+          </VxCard>
+        )}
+
+        <ul className="space-y-2">
+          {data?.map((n) => {
+            const inner = (
+              <VxCard
+                padding="md"
+                className={`flex items-start gap-3 transition-colors hover:bg-vx-surface-2 ${!n.is_read ? 'border-vx-accent' : ''}`}
+              >
+                <div
+                  aria-hidden="true"
+                  className={`mt-2 h-2 w-2 shrink-0 rounded-vx-full ${n.is_read ? 'bg-vx-line-strong' : 'bg-vx-accent'}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-vx-ink">{n.title}</p>
+                  {n.body && <p className="mt-1 text-vx-body text-vx-ink-2">{n.body}</p>}
+                  <p className="mt-2 text-vx-label text-vx-ink-3">{fmt(n.created_at)}</p>
+                </div>
+                {!n.is_read && (
+                  <button
+                    type="button"
+                    aria-label={`Mark notification ${n.title} as read`}
+                    onClick={(e) => { e.preventDefault(); markRead.mutate(n.id); }}
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-vx-md text-vx-ink-2 hover:bg-vx-surface-2 hover:text-vx-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent"
+                    title="Mark read"
+                  >
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </VxCard>
+            );
+            return (
+              <li key={n.id}>
+                {n.link ? (
+                  <Link href={n.link} onClick={() => { if (!n.is_read) markRead.mutate(n.id); }}>{inner}</Link>
+                ) : inner}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </div>
   );
 }

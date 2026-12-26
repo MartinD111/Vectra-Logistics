@@ -1,85 +1,87 @@
 # Produkcijske zahteve: Vectra Platform v16.0
 
-Datum: 2026-10-08. Vse spodnje zahteve so odprte. To je spremljevalni register k obstoječim v15 in WS zahtevam; zgodovinski register se ne nadomesti.
+Začetni datum: 2026-10-08. **Posodobljeno:** 2026-12-26 (po commitih `78f0784`, `7c901be`, `bb7cc20`, `720dbb3`, `b787b23`, `5c715e4`). To je spremljevalni register k obstoječim v15 in WS zahtevam; zgodovinski register se ne nadomesti.
+
+**Pravilo označevanja:** `[x]` pomeni, da je zahteva v celoti dokazana v kodi in verificiranih testih brez odprtih človeških UAT, provider/email/CMR-backend ali GA vrat. Delno izpolnjene ali `human_needed` zahteve ostanejo `[ ]` z navedbo dejansko opravljenega dela in odprtih vrat.
 
 ## Aktualni pilotni obseg — odločitev 2026-10-19
 
 [PRODUCT-PRIORITIES.md](PRODUCT-PRIORITIES.md) določa aktivno prioriteto. LTL/konsolidacija/yard/skladišča/marketplace skladišč so Coming soon; marketplace blokov je odstranjen iz produkta. Obstoječe zahteve spodaj ohranijo zgodovino, vendar deferred funkcije ne blokirajo 110A/110B in jih ne označimo kot opravljene. Delivery je P2, driver-first PWA P1. Zahteve za izolacijo, podatke in kredit veljajo za vključene poti.
 
-- [ ] **MVP-AI-01** — Vectra AI iz prompta in dovoljenega konteksta pripravi novo stran ali predlaga spremembo v eksplicitno izbranem projektu/strani.
-- [ ] **MVP-AI-02** — Uporabnik pregleda/uporabi/zavrne predlog ter vse ročno ureja, razveljavi in shrani; reopen ohrani sprejeto vsebino brez izmišljenih delujočih widgetov.
-- [ ] **MVP-AI-03** — Cancel/timeout/provider error/save retry in menjava projekta/strani/tenanta ne izgubijo vsebine ali uporabijo stale odgovora; potrjeno s pravo nalogo in providerjem.
-- [ ] **MVP-PROG-01** — Obstoječi prompt-based mini program na pravih podatkih doseže uporaben rezultat; edit/run/save/reopen in provider failure so sprejeti v browserju.
-- [ ] **MVP-AUTO-01** — Ena ozka uporabna projekt/program avtomatizacija ima dejanski trigger/action rezultat, trajen run log, failure/retry in dovoljenja. Notification-only MVP sam ne dokazuje program.run ali urnikov.
-- [ ] **MVP-SPOT-01** — SPOT kalkulator pokaže izvor in predpostavke stroškov, break-even/maržo, veljavnost vhoda ter jasno loči oceno od providerjeve tržne cene; ni odvisen od LTL vključitve.
-- [ ] **MVP-PWA-01** — Driver-first PWA je namestljiva, driver/tenant-scoped, podpira dodeljene naloge/status/POD in varen dogovorjeni offline/retry/cache/logout obseg, ne da bi zahtevala celotni Vectra Delivery.
-- [ ] **PILOT-CORE-01** — 110A: pravi uporabnik opravi project → AI page → manual edit/save/reopen → mini program → uporabna avtomatizacija. Tenant/data/recovery gate za vključene poti; ni odprtega P0/P1.
+- [ ] **MVP-AI-01** — Vectra AI iz prompta in dovoljenega konteksta pripravi novo stran ali predlaga spremembo v eksplicitno izbranem projektu/strani. *(Koda + live `gemini-3.8-flash` & Ollama `gemma4:e2b`/`qwen3:4b` E2E verificirano v `261225-aiw` / `ff7bea1` / `b787b23`; odprt človeški `110A` UAT.)*
+- [ ] **MVP-AI-02** — Uporabnik pregleda/uporabi/zavrne predlog ter vse ročno ureja, razveljavi in shrani; reopen ohrani sprejeto vsebino brez izmišljenih delujočih widgetov. *(Koda + live AI & Playwright `test-workspace-pilot.mjs` 7/7 verificirano; odprt človeški `110A` sprejem.)*
+- [ ] **MVP-AI-03** — Cancel/timeout/provider error/save retry in menjava projekta/strani/tenanta ne izgubijo vsebine ali uporabijo stale odgovora; potrjeno s pravo nalogo in providerjem. *(Avtomatizirano in z live `gemini-3.8-flash` / Ollama verificirano; človeški sprejem s pravimi poslovnimi datotekami v `110A` ostaja odprt.)*
+- [ ] **MVP-PROG-01** — Obstoječi prompt-based mini program na pravih podatkih doseže uporaben rezultat; edit/run/save/reopen in provider failure so sprejeti v browserju. *(AI-only graditelj, lookup, `97.14` izračuni/XLSX/snapshots in `test-workspace-pilot.mjs` verificirani; širše reference in človeški `110A` UAT odprti.)*
+- [ ] **MVP-AUTO-01** — Ena ozka uporabna projekt/program avtomatizacija ima dejanski trigger/action rezultat, trajen run log, failure/retry in dovoljenja. Notification-only MVP sam ne dokazuje program.run ali urnikov. *(`97.9` `action.program.run`, `program-runs` zamrznjeni vhodi/rezultati, reload resume in `BE-18` v `workflows.service.ts` `5c715e4` verificirani; človeški `110A` sprejem s pravimi datotekami odprt, urniki in `dispatch-events.projector.ts` `LIMIT 5` odprti.)*
+- [ ] **MVP-SPOT-01** — SPOT kalkulator pokaže izvor in predpostavke stroškov, break-even/maržo, veljavnost vhoda ter jasno loči oceno od providerjeve tržne cene; ni odvisen od LTL vključitve. *(`104-01`/`104-02` implementirana in verificirana — 28 API + 24 web testov + `test-spot-tower-real.mjs`; dejanski operaterski sprejem v delovnem prostoru odprt.)*
+- [ ] **MVP-PWA-01** — Driver-first PWA je namestljiva, driver/tenant-scoped, podpira dodeljene naloge/status/POD in varen dogovorjeni offline/retry/cache/logout obseg, ne da bi zahtevala celotni Vectra Delivery. *(Implementirano in E2E verificirano v `720dbb3`, `b787b23`, `5c715e4`: `105_driver_pwa_tasks.sql`, `/api/v1/driver/*`, `manifest.webmanifest`, `sw.js` `v2`, IndexedDB queue + logout purge, `/w/[slug]/driver`, `test-driver-pwa-e2e.mjs` 9/9; odprt Val 4 preizkus na fizičnem telefonu.)*
+- [ ] **PILOT-CORE-01** — 110A: pravi uporabnik opravi project → AI page → manual edit/save/reopen → mini program → uporabna avtomatizacija. Tenant/data/recovery gate za vključene poti; ni odprtega P0/P1. *(Avtomatizirani `test-workspace-pilot.mjs` 7/7 z live Ollama in `test-backup-restore.mjs` opravljeni; čaka človeški `110A` UAT s pravimi preglednicami.)*
 
-Traceability: MVP-AI → 97.10 + workspace / 01–05 + 106; MVP-PROG → 97.8; MVP-AUTO → 97.9 + pilotni 105; MVP-SPOT → SPOT del 104; MVP-PWA → 101; PILOT-CORE → 110A. Širši Delivery → 101.1 (P2); javni GA → 111.
+Traceability: MVP-AI → 97.10 + workspace / 01–05 + 106; MVP-PROG → 97.8 + 97.14; MVP-AUTO → 97.9 + pilotni 105; MVP-SPOT → SPOT del 104; MVP-PWA → 101; PILOT-CORE → 110A. Širši Delivery → 101.1 (P2); javni GA → 111.
 
 ## Varnost in pravilnost
 
-- [ ] **SAFE-01** — Tenant administrator ne more brati/pisati drugega podjetja; preklic članstva/pravic velja tudi za že izdane seje in socket.
-- [ ] **SAFE-02** — Vsi javni webhooki preverijo pravo skrivnost/podpis, vezavo na tenant/device/connection ter replay; company UUID in prisotnost headerja nikoli nista avtentikacija.
-- [ ] **SAFE-03** — Vse poti dodelitve (drawer, quick Assign, records, action, LTL, tender accept, EDI in legacy marketplace) upoštevajo avtoritativno poslovno politiko; kjer so povezane s CRM uporabljajo obstoječi backend kreditni guard. UI prikazuje isti razlog blokade in nikoli lažnega uspeha; izbrani vehicle/driver pripada dovoljenemu tenant-u in assignment/relationship zapis je atomaren.
-- [ ] **SAFE-04** — Sočasni start/accept/expire ne ustvarijo več aktivnih ponudb ali dodelitev; tender/load/event zapis je konsistenten ob crash/retry.
-- [ ] **SAFE-05** — CMR lokalni podatki, PDFji in cache so izolirani po podjetju/seji; sprememba uporabnika ne pokaže prejšnjih dokumentov.
-- [ ] **SAFE-06** — Prijavljene dependency ranljivosti dobijo preverjeno odpravo ali dokumentirano analizo dosegljivosti; nobena dosegljiva critical/high luknja ne ostane za izdajo. Ohraniti Excel vedenje/podatke; brez slepega `audit fix --force`.
-- [ ] **SAFE-07** — Manjkajoča/invalid capacity, geometrija ali relation ne postane optimistična veljavna dodelitev; matching/LTL preveri podatke in omejitve pred zapisom.
+- [x] **SAFE-01** — Tenant administrator ne more brati/pisati drugega podjetja; preklic članstva/pravic velja tudi za že izdane seje in socket. *(Verificirano z `94.1-01`, `78f0784` [`103_user_token_revocation.sql`, `tenant-admin-isolation.integration.test.ts`, `auth.revocation.integration.test.ts`, Socket.IO revocation] in `7c901be` [`104_business_roles_and_invoice_sequences.sql`, `capabilities.test.ts`].)*
+- [x] **SAFE-02** — Vsi javni webhooki preverijo pravo skrivnost/podpis, vezavo na tenant/device/connection ter replay; company UUID in prisotnost headerja nikoli nista avtentikacija. *(Fail-closed HTTP/DB varnostna pogodba verificirana v `94.1-VERIFICATION.md` / `public-ingress.http-pipeline.integration.test.ts`; live dostava pri zunanjih ponudnikih ostaja odprta pod `INT-02`/`INT-03`.)*
+- [ ] **SAFE-03** — Vse poti dodelitve (drawer, quick Assign, records, action, LTL, tender accept, EDI in legacy marketplace) upoštevajo avtoritativno poslovno politiko; kjer so povezane s CRM uporabljajo obstoječi backend kreditni guard. UI prikazuje isti razlog blokade in nikoli lažnega uspeha; izbrani vehicle/driver pripada dovoljenemu tenant-u in assignment/relationship zapis je atomaren. *(Backend guardi, Quick Assign, `BE-08` multi-shipment aggregation `5c715e4`, Marketplace `/book` lock in `test-uat-full.mjs` 10/10 verificirani; `FIN-02` politika izpostavljenosti `103`, `100` quote/commission producer in ročni UAT odprti.)*
+- [ ] **SAFE-04** — Sočasni start/accept/expire ne ustvarijo več aktivnih ponudb ali dodelitev; tender/load/event zapis je konsistenten ob crash/retry. *(Waterfall load concurrency `94.1-04`, `BE-15` expiry guard `5c715e4`, `97.11-06` outbox recovery opravljeni; širši `105` DLQ/restart del ostaja odprt.)*
+- [ ] **SAFE-05** — CMR lokalni podatki, PDFji in cache so izolirani po podjetju/seji; sprememba uporabnika ne pokaže prejšnjih dokumentov. *(Klient IDB tenant izolacija `94.1-05` in `sw.js` logout cache purge `720dbb3`/`5c715e4` implementirana in testirana; strežniško dokončanje `102` in ročni A→B brskalniški preizkus odprta.)*
+- [x] **SAFE-06** — Prijavljene dependency ranljivosti dobijo preverjeno odpravo ali dokumentirano analizo dosegljivosti; nobena dosegljiva critical/high luknja ne ostane za izdajo. Ohraniti Excel vedenje/podatke; brez slepega `audit fix --force`. *(Doseženo brez `--force`: `npm audit` = **0 ranljivosti** čez 765 paketov; Next.js `16.5.3`, ESLint `9`, SheetJS `0.20.3` z verificiranim XLSX roundtripom, BullMQ `6.9.2`, native `randomUUID`; `bb7cc20`, `b787b23`.)*
+- [ ] **SAFE-07** — Manjkajoča/invalid capacity, geometrija ali relation ne postane optimistična veljavna dodelitev; matching/LTL preveri podatke in omejitve pred zapisom. *(`94.1-06` fail-closed capacity & 50,000 kg regresija verificirani; preostale operativne relacijske zahteve `99` pod `DISP-02` ostajajo odprte.)*
 
 ## Produkt in uporabniki
 
-- [ ] **ROLE-01** — Ločeni operativni pogledi dispečer/logist/Delivery, shranjena izbira in jasna aktivna persona; tip podjetja je ločen od uporabnikove vloge.
-- [ ] **ROLE-02** — API capability matrika za owner/admin/dispatcher/logist/delivery operator/driver/finance/viewer; rola v prikaznem naslovu ne nadomesti pravic.
-- [ ] **ROLE-03** — Svež tenant dobi primerne zbirke, presete, navigacijo in onboarding; tudi na mobile so dosegljivi Dispatch, CRM, Fleet in Documents.
-- [ ] **ROLE-04** — Verify/reset email dejansko doseže providerja; token consumption/password sprememba sta atomarna, ponovitev ne uspe in stare seje po resetu izgubijo pravice.
-- [ ] **DISP-01** — Iz pravega naročila/pošiljke nastane load, veljaven voznik/vozilo/prevoznik in razpored; osvežitev ohrani vse spremembe.
-- [ ] **DISP-02** — Attach/detach/LTL/reorder/reassign so transakcijski in idempotentni, ne kradejo pošiljk drugim loadom, upoštevajo kapaciteto in manual override.
-- [ ] **DISP-03** — Statusi/izjeme/audit/notifikacije so sledljivi od draft do completed; dejanja napake pokažejo in omogočijo varno ponovitev.
-- [ ] **LOG-01** — Logist upravlja naročila, stranke, uvoz, ponudbo/ceno, pošiljke, dokumente in predajo dispečerju brez urejanja infrastrukturnega canvasa za vsako opravilo.
-- [ ] **CRM-01** — Kartica stranke vsebuje pravilne kontaktne/projektne podatke, zgodovino emailov/računov in avtoritativni kreditni razlog; import podpira preview, duplicate politiko in delne napake.
-- [ ] **DEL-01** — Delivery operater upravlja naročila, ture, postanke, voznike in izjeme; voznik vidi samo svoje naloge. Predpostavka: zadnji kilometer; potrditi ob spec faze 101.
-- [ ] **DEL-02** — Mobilni driver tok podpira prevzem/dostavo/neuspelo dostavo in POD foto/podpis/čas; offline/retry ne podvoji postankov/dokazil.
-- [ ] **DOC-01** — CMR/POD/attachments imajo tenant/load/shipment povezavo, dostop, trajno hrambo, zgodovino in ponovno uporabo; lokalni generator sam ne pomeni skupinskega arhiva.
-- [ ] **FIN-01** — Invoice approve/pay, balance in audit so atomarni; številčenje je varno pri concurrency; neuspešna samodejna faktura ni tiho izgubljena.
-- [ ] **FIN-02** — Dogovorjena kreditna politika razlikuje limit, zapadlost in rezervirano izpostavljenost; potrjena semantika velja na vseh poteh, brez drugega enforcement sistema.
+- [ ] **ROLE-01** — Ločeni operativni pogledi dispečer/logist/Delivery, shranjena izbira in jasna aktivna persona; tip podjetja je ločen od uporabnikove vloge. *(Delno: workspace `kind` v `97.2` in `/driver` redirect v `5c715e4`; `98-03` shranjeni preklopnik dovoljenih pogledov odprt.)*
+- [ ] **ROLE-02** — API capability matrika za owner/admin/dispatcher/logist/delivery operator/driver/finance/viewer; rola v prikaznem naslovu ne nadomesti pravic. *(Delno: `104_business_roles_and_invoice_sequences.sql` in `capabilities/index.ts` `7c901be` + UI guards `b787b23` za `admin`/`finance`/`dispatcher`/`carrier`/`shipper`/`driver`/`viewer`; ločena `logist` in `delivery operator` politika pod `98-02`/`98-03` odprta.)*
+- [ ] **ROLE-03** — Svež tenant dobi primerne zbirke, presete, navigacijo in onboarding; tudi na mobile so dosegljivi Dispatch, CRM, Fleet in Documents. *(Navigacija in mobilni dostop do Dispatch/CRM/Fleet/Documents urejena `97.2`/`5c715e4`; `98-02` preseti za svežega tenanta in onboarding odprti.)*
+- [ ] **ROLE-04** — Verify/reset email dejansko doseže providerja; token consumption/password sprememba sta atomarna, ponovitev ne uspe in stare seje po resetu izgubijo pravice. *(Delno: atomarno `withTransaction` porabljanje tokena in `token_version` preklic sej implementirana v `78f0784`; `98-04` dejanska dostava pošte prek email providerja v `authController.ts` ostaja odprta.)*
+- [ ] **DISP-01** — Iz pravega naročila/pošiljke nastane load, veljaven voznik/vozilo/prevoznik in razpored; osvežitev ohrani vse spremembe. *(Delno: `97.3`/`97.4`; celotna faza `99` in ročni UAT odprta.)*
+- [ ] **DISP-02** — Attach/detach/LTL/reorder/reassign so transakcijski in idempotentni, ne kradejo pošiljk drugim loadom, upoštevajo kapaciteto in manual override. *(Odprto v `99`; `BE-08` v `5c715e4` opravljen.)*
+- [ ] **DISP-03** — Statusi/izjeme/audit/notifikacije so sledljivi od draft do completed; dejanja napake pokažejo in omogočijo varno ponovitev. *(Odprto v `99`.)*
+- [ ] **LOG-01** — Logist upravlja naročila, stranke, uvoz, ponudbo/ceno, pošiljke, dokumente in predajo dispečerju brez urejanja infrastrukturnega canvasa za vsako opravilo. *(Delno: `97.5`, `97.11-01..08`, `5c715e4` `UX-09`; `97.11-09` pravi SŽ/CIM/CUV/eTL in `100` predaja odprta.)*
+- [ ] **CRM-01** — Kartica stranke vsebuje pravilne kontaktne/projektne podatke, zgodovino emailov/računov in avtoritativni kreditni razlog; import podpira preview, duplicate politiko in delne napake. *(`97.5` + `BE-21` per-row import error boundary & `BE-22` tenant owner check v `5c715e4`; odprt ročni `97.5` UAT in `104` realen Outlook email sync.)*
+- [ ] **DEL-01** — Delivery operater upravlja naročila, ture, postanke, voznike in izjeme; voznik vidi samo svoje naloge. Predpostavka: zadnji kilometer; potrditi ob spec faze 101. *(Voznikov pogled iz `101` implementiran in E2E verificiran; P2 operaterski Delivery `101.1` odprt.)*
+- [ ] **DEL-02** — Mobilni driver tok podpira prevzem/dostavo/neuspelo dostavo in POD foto/podpis/čas; offline/retry ne podvoji postankov/dokazil. *(Implementirano in Playwright E2E verificirano v `101` / `720dbb3` / `test-driver-pwa-e2e.mjs`; Val 4 fizični telefon odprt.)*
+- [ ] **DOC-01** — CMR/POD/attachments imajo tenant/load/shipment povezavo, dostop, trajno hrambo, zgodovino in ponovno uporabo; lokalni generator sam ne pomeni skupinskega arhiva. *(POD upload in shipment archive obstajata; **strežniška CMR zgodovina in skupinski dokumentni življenjski cikel `102` ostajata odprta**.)*
+- [ ] **FIN-01** — Invoice approve/pay, balance in audit so atomarni; številčenje je varno pri concurrency; neuspešna samodejna faktura ni tiho izgubljena. *(`BE-11` atomarni `approveInvoice`/`markPaid` & `BE-12` `invoice_number_counters` ter POD unikatnost implementirani v `104` / `7c901be`; trajna retry vrsta ob napaki `autoDraftInvoice` in `103` zaključek ostajata odprta.)*
+- [ ] **FIN-02** — Dogovorjena kreditna politika razlikuje limit, zapadlost in rezervirano izpostavljenost; potrjena semantika velja na vseh poteh, brez drugega enforcement sistema. *(`BE-08` v `5c715e4` opravljen; `BE-05` potrditev politike rezervacije aktivnih tovorov v `103` ostaja odprta.)*
 
 ## Integracije, zanesljivost in izkušnja
 
-- [ ] **INT-01** — Matching queue in Python imata usklajen endpoint/schema/timeouts, prisotno DB shemo in end-to-end dokaz iz API v rezultat; približna razdalja je jasno označena.
-- [ ] **INT-02** — Outlook sync/refresh in email history delujeta z realnim testnim računom; EDI/spot ponudnik ima dokaz dostave/ack/preklica, ne samo generiranja payloadov.
-- [ ] **INT-03** — Telematika kaže verified/live/demo/stale/unavailable; realen provider je preverjen; demo/fiksne koordinate ne sprožajo live odločitev.
-- [ ] **DUR-01** — En outbox claim/publish/retry tok, idempotentni prejemniki, DLQ/recovery; crash in queue loss ne izgubita niti ne podvojita poslovnega dejanja.
-- [ ] **DUR-02** — Avtomatizacije in dashboard Approve/Retry/Resolve/Recalculate dejansko izvedejo pooblaščeno dejanje ali so jasno označene nedostopne; časovni triggerji so izvršeni.
-- [ ] **WS-01** — Lokalni workstream faze 1–5 je usklajen z obstoječo implementacijo; autosave/undo/AI patch/cancel/lazy loading imajo zaključene verification in browser UAT.
-- [ ] **UX-01** — Enotna navigacija, slovenščina, empty/error/loading/saving stanja ter cross-app SSO/linki; vsak glavni CTA ima dejanski rezultat.
-- [ ] **UX-02** — Kritični tokovi so uporabni pri 360/390/768/1280/1440 px, z dotikom in tipkovnico; focus/Escape/dialog semantika, kontrast in nebarvna razlaga semaforja so preverjeni.
-- [ ] **QA-01** — CI odkrije vse tri frontend testne sklope in Python ter API; izvaja typecheck/lint/build/migrations/security in dejanske browser E2E z ločenima tenantoma.
-- [ ] **QA-02** — Ločeno označene static/unit/real-DB/concurrency/browser/provider/restore meritve; string-contract test ni dokaz dejanske atomarnosti ali UX.
-- [ ] **OPS-01** — Produkcijski image ima pravilne vgrajene javne URLje/SSO/CORS, durable secrets/uploads/DB/Redis, readiness in varno konfiguracijo; fresh install ter upgrade iz starega ledgerja uspešno preverjena.
-- [ ] **OPS-02** — Backup in restore drill, monitoring/alerting, redakcija logov, runbook, incident/rollback in merjeni pilotni SLO so pripravljeni.
-- [ ] **PILOT-01** — Reprezentativni dispečer/logist/Delivery voznik opravi dogovorjene scenarije s pravimi testnimi podatki; odprti P0/P1 blokirajo sprejem.
-- [ ] **GA-01** — Reproducibilen release candidate, zaključena traceability in UAT, uspešen rollback/restore in odgovoren lastnik podpore; javna izdaja je ločeno potrjeno dejanje.
+- [ ] **INT-01** — Matching queue in Python imata usklajen endpoint/schema/timeouts, prisotno DB shemo in end-to-end dokaz iz API v rezultat; približna razdalja je jasno označena. *(`IO-06` `matchingJob.ts` varno degradira ob manjkajoči konfiguraciji/tabeli `5c715e4`; polni `/api/predict` in `assignment_scores` contract ostajata odprta/deferred v `104`.)*
+- [ ] **INT-02** — Outlook sync/refresh in email history delujeta z realnim testnim računom; EDI/spot ponudnik ima dokaz dostave/ack/preklica, ne samo generiranja payloadov. *(Odprto v `104`.)*
+- [ ] **INT-03** — Telematika kaže verified/live/demo/stale/unavailable; realen provider je preverjen; demo/fiksne koordinate ne sprožajo live odločitev. *(Truthful UI boundary v `97.4`/`97.6` implementiran; live provider sandbox verifikacija v `104` ostaja odprta.)*
+- [ ] **DUR-01** — En outbox claim/publish/retry tok, idempotentni prejemniki, DLQ/recovery; crash in queue loss ne izgubita niti ne podvojita poslovnega dejanja. *(Delno: `97.11-06`, `97.9`; širši `105` in `BE-09`/`BE-16`/`BE-17` ostajajo odprti.)*
+- [ ] **DUR-02** — Avtomatizacije in dashboard Approve/Retry/Resolve/Recalculate dejansko izvedejo pooblaščeno dejanje ali so jasno označene nedostopne; časovni triggerji so izvršeni. *(`UX-06` Approve/Retry/Recalculate v project Command Centeru in `BE-18` v `workflows.service.ts` opravljena v `5c715e4`; urniki in `dispatch-events.projector.ts` `LIMIT 5` ostajajo odprti v `105`.)*
+- [ ] **WS-01** — Lokalni workstream faze 1–5 je usklajen z obstoječo implementacijo; autosave/undo/AI patch/cancel/lazy loading imajo zaključene verification in browser UAT. *(Tehnična implementacija in AI E2E opravljeni v `97.10`/`261225-aiw`; formalni `WS-01` browser UAT/closure v `106` ostaja odprt.)*
+- [ ] **UX-01** — Enotna navigacija, slovenščina, empty/error/loading/saving stanja ter cross-app SSO/linki; vsak glavni CTA ima dejanski rezultat. *(Implementirano v `5c715e4`: `sl` i18n slovar + `SettingsWorkspace` live preklop, `UX-05` cross-app Navbar, `navModel`/dead-link popravki, odstranjen `"Review LTL"`, CMR/Marketplace/Launch popravki; Val 2 restyle v teku in celostni UX sprejem v `107` odprt.)*
+- [ ] **UX-02** — Kritični tokovi so uporabni pri 360/390/768/1280/1440 px, z dotikom in tipkovnico; focus/Escape/dialog semantika, kontrast in nebarvna razlaga semaforja so preverjeni. *(Avtomatizirano verificirano: `test-a11y-mobile.mjs` 20/20, `<main>` landmarks, heading hierarchy, WAI-ARIA tablist, `useDialogFocusTrap`, `0px` mobile overflow `78f0784`/`420c9a7`/`b787b23`/`5c715e4`; **odprt Val 4 preizkus na fizičnih telefonih ter nativni NVDA/VoiceOver audio pregled**.)*
+- [ ] **QA-01** — CI odkrije vse tri frontend testne sklope in Python ter API; izvaja typecheck/lint/build/migrations/security in dejanske browser E2E z ločenima tenantoma. *(Lokalne regresijske verige verificirane: **957 API**, **841 Web**, **4/4** migracije, 3-app ESLint `0`, 4-app buildi, Playwright E2E; **opazovanje hosted GitHub Actions CI ostaja odprto v `108`**.)*
+- [ ] **QA-02** — Ločeno označene static/unit/real-DB/concurrency/browser/provider/restore meritve; string-contract test ni dokaz dejanske atomarnosti ali UX. *(Delno: večina slojev ločeno merjena v `b787b23`/`5c715e4`; širša real-DB concurrency/tenant matrika in performance benchmarki v `108` ostajajo odprti.)*
+- [ ] **OPS-01** — Produkcijski image ima pravilne vgrajene javne URLje/SSO/CORS, durable secrets/uploads/DB/Redis, readiness in varno konfiguracijo; fresh install ter upgrade iz starega ledgerja uspešno preverjena. *(Dockerfiles `node:20-alpine`, build-time `NEXT_PUBLIC_*`, `api_uploads` obstojnost `IO-05`, `INSTALL_ENV_FILE`, `test-migrations` 4/4 verificirani v `78f0784`/`7c901be`/`b787b23`; staging zgodovinska nadgradnja in clean production-domain smoke v `109` ostajata odprta.)*
+- [ ] **OPS-02** — Backup in restore drill, monitoring/alerting, redakcija logov, runbook, incident/rollback in merjeni pilotni SLO so pripravljeni. *(`test-backup-restore.mjs` `pg_dump`/`pg_restore` drill opravljen; centralni monitoring/alerting, redakcija logov, runbook in merjeni SLO v `109` ostajajo odprti.)*
+- [ ] **PILOT-01** — Reprezentativni dispečer/logist/Delivery voznik opravi dogovorjene scenarije s pravimi testnimi podatki; odprti P0/P1 blokirajo sprejem. *(Odprto za `110B` operativni pilot.)*
+- [ ] **GA-01** — Reproducibilen release candidate, zaključena traceability in UAT, uspešen rollback/restore in odgovoren lastnik podpore; javna izdaja je ločeno potrjeno dejanje. *(Odprto v `111`.)*
 
 ## Traceability
 
-| Faza | Zahteve |
-|---|---|
-| 94.1 | SAFE-01..05, fail-closed osnova SAFE-07, osnovni negativni QA-02 |
-| 98 | ROLE-01..04, fine-grained del SAFE-01 |
-| 99 | DISP-01..03, SAFE-07 |
-| 100 | LOG-01, CRM-01 |
-| 101 | MVP-PWA-01, driver del DEL-01..02 |
-| 101.1 | operaterski Delivery del DEL-01..02 (P2) |
-| 102 | DOC-01, dokončanje SAFE-05 |
-| 103 | FIN-01..02, finančni del SAFE-03 |
-| 104 | INT-01..03 |
-| 105 | DUR-01..02, restart del SAFE-04 |
-| 106 | WS-01, obstoječe STAB/PERF/CANVAS/AI/UX workstream zahteve |
-| 107 | UX-01..02 |
-| 108 | SAFE-06, QA-01..02 |
-| 109 | OPS-01..02 |
-| 110 | PILOT-CORE-01 (110A); relevantni PILOT-01 (110B) |
-| 111 | GA-01 |
+| Faza | Zahteve | Stanje (2026-12-26) |
+|---|---|---|
+| 94.1 | SAFE-01..05, fail-closed osnova SAFE-07, osnovni negativni QA-02 | `SAFE-01`/`SAFE-02` verificirana; CMR/Quick Assign UAT in `100`/`102`/`103`/`105` deli odprti |
+| 98 | ROLE-01..04, fine-grained del SAFE-01 | `SAFE-01` & `98-01` opravljeni (`103`/`104`); `98-02` preseti, `98-03` view switcher, `98-04` email delivery odprti |
+| 99 | DISP-01..03, SAFE-07 | `97.3`/`97.4` UI+API & `BE-08`/`BE-15` opravljeni; `99` zaključek odprt |
+| 100 | LOG-01, CRM-01 | `97.5` CRM & `BE-21`/`BE-22`/`UX-09` opravljeni; `97.11-09` & quote/commission odprti |
+| 101 | MVP-PWA-01, driver del DEL-01..02 | Implementirano & E2E verificirano (`105_driver_pwa_tasks.sql`); Val 4 fizični telefon odprt |
+| 101.1 | operaterski Delivery del DEL-01..02 (P2) | Odprto (P2) |
+| 102 | DOC-01, dokončanje SAFE-05 | Lokalni CMR + POD + logout purge opravljeni; strežniška CMR zgodovina odprta |
+| 103 | FIN-01..02, finančni del SAFE-03 | `BE-11`/`BE-12` atomarno fakturiranje/števci & `BE-08` opravljeni; `FIN-02` politika & retry vrsta odprti |
+| 104 | INT-01..03, MVP-SPOT-01 | Bounded SPOT slice (`104-01/02`) + `IO-06` opravljeni; zunanji providerji odprti |
+| 105 | DUR-01..02, restart del SAFE-04 | `97.9` ozki workflow + `UX-06` opravljeni; širši outbox/DLQ/urniki odprti |
+| 106 | WS-01, obstoječe STAB/PERF/CANVAS/AI/UX workstream zahteve | Tehnični del prek `97.10`/`261225-aiw`; formalni `WS-01` UAT/closure odprt |
+| 107 | UX-01..02 | Avtomatizirani a11y/mobile/SL-i18n/UI popravki opravljeni; Val 2 restyle v teku; Val 4 fizični telefon & NVDA/VoiceOver odprta |
+| 108 | SAFE-06, QA-01..02 | **`SAFE-06` zaključen (0 npm audit)**, 957 API + 841 Web + 4/4 migracije; hosted CI opazovanje odprto |
+| 109 | OPS-01..02 | Docker/uploads/backup-restore vaje opravljene; staging nadgradnja & monitoring odprti |
+| 110 | PILOT-CORE-01 (110A); relevantni PILOT-01 (110B) | `110A` avtomatizirano E2E (7/7) opravljeno; človeški `110A`/`110B` sprejem odprt |
+| 111 | GA-01 | Odprto |
 
 Večfazna zahteva se ne zaključi, dokler niso zaključeni vsi navedeni deli. Originalni v15 CORE/RANK/FALL/UI ostanejo odprti, če niso potrjeni z ustrezno verifikacijo; planiranje po številkah ni dokaz dokončanosti.

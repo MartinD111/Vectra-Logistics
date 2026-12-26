@@ -14,6 +14,7 @@ import {
   Plus,
   Zap,
 } from 'lucide-react';
+import { VxBadge, VxButton, VxCard, VxEmptyState } from '@vectra/ui';
 import { Workflow, WorkflowRunDetail, workflowsApi } from '@/lib/api/workflows.api';
 import { ProgramRunPanel } from '@/components/automations/ProgramRunPanel';
 import { useAuth } from '@/context/AuthContext';
@@ -89,85 +90,126 @@ function AutomationsDashboard({ base }: { base: string }) {
   }
 
   return (
-    <div className="min-h-[calc(100vh-80px)] bg-gray-50/50 dark:bg-dark-bg text-gray-900 dark:text-gray-100 pb-12">
-      <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8 animate-fade-in">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8 border-b border-gray-200 dark:border-dark-border pb-6">
+    <div className="min-h-[calc(100vh-80px)] bg-vx-canvas text-vx-ink pb-12">
+      <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
+        <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8 border-b border-vx-line pb-6">
           <div>
-            <h1 className="text-3xl font-black text-gray-900 dark:text-white flex items-center gap-3">
-              Workflow <span className="text-primary-600 dark:text-primary-400">Automations</span>
+            <h1 className="text-vx-display font-semibold text-vx-ink flex items-center gap-3">
+              <Zap className="h-6 w-6 text-vx-accent" aria-hidden="true" />
+              <span>
+                Workflow <span className="text-vx-accent">Automations</span>
+              </span>
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Link href={`${base}/programs`} className="flex items-center gap-2 bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white px-5 py-3 rounded-lg font-bold shadow-sm transition hover:bg-gray-50 dark:hover:bg-slate-800 whitespace-nowrap">
-              <Blocks className="w-5 h-5 text-primary-500" /> Mini Programs
+            <Link
+              href={`${base}/programs`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-vx-md border border-vx-line-strong bg-vx-surface px-4 text-vx-body font-semibold text-vx-ink hover:bg-vx-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent transition whitespace-nowrap"
+            >
+              <Blocks className="w-4 h-4 text-vx-accent" aria-hidden="true" /> Mini Programs
             </Link>
-            <Link href={`${base}/automations/builder`} className="flex items-center gap-2 bg-primary-600 hover:bg-primary-500 text-white px-5 py-3 rounded-lg font-bold shadow-md transition whitespace-nowrap">
-              <Plus className="w-5 h-5" /> Create Workflow
+            <Link
+              href={`${base}/automations/builder`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-vx-md bg-vx-accent px-4 text-vx-body font-semibold text-vx-accent-fg hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent transition whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" /> Create Workflow
             </Link>
           </div>
-        </div>
+        </header>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-white dark:bg-dark-card p-6 border border-gray-100 dark:border-dark-border shadow-sm">
-            <div className="text-4xl font-black text-gray-900 dark:text-white mb-2">{workflows.length}</div>
-            <div className="text-sm font-bold text-gray-500 uppercase">Persisted Workflows</div>
-          </div>
-          <div className="bg-white dark:bg-dark-card p-6 border border-gray-100 dark:border-dark-border shadow-sm">
-            <div className="text-4xl font-black text-primary-600 dark:text-primary-400 mb-2">{activeCount}</div>
-            <div className="text-sm font-bold text-gray-500 uppercase">Active</div>
-          </div>
-          <div className="bg-white dark:bg-dark-card p-6 border border-gray-100 dark:border-dark-border shadow-sm">
-            <div className="text-4xl font-black text-green-500 mb-2">{successfulCount}</div>
-            <div className="text-sm font-bold text-gray-500 uppercase">Succeeded Last Run</div>
-          </div>
+          <VxCard padding="lg">
+            <div className="font-mono text-vx-display font-semibold tabular-nums text-vx-ink mb-2">{workflows.length}</div>
+            <div className="text-vx-label font-semibold uppercase text-vx-ink-2">Persisted Workflows</div>
+          </VxCard>
+          <VxCard padding="lg">
+            <div className="font-mono text-vx-display font-semibold tabular-nums text-vx-accent mb-2">{activeCount}</div>
+            <div className="text-vx-label font-semibold uppercase text-vx-ink-2">Active</div>
+          </VxCard>
+          <VxCard padding="lg">
+            <div className="font-mono text-vx-display font-semibold tabular-nums text-vx-st-delivered-fg mb-2">{successfulCount}</div>
+            <div className="text-vx-label font-semibold uppercase text-vx-ink-2">Succeeded Last Run</div>
+          </VxCard>
         </div>
 
         {error && (
-          <div className="mb-6 border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 p-4 flex items-center gap-2">
-            <AlertCircle className="w-5 h-5" /> {error}
+          <div
+            role="alert"
+            className="mb-6 flex items-center gap-2 rounded-vx-lg border border-vx-risk-r-dot bg-vx-risk-r-bg p-4 text-vx-body text-vx-risk-r-fg"
+          >
+            <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
           </div>
         )}
 
-        {programWorkflow && <ProgramRunPanel key={`${programWorkflow.id}:${programWorkflow.version}`} workflow={programWorkflow} onChanged={loadWorkflows} onClose={() => setProgramWorkflowId(null)} />}
+        {programWorkflow && (
+          <ProgramRunPanel
+            key={`${programWorkflow.id}:${programWorkflow.version}`}
+            workflow={programWorkflow}
+            onChanged={loadWorkflows}
+            onClose={() => setProgramWorkflowId(null)}
+          />
+        )}
 
         {latestRun && (
-          <div className="mb-6 bg-white dark:bg-dark-card border border-gray-100 dark:border-dark-border shadow-sm p-5">
-            <div className="text-sm font-black text-gray-900 dark:text-white mb-3">Latest Manual Run</div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs font-semibold text-gray-600 dark:text-gray-300">
+          <VxCard
+            padding="md"
+            className="mb-6"
+            header="Latest Manual Run"
+            actions={
+              <VxBadge variant={latestRun.run.status === 'succeeded' ? 'accent' : 'neutral'}>
+                {latestRun.run.status}
+              </VxBadge>
+            }
+          >
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-vx-label font-semibold text-vx-ink-2">
               <span>Status: {latestRun.run.status}</span>
               <span>Attempts: {latestRun.run.attempts}</span>
               <span>Correlation: {latestRun.run.correlation_id}</span>
               <span>Event: {latestRun.run.event_id}</span>
             </div>
-            <div className="mt-3 divide-y divide-gray-100 dark:divide-dark-border">
+            <div className="mt-3 divide-y divide-vx-line">
               {latestRun.steps.map((step) => (
-                <div key={step.id} className="py-2 text-xs text-gray-600 dark:text-gray-300">
+                <div key={step.id} className="py-2 text-vx-label text-vx-ink-2">
                   {step.step_order}. {step.node_kind} - {step.status} - attempts {step.attempts}
                   {step.error_text ? ` - ${step.error_text}` : ''}
                 </div>
               ))}
             </div>
-          </div>
+          </VxCard>
         )}
 
-        <div className="bg-white dark:bg-dark-card border border-gray-100 dark:border-dark-border shadow-sm overflow-hidden flex flex-col">
-          <div className="p-5 border-b border-gray-100 dark:border-dark-border flex items-center justify-between">
-            <h2 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
-              <FolderOpen className="w-5 h-5 text-gray-400" /> My Workflows
+        <VxCard padding="md" className="!p-0 overflow-hidden flex flex-col">
+          <div className="p-5 border-b border-vx-line flex items-center justify-between">
+            <h2 className="text-vx-heading font-semibold text-vx-ink flex items-center gap-2">
+              <FolderOpen className="w-5 h-5 text-vx-ink-3" aria-hidden="true" /> My Workflows
             </h2>
           </div>
 
           {loading ? (
-            <div className="p-8 flex items-center gap-2 text-gray-500 font-semibold">
-              <Loader2 className="w-5 h-5 animate-spin" /> Loading workflows
+            <div role="status" className="p-8 flex items-center gap-2 text-vx-body text-vx-ink-2 font-semibold">
+              <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> Loading workflows…
             </div>
           ) : workflows.length === 0 ? (
-            <div className="p-8 text-gray-500 font-semibold">No workflows yet.</div>
+            <VxEmptyState
+              variant="empty"
+              title="No workflows yet"
+              body="Create a workflow to automate manual runs or dispatch notifications."
+              className="px-6"
+              action={
+                <Link
+                  href={`${base}/automations/builder`}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-vx-md bg-vx-accent px-4 text-vx-body font-semibold text-vx-accent-fg hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent transition"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" /> Create Workflow
+                </Link>
+              }
+            />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-[760px]">
                 <thead>
-                  <tr className="bg-gray-50 dark:bg-slate-800/50 border-b border-gray-100 dark:border-dark-border text-xs uppercase text-gray-500 font-bold">
+                  <tr className="bg-vx-surface-2 border-b border-vx-line text-vx-label uppercase text-vx-ink-2 font-semibold">
                     <th className="p-4 pl-6">Workflow Details</th>
                     <th className="p-4">Trigger Event</th>
                     <th className="p-4">Last Run</th>
@@ -175,48 +217,85 @@ function AutomationsDashboard({ base }: { base: string }) {
                     <th className="p-4">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-dark-border">
-                  {workflows.map((workflow) => (
-                    <tr key={workflow.id} className="hover:bg-gray-50/50 dark:hover:bg-slate-800/30 transition-colors group">
-                      <td className="p-4 pl-6">
-                        <div className="flex items-center gap-3">
-                          <div className={workflow.status === 'active' ? 'p-2 bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400' : 'p-2 bg-gray-100 dark:bg-slate-800 text-gray-400'}>
-                            <Zap className="w-5 h-5" />
+                <tbody className="divide-y divide-vx-line">
+                  {workflows.map((workflow) => {
+                    const isProgramWorkflow = workflow.graph.nodes.some(node => node.kind === 'action.program.run');
+                    return (
+                      <tr key={workflow.id} className="hover:bg-vx-surface-2 transition-colors group">
+                        <td className="p-4 pl-6">
+                          <div className="flex items-center gap-3">
+                            <div
+                              className={`p-2 rounded-vx-md ${
+                                workflow.status === 'active'
+                                  ? 'bg-vx-accent-soft text-vx-accent'
+                                  : 'bg-vx-surface-2 text-vx-ink-3'
+                              }`}
+                            >
+                              <Zap className="w-5 h-5" aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0">
+                              <Link
+                                href={`${base}/automations/builder?id=${encodeURIComponent(workflow.id)}`}
+                                className="inline-flex min-h-11 items-center font-semibold text-vx-ink hover:text-vx-accent max-w-[280px] truncate rounded-vx-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
+                              >
+                                {workflow.name}
+                              </Link>
+                              <div className="flex items-center gap-2 text-vx-label text-vx-ink-2">
+                                <span>v{workflow.version}</span>
+                                <VxBadge variant={workflow.status === 'active' ? 'accent' : 'neutral'}>
+                                  {workflow.status}
+                                </VxBadge>
+                              </div>
+                            </div>
                           </div>
-                          <div>
-                            <Link href={`${base}/automations/builder?id=${workflow.id}`} className="font-bold text-gray-900 dark:text-white hover:text-primary-600 dark:hover:text-primary-400 max-w-[280px] block truncate">
-                              {workflow.name}
-                            </Link>
-                            <div className="text-xs text-gray-500 mt-0.5">v{workflow.version} - {workflow.status}</div>
+                        </td>
+                        <td className="p-4 text-vx-body font-medium text-vx-ink-2">
+                          {workflow.graph.nodes.some(node => node.kind === 'trigger.dispatch') ? 'Dispatch' : 'Manual'}
+                          {isProgramWorkflow ? ' · Mini program' : ''}
+                        </td>
+                        <td className="p-4">
+                          <div className="flex items-center gap-1.5 text-vx-body font-medium text-vx-ink-2">
+                            {workflow.last_run_status === 'succeeded' ? (
+                              <CheckCircle2 className="w-4 h-4 text-vx-st-delivered-fg shrink-0" aria-hidden="true" />
+                            ) : (
+                              <Clock className="w-4 h-4 text-vx-ink-3 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{workflow.last_run_status ?? 'No runs'} - {formatDate(workflow.last_run_at)}</span>
                           </div>
-                        </div>
-                      </td>
-                      <td className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">{workflow.graph.nodes.some(node => node.kind === 'trigger.dispatch') ? 'Dispatch' : 'Manual'}{workflow.graph.nodes.some(node => node.kind === 'action.program.run') ? ' · Mini program' : ''}</td>
-                      <td className="p-4">
-                        <div className="flex items-center gap-1.5 text-sm font-medium text-gray-500">
-                          {workflow.last_run_status === 'succeeded' ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Clock className="w-4 h-4" />}
-                          {workflow.last_run_status ?? 'No runs'} - {formatDate(workflow.last_run_at)}
-                        </div>
-                      </td>
-                      <td className="p-4 text-sm text-gray-500">{formatDate(workflow.updated_at)}</td>
-                      <td className="p-4">
-                        <button
-                          onClick={() => void runNow(workflow)}
-                          disabled={runningId === workflow.id || (workflow.status !== 'active' && !workflow.graph.nodes.some(node => node.kind === 'action.program.run'))}
-                          className="text-xs font-bold text-gray-600 dark:text-gray-300 bg-white dark:bg-dark-bg border border-gray-200 dark:border-slate-700 hover:bg-gray-50 hover:text-gray-900 dark:hover:bg-slate-800 dark:hover:text-white transition px-3 py-1.5 rounded-lg flex items-center gap-1 whitespace-nowrap shadow-sm disabled:opacity-50"
-                        >
-                          {runningId === workflow.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
-                          {workflow.graph.nodes.some(node => node.kind === 'action.program.run') ? 'Run / History' : 'Run Now'}
-                        </button>
-                        <button type="button" onClick={() => void toggleWorkflow(workflow)} disabled={runningId !== null} className="mt-2 text-xs font-semibold underline disabled:opacity-50">{workflow.status === 'active' ? 'Pause' : 'Activate'}</button>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="p-4 text-vx-body text-vx-ink-2">{formatDate(workflow.updated_at)}</td>
+                        <td className="p-4">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <VxButton
+                              variant="secondary"
+                              size="md"
+                              className="min-h-11"
+                              loading={runningId === workflow.id}
+                              disabled={runningId === workflow.id || (workflow.status !== 'active' && !isProgramWorkflow)}
+                              leftIcon={<Play className="w-3.5 h-3.5" aria-hidden="true" />}
+                              onClick={() => void runNow(workflow)}
+                            >
+                              {isProgramWorkflow ? 'Run / History' : 'Run Now'}
+                            </VxButton>
+                            <VxButton
+                              variant="ghost"
+                              size="md"
+                              className="min-h-11 underline underline-offset-4"
+                              disabled={runningId !== null}
+                              onClick={() => void toggleWorkflow(workflow)}
+                            >
+                              {workflow.status === 'active' ? 'Pause' : 'Activate'}
+                            </VxButton>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
-        </div>
+        </VxCard>
       </div>
     </div>
   );

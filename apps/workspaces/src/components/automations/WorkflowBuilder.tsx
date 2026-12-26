@@ -16,6 +16,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { VxBadge, VxButton } from '@vectra/ui';
 
 export type NodeType = 'trigger' | 'action';
 export type WorkflowNodeKind = 'trigger.manual' | 'trigger.dispatch' | 'action.notification.create' | 'action.program.run';
@@ -51,8 +52,8 @@ const defaultNodes: WorkflowNode[] = [
     title: 'Manual Trigger',
     description: 'Runs when a dispatcher clicks Run Now.',
     icon: Zap,
-    iconColor: 'text-yellow-500',
-    iconBg: 'bg-yellow-100 dark:bg-yellow-900/30',
+    iconColor: 'text-vx-risk-a-fg',
+    iconBg: 'bg-vx-risk-a-bg',
     config: {},
   },
   {
@@ -62,8 +63,8 @@ const defaultNodes: WorkflowNode[] = [
     title: 'Create Notification',
     description: 'Sends an in-app notification to the current user.',
     icon: Bell,
-    iconColor: 'text-blue-500',
-    iconBg: 'bg-blue-100 dark:bg-blue-900/30',
+    iconColor: 'text-vx-st-transit-fg',
+    iconBg: 'bg-vx-st-transit-bg',
     config: { title: 'Workflow ran', body: 'Manual workflow completed.', target: 'self' },
   },
 ];
@@ -82,8 +83,8 @@ export function nodesFromWorkflow(workflow: Workflow | null): WorkflowNode[] {
         title: 'Dispatch Event',
         description: 'Runs on dispatch event emission.',
         icon: Truck,
-        iconColor: 'text-indigo-500',
-        iconBg: 'bg-indigo-100 dark:bg-indigo-900/30',
+        iconColor: 'text-vx-st-assigned-fg',
+        iconBg: 'bg-vx-st-assigned-bg',
         config: { event_name: dispatchTrigger.config.event_name },
       }
     : {
@@ -93,26 +94,34 @@ export function nodesFromWorkflow(workflow: Workflow | null): WorkflowNode[] {
         title: 'Manual Trigger',
         description: 'Runs when a dispatcher clicks Run Now.',
         icon: Zap,
-        iconColor: 'text-yellow-500',
-        iconBg: 'bg-yellow-100 dark:bg-yellow-900/30',
+        iconColor: 'text-vx-risk-a-fg',
+        iconBg: 'bg-vx-risk-a-bg',
         config: {},
       };
 
-  const actionNode: WorkflowNode = action?.kind === 'action.program.run' ? {
-    id: action.id, type: 'action', kind: 'action.program.run', title: 'Zaženi mini program',
-    description: 'Izbrani vhodni posnetek → izračun → shranjen rezultat.', icon: Blocks,
-    iconColor: 'text-primary-500', iconBg: 'bg-primary-50 dark:bg-primary-900/30', config: action.config,
-  } : {
-    id: action?.id || 'notify-1',
-    type: 'action',
-    kind: 'action.notification.create',
-    title: 'Create Notification',
-    description: 'Sends an in-app notification to the current user.',
-    icon: Bell,
-    iconColor: 'text-blue-500',
-    iconBg: 'bg-blue-100 dark:bg-blue-900/30',
-    config: action?.kind === 'action.notification.create' ? action.config : { title: 'Workflow ran', body: 'Manual workflow completed.', target: 'self' },
-  };
+  const actionNode: WorkflowNode = action?.kind === 'action.program.run'
+    ? {
+        id: action.id,
+        type: 'action',
+        kind: 'action.program.run',
+        title: 'Run Mini Program',
+        description: 'Selected input snapshot → calculation → saved result.',
+        icon: Blocks,
+        iconColor: 'text-vx-accent',
+        iconBg: 'bg-vx-accent-soft',
+        config: action.config,
+      }
+    : {
+        id: action?.id || 'notify-1',
+        type: 'action',
+        kind: 'action.notification.create',
+        title: 'Create Notification',
+        description: 'Sends an in-app notification to the current user.',
+        icon: Bell,
+        iconColor: 'text-vx-st-transit-fg',
+        iconBg: 'bg-vx-st-transit-bg',
+        config: action?.kind === 'action.notification.create' ? action.config : { title: 'Workflow ran', body: 'Manual workflow completed.', target: 'self' },
+      };
 
   return [triggerNode, actionNode];
 }
@@ -187,11 +196,12 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
   const [programs, setPrograms] = useState<{ id: string; name: string }[]>([]);
   const [programError, setProgramError] = useState('');
   const [programReload, setProgramReload] = useState(0);
+
   useEffect(() => {
     let live = true;
     setProgramError('');
     void projectsApi.navigationSummary().then(value => { if (live) setPrograms(value.programs); })
-      .catch(error => { if (live) setProgramError(error instanceof Error ? error.message : 'Programov ni mogoče naložiti.'); });
+      .catch(error => { if (live) setProgramError(error instanceof Error ? error.message : 'Unable to load mini programs.'); });
     return () => { live = false; };
   }, [programReload]);
 
@@ -201,21 +211,6 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
     setSelectedNode(loaded.find(node => node.type === 'action')?.id ?? null);
   }, [workflow, onNodesChange]);
 
-  useEffect(() => {
-    const style = document.createElement('style');
-    style.textContent = `
-      .custom-grid-pattern {
-        background-image: radial-gradient(circle, #e2e8f0 1px, transparent 1px);
-        background-size: 24px 24px;
-      }
-      .dark .custom-grid-pattern {
-        background-image: radial-gradient(circle, #334155 1px, transparent 1px);
-      }
-    `;
-    document.head.appendChild(style);
-    return () => { document.head.removeChild(style); };
-  }, []);
-
   function updateActionConfig(key: 'title' | 'body', value: string) {
     onNodesChange(nodes.map((node) => (
       node.kind === 'action.notification.create'
@@ -224,11 +219,11 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
     )));
   }
 
-  function updateTriggerConfig(key: 'event_name', value: string) {
+  function updateTriggerConfig(key: 'event_name', value: NonNullable<WorkflowNode['config']['event_name']>) {
     onNodesChange(
       nodes.map((node) =>
         node.kind === 'trigger.dispatch'
-          ? { ...node, config: { ...node.config, [key]: value as any } }
+          ? { ...node, config: { ...node.config, [key]: value } }
           : node
       )
     );
@@ -237,7 +232,7 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
   const selected = nodes.find((node) => node.id === selectedNode);
 
   return (
-    <div className="flex-1 flex min-w-0 flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
+    <div className="flex-1 flex min-w-0 flex-col lg:flex-row overflow-y-auto lg:overflow-hidden bg-vx-canvas text-vx-ink">
       <NodeSidebar
         isOpen={isSidebarOpen}
         onSelectNode={(node) => {
@@ -267,11 +262,20 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
         onClose={() => setIsSidebarOpen(false)}
       />
 
-      <div className="flex-1 min-w-0 min-h-[20rem] bg-gray-50/30 dark:bg-dark-bg/50 relative overflow-y-auto overflow-x-hidden WorkflowCanvas p-4 lg:p-8 pb-12 lg:pb-32 flex justify-center custom-grid-pattern">
+      <div
+        className="flex-1 min-w-0 min-h-[20rem] bg-vx-canvas relative overflow-y-auto overflow-x-hidden WorkflowCanvas p-4 lg:p-8 pb-12 lg:pb-32 flex justify-center"
+        style={{ backgroundImage: 'radial-gradient(circle, var(--vx-line-strong) 1px, transparent 1px)', backgroundSize: '24px 24px' }}
+      >
         {!isSidebarOpen && (
-          <button onClick={() => setIsSidebarOpen(true)} className="fixed bottom-6 left-6 z-20 bg-white dark:bg-dark-card shadow-lg border border-gray-200 dark:border-dark-border text-gray-700 dark:text-gray-300 rounded-lg px-4 py-3 font-bold text-sm flex items-center gap-2 hover:bg-gray-50 dark:hover:bg-slate-800 transition">
-            <Plus className="w-5 h-5" /> Tool Palette
-          </button>
+          <VxButton
+            variant="secondary"
+            size="lg"
+            className="fixed bottom-6 left-6 z-20 min-h-11 shadow-vx-2"
+            leftIcon={<Plus className="w-5 h-5" aria-hidden="true" />}
+            onClick={() => setIsSidebarOpen(true)}
+          >
+            Tool Palette
+          </VxButton>
         )}
 
         <div className="flex flex-col items-center w-full max-w-2xl relative z-10 pt-12">
@@ -284,59 +288,69 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
                   onClick={() => setSelectedNode(node.id)}
                   role="button"
                   tabIndex={0}
-                  aria-label={`Nastavitve: ${node.title}`}
+                  aria-label={`Configure: ${node.title}`}
                   aria-pressed={isSelected}
                   onKeyDown={event => {
                     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedNode(node.id); }
                   }}
-                  className={`w-full max-w-md bg-white dark:bg-dark-card rounded-lg border-2 transition-all cursor-pointer shadow-sm relative group
-                    ${isSelected ? 'border-primary-500 shadow-md ring-4 ring-primary-500/10' : 'border-gray-200 dark:border-dark-border hover:border-gray-300 dark:hover:border-slate-600 hover:shadow-md'}`}
+                  className={`w-full max-w-md bg-vx-surface rounded-vx-lg border-2 transition-all cursor-pointer relative group focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent
+                    ${isSelected ? 'border-vx-accent shadow-vx-2' : 'border-vx-line hover:border-vx-line-strong hover:shadow-vx-1'}`}
                 >
-                  <div className={`absolute -top-3 left-6 px-3 py-0.5 rounded-full text-[10px] font-black uppercase border
-                    ${node.type === 'trigger' ? 'bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-900/40 dark:text-yellow-400 dark:border-yellow-800/50' : 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/40 dark:text-blue-400 dark:border-blue-800/50'}`}>
+                  <VxBadge
+                    variant={node.type === 'trigger' ? 'accent' : 'neutral'}
+                    className={`absolute -top-3 left-6 uppercase border ${
+                      node.type === 'trigger'
+                        ? 'bg-vx-risk-a-bg text-vx-risk-a-fg border-vx-risk-a-dot'
+                        : 'bg-vx-st-assigned-bg text-vx-st-assigned-fg border-vx-st-assigned-dot'
+                    }`}
+                  >
                     {node.type}
-                  </div>
+                  </VxBadge>
 
                   {node.type !== 'trigger' && (
                     <button
+                      type="button"
+                      aria-label={`Remove ${node.title}`}
                       onClick={(event) => {
                         event.stopPropagation();
                         onNodesChange(nodes.filter((item) => item.id !== node.id));
                         setSelectedNode(null);
                       }}
-                      className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border rounded-full flex items-center justify-center text-gray-400 hover:text-red-500 hover:border-red-500 shadow-sm opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                      className="absolute -top-4 -right-4 min-h-11 min-w-11 bg-vx-surface border border-vx-line rounded-vx-full flex items-center justify-center text-vx-ink-2 hover:text-vx-danger hover:border-vx-danger shadow-vx-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent transition-opacity z-10"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                   )}
 
                   <div className="p-5 flex items-start gap-4">
-                    <div className={`w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 ${node.iconBg} ${node.iconColor}`}>
-                      <Icon className="w-6 h-6" />
+                    <div className={`w-12 h-12 rounded-vx-md flex items-center justify-center flex-shrink-0 ${node.iconBg} ${node.iconColor}`}>
+                      <Icon className="w-6 h-6" aria-hidden="true" />
                     </div>
                     <div className="flex-1 mt-0.5 min-w-0">
-                      <h4 className="font-bold text-gray-900 dark:text-white text-base leading-tight mb-1 flex items-center justify-between">
-                        {node.title}
-                        <MoreHorizontal className="w-4 h-4 text-gray-300 dark:text-slate-600" />
+                      <h4 className="font-semibold text-vx-ink text-vx-heading leading-tight mb-1 flex items-center justify-between gap-2">
+                        <span>{node.title}</span>
+                        <MoreHorizontal className="w-4 h-4 text-vx-ink-3 shrink-0" aria-hidden="true" />
                       </h4>
-                      <p className="text-xs font-medium text-gray-500 line-clamp-2">{node.description}</p>
+                      <p className="text-vx-label font-medium text-vx-ink-2 line-clamp-2">{node.description}</p>
                     </div>
                   </div>
 
                   {isSelected && (
-                    <div className="bg-gray-50 dark:bg-slate-800/50 p-3 border-t border-gray-100 dark:border-dark-border rounded-b-lg flex items-center justify-between text-xs font-semibold text-gray-500">
-                      <span className="flex items-center gap-1.5"><Settings className="w-3.5 h-3.5" /> Configured for MVP</span>
+                    <div className="bg-vx-surface-2 p-3 border-t border-vx-line rounded-b-vx-lg flex items-center justify-between text-vx-label font-semibold text-vx-ink-2">
+                      <span className="flex items-center gap-1.5">
+                        <Settings className="w-3.5 h-3.5" aria-hidden="true" /> Configured for MVP
+                      </span>
                     </div>
                   )}
                 </div>
 
                 {index < nodes.length - 1 && (
-                  <div className="flex flex-col items-center">
-                    <div className="h-4 w-px bg-gray-300 dark:bg-slate-600"></div>
-                    <div className="w-7 h-7 rounded-full flex items-center justify-center bg-white dark:bg-dark-card border-2 border-gray-300 dark:border-slate-600 text-gray-400 z-10">
+                  <div className="flex flex-col items-center" aria-hidden="true">
+                    <div className="h-4 w-px bg-vx-line-strong" />
+                    <div className="w-7 h-7 rounded-vx-full flex items-center justify-center bg-vx-surface border-2 border-vx-line-strong text-vx-ink-2 z-10">
                       <ArrowDown className="w-3.5 h-3.5" />
                     </div>
-                    <div className="h-4 w-px bg-gray-300 dark:bg-slate-600"></div>
+                    <div className="h-4 w-px bg-vx-line-strong" />
                   </div>
                 )}
               </div>
@@ -346,60 +360,77 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
       </div>
 
       {selected?.kind === 'action.notification.create' && (
-        <div className="w-full lg:w-80 shrink-0 bg-white dark:bg-dark-card border-l border-gray-200 dark:border-dark-border p-5 space-y-4">
+        <div className="w-full lg:w-80 shrink-0 bg-vx-surface border-t lg:border-t-0 lg:border-l border-vx-line p-5 space-y-4">
           <div>
-            <h2 className="font-black text-gray-900 dark:text-white">Notification Action</h2>
-            <p className="text-xs text-gray-500 mt-1">Target is fixed to the current signed-in user for the MVP.</p>
+            <h2 className="text-vx-heading font-semibold text-vx-ink">Notification Action</h2>
+            <p className="text-vx-label text-vx-ink-2 mt-1">Target is fixed to the current signed-in user for the MVP.</p>
           </div>
           <label className="block">
-            <span className="text-xs font-bold uppercase text-gray-500">Title</span>
+            <span className="text-vx-label font-semibold uppercase text-vx-ink-2">Title</span>
             <input
               value={selected.config.title ?? ''}
               onChange={(event) => updateActionConfig('title', event.target.value)}
-              className="mt-1 w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg py-2 px-3 text-sm focus:ring-2 focus:ring-primary-500 dark:text-white"
+              className="mt-1 min-h-11 w-full bg-vx-surface-2 border border-vx-line-strong rounded-vx-md py-2 px-3 text-vx-body text-vx-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent"
             />
           </label>
           <label className="block">
-            <span className="text-xs font-bold uppercase text-gray-500">Body</span>
+            <span className="text-vx-label font-semibold uppercase text-vx-ink-2">Body</span>
             <textarea
               value={selected.config.body ?? ''}
               onChange={(event) => updateActionConfig('body', event.target.value)}
               rows={5}
-              className="mt-1 w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg py-2 px-3 text-sm focus:ring-2 focus:ring-primary-500 dark:text-white"
+              className="mt-1 w-full bg-vx-surface-2 border border-vx-line-strong rounded-vx-md py-2 px-3 text-vx-body text-vx-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent"
             />
           </label>
         </div>
       )}
 
       {selected?.kind === 'action.program.run' && (
-        <div className="w-full lg:w-80 shrink-0 bg-white dark:bg-dark-card border-l border-gray-200 dark:border-dark-border p-5 space-y-4 overflow-y-auto">
-          <h2 className="font-bold">Mini program</h2>
-          <label className="block text-sm">Izbrani program
-            <select value={selected.config.program_id ?? ''} onChange={event => onNodesChange(nodes.map(node => node.id === selected.id ? { ...node, config: { program_id: event.target.value } } : node))}
-              className="mt-2 w-full rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-dark-bg p-2">
-              <option value="">Izberi mini program</option>
+        <div className="w-full lg:w-80 shrink-0 bg-vx-surface border-t lg:border-t-0 lg:border-l border-vx-line p-5 space-y-4 overflow-y-auto">
+          <h2 className="text-vx-heading font-semibold text-vx-ink">Mini Program</h2>
+          <label className="block text-vx-label font-semibold uppercase text-vx-ink-2">
+            Selected program
+            <select
+              value={selected.config.program_id ?? ''}
+              onChange={event => onNodesChange(nodes.map(node => node.id === selected.id ? { ...node, config: { program_id: event.target.value } } : node))}
+              className="mt-2 min-h-11 w-full rounded-vx-md border border-vx-line-strong bg-vx-surface-2 p-2 text-vx-body font-normal normal-case text-vx-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent"
+            >
+              <option value="">Select mini program</option>
               {programs.map(program => <option key={program.id} value={program.id}>{program.name}</option>)}
             </select>
           </label>
-          {programError && <div role="alert" className="text-sm text-red-500">{programError} <button type="button" onClick={() => setProgramReload(value => value + 1)} className="underline">Ponovi nalaganje</button></div>}
-          <p className="text-sm text-gray-500">Ob zagonu izbereš svoj shranjeni vhodni posnetek. Uporabita se njegova različica programa in podatki. Izračun teče v odprtem brskalniku.</p>
+          {programError && (
+            <div role="alert" className="text-vx-label text-vx-danger">
+              {programError}{' '}
+              <button
+                type="button"
+                onClick={() => setProgramReload(value => value + 1)}
+                className="inline-flex min-h-11 items-center underline font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
+              >
+                Retry loading
+              </button>
+            </div>
+          )}
+          <p className="text-vx-label text-vx-ink-2">
+            When executed, select a saved input snapshot. Its program version and data are used, and evaluation runs in the browser.
+          </p>
         </div>
       )}
 
       {selected?.kind === 'trigger.dispatch' && (
-        <div className="w-full lg:w-80 shrink-0 bg-white dark:bg-dark-card border-l border-gray-200 dark:border-dark-border p-5 space-y-4">
+        <div className="w-full lg:w-80 shrink-0 bg-vx-surface border-t lg:border-t-0 lg:border-l border-vx-line p-5 space-y-4">
           <div>
-            <h2 className="font-black text-gray-900 dark:text-white">Dispatch Event Trigger</h2>
-            <p className="text-xs text-gray-500 mt-1">
+            <h2 className="text-vx-heading font-semibold text-vx-ink">Dispatch Event Trigger</h2>
+            <p className="text-vx-label text-vx-ink-2 mt-1">
               Fires automatically when a dispatch event is published via the outbox engine.
             </p>
           </div>
           <label className="block">
-            <span className="text-xs font-bold uppercase text-gray-500">Event Subscription</span>
+            <span className="text-vx-label font-semibold uppercase text-vx-ink-2">Event Subscription</span>
             <select
               value={selected.config.event_name ?? 'dispatch.load.assigned'}
-              onChange={(event) => updateTriggerConfig('event_name', event.target.value)}
-              className="mt-1 w-full bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg py-2 px-3 text-sm focus:ring-2 focus:ring-primary-500 dark:text-white"
+              onChange={(event) => updateTriggerConfig('event_name', event.target.value as NonNullable<WorkflowNode['config']['event_name']>)}
+              className="mt-1 min-h-11 w-full bg-vx-surface-2 border border-vx-line-strong rounded-vx-md py-2 px-3 text-vx-body text-vx-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent"
             >
               <option value="dispatch.load.assigned">Load Assigned (Equipment Attached)</option>
               <option value="dispatch.load.dispatched">Load Dispatched (In Transit)</option>
@@ -409,9 +440,9 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
             </select>
           </label>
 
-          <div className="pt-2 border-t border-gray-100 dark:border-dark-border">
-            <span className="text-xs font-bold uppercase text-gray-500 block mb-2">Available Template Variables</span>
-            <p className="text-xs text-gray-500 mb-2.5">
+          <div className="pt-2 border-t border-vx-line">
+            <span className="text-vx-label font-semibold uppercase text-vx-ink-2 block mb-2">Available Template Variables</span>
+            <p className="text-vx-label text-vx-ink-2 mb-2.5">
               Click a variable to insert into the notification action body:
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -435,7 +466,7 @@ export default function WorkflowBuilder({ workflow, nodes, onNodesChange }: Prop
                       updateActionConfig('body', curBody ? `${curBody} ${pill}` : pill);
                     }
                   }}
-                  className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 font-mono text-[11px] rounded border border-indigo-200 dark:border-indigo-800 transition"
+                  className="min-h-11 px-2.5 py-1.5 bg-vx-accent-soft hover:brightness-95 text-vx-accent font-mono text-vx-label rounded-vx-sm border border-vx-line transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
                   title="Click to append to notification body"
                 >
                   {pill}

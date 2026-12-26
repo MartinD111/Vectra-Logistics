@@ -4,14 +4,14 @@
 // company, ai, marketplace) with origin/version/update-available state, plus
 // uninstall (blocked with the backend's exact in-use count — D-08) and
 // upgrade (gated behind an explicit re-confirmation dialog when the
-// declared action set changed — D-04). Mirrors AiProviderCard.tsx's
-// saas-card shape and admin gate exactly.
+// declared action set changed — D-04).
 
 import { useState } from 'react';
 import {
   Puzzle, Loader2, Trash2, RefreshCw, AlertTriangle, CheckCircle2, ShieldCheck, Send, Download,
 } from 'lucide-react';
 import { ApiError } from '@vectra/api-client';
+import { VxBadge, VxButton, VxCard, VxEmptyState } from '@vectra/ui';
 import { useAuth } from '@/context/AuthContext';
 import {
   useListInstalls, useUninstallPluginInstall, useUpgradePluginInstall, useGrantCapabilities,
@@ -21,24 +21,19 @@ import { useSyncStatus } from '@/lib/hooks/usePluginReview';
 import { needsGrantCapabilities } from '@/lib/miniProgram/plugins/grantEligibility';
 import type { InstalledPlugin, AvailablePlugin } from '@/lib/api/plugins.api';
 
-// Local per-component color map — this codebase's convention is a small
-// tone map per component rather than a shared constants module (mirrors
-// DynamicBlockView.tsx's BADGE_TONE).
 const ORIGIN_TONE: Record<InstalledPlugin['origin'], string> = {
-  builtin: 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-300',
-  company: 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400',
-  ai: 'bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400',
-  marketplace: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400',
+  builtin: 'bg-vx-surface-2 text-vx-ink-2',
+  company: 'bg-vx-st-assigned-bg text-vx-st-assigned-fg',
+  ai: 'bg-vx-accent-soft text-vx-accent',
+  marketplace: 'bg-vx-st-transit-bg text-vx-st-transit-fg',
 };
 
-// D-05/MKT-01's publish-lifecycle status badge tones — exact reuse of
-// ORIGIN_TONE's per-component tone-map convention.
 const STATUS_TONE: Record<InstalledPlugin['pinned_version_status'], string> = {
-  draft: 'bg-gray-100 text-gray-600',
-  submitted: 'bg-blue-50 text-blue-700',
-  published: 'bg-emerald-50 text-emerald-700',
-  rejected: 'bg-red-50 text-red-600',
-  revoked: 'bg-amber-50 text-amber-700',
+  draft: 'bg-vx-surface-2 text-vx-ink-2',
+  submitted: 'bg-vx-st-assigned-bg text-vx-st-assigned-fg',
+  published: 'bg-vx-risk-g-bg text-vx-risk-g-fg',
+  rejected: 'bg-vx-risk-r-bg text-vx-risk-r-fg',
+  revoked: 'bg-vx-risk-a-bg text-vx-risk-a-fg',
 };
 
 function errMsg(e: unknown, fallback: string): string {
@@ -59,28 +54,17 @@ export default function InstalledPluginsCard() {
   const { data: available } = useAvailablePlugins();
   const installFromCatalog = useInstallFromCatalog();
 
-  // Per-row inline state: uninstall error text, and the upgrade confirm flow.
   const [uninstallErrors, setUninstallErrors] = useState<Record<string, string>>({});
   const [confirmUpgrade, setConfirmUpgrade] = useState<{
     installId: string; version: string; actionKinds: string[];
   } | null>(null);
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
-  // AIP-03 grant-capabilities confirm flow — same two-step consent pattern
-  // as upgrade, but the eligible action set is already fully known from
-  // needsGrantCapabilities()'s check, so there's no ambiguous "did the
-  // action set change" question to probe first; the first click opens the
-  // confirm panel directly.
   const [confirmGrant, setConfirmGrant] = useState<{
     installId: string; actionKinds: string[];
   } | null>(null);
   const [grantError, setGrantError] = useState<string | null>(null);
-  // D-05's submit-for-review confirm flow — same two-step consent pattern as
-  // grant, opening the confirm panel on first click with no network call yet.
   const [confirmSubmit, setConfirmSubmit] = useState<{ installId: string } | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  // D-06's install-from-catalog confirm flow — same two-step consent pattern
-  // as grant/submit, keyed by the catalog row's own `id` (never `plugin_id`,
-  // which is ambiguous once cross-company rows are visible).
   const [confirmInstall, setConfirmInstall] = useState<{
     versionId: string; title: string; version: string; actionKinds: string[];
   } | null>(null);
@@ -100,14 +84,6 @@ export default function InstalledPluginsCard() {
     });
   };
 
-  // Two-step optimistic-then-confirm upgrade flow: the UI cannot know ahead
-  // of time whether the target version's declared action set changed
-  // without attempting the call, so the first attempt never sends a
-  // guessed confirmed_action_kinds. If the backend signals a changed set
-  // (D-04), we surface exactly the list it declares and require an
-  // explicit second click before any grant change lands. A fully explicit
-  // "preview the target manifest before ever calling upgrade" flow is an
-  // equally valid alternative — this is the pragmatic MVP for this phase.
   const onUpgradeClick = (install: InstalledPlugin) => {
     const version = install.update_available_version;
     if (!version) return;
@@ -116,17 +92,7 @@ export default function InstalledPluginsCard() {
       { installId: install.install_id, version },
       {
         onError: (e) => {
-          // WR-04: branch on the backend's structured `code`, never on the
-          // human-readable message text (which is not a documented,
-          // stable contract — see plugins.service.ts::upgrade()'s
-          // 'action_set_changed' AppError).
           if (e instanceof ApiError && e.code === 'action_set_changed') {
-            // Must use the exact declared set the backend just computed for
-            // the TARGET version (e.details.declared) — install.manifest is
-            // the CURRENTLY installed version's manifest, which is exactly
-            // the stale data this confirm step exists to warn about. If the
-            // structured field is ever absent, surface an error rather than
-            // silently showing the wrong (old) capability list.
             const fromServer = (e.details as { declared?: unknown } | undefined)?.declared;
             if (Array.isArray(fromServer)) {
               setConfirmUpgrade({ installId: install.install_id, version, actionKinds: fromServer as string[] });
@@ -156,10 +122,6 @@ export default function InstalledPluginsCard() {
     );
   };
 
-  // Opens the confirm panel for an AI-authored install's declared-but-
-  // ungranted action(s). No network call yet — grantCapabilities() itself
-  // takes no request body and re-derives the grant set server-side (D-10),
-  // so this click only surfaces what will be granted for human review.
   const onGrantClick = (install: InstalledPlugin) => {
     const declared = install.manifest.durableAction ? [install.manifest.durableAction.kind] : [];
     setGrantError(null);
@@ -174,8 +136,6 @@ export default function InstalledPluginsCard() {
     });
   };
 
-  // Opens the submit-for-review confirm panel. No network call yet — mirrors
-  // onGrantClick's pattern of surfacing intent before acting.
   const onSubmitClick = (install: InstalledPlugin) => {
     setSubmitError(null);
     setConfirmSubmit({ installId: install.install_id });
@@ -189,10 +149,6 @@ export default function InstalledPluginsCard() {
     });
   };
 
-  // D-06: only OTHER companies' approved+published plugins the current
-  // company hasn't already installed — own-company published rows are
-  // excluded since the publishing company already has its own install row
-  // pointing at the same version, visible in the list above.
   const installedPluginIds = new Set((installs ?? []).map((i) => i.plugin_id));
   const catalogEntries = (available ?? []).filter(
     (p) => p.origin === 'marketplace'
@@ -200,10 +156,6 @@ export default function InstalledPluginsCard() {
       && !installedPluginIds.has(p.plugin_id),
   );
 
-  // Opens the install confirm panel only, no network call yet — mirrors
-  // onGrantClick's/onSubmitClick's pattern, using this file's own
-  // established manifest.durableAction derivation (see onGrantClick) to
-  // compute the declared action list D-08 requires disclosing before install.
   const onInstallClick = (p: AvailablePlugin) => {
     setInstallError(null);
     setConfirmInstall({
@@ -226,11 +178,11 @@ export default function InstalledPluginsCard() {
   };
 
   return (
-    <div className="saas-card">
-      <h3 className="text-lg font-bold flex items-center gap-2 mb-2 dark:text-white">
-        <Puzzle size={20} className="text-primary-500" /> Installed Plugins
+    <VxCard variant="raised">
+      <h3 className="mb-2 flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+        <Puzzle size={20} className="text-vx-accent" aria-hidden="true" /> Installed Plugins
       </h3>
-      <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 border-b pb-4 dark:border-dark-border border-gray-100">
+      <p className="mb-6 border-b border-vx-line pb-4 text-vx-body text-vx-ink-2">
         Every plugin block installed for this company — builtin, AI-authored, or from another
         company via the marketplace. Uninstalling a plugin still in use by a program is blocked
         until usages are removed; upgrading to a version with new declared capabilities requires
@@ -238,174 +190,176 @@ export default function InstalledPluginsCard() {
       </p>
 
       {isLoading ? (
-        <div className="flex items-center gap-2 text-sm text-gray-400"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>
+        <div role="status" className="flex items-center gap-2 text-vx-body text-vx-ink-2">
+          <Loader2 className="h-4 w-4 animate-vx-spin" aria-hidden="true" /> Loading…
+        </div>
       ) : (
         <div className="space-y-3">
           {(installs ?? []).map((install) => (
-            <div key={install.install_id} className="rounded-xl border-2 border-gray-200 dark:border-dark-border p-4">
+            <div key={install.install_id} className="rounded-vx-lg border border-vx-line-strong bg-vx-surface p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-semibold text-gray-900 dark:text-white truncate">{install.manifest.title}</span>
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${ORIGIN_TONE[install.origin]}`}>
-                    {install.origin}
-                  </span>
-                  <span className="text-xs text-gray-400 font-mono">v{install.pinned_version}</span>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="truncate font-semibold text-vx-ink">{install.manifest.title}</span>
+                  <VxBadge className={ORIGIN_TONE[install.origin]}>{install.origin}</VxBadge>
+                  <span className="font-mono text-vx-label text-vx-ink-2">v{install.pinned_version}</span>
                   {install.origin !== 'builtin' && (
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${STATUS_TONE[install.pinned_version_status]}`}>
+                    <VxBadge className={STATUS_TONE[install.pinned_version_status]}>
                       {install.pinned_version_status}
-                    </span>
+                    </VxBadge>
                   )}
                   {install.pinned_version_status === 'revoked' ? (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+                    <VxBadge className="bg-vx-risk-a-bg text-vx-risk-a-fg">
                       Revoked{install.revoked_reason ? `: ${install.revoked_reason}` : ''}
-                    </span>
+                    </VxBadge>
                   ) : install.update_available_version && (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+                    <VxBadge className="bg-vx-risk-a-bg text-vx-risk-a-fg">
                       Update to {install.update_available_version} available
-                    </span>
+                    </VxBadge>
                   )}
                   {install.origin === 'marketplace' && lastSyncedAt && (
-                    <span className="text-xs text-gray-400">Synced {new Date(lastSyncedAt).toLocaleDateString()}</span>
+                    <span className="text-vx-label text-vx-ink-2">Synced {new Date(lastSyncedAt).toLocaleDateString()}</span>
                   )}
                 </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
                   {install.origin !== 'builtin' && install.pinned_version_status === 'draft' && (
-                    <button
+                    <VxButton
                       type="button"
+                      size="sm"
+                      variant="secondary"
                       onClick={() => onSubmitClick(install)}
                       disabled={submitForReview.isPending}
-                      className="saas-button bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                      leftIcon={<Send className="h-3.5 w-3.5" />}
                     >
-                      <Send className="w-3.5 h-3.5" /> Submit for marketplace
-                    </button>
+                      Submit for marketplace
+                    </VxButton>
                   )}
                   {install.update_available_version && (
-                    <button
+                    <VxButton
                       type="button"
+                      size="sm"
+                      variant="secondary"
+                      loading={upgrade.isPending}
                       onClick={() => onUpgradeClick(install)}
-                      disabled={upgrade.isPending}
-                      className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                      leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
                     >
-                      {upgrade.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Upgrade
-                    </button>
+                      Upgrade
+                    </VxButton>
                   )}
                   {needsGrantCapabilities(install) && (
-                    <button
+                    <VxButton
                       type="button"
+                      size="sm"
+                      variant="secondary"
+                      loading={grantCapabilities.isPending}
                       onClick={() => onGrantClick(install)}
-                      disabled={grantCapabilities.isPending}
-                      className="saas-button bg-violet-50 dark:bg-violet-900/20 text-violet-700 dark:text-violet-400 hover:bg-violet-100 dark:hover:bg-violet-900/30 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                      leftIcon={<ShieldCheck className="h-3.5 w-3.5" />}
                     >
-                      {grantCapabilities.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />} Grant capabilities
-                    </button>
+                      Grant capabilities
+                    </VxButton>
                   )}
-                  <button
+                  <VxButton
                     type="button"
+                    size="sm"
+                    variant="danger"
+                    loading={uninstall.isPending}
                     onClick={() => onUninstall(install)}
-                    disabled={uninstall.isPending}
-                    className="saas-button bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                    leftIcon={<Trash2 className="h-3.5 w-3.5" />}
                   >
-                    {uninstall.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />} Uninstall
-                  </button>
+                    Uninstall
+                  </VxButton>
                 </div>
               </div>
 
               {uninstallErrors[install.install_id] && (
-                <p className="mt-2 text-xs text-red-500 flex items-start gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {uninstallErrors[install.install_id]}
+                <p role="alert" className="mt-2 flex items-start gap-1.5 text-vx-label text-vx-risk-r-fg">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {uninstallErrors[install.install_id]}
                 </p>
               )}
 
               {confirmUpgrade?.installId === install.install_id && (
-                <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/10 p-3">
-                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5 mb-1">
-                    <AlertTriangle className="w-3.5 h-3.5" /> Upgrading to v{confirmUpgrade.version} changes this plugin&rsquo;s capabilities
+                <div className="mt-3 rounded-vx-md border border-vx-risk-a-dot bg-vx-risk-a-bg p-3 text-vx-ink">
+                  <p className="mb-1 flex items-center gap-1.5 text-vx-label font-semibold text-vx-risk-a-fg">
+                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Upgrading to v{confirmUpgrade.version} changes this plugin&rsquo;s capabilities
                   </p>
-                  <p className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+                  <p className="mb-2 text-vx-label text-vx-ink-2">
                     This version declares the following action(s) — confirm to grant them:
                   </p>
-                  <ul className="text-xs font-mono text-amber-800 dark:text-amber-300 mb-3 list-disc list-inside">
+                  <ul className="mb-3 list-inside list-disc font-mono text-vx-label text-vx-ink">
                     {confirmUpgrade.actionKinds.length > 0
                       ? confirmUpgrade.actionKinds.map((kind) => <li key={kind}>{kind}</li>)
                       : <li>(no durable actions declared)</li>}
                   </ul>
                   <div className="flex items-center gap-2">
-                    <button
+                    <VxButton
                       type="button"
+                      size="sm"
+                      variant="primary"
+                      loading={upgrade.isPending}
                       onClick={onConfirmUpgrade}
-                      disabled={upgrade.isPending}
-                      className="saas-button bg-primary-600 hover:bg-primary-500 text-white inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                      leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                     >
-                      {upgrade.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Confirm and upgrade
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmUpgrade(null)}
-                      className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 !py-1.5 !px-3 text-xs"
-                    >
+                      Confirm and upgrade
+                    </VxButton>
+                    <VxButton type="button" size="sm" variant="secondary" onClick={() => setConfirmUpgrade(null)}>
                       Cancel
-                    </button>
+                    </VxButton>
                   </div>
                 </div>
               )}
 
               {confirmGrant?.installId === install.install_id && (
-                <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/10 p-3">
-                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5 mb-1">
-                    <AlertTriangle className="w-3.5 h-3.5" /> Granting capabilities to this AI-authored plugin
+                <div className="mt-3 rounded-vx-md border border-vx-risk-a-dot bg-vx-risk-a-bg p-3 text-vx-ink">
+                  <p className="mb-1 flex items-center gap-1.5 text-vx-label font-semibold text-vx-risk-a-fg">
+                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Granting capabilities to this AI-authored plugin
                   </p>
-                  <p className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+                  <p className="mb-2 text-vx-label text-vx-ink-2">
                     This plugin declares the following action(s) — confirm to grant them:
                   </p>
-                  <ul className="text-xs font-mono text-amber-800 dark:text-amber-300 mb-3 list-disc list-inside">
+                  <ul className="mb-3 list-inside list-disc font-mono text-vx-label text-vx-ink">
                     {confirmGrant.actionKinds.length > 0
                       ? confirmGrant.actionKinds.map((kind) => <li key={kind}>{kind}</li>)
                       : <li>(no durable actions declared)</li>}
                   </ul>
                   <div className="flex items-center gap-2">
-                    <button
+                    <VxButton
                       type="button"
+                      size="sm"
+                      variant="primary"
+                      loading={grantCapabilities.isPending}
                       onClick={onConfirmGrant}
-                      disabled={grantCapabilities.isPending}
-                      className="saas-button bg-primary-600 hover:bg-primary-500 text-white inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                      leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                     >
-                      {grantCapabilities.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Confirm and grant
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmGrant(null)}
-                      className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 !py-1.5 !px-3 text-xs"
-                    >
+                      Confirm and grant
+                    </VxButton>
+                    <VxButton type="button" size="sm" variant="secondary" onClick={() => setConfirmGrant(null)}>
                       Cancel
-                    </button>
+                    </VxButton>
                   </div>
                 </div>
               )}
 
               {confirmSubmit?.installId === install.install_id && (
-                <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/10 p-3">
-                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5 mb-1">
-                    <AlertTriangle className="w-3.5 h-3.5" /> Submit for cross-company marketplace review
+                <div className="mt-3 rounded-vx-md border border-vx-risk-a-dot bg-vx-risk-a-bg p-3 text-vx-ink">
+                  <p className="mb-1 flex items-center gap-1.5 text-vx-label font-semibold text-vx-risk-a-fg">
+                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Submit for cross-company marketplace review
                   </p>
-                  <p className="text-xs text-amber-700 dark:text-amber-400 mb-3">
+                  <p className="mb-3 text-vx-label text-vx-ink-2">
                     This version will be reviewed before it&rsquo;s visible to other companies. A patch release with no new declared actions may be approved automatically.
                   </p>
                   <div className="flex items-center gap-2">
-                    <button
+                    <VxButton
                       type="button"
+                      size="sm"
+                      variant="primary"
+                      loading={submitForReview.isPending}
                       onClick={onConfirmSubmit}
-                      disabled={submitForReview.isPending}
-                      className="saas-button bg-primary-600 hover:bg-primary-500 text-white inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                      leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                     >
-                      {submitForReview.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Confirm and submit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmSubmit(null)}
-                      className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 !py-1.5 !px-3 text-xs"
-                    >
+                      Confirm and submit
+                    </VxButton>
+                    <VxButton type="button" size="sm" variant="secondary" onClick={() => setConfirmSubmit(null)}>
                       Cancel
-                    </button>
+                    </VxButton>
                   </div>
                 </div>
               )}
@@ -413,83 +367,86 @@ export default function InstalledPluginsCard() {
           ))}
 
           {(installs ?? []).length === 0 && (
-            <p className="text-sm text-gray-400">No plugins installed.</p>
+            <VxEmptyState
+              variant="empty"
+              className="py-8"
+              title="No plugins installed"
+              body="Installed builtin, company, and marketplace plugins will appear here."
+            />
           )}
 
           {upgradeError && (
-            <p className="text-xs text-red-500 flex items-start gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {upgradeError}
+            <p role="alert" className="flex items-start gap-1.5 text-vx-label text-vx-risk-r-fg">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {upgradeError}
             </p>
           )}
 
           {grantError && (
-            <p className="text-xs text-red-500 flex items-start gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {grantError}
+            <p role="alert" className="flex items-start gap-1.5 text-vx-label text-vx-risk-r-fg">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {grantError}
             </p>
           )}
 
           {submitError && (
-            <p className="text-xs text-red-500 flex items-start gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {submitError}
+            <p role="alert" className="flex items-start gap-1.5 text-vx-label text-vx-risk-r-fg">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {submitError}
             </p>
           )}
 
           {catalogEntries.length > 0 && (
             <>
-              <h4 className="text-sm font-semibold text-gray-900 dark:text-white mt-6 mb-2">
+              <h4 className="mb-2 mt-6 text-vx-body font-semibold text-vx-ink">
                 Available from other companies
               </h4>
               {catalogEntries.map((p) => (
-                <div key={p.id} className="rounded-xl border-2 border-gray-200 dark:border-dark-border p-4">
+                <div key={p.id} className="rounded-vx-lg border border-vx-line-strong bg-vx-surface p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-semibold text-gray-900 dark:text-white truncate">{p.manifest.title}</span>
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${ORIGIN_TONE.marketplace}`}>
-                        marketplace
-                      </span>
-                      <span className="font-mono text-xs text-gray-400">v{p.version}</span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-semibold text-vx-ink">{p.manifest.title}</span>
+                      <VxBadge className={ORIGIN_TONE.marketplace}>marketplace</VxBadge>
+                      <span className="font-mono text-vx-label text-vx-ink-2">v{p.version}</span>
                     </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      <button
+                    <div className="flex shrink-0 items-center gap-2">
+                      <VxButton
                         type="button"
+                        size="sm"
+                        variant="secondary"
+                        loading={installFromCatalog.isPending}
                         onClick={() => onInstallClick(p)}
-                        disabled={installFromCatalog.isPending}
-                        className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                        leftIcon={<Download className="h-3.5 w-3.5" />}
                       >
-                        {installFromCatalog.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} Install
-                      </button>
+                        Install
+                      </VxButton>
                     </div>
                   </div>
 
                   {confirmInstall?.versionId === p.id && (
-                    <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/10 p-3">
-                      <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5 mb-1">
-                        <AlertTriangle className="w-3.5 h-3.5" /> Install this marketplace plugin?
+                    <div className="mt-3 rounded-vx-md border border-vx-risk-a-dot bg-vx-risk-a-bg p-3 text-vx-ink">
+                      <p className="mb-1 flex items-center gap-1.5 text-vx-label font-semibold text-vx-risk-a-fg">
+                        <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Install this marketplace plugin?
                       </p>
-                      <p className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+                      <p className="mb-2 text-vx-label text-vx-ink-2">
                         This plugin grants the actions listed below to your company once installed — the same confirmation required for any company-authored or AI-authored plugin.
                       </p>
-                      <ul className="text-xs font-mono text-amber-800 dark:text-amber-300 mb-3 list-disc list-inside">
+                      <ul className="mb-3 list-inside list-disc font-mono text-vx-label text-vx-ink">
                         {confirmInstall.actionKinds.length > 0
                           ? confirmInstall.actionKinds.map((kind) => <li key={kind}>{kind}</li>)
                           : <li>(none)</li>}
                       </ul>
                       <div className="flex items-center gap-2">
-                        <button
+                        <VxButton
                           type="button"
+                          size="sm"
+                          variant="primary"
+                          loading={installFromCatalog.isPending}
                           onClick={onConfirmInstall}
-                          disabled={installFromCatalog.isPending}
-                          className="saas-button bg-primary-600 hover:bg-primary-500 text-white inline-flex items-center gap-1.5 !py-1.5 !px-3 text-xs disabled:opacity-60"
+                          leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                         >
-                          {installFromCatalog.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Confirm and install
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmInstall(null)}
-                          className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 !py-1.5 !px-3 text-xs"
-                        >
+                          Confirm and install
+                        </VxButton>
+                        <VxButton type="button" size="sm" variant="secondary" onClick={() => setConfirmInstall(null)}>
                           Cancel
-                        </button>
+                        </VxButton>
                       </div>
                     </div>
                   )}
@@ -497,14 +454,14 @@ export default function InstalledPluginsCard() {
               ))}
 
               {installError && (
-                <p className="text-xs text-red-500 flex items-start gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {installError}
+                <p role="alert" className="flex items-start gap-1.5 text-vx-label text-vx-risk-r-fg">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {installError}
                 </p>
               )}
             </>
           )}
         </div>
       )}
-    </div>
+    </VxCard>
   );
 }

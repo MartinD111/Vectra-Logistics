@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { buildWsHref, isValidSlug } from '@/lib/shell/wsPath';
 import { ArrowLeft, Gauge, Plus, Loader2, Trash2, Play, Info } from 'lucide-react';
+import { VxBadge, VxButton, VxCard, VxEmptyState, VxInput, VxSelect } from '@vectra/ui';
 import {
   useKpiRules, useKpiSummary, useCreateKpiRule, useDeleteKpiRule, useRunKpiEvaluation,
 } from '@/lib/hooks/useKpi';
@@ -72,31 +73,44 @@ export default function TeamKpisPage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
-      <div className="max-w-5xl mx-auto px-4 lg:px-8 py-8">
-        <Link href={teamHref} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 mb-4">
-          <ArrowLeft className="w-4 h-4" /> Back to Team
+    <div className="min-h-[calc(100dvh-60px)] bg-vx-canvas text-vx-ink">
+      <div className="mx-auto max-w-5xl px-4 py-8 lg:px-8">
+        <Link
+          href={teamHref}
+          className="mb-4 inline-flex min-h-11 items-center gap-1.5 rounded-vx-sm text-vx-body font-medium text-vx-ink-2 hover:text-vx-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to Team
         </Link>
 
-        <div className="mb-8 flex items-end justify-between flex-wrap gap-4">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-black tracking-tight text-gray-900 dark:text-white flex items-center gap-2">
-              <Gauge className="w-7 h-7 text-primary-500" /> Team KPIs
+            <h1 className="flex items-center gap-2 text-vx-display font-semibold tracking-tight text-vx-ink sm:text-3xl">
+              <Gauge className="h-7 w-7 text-vx-accent" aria-hidden="true" /> Team KPIs
             </h1>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p className="mt-1 text-vx-body text-vx-ink-2">
               Define rules for how the platform tracks performance per employee and project.
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <button onClick={runNow} disabled={runEvaluation.isPending}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-gray-200 text-sm font-semibold hover:bg-gray-50 dark:hover:bg-slate-800 disabled:opacity-60">
-              {runEvaluation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+          <div className="flex flex-wrap items-center gap-3">
+            <VxButton
+              type="button"
+              variant="secondary"
+              size="lg"
+              loading={runEvaluation.isPending}
+              onClick={runNow}
+              leftIcon={<Play className="h-4 w-4" />}
+            >
               Run evaluation (this month)
-            </button>
-            <button onClick={() => setOpen((v) => !v)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-500 text-white text-sm font-semibold">
-              <Plus className="w-4 h-4" /> New rule
-            </button>
+            </VxButton>
+            <VxButton
+              type="button"
+              variant="primary"
+              size="lg"
+              onClick={() => setOpen((v) => !v)}
+              leftIcon={<Plus className="h-4 w-4" />}
+            >
+              New rule
+            </VxButton>
           </div>
         </div>
 
@@ -110,49 +124,64 @@ export default function TeamKpisPage() {
           />
         )}
 
-        <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Rules</h2>
+        <h2 className="mb-3 text-vx-heading font-semibold text-vx-ink">Rules</h2>
         {isLoading ? (
-          <div className="flex items-center gap-2 text-gray-400 py-10 justify-center">
-            <Loader2 className="w-5 h-5 animate-spin" /> Loading…
+          <div role="status" className="flex items-center justify-center gap-2 py-10 text-vx-body text-vx-ink-2">
+            <Loader2 className="h-5 w-5 animate-vx-spin" aria-hidden="true" /> Loading…
           </div>
         ) : (rules ?? []).length === 0 ? (
-          <div className="saas-card text-center py-10 text-sm text-gray-500 mb-8">
-            No KPI rules yet. Create one to start tracking performance.
-          </div>
+          <VxCard variant="raised" className="mb-8">
+            <VxEmptyState
+              headingAs="h3"
+              variant="empty"
+              title="No KPI rules yet"
+              body="Create a rule to start tracking performance per employee and project."
+            />
+          </VxCard>
         ) : (
-          <div className="space-y-2 mb-8">
+          <div className="mb-8 space-y-2">
             {(rules ?? []).map((r) => {
               const meta = SOURCE_LABELS[r.source_type];
               return (
-                <div key={r.id} className="saas-card !py-3 flex items-center gap-4 flex-wrap">
+                <VxCard key={r.id} padding="md" className="flex flex-wrap items-center gap-4">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-gray-900 dark:text-white truncate">{r.name}</p>
-                    <p className="text-xs text-gray-500 truncate">
+                    <p className="truncate font-semibold text-vx-ink">{r.name}</p>
+                    <p className="truncate text-vx-label text-vx-ink-2">
                       {meta.label} · {r.target_project_id ? projectName(r.target_project_id) : 'All projects'}
-                      {!meta.computable && <span className="ml-1.5 text-amber-600 dark:text-amber-400">(not yet computed)</span>}
+                      {!meta.computable && <span className="ml-1.5 text-vx-risk-a-fg">(not yet computed)</span>}
                     </p>
                   </div>
-                  {!r.is_active && <span className="text-xs text-gray-400">Inactive</span>}
-                  <button onClick={() => deleteRule.mutate(r.id)} className="p-2 text-gray-400 hover:text-red-500">
-                    <Trash2 className="w-4 h-4" />
+                  {!r.is_active && <VxBadge variant="neutral">Inactive</VxBadge>}
+                  <button
+                    type="button"
+                    aria-label={`Delete rule ${r.name}`}
+                    onClick={() => deleteRule.mutate(r.id)}
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-vx-md text-vx-ink-2 hover:bg-vx-risk-r-bg hover:text-vx-risk-r-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
-                </div>
+                </VxCard>
               );
             })}
           </div>
         )}
 
-        <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Results</h2>
+        <h2 className="mb-3 text-vx-heading font-semibold text-vx-ink">Results</h2>
         {(summary ?? []).length === 0 ? (
-          <div className="saas-card text-center py-10 text-sm text-gray-500 flex flex-col items-center gap-2">
-            <Info className="w-5 h-5 text-gray-300" />
-            No results yet. Create a rule and run an evaluation.
-          </div>
+          <VxCard variant="raised">
+            <VxEmptyState
+              headingAs="h3"
+              variant="empty"
+              icon={<Info className="h-8 w-8 text-vx-ink-3" aria-hidden="true" />}
+              title="No evaluation results yet"
+              body="Create a rule and run an evaluation to see member performance results."
+            />
+          </VxCard>
         ) : (
-          <div className="saas-card !p-0 overflow-x-auto">
-            <table className="w-full text-sm">
+          <VxCard variant="raised" className="overflow-x-auto !p-0">
+            <table className="w-full text-vx-body">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wider text-gray-500 border-b border-gray-100 dark:border-dark-border">
+                <tr className="border-b border-vx-line bg-vx-surface-2 text-left text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2">
                   <th className="p-3">Member</th>
                   <th className="p-3">Rule</th>
                   <th className="p-3">Actual</th>
@@ -160,27 +189,31 @@ export default function TeamKpisPage() {
                   <th className="p-3">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-dark-border">
+              <tbody className="divide-y divide-vx-line">
                 {(summary ?? []).map((r) => (
                   <tr key={r.id}>
-                    <td className="p-3 font-medium text-gray-900 dark:text-white">{memberName(r.user_id)}</td>
-                    <td className="p-3 text-gray-600 dark:text-gray-300">{r.rule_name}</td>
-                    <td className="p-3">{r.actual_value ?? '—'}</td>
-                    <td className="p-3">{r.target_value ?? '—'}</td>
+                    <td className="p-3 font-medium text-vx-ink">{memberName(r.user_id)}</td>
+                    <td className="p-3 text-vx-ink-2">{r.rule_name}</td>
+                    <td className="p-3 font-mono tabular-nums text-vx-ink">{r.actual_value ?? '—'}</td>
+                    <td className="p-3 font-mono tabular-nums text-vx-ink">{r.target_value ?? '—'}</td>
                     <td className="p-3">
-                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                        r.status === 'computed' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                          : r.status === 'unavailable' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
-                          : 'bg-gray-100 text-gray-600'
-                      }`}>
+                      <VxBadge
+                        className={
+                          r.status === 'computed'
+                            ? 'bg-vx-risk-g-bg text-vx-risk-g-fg'
+                            : r.status === 'unavailable'
+                              ? 'bg-vx-risk-a-bg text-vx-risk-a-fg'
+                              : 'bg-vx-surface-2 text-vx-ink-2'
+                        }
+                      >
                         {r.status}
-                      </span>
+                      </VxBadge>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </VxCard>
         )}
       </div>
     </div>
@@ -220,43 +253,79 @@ function RuleBuilderForm({
   }
 
   return (
-    <form onSubmit={submit} className="saas-card mb-8 space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <label><span className="label-xs">Rule name</span>
-          <input className="saas-input" value={name} autoFocus required
-            onChange={(e) => setName(e.target.value)} placeholder="e.g. Workday allocation — Q3 Import Project" /></label>
-        <label><span className="label-xs">Rule type</span>
-          <select className="saas-input" value={sourceType} onChange={(e) => setSourceType(e.target.value as KpiSourceType)}>
+    <VxCard variant="raised" className="mb-8">
+      <form onSubmit={submit} className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <VxInput
+            label="Rule name"
+            size="lg"
+            value={name}
+            autoFocus
+            required
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Workday allocation — Q3 Import Project"
+          />
+          <VxSelect
+            label="Rule type"
+            size="lg"
+            value={sourceType}
+            onChange={(e) => setSourceType(e.target.value as KpiSourceType)}
+          >
             {SOURCE_TYPES.map((t) => <option key={t} value={t}>{SOURCE_LABELS[t].label}</option>)}
-          </select></label>
-        <label><span className="label-xs">Target project (optional)</span>
-          <select className="saas-input" value={targetProjectId} onChange={(e) => setTargetProjectId(e.target.value)}>
+          </VxSelect>
+          <VxSelect
+            label="Target project (optional)"
+            size="lg"
+            value={targetProjectId}
+            onChange={(e) => setTargetProjectId(e.target.value)}
+          >
             <option value="">All projects</option>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select></label>
-        <label><span className="label-xs">Target member (optional)</span>
-          <select className="saas-input" value={targetUserId} onChange={(e) => setTargetUserId(e.target.value)}>
+          </VxSelect>
+          <VxSelect
+            label="Target member (optional)"
+            size="lg"
+            value={targetUserId}
+            onChange={(e) => setTargetUserId(e.target.value)}
+          >
             <option value="">All assigned members</option>
             {members.map((m) => <option key={m.id} value={m.id}>{m.first_name} {m.last_name}</option>)}
-          </select></label>
-        <label><span className="label-xs">Threshold</span>
-          <input type="number" className="saas-input" value={threshold} min={0} max={100}
-            onChange={(e) => setThreshold(Number(e.target.value))} /></label>
-        <label><span className="label-xs">Weight</span>
-          <input type="number" className="saas-input" value={weight} min={0} max={100}
-            onChange={(e) => setWeight(Number(e.target.value))} /></label>
-      </div>
-      <p className="text-xs text-gray-500 flex items-start gap-1.5">
-        <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {meta.description}
-        {!meta.computable && ' This rule type is not computed automatically yet — evaluations will show as "unavailable" until it ships.'}
-      </p>
-      <div className="flex items-center gap-3">
-        <button type="submit" disabled={submitting || !name.trim()}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-500 disabled:opacity-60 text-white text-sm font-semibold">
-          {submitting && <Loader2 className="w-4 h-4 animate-spin" />} Create rule
-        </button>
-        <button type="button" onClick={onCancel} className="text-sm text-gray-500 hover:text-gray-700">Cancel</button>
-      </div>
-    </form>
+          </VxSelect>
+          <VxInput
+            label="Threshold"
+            size="lg"
+            type="number"
+            value={threshold}
+            min={0}
+            max={100}
+            onChange={(e) => setThreshold(Number(e.target.value))}
+          />
+          <VxInput
+            label="Weight"
+            size="lg"
+            type="number"
+            value={weight}
+            min={0}
+            max={100}
+            onChange={(e) => setWeight(Number(e.target.value))}
+          />
+        </div>
+        <p className="flex items-start gap-1.5 text-vx-label text-vx-ink-2">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            {meta.description}
+            {!meta.computable && ' This rule type is not computed automatically yet — evaluations will show as "unavailable" until it ships.'}
+          </span>
+        </p>
+        <div className="flex items-center gap-3">
+          <VxButton type="submit" variant="primary" size="lg" loading={submitting} disabled={!name.trim()}>
+            Create rule
+          </VxButton>
+          <VxButton type="button" variant="ghost" size="lg" onClick={onCancel}>
+            Cancel
+          </VxButton>
+        </div>
+      </form>
+    </VxCard>
   );
 }

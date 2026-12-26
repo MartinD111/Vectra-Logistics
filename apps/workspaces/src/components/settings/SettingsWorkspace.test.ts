@@ -38,3 +38,9 @@ test('SettingsWorkspace language selector supports en, sl, and documents de fall
   assert.equal(resolveLocale('sl'), 'sl');
   assert.equal(resolveLocale('de'), 'en');
 });
+
+test('SettingsWorkspace honors valid ?tab= deep links and links back to team workspace', () => {
+  assert.match(source, /VALID_TABS:\s*readonly Tab\[\]\s*=\s*\['general',\s*'modules',\s*'team',\s*'integrations',\s*'ai'\]/);
+  assert.match(source, /VALID_TABS\.includes\(param as Tab\)/);
+  assert.match(source, /buildWsHref\(workspace\.slug,\s*'\/team'\)/);
+});

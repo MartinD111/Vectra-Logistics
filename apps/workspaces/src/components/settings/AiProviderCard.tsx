@@ -7,7 +7,8 @@
 // Mini Programs and Workflow Automation.
 
 import { useEffect, useState } from 'react';
-import { Sparkles, Loader2, CheckCircle2, KeyRound, Server, Info } from 'lucide-react';
+import { Sparkles, Loader2, CheckCircle2, Info } from 'lucide-react';
+import { VxButton, VxCard, VxInput } from '@vectra/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useAiConfig, useSaveAiConfig, useAiComplete } from '@/lib/hooks/useAi';
 import type { AiProvider } from '@/lib/api/ai.api';
@@ -67,94 +68,136 @@ export default function AiProviderCard() {
   };
 
   return (
-    <div className="saas-card">
-      <h2 className="text-lg font-bold flex items-center gap-2 mb-2 dark:text-white">
-        <Sparkles size={20} className="text-primary-500" aria-hidden="true" /> AI Assistant
+    <VxCard variant="raised">
+      <h2 className="mb-2 flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+        <Sparkles size={20} className="text-vx-accent" aria-hidden="true" /> AI Assistant
       </h2>
-      <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 border-b pb-4 dark:border-dark-border border-gray-100">
+      <p className="mb-6 border-b border-vx-line pb-4 text-vx-body text-vx-ink-2">
         Choose the AI provider that powers &ldquo;describe it &rarr; build it&rdquo; in Mini Programs and Workflow Automation.
         Cloud keys are encrypted and stay on the server; local models are called straight from your browser.
       </p>
 
       {isLoading ? (
-        <div role="status" className="flex items-center gap-2 text-sm text-gray-400">
-          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Loading…
+        <div role="status" className="flex items-center gap-2 text-vx-body text-vx-ink-2">
+          <Loader2 className="h-4 w-4 animate-vx-spin" aria-hidden="true" /> Loading…
         </div>
       ) : (
         <div className="space-y-5">
           {/* Provider choice */}
-          <div role="group" aria-label="AI provider" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div role="group" aria-label="AI provider" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {PROVIDERS.map((p) => (
-              <button key={p.id} type="button" aria-pressed={provider === p.id}
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={provider === p.id}
                 onClick={() => { setProvider(p.id); setTest({ state: 'idle' }); }}
-                className={`text-left px-4 py-3 rounded-xl border-2 transition-all ${
+                className={`rounded-vx-lg border-2 px-4 py-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent ${
                   provider === p.id
-                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                    : 'border-gray-200 dark:border-dark-border hover:border-primary-300'
-                }`}>
-                <span className="block text-sm font-semibold text-gray-900 dark:text-white">{p.label}</span>
-                <span className="block text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 leading-snug">{p.hint}</span>
+                    ? 'border-vx-accent bg-vx-accent-soft'
+                    : 'border-vx-line-strong bg-vx-surface hover:bg-vx-surface-2'
+                }`}
+              >
+                <span className="block text-vx-body font-semibold text-vx-ink">{p.label}</span>
+                <span className="mt-0.5 block text-vx-label text-vx-ink-2 leading-snug">{p.hint}</span>
               </button>
             ))}
           </div>
 
           {/* Cloud fields */}
           {!isLocal && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <label className="block">
-                <span className="label-xs">Model</span>
-                <input className="saas-input !py-2 text-sm mt-1" value={model} onChange={(e) => setModel(e.target.value)} placeholder={activeProvider.modelPh} />
-              </label>
-              <label className="block">
-                <span className="label-xs flex items-center gap-1"><KeyRound className="w-3 h-3" aria-hidden="true" /> API key</span>
-                <input type="password" autoComplete="off" className="saas-input !py-2 text-sm mt-1" value={apiKey} onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={config?.hasApiKey ? '•••••••• (stored — leave blank to keep)' : 'Paste your API key'} />
-              </label>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <VxInput
+                label="Model"
+                size="lg"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                placeholder={activeProvider.modelPh}
+              />
+              <VxInput
+                label="API key"
+                size="lg"
+                type="password"
+                autoComplete="off"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder={config?.hasApiKey ? '•••••••• (stored — leave blank to keep)' : 'Paste your API key'}
+              />
             </div>
           )}
 
           {/* Local fields */}
           {isLocal && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <label className="block">
-                <span className="label-xs flex items-center gap-1"><Server className="w-3 h-3" aria-hidden="true" /> Endpoint URL</span>
-                <input className="saas-input !py-2 text-sm mt-1 font-mono" value={localEndpoint} onChange={(e) => setLocalEndpoint(e.target.value)} placeholder="http://localhost:11434" />
-              </label>
-              <label className="block">
-                <span className="label-xs">Model name</span>
-                <input className="saas-input !py-2 text-sm mt-1" value={localModel} onChange={(e) => setLocalModel(e.target.value)} placeholder={activeProvider.modelPh} />
-              </label>
-              <p className="md:col-span-2 text-[11px] text-gray-400 flex items-start gap-1.5">
-                <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" aria-hidden="true" />
-                Your browser calls this endpoint directly — it must be reachable from your machine and allow CORS
-                (for Ollama, set <span className="font-mono">OLLAMA_ORIGINS</span>).
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <VxInput
+                label="Endpoint URL"
+                size="lg"
+                className="font-mono"
+                value={localEndpoint}
+                onChange={(e) => setLocalEndpoint(e.target.value)}
+                placeholder="http://localhost:11434"
+              />
+              <VxInput
+                label="Model name"
+                size="lg"
+                value={localModel}
+                onChange={(e) => setLocalModel(e.target.value)}
+                placeholder={activeProvider.modelPh}
+              />
+              <p className="flex items-start gap-1.5 text-vx-label text-vx-ink-2 md:col-span-2">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Your browser calls this endpoint directly — it must be reachable from your machine and allow CORS
+                  (for Ollama, set <span className="font-mono">OLLAMA_ORIGINS</span>).
+                </span>
               </p>
             </div>
           )}
 
           {/* Actions */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button type="button" onClick={onSave} disabled={save.isPending}
-              className="saas-button bg-primary-600 hover:bg-primary-500 text-white inline-flex items-center gap-2 disabled:opacity-60">
-              {save.isPending ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="w-4 h-4" aria-hidden="true" />} Save
-            </button>
-            <button type="button" onClick={onTest} disabled={test.state === 'running'}
-              className="saas-button bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center gap-2 disabled:opacity-60">
-              {test.state === 'running' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Sparkles className="w-4 h-4" aria-hidden="true" />} Test connection
-            </button>
-            {save.isSuccess && !save.isPending && <span role="status" className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">Saved</span>}
-            {save.isError && <span role="alert" className="text-xs text-red-500">{save.error instanceof Error ? save.error.message : 'Save failed'}</span>}
+            <VxButton
+              type="button"
+              variant="primary"
+              size="lg"
+              loading={save.isPending}
+              onClick={onSave}
+              leftIcon={<CheckCircle2 className="h-4 w-4" />}
+            >
+              Save
+            </VxButton>
+            <VxButton
+              type="button"
+              variant="secondary"
+              size="lg"
+              loading={test.state === 'running'}
+              onClick={onTest}
+              leftIcon={<Sparkles className="h-4 w-4" />}
+            >
+              Test connection
+            </VxButton>
+            {save.isSuccess && !save.isPending && (
+              <span role="status" className="text-vx-label font-semibold text-vx-risk-g-fg">Saved</span>
+            )}
+            {save.isError && (
+              <span role="alert" className="text-vx-label font-semibold text-vx-risk-r-fg">
+                {save.error instanceof Error ? save.error.message : 'Save failed'}
+              </span>
+            )}
           </div>
 
           {test.state === 'ok' && (
-            <p role="status" className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> Connected — model replied: “{test.msg}”</p>
+            <p role="status" className="flex items-center gap-1.5 rounded-vx-md bg-vx-risk-g-bg px-3 py-2 text-vx-label font-medium text-vx-risk-g-fg">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Connected — model replied: “{test.msg}”
+            </p>
           )}
           {test.state === 'err' && (
-            <p role="alert" className="text-xs text-red-500 flex items-start gap-1.5"><Info className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" aria-hidden="true" /> {test.msg}</p>
+            <p role="alert" className="flex items-start gap-1.5 rounded-vx-md bg-vx-risk-r-bg px-3 py-2 text-vx-label font-medium text-vx-risk-r-fg">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {test.msg}
+            </p>
           )}
-          <p className="text-[11px] text-gray-400">Tip: click Save before testing — the test uses the last saved configuration.</p>
+          <p className="text-vx-label text-vx-ink-3">Tip: click Save before testing — the test uses the last saved configuration.</p>
         </div>
       )}
-    </div>
+    </VxCard>
   );
 }

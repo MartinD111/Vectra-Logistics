@@ -88,6 +88,12 @@ function setup() {
     }
   }
   const fakeDocument = {
+    documentElement: {
+      dataset: {},
+      removeAttribute() {},
+      setAttribute() {},
+      getAttribute() { return null; },
+    },
     addEventListener(type: string, listener: Listener) { if (type === 'keydown') listeners.add(listener); },
     removeEventListener(type: string, listener: Listener) { if (type === 'keydown') listeners.delete(listener); },
   };

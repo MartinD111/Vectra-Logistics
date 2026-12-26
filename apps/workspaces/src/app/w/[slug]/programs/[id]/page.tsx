@@ -4,9 +4,10 @@ import { useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
-  ArrowLeft, UploadCloud, Save, Download, Loader2, Plus, Trash2, ArrowUp, ArrowDown,
+  ArrowLeft, UploadCloud, Save, Download, Plus, Trash2, ArrowUp, ArrowDown,
   Wand2, CheckCircle2, Table2, Columns, GripVertical,
 } from 'lucide-react';
+import { VxBadge, VxButton, VxCard, VxInput, VxSelect, VxSkeleton } from '@vectra/ui';
 import { useProgram, useUpdateProgram } from '@/lib/hooks/useProjects';
 import { parseFile, inferColumns, type ParsedFile } from '@/lib/programBuilder/parse';
 import { applyPipeline, projectColumns, derivedColumns } from '@/lib/programBuilder/engine';
@@ -19,11 +20,11 @@ import MiniProgramBuilderView from '@/components/miniProgram/MiniProgramBuilderV
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 const TYPE_BADGE: Record<ColumnType, string> = {
-  number: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-  date: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
-  email: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
-  text: 'bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300',
-  empty: 'bg-gray-100 text-gray-400 dark:bg-slate-800 dark:text-slate-500',
+  number: 'bg-vx-st-assigned-bg text-vx-st-assigned-fg',
+  date: 'bg-vx-accent-soft text-vx-accent',
+  email: 'bg-vx-st-exception-bg text-vx-st-exception-fg',
+  text: 'bg-vx-surface-2 text-vx-ink-2',
+  empty: 'bg-vx-surface-2 text-vx-ink-3',
 };
 
 const OPS: { op: TransformOp; label: string }[] = [
@@ -159,10 +160,34 @@ export default function ProgramBuilderPage() {
   }
 
   if (isLoading) {
-    return <div className="flex items-center gap-2 text-gray-400 py-20 justify-center"><Loader2 className="w-5 h-5 animate-spin" /> Loading program…</div>;
+    return (
+      <div className="min-h-[calc(100vh-64px)] bg-vx-canvas px-4 py-8 text-vx-ink sm:px-6 lg:px-8">
+        <div role="status" className="mx-auto max-w-7xl space-y-6">
+          <VxSkeleton shape="line" width="28%" height={28} announce />
+          <VxSkeleton shape="block" height={220} />
+        </div>
+      </div>
+    );
   }
   if (!program) {
-    return <div className="max-w-3xl mx-auto px-6 py-16 text-gray-500">Program not found. <Link href={`/w/${encodeURIComponent(slug)}/programs`} className="text-primary-600 underline">Back</Link></div>;
+    return (
+      <div className="min-h-[calc(100vh-64px)] bg-vx-canvas px-4 py-16 text-vx-ink">
+        <div className="mx-auto max-w-3xl">
+          <VxCard padding="lg">
+            <h1 className="text-vx-display font-semibold text-vx-ink">Program not found</h1>
+            <p className="mt-2 text-vx-body text-vx-ink-2">
+              This program may have been removed or you no longer have access to it.
+            </p>
+            <Link
+              href={`/w/${encodeURIComponent(slug)}/programs`}
+              className="mt-4 inline-flex min-h-11 items-center rounded-vx-md border border-vx-line-strong bg-vx-surface px-4 text-vx-body font-semibold text-vx-ink hover:bg-vx-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
+            >
+              Back to programs
+            </Link>
+          </VxCard>
+        </div>
+      </div>
+    );
   }
 
   // v2 (block-based mini program) → new builder; v1/legacy → the linear builder below.
@@ -171,94 +196,133 @@ export default function ProgramBuilderPage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-gray-50/50 dark:bg-dark-bg">
-      <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
-        {(previewResult.error || runError) && <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">{previewResult.error || runError}</p>}
+    <div className="min-h-[calc(100vh-64px)] bg-vx-canvas text-vx-ink">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {(previewResult.error || runError) && (
+          <p role="alert" className="mb-4 rounded-vx-md border border-vx-danger bg-vx-risk-r-bg px-3 py-2 text-vx-body text-vx-risk-r-fg">
+            {previewResult.error || runError}
+          </p>
+        )}
         {/* Header */}
-        <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
-          <div>
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
             {program.project_id && (
-              <Link href={`/w/${encodeURIComponent(slug)}/projects/${encodeURIComponent(program.project_id)}`} className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-1">
-                <ArrowLeft className="w-4 h-4" /> Project
+              <Link
+                href={`/w/${encodeURIComponent(slug)}/projects/${encodeURIComponent(program.project_id)}`}
+                className="mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-vx-md px-2 text-vx-body font-semibold text-vx-ink-2 hover:bg-vx-surface-2 hover:text-vx-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Project
               </Link>
             )}
-            <h1 className="text-2xl font-black tracking-tight text-gray-900 dark:text-white flex items-center gap-2">
-              <Wand2 className="w-6 h-6 text-primary-500" /> {program.name}
+            <h1 className="flex items-center gap-2 text-vx-display font-semibold text-vx-ink [overflow-wrap:anywhere]">
+              <Wand2 className="h-6 w-6 shrink-0 text-vx-accent" aria-hidden="true" /> {program.name}
             </h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5 capitalize">{program.type} program</p>
+            <p className="mt-1 text-vx-body text-vx-ink-2 capitalize">{program.type} program</p>
           </div>
-          <div className="flex items-center gap-2">
-            {saved && <span className="text-sm text-primary-600 inline-flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> Saved</span>}
-            <button onClick={save} disabled={update.isPending}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border text-gray-900 dark:text-white text-sm font-semibold hover:bg-gray-50">
-              {update.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save pipeline
-            </button>
-            <button onClick={runDownload} disabled={rows.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-500 disabled:opacity-50 text-white text-sm font-semibold">
-              <Download className="w-4 h-4" /> Run & download
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {saved && (
+              <VxBadge variant="accent" className="gap-1">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Saved
+              </VxBadge>
+            )}
+            <VxButton
+              variant="secondary"
+              size="lg"
+              className="min-h-11"
+              loading={update.isPending}
+              disabled={update.isPending}
+              leftIcon={<Save className="h-4 w-4" aria-hidden="true" />}
+              onClick={save}
+            >
+              Save pipeline
+            </VxButton>
+            <VxButton
+              variant="primary"
+              size="lg"
+              className="min-h-11"
+              disabled={rows.length === 0}
+              leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
+              onClick={runDownload}
+            >
+              Run &amp; download
+            </VxButton>
           </div>
         </div>
 
         {/* Source */}
         {rows.length === 0 ? (
-          <label className="saas-card flex flex-col items-center gap-3 py-16 text-center cursor-pointer border-2 border-dashed border-gray-300 dark:border-slate-700 hover:border-primary-500 transition">
-            <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={onUpload} />
-            <div className="w-14 h-14 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
-              <UploadCloud className="w-7 h-7 text-blue-500" />
-            </div>
-            <p className="font-bold text-gray-900 dark:text-white">Upload a sample file</p>
-            <p className="text-sm text-gray-500 max-w-sm">
-              Excel (.xlsx) or CSV. The builder detects your columns automatically, then you add
-              transform steps and preview the result live.
-            </p>
-          </label>
+          <VxCard padding="lg" className="border-2 border-dashed border-vx-line-strong transition-colors hover:border-vx-accent">
+            <label className="flex cursor-pointer flex-col items-center gap-3 rounded-vx-md py-12 text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-vx-accent">
+              <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={onUpload} />
+              <div className="flex h-14 w-14 items-center justify-center rounded-vx-full bg-vx-accent-soft text-vx-accent">
+                <UploadCloud className="h-7 w-7" aria-hidden="true" />
+              </div>
+              <p className="text-vx-heading font-semibold text-vx-ink">Upload a sample file</p>
+              <p className="max-w-sm text-vx-body text-vx-ink-2">
+                Excel (.xlsx) or CSV. The builder detects your columns automatically, then you add
+                transform steps and preview the result live.
+              </p>
+            </label>
+          </VxCard>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-6">
+          <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
             {/* ── Left: mapping + steps ─────────────────────────────────── */}
-            <div className="space-y-6">
+            <div className="min-w-0 space-y-6">
               {/* File / sheet */}
-              <div className="saas-card !p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-gray-900 dark:text-white truncate flex items-center gap-2">
-                    <Table2 className="w-4 h-4 text-primary-500" /> {fileName}
+              <VxCard padding="md">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-2 truncate text-vx-body font-semibold text-vx-ink">
+                    <Table2 className="h-4 w-4 shrink-0 text-vx-accent" aria-hidden="true" /> {fileName}
                   </span>
-                  <label className="text-xs text-primary-600 cursor-pointer hover:underline">
+                  <label className="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-vx-md px-2 text-vx-label font-semibold text-vx-accent hover:bg-vx-surface-2 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-vx-accent">
                     Replace
-                    <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={onUpload} />
+                    <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={onUpload} />
                   </label>
                 </div>
                 {parsed && parsed.sheets.length > 1 && (
-                  <select value={sheet} onChange={(e) => parsed && loadSheet(parsed, e.target.value)}
-                    className="saas-input mt-3 !py-2 text-sm">
+                  <VxSelect
+                    aria-label="Worksheet"
+                    size="md"
+                    value={sheet}
+                    onChange={(e) => parsed && loadSheet(parsed, e.target.value)}
+                    className="mt-3 min-h-11"
+                  >
                     {parsed.sheets.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  </VxSelect>
                 )}
-                <p className="text-xs text-gray-400 mt-2">{rows.length} rows detected</p>
-              </div>
+                <p className="mt-2 text-vx-label text-vx-ink-2">{rows.length} rows detected</p>
+              </VxCard>
 
               {/* Column mapping */}
-              <div className="saas-card !p-4">
-                <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
-                  <Columns className="w-4 h-4 text-primary-500" /> Columns
-                </h3>
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              <VxCard padding="md">
+                <h2 className="mb-3 flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+                  <Columns className="h-4 w-4 text-vx-accent" aria-hidden="true" /> Columns
+                </h2>
+                <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
                   {pipeline.columns.map((c) => (
-                    <div key={c.key} className="flex items-center gap-2">
-                      <input type="checkbox" checked={c.included}
+                    <div key={c.key} className="flex min-h-11 items-center gap-2">
+                      <input
+                        type="checkbox"
+                        aria-label={`Include ${c.label || c.key}`}
+                        checked={c.included}
                         onChange={(e) => setColumn(c.key, { included: e.target.checked })}
-                        className="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
-                      <input value={c.label} onChange={(e) => setColumn(c.key, { label: e.target.value })}
-                        className="flex-1 min-w-0 bg-transparent text-sm font-medium text-gray-900 dark:text-white border-0 focus:ring-0 p-0 truncate" />
-                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${TYPE_BADGE[c.type]}`}>{c.type}</span>
+                        className="h-5 w-5 shrink-0 rounded-vx-sm border-vx-line-strong accent-vx-accent"
+                      />
+                      <input
+                        aria-label={`Column label for ${c.key}`}
+                        value={c.label}
+                        onChange={(e) => setColumn(c.key, { label: e.target.value })}
+                        className="min-h-11 min-w-0 flex-1 truncate rounded-vx-sm bg-transparent px-1.5 text-vx-body font-semibold text-vx-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent"
+                      />
+                      <VxBadge variant="neutral" className={TYPE_BADGE[c.type]}>{c.type}</VxBadge>
                     </div>
                   ))}
                 </div>
-              </div>
+              </VxCard>
 
               {/* Steps */}
-              <div className="saas-card !p-4">
-                <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-3">Transform steps</h3>
+              <VxCard padding="md">
+                <h2 className="mb-3 text-vx-heading font-semibold text-vx-ink">Transform steps</h2>
                 <div className="space-y-3">
                   {pipeline.steps.map((s, i) => (
                     <StepCard key={s.id} step={s} index={i} columns={availableCols}
@@ -268,64 +332,89 @@ export default function ProgramBuilderPage() {
                       canUp={i > 0} canDown={i < pipeline.steps.length - 1} />
                   ))}
                   {pipeline.steps.length === 0 && (
-                    <p className="text-xs text-gray-400">No steps yet. Add one below to start transforming.</p>
+                    <p className="text-vx-label text-vx-ink-2">No steps yet. Add one below to start transforming.</p>
                   )}
                 </div>
                 {/* Add-step palette */}
                 <details className="mt-3">
-                  <summary className="text-sm font-semibold text-primary-600 cursor-pointer list-none flex items-center gap-1">
-                    <Plus className="w-4 h-4" /> Add step
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-vx-md px-2 text-vx-body font-semibold text-vx-accent hover:bg-vx-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent">
+                    <Plus className="h-4 w-4" aria-hidden="true" /> Add step
                   </summary>
-                  <div className="grid grid-cols-1 gap-1 mt-2">
+                  <div className="mt-2 grid grid-cols-1 gap-1">
                     {OPS.map((o) => (
-                      <button key={o.op} onClick={() => addStep(o.op)}
-                        className="text-left text-xs px-2.5 py-1.5 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800">
+                      <button
+                        key={o.op}
+                        type="button"
+                        onClick={() => addStep(o.op)}
+                        className="min-h-11 rounded-vx-md px-3 text-left text-vx-label font-semibold text-vx-ink hover:bg-vx-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent"
+                      >
                         {o.label}
                       </button>
                     ))}
                   </div>
                 </details>
-              </div>
+              </VxCard>
 
               {/* Output */}
-              <div className="saas-card !p-4 space-y-3">
-                <h3 className="text-sm font-bold text-gray-900 dark:text-white">Output</h3>
+              <VxCard padding="md" className="space-y-3">
+                <h2 className="text-vx-heading font-semibold text-vx-ink">Output</h2>
                 <div className="flex gap-2">
                   {(['xlsx', 'csv'] as const).map((f) => (
-                    <button key={f} onClick={() => setPipeline((p) => ({ ...p, output: { ...p.output, format: f } }))}
-                      className={`flex-1 py-2 rounded-lg text-sm font-semibold border ${
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={pipeline.output.format === f}
+                      onClick={() => setPipeline((p) => ({ ...p, output: { ...p.output, format: f } }))}
+                      className={`min-h-11 flex-1 rounded-vx-md border text-vx-body font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent ${
                         pipeline.output.format === f
-                          ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-400'
-                          : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300'
-                      }`}>{f.toUpperCase()}</button>
+                          ? 'border-vx-accent bg-vx-accent-soft text-vx-accent'
+                          : 'border-vx-line-strong bg-vx-surface text-vx-ink-2 hover:bg-vx-surface-2'
+                      }`}
+                    >
+                      {f.toUpperCase()}
+                    </button>
                   ))}
                 </div>
-                <input value={pipeline.output.fileName}
+                <VxInput
+                  aria-label="Output file name"
+                  size="lg"
+                  className="min-h-11"
+                  value={pipeline.output.fileName}
                   onChange={(e) => setPipeline((p) => ({ ...p, output: { ...p.output, fileName: e.target.value } }))}
-                  className="saas-input !py-2 text-sm" placeholder="output.xlsx" />
-              </div>
+                  placeholder="output.xlsx"
+                />
+              </VxCard>
             </div>
 
             {/* ── Right: live preview ───────────────────────────────────── */}
-            <div className="saas-card !p-0 overflow-hidden self-start">
-              <div className="px-4 py-3 border-b border-gray-100 dark:border-dark-border flex items-center justify-between">
-                <h3 className="text-sm font-bold text-gray-900 dark:text-white">Live preview</h3>
-                <span className="text-xs text-gray-400">{preview.length} rows · {previewCols.length} columns</span>
+            <VxCard padding="md" className="!p-0 min-w-0 self-start overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-vx-line px-4 py-3">
+                <h2 className="text-vx-heading font-semibold text-vx-ink">Live preview</h2>
+                <span className="text-vx-label text-vx-ink-2">{preview.length} rows · {previewCols.length} columns</span>
               </div>
-              <div className="overflow-x-auto max-h-[70vh]">
-                <table className="w-full text-sm whitespace-nowrap">
-                  <thead className="bg-gray-50 dark:bg-slate-800/50 sticky top-0">
+              <div className="max-h-[70vh] overflow-x-auto">
+                <table className="w-full whitespace-nowrap text-vx-body">
+                  <thead className="sticky top-0 bg-vx-surface-2">
                     <tr>
                       {previewCols.map((c) => (
-                        <th key={c} className="px-3 py-2 text-left font-semibold text-gray-700 dark:text-gray-300 border-r border-gray-100 dark:border-dark-border last:border-0">{c}</th>
+                        <th
+                          key={c}
+                          scope="col"
+                          className="border-r border-vx-line px-3 py-2.5 text-left text-vx-label font-semibold text-vx-ink last:border-0"
+                        >
+                          {c}
+                        </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-dark-border">
+                  <tbody className="divide-y divide-vx-line">
                     {preview.slice(0, 30).map((r, i) => (
-                      <tr key={i} className="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                      <tr key={i} className="hover:bg-vx-surface-2">
                         {previewCols.map((c) => (
-                          <td key={c} className="px-3 py-1.5 text-gray-600 dark:text-gray-400 border-r border-gray-50 dark:border-dark-border/40 last:border-0 truncate max-w-[220px]">
+                          <td
+                            key={c}
+                            className="max-w-[220px] truncate border-r border-vx-line px-3 py-2 text-vx-body text-vx-ink-2 last:border-0"
+                          >
                             {String(r[c] ?? '')}
                           </td>
                         ))}
@@ -334,7 +423,7 @@ export default function ProgramBuilderPage() {
                   </tbody>
                 </table>
               </div>
-            </div>
+            </VxCard>
           </div>
         )}
       </div>
@@ -344,6 +433,9 @@ export default function ProgramBuilderPage() {
 
 // ── Step card (inline editor per operation) ───────────────────────────────────
 
+const STEP_INPUT_CLASS =
+  'min-h-11 w-full rounded-vx-md border border-vx-line-strong bg-vx-surface px-3 text-vx-label text-vx-ink placeholder:text-vx-ink-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent';
+
 function StepCard({
   step, index, columns, onChange, onRemove, onMove, canUp, canDown,
 }: {
@@ -351,25 +443,48 @@ function StepCard({
   onChange: (patch: Partial<TransformStep>) => void;
   onRemove: () => void; onMove: (dir: -1 | 1) => void; canUp: boolean; canDown: boolean;
 }) {
-  const ColSelect = ({ value, onSet }: { value: string; onSet: (v: string) => void }) => (
-    <select value={value} onChange={(e) => onSet(e.target.value)} className="saas-input !py-1.5 text-xs">
+  const ColSelect = ({ value, onSet, label = 'Column' }: { value: string; onSet: (v: string) => void; label?: string }) => (
+    <select aria-label={label} value={value} onChange={(e) => onSet(e.target.value)} className={STEP_INPUT_CLASS}>
       {columns.map((c) => <option key={c} value={c}>{c}</option>)}
     </select>
   );
-  const txt = (value: string, onSet: (v: string) => void, ph = '') => (
-    <input value={value} onChange={(e) => onSet(e.target.value)} placeholder={ph} className="saas-input !py-1.5 text-xs" />
+  const txt = (value: string, onSet: (v: string) => void, ph = '', ariaLabel?: string) => (
+    <input aria-label={ariaLabel || ph || 'Value'} value={value} onChange={(e) => onSet(e.target.value)} placeholder={ph} className={STEP_INPUT_CLASS} />
   );
 
   return (
-    <div className="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50/60 dark:bg-slate-800/40 p-3">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-bold text-gray-700 dark:text-gray-200 flex items-center gap-1.5">
-          <GripVertical className="w-3.5 h-3.5 text-gray-400" /> {index + 1}. {step.op}
+    <div className="rounded-vx-md border border-vx-line bg-vx-surface-2 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 text-vx-label font-semibold text-vx-ink">
+          <GripVertical className="h-3.5 w-3.5 text-vx-ink-3" aria-hidden="true" /> {index + 1}. {step.op}
         </span>
         <div className="flex items-center gap-1">
-          <button onClick={() => onMove(-1)} disabled={!canUp} className="p-1 text-gray-400 hover:text-gray-700 disabled:opacity-30"><ArrowUp className="w-3.5 h-3.5" /></button>
-          <button onClick={() => onMove(1)} disabled={!canDown} className="p-1 text-gray-400 hover:text-gray-700 disabled:opacity-30"><ArrowDown className="w-3.5 h-3.5" /></button>
-          <button onClick={onRemove} className="p-1 text-gray-400 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
+          <button
+            type="button"
+            aria-label={`Move step ${index + 1} up`}
+            onClick={() => onMove(-1)}
+            disabled={!canUp}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-vx-md text-vx-ink-2 hover:bg-vx-surface hover:text-vx-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent disabled:opacity-30"
+          >
+            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={`Move step ${index + 1} down`}
+            onClick={() => onMove(1)}
+            disabled={!canDown}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-vx-md text-vx-ink-2 hover:bg-vx-surface hover:text-vx-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent disabled:opacity-30"
+          >
+            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={`Remove step ${index + 1}`}
+            onClick={onRemove}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-vx-md text-vx-ink-2 hover:bg-vx-surface hover:text-vx-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       </div>
 
@@ -378,71 +493,78 @@ function StepCard({
 
         {step.op === 'case' && (<>
           <ColSelect value={step.column} onSet={(v) => onChange({ column: v })} />
-          <select value={step.mode} onChange={(e) => onChange({ mode: e.target.value as any })} className="saas-input !py-1.5 text-xs">
+          <select aria-label="Case mode" value={step.mode} onChange={(e) => onChange({ mode: e.target.value as any })} className={STEP_INPUT_CLASS}>
             <option value="upper">UPPERCASE</option><option value="lower">lowercase</option><option value="title">Title Case</option>
           </select>
         </>)}
 
         {step.op === 'replace' && (<>
           <ColSelect value={step.column} onSet={(v) => onChange({ column: v })} />
-          <label className="flex items-center gap-1.5 text-xs text-gray-500"><input type="checkbox" checked={!!step.regex} onChange={(e) => onChange({ regex: e.target.checked })} /> regex</label>
-          {txt(step.find, (v) => onChange({ find: v }), 'find')}
-          {txt(step.replace, (v) => onChange({ replace: v }), 'replace with')}
+          <label className="flex min-h-11 items-center gap-2 text-vx-label text-vx-ink-2">
+            <input type="checkbox" className="h-4 w-4 accent-vx-accent" checked={!!step.regex} onChange={(e) => onChange({ regex: e.target.checked })} /> regex
+          </label>
+          {txt(step.find, (v) => onChange({ find: v }), 'find', 'Find text')}
+          {txt(step.replace, (v) => onChange({ replace: v }), 'replace with', 'Replace with')}
         </>)}
 
         {step.op === 'extract' && (<>
           <ColSelect value={step.column} onSet={(v) => onChange({ column: v })} />
-          {txt(step.into, (v) => onChange({ into: v }), 'new column')}
-          <div className="col-span-2">{txt(step.pattern, (v) => onChange({ pattern: v }), 'regex, e.g. (\\d{4})')}</div>
+          {txt(step.into, (v) => onChange({ into: v }), 'new column', 'Target column')}
+          <div className="col-span-2">{txt(step.pattern, (v) => onChange({ pattern: v }), 'regex, e.g. (\\d{4})', 'Regex pattern')}</div>
         </>)}
 
         {step.op === 'split' && (<>
           <ColSelect value={step.column} onSet={(v) => onChange({ column: v })} />
-          {txt(step.delimiter, (v) => onChange({ delimiter: v }), 'delimiter')}
-          <div className="col-span-2">{txt(step.into.join(', '), (v) => onChange({ into: v.split(',').map((s) => s.trim()) }), 'new columns, comma-separated')}</div>
+          {txt(step.delimiter, (v) => onChange({ delimiter: v }), 'delimiter', 'Delimiter')}
+          <div className="col-span-2">{txt(step.into.join(', '), (v) => onChange({ into: v.split(',').map((s) => s.trim()) }), 'new columns, comma-separated', 'New column names')}</div>
         </>)}
 
         {step.op === 'concat' && (<>
-          <div className="col-span-2">{txt(step.columns.join(', '), (v) => onChange({ columns: v.split(',').map((s) => s.trim()) }), 'columns to combine, comma-separated')}</div>
-          {txt(step.separator, (v) => onChange({ separator: v }), 'separator')}
-          {txt(step.into, (v) => onChange({ into: v }), 'new column')}
+          <div className="col-span-2">{txt(step.columns.join(', '), (v) => onChange({ columns: v.split(',').map((s) => s.trim()) }), 'columns to combine, comma-separated', 'Columns to combine')}</div>
+          {txt(step.separator, (v) => onChange({ separator: v }), 'separator', 'Separator')}
+          {txt(step.into, (v) => onChange({ into: v }), 'new column', 'Target column')}
         </>)}
 
         {step.op === 'computed' && (<>
-          <ColSelect value={step.left} onSet={(v) => onChange({ left: v })} />
-          <select value={step.operator} onChange={(e) => onChange({ operator: e.target.value as any })} className="saas-input !py-1.5 text-xs">
+          <ColSelect label="Left column" value={step.left} onSet={(v) => onChange({ left: v })} />
+          <select aria-label="Math operator" value={step.operator} onChange={(e) => onChange({ operator: e.target.value as any })} className={STEP_INPUT_CLASS}>
             <option value="+">+</option><option value="-">−</option><option value="*">×</option><option value="/">÷</option>
           </select>
-          <ColSelect value={step.right} onSet={(v) => onChange({ right: v })} />
-          {txt(step.into, (v) => onChange({ into: v }), 'new column')}
+          <ColSelect label="Right column" value={step.right} onSet={(v) => onChange({ right: v })} />
+          {txt(step.into, (v) => onChange({ into: v }), 'new column', 'Result column')}
         </>)}
 
         {step.op === 'rename' && (<>
           <ColSelect value={step.column} onSet={(v) => onChange({ column: v })} />
-          {txt(step.to, (v) => onChange({ to: v }), 'new name')}
+          {txt(step.to, (v) => onChange({ to: v }), 'new name', 'New column name')}
         </>)}
 
         {step.op === 'drop' && <div className="col-span-2"><ColSelect value={step.column} onSet={(v) => onChange({ column: v })} /></div>}
 
         {step.op === 'filter' && (<>
           <ColSelect value={step.column} onSet={(v) => onChange({ column: v })} />
-          <select value={step.condition} onChange={(e) => onChange({ condition: e.target.value as any })} className="saas-input !py-1.5 text-xs">
+          <select aria-label="Filter condition" value={step.condition} onChange={(e) => onChange({ condition: e.target.value as any })} className={STEP_INPUT_CLASS}>
             <option value="not_empty">is not empty</option><option value="equals">equals</option>
             <option value="not_equals">does not equal</option><option value="contains">contains</option>
             <option value="gt">greater than</option><option value="lt">less than</option><option value="regex">matches regex</option>
           </select>
-          {step.condition !== 'not_empty' && <div className="col-span-2">{txt(step.value ?? '', (v) => onChange({ value: v }), 'value')}</div>}
+          {step.condition !== 'not_empty' && <div className="col-span-2">{txt(step.value ?? '', (v) => onChange({ value: v }), 'value', 'Filter value')}</div>}
         </>)}
 
         {step.op === 'code' && (
-          <div className="col-span-2 space-y-1.5">
-            <textarea className="saas-input text-xs font-mono" rows={6} value={step.code}
+          <div className="col-span-2 space-y-2">
+            <textarea
+              aria-label="Custom transform JavaScript"
+              className="w-full rounded-vx-md border border-vx-line-strong bg-vx-surface p-3 font-mono text-vx-label text-vx-ink placeholder:text-vx-ink-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent"
+              rows={6}
+              value={step.code}
               onChange={(e) => onChange({ code: e.target.value })}
-              placeholder={'// row.total = Number(row.price) * Number(row.qty)\n// return false to exclude the row'} />
-            <div className="rounded bg-gray-100 dark:bg-slate-800 p-2 text-[10px] text-gray-400 space-y-0.5">
-              <p><span className="font-mono text-primary-500">row.col = value</span> — add or overwrite a column</p>
-              <p><span className="font-mono text-primary-500">return false</span> — exclude this row from output</p>
-              <p><span className="font-mono text-primary-500">Number(row.x)</span> — parse column as number</p>
+              placeholder={'// row.total = Number(row.price) * Number(row.qty)\n// return false to exclude the row'}
+            />
+            <div className="space-y-0.5 rounded-vx-md border border-vx-line bg-vx-surface p-2.5 text-vx-label text-vx-ink-2">
+              <p><span className="font-mono text-vx-accent">row.col = value</span> — add or overwrite a column</p>
+              <p><span className="font-mono text-vx-accent">return false</span> — exclude this row from output</p>
+              <p><span className="font-mono text-vx-accent">Number(row.x)</span> — parse column as number</p>
             </div>
           </div>
         )}
