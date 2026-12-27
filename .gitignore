@@ -27,6 +27,7 @@ env/
 __pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
 
 # Next.js
 .next/
