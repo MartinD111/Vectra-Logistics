@@ -133,6 +133,22 @@ body.workspace-app :where(input:not([type='checkbox']):not([type='radio']):not([
   border-radius: 10px;
 }
 
+/* Ensure native select carets never double up alongside custom chevron icons. */
+select.appearance-none {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: none;
+}
+
+select.appearance-none::-ms-expand {
+  display: none;
+}
+
+select.appearance-none::picker-icon {
+  display: none;
+}
+
 body.workspace-app :where(button, a, input, textarea, select):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--workspace-accent) 72%, white);
   outline-offset: 2px;

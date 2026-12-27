@@ -60,3 +60,19 @@ body {
     @apply text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1 block;
   }
 }
+
+/* Ensure native select carets never double up alongside custom chevron icons. */
+select.appearance-none {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: none;
+}
+
+select.appearance-none::-ms-expand {
+  display: none;
+}
+
+select.appearance-none::picker-icon {
+  display: none;
+}
