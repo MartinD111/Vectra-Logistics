@@ -6,26 +6,36 @@ import { AuthRequest } from '../middleware/authMiddleware';
 export const getDocuments = async (req: AuthRequest, res: Response) => {
   try {
     const companyId = req.user?.company_id;
-    const userId = req.user?.id;
-    const { from, to, license_plate, driver_name, doc_type } = req.query;
+    if (!companyId) return res.status(403).json({ error: 'No company associated' });
+    const { from, to, license_plate, doc_type } = req.query;
 
     let query = `
-      SELECT d.*, b.id as booking_id, v.license_plate, 
-             dr.first_name || ' ' || dr.last_name as driver_name
+      SELECT d.*, v.license_plate,
+             NULLIF(TRIM(COALESCE(dr.first_name, '') || ' ' || COALESCE(dr.last_name, '')), '') AS driver_name
       FROM documents d
-      LEFT JOIN bookings b ON d.booking_id = b.id
-      LEFT JOIN capacity_listings cl ON b.capacity_listing_id = cl.id
-      LEFT JOIN vehicles v ON cl.vehicle_id = v.id
-      LEFT JOIN drivers dr ON cl.user_id = dr.company_id
-      WHERE d.created_by = $1
+      LEFT JOIN vehicles v ON d.subject = 'vehicle' AND d.subject_id = v.id AND v.company_id = d.company_id
+      LEFT JOIN drivers dr ON d.subject = 'driver' AND d.subject_id = dr.id AND dr.company_id = d.company_id
+      WHERE d.company_id = $1
     `;
-    const params: any[] = [userId];
+    const params: unknown[] = [companyId];
     let idx = 2;
 
-    if (from) { query += ` AND d.created_at >= $${idx++}`; params.push(from); }
-    if (to) { query += ` AND d.created_at <= $${idx++}`; params.push(to); }
-    if (license_plate) { query += ` AND v.license_plate ILIKE $${idx++}`; params.push(`%${license_plate}%`); }
-    if (doc_type) { query += ` AND d.document_type = $${idx++}`; params.push(doc_type); }
+    if (typeof from === 'string' && from.trim()) {
+      query += ` AND d.created_at >= $${idx++}`;
+      params.push(from.trim());
+    }
+    if (typeof to === 'string' && to.trim()) {
+      query += ` AND d.created_at <= $${idx++}`;
+      params.push(to.trim());
+    }
+    if (typeof license_plate === 'string' && license_plate.trim()) {
+      query += ` AND v.license_plate ILIKE $${idx++}`;
+      params.push(`%${license_plate.trim()}%`);
+    }
+    if (typeof doc_type === 'string' && doc_type.trim()) {
+      query += ` AND d.document_type = $${idx++}`;
+      params.push(doc_type.trim());
+    }
 
     query += ` ORDER BY d.created_at DESC`;
 

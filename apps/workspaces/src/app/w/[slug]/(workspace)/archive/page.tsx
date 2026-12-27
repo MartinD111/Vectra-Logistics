@@ -351,9 +351,9 @@ export default function ArchivePage() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Calendar className="h-4 w-4 shrink-0 text-vx-ink-2" aria-hidden="true" />
-            <div className="w-40">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <Calendar className="hidden h-4 w-4 shrink-0 text-vx-ink-2 sm:block" aria-hidden="true" />
+            <div className="min-w-[130px] flex-1 sm:w-40 sm:flex-none">
               <VxInput
                 aria-label="From date"
                 type="date"
@@ -363,7 +363,7 @@ export default function ArchivePage() {
               />
             </div>
             <span className="text-vx-label text-vx-ink-3">to</span>
-            <div className="w-40">
+            <div className="min-w-[130px] flex-1 sm:w-40 sm:flex-none">
               <VxInput
                 aria-label="To date"
                 type="date"
@@ -414,60 +414,54 @@ export default function ArchivePage() {
         </VxCard>
 
         {/* Table */}
-        <VxCard variant="raised" className="flex-1 overflow-x-auto p-0">
-          <table className="w-full min-w-[780px] border-collapse">
-            <thead>
-              <tr className="border-b border-vx-line bg-vx-surface-2">
-                {['Route', 'Driver', 'Vehicle', 'Archived', 'Rate', 'Settlement', ''].map((h) => (
-                  <th
-                    key={h || 'actions'}
-                    scope="col"
-                    className="whitespace-nowrap px-4 py-3 text-left font-mono text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2"
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading && Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)}
+        <VxCard variant="raised" className="flex-1 overflow-hidden p-0">
+          {isError ? (
+            <div className="px-4 py-10">
+              <VxEmptyState
+                variant="error"
+                headingAs="h2"
+                title="Failed to load archive"
+                body="We could not fetch your completed shipment history. Please try again."
+                onRetry={() => void refetch()}
+              />
+            </div>
+          ) : !isLoading && filtered.length === 0 ? (
+            <div className="px-4 py-10">
+              <VxEmptyState
+                variant="empty"
+                headingAs="h2"
+                icon={<Archive className="h-8 w-8 text-vx-ink-3" aria-hidden="true" />}
+                title="No archived shipments"
+                body={hasFilters ? 'Adjust your search or date filters to view archived shipments.' : 'Completed deliveries will appear here.'}
+                action={
+                  hasFilters ? (
+                    <VxButton type="button" variant="secondary" onClick={resetFilters}>
+                      Reset filters
+                    </VxButton>
+                  ) : undefined
+                }
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px] border-collapse">
+                <thead>
+                  <tr className="border-b border-vx-line bg-vx-surface-2">
+                    {['Route', 'Driver', 'Vehicle', 'Archived', 'Rate', 'Settlement', ''].map((h) => (
+                      <th
+                        key={h || 'actions'}
+                        scope="col"
+                        className="whitespace-nowrap px-4 py-3 text-left font-mono text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2"
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {isLoading && Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)}
 
-              {isError && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8">
-                    <VxEmptyState
-                      variant="error"
-                      headingAs="h2"
-                      title="Failed to load archive"
-                      body="We could not fetch your completed shipment history. Please try again."
-                      onRetry={() => void refetch()}
-                    />
-                  </td>
-                </tr>
-              )}
-
-              {!isLoading && !isError && filtered.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8">
-                    <VxEmptyState
-                      variant="empty"
-                      headingAs="h2"
-                      icon={<Archive className="h-8 w-8 text-vx-ink-3" aria-hidden="true" />}
-                      title="No archived shipments"
-                      body={hasFilters ? 'Adjust your search or date filters to view archived shipments.' : 'Completed deliveries will appear here.'}
-                      action={
-                        hasFilters ? (
-                          <VxButton type="button" variant="secondary" onClick={resetFilters}>
-                            Reset filters
-                          </VxButton>
-                        ) : undefined
-                      }
-                    />
-                  </td>
-                </tr>
-              )}
-
-              {!isLoading && !isError && filtered.map((log) => (
+                  {!isLoading && filtered.map((log) => (
                 <tr
                   key={log.id}
                   tabIndex={0}
@@ -529,9 +523,11 @@ export default function ArchivePage() {
                     </div>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </VxCard>
 
         {/* Footer */}

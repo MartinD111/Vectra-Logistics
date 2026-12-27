@@ -1801,6 +1801,13 @@ export default function CmrWorkspace() {
               )}
 
               <div className={`rounded-2xl shadow-xl border overflow-hidden ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-gray-100'}`}>
+                {filteredHistory.length === 0 ? (
+                  <div className={`p-8 text-center text-sm sm:p-16 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
+                    {history.length === 0 ? (
+                      <><strong className="block">Ni shranjenih CMR dokumentov.</strong><span className="mt-1 block">Ustvarite CMR in ga shranite v zgodovino.</span></>
+                    ) : 'Ni ujemajočih zapisov.'}
+                  </div>
+                ) : (
                 <div className="overflow-x-auto" tabIndex={0} aria-label="Tabela zgodovine CMR">
                 <table className="w-full min-w-[760px] text-left text-xs">
                   <thead className={`uppercase font-bold tracking-wider ${isDark ? 'bg-slate-800/50 text-slate-400 border-b border-slate-800' : 'bg-gray-50 text-gray-500 border-b border-gray-100'}`}>
@@ -1827,13 +1834,7 @@ export default function CmrWorkspace() {
                     </tr>
                   </thead>
                   <tbody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-gray-50'}`}>
-                    {filteredHistory.length === 0 ? (
-                      <tr><td colSpan={8} className={`p-8 text-center text-sm sm:p-16 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
-                        {history.length === 0 ? (
-                          <><strong className="block">Ni shranjenih CMR dokumentov.</strong><span className="mt-1 block">Ustvarite CMR in ga shranite v zgodovino.</span></>
-                        ) : 'Ni ujemajočih zapisov.'}
-                      </td></tr>
-                    ) : filteredHistory.map((h, i) => {
+                    {filteredHistory.map((h, i) => {
                       const isServerBacked = h.storageSource === 'server' || Boolean(h.serverId);
                       return (
                       <tr key={h.id || i} className={`group transition ${isDark ? 'hover:bg-slate-800/40' : 'hover:bg-gray-50/50'}`}>
@@ -1905,6 +1906,7 @@ export default function CmrWorkspace() {
                   </tbody>
                 </table>
                 </div>
+                )}
               </div>
             </div>
 
