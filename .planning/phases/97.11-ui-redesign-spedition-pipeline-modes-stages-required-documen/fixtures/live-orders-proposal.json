@@ -1,0 +1,155 @@
+{
+  "name": "Obdelava naročil in cenika",
+  "steps": [
+    {
+      "id": "lookup_prices",
+      "kind": "lookup",
+      "label": "Povezava cenika po Type",
+      "source": "orders",
+      "columns": [
+        {
+          "from": "UnitPrice",
+          "into": "UnitPrice"
+        }
+      ],
+      "leftKey": "Type",
+      "rightKey": "Type",
+      "reference": "prices",
+      "unmatched": "error",
+      "statusColumn": "priceLookupStatus",
+      "normalization": "exact"
+    },
+    {
+      "id": "calculate_amount",
+      "kind": "process",
+      "label": "Izračun zneska Amount",
+      "source": "lookup_prices",
+      "operation": {
+        "op": "derive",
+        "fields": [
+          {
+            "expr": {
+              "op": "multiply",
+              "args": [
+                {
+                  "op": "number",
+                  "args": [
+                    {
+                      "column": "Quantity"
+                    }
+                  ]
+                },
+                {
+                  "op": "number",
+                  "args": [
+                    {
+                      "column": "UnitPrice"
+                    }
+                  ]
+                }
+              ]
+            },
+            "into": "Amount"
+          }
+        ]
+      }
+    }
+  ],
+  "views": [
+    {
+      "id": "view_orders_table",
+      "kind": "table",
+      "name": "Tabela naročil",
+      "source": "calculate_amount",
+      "columns": [
+        "Order",
+        "Type",
+        "Quantity",
+        "UnitPrice",
+        "Amount"
+      ]
+    },
+    {
+      "id": "view_orders_count",
+      "kind": "count",
+      "name": "Števec naročil",
+      "source": "calculate_amount",
+      "columns": [
+        "Order"
+      ]
+    },
+    {
+      "id": "view_orders_sum",
+      "kind": "sum",
+      "name": "Vsota Amount",
+      "source": "calculate_amount",
+      "columns": [
+        "Amount"
+      ],
+      "valueColumn": "Amount"
+    }
+  ],
+  "outputs": [
+    {
+      "id": "output_orders_csv",
+      "name": "Izvoz naročil v CSV",
+      "format": "csv",
+      "source": "calculate_amount",
+      "columns": [
+        {
+          "key": "Order",
+          "label": "Order"
+        },
+        {
+          "key": "Type",
+          "label": "Type"
+        },
+        {
+          "key": "Quantity",
+          "label": "Quantity"
+        },
+        {
+          "key": "UnitPrice",
+          "label": "UnitPrice"
+        },
+        {
+          "key": "Amount",
+          "label": "Amount"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "orders",
+      "kind": "upload",
+      "name": "Naročila (orders)",
+      "fields": [
+        "Order",
+        "Type",
+        "Quantity"
+      ],
+      "description": "Naložena tabela naročil s stolpci Order, Type in Quantity."
+    },
+    {
+      "id": "prices",
+      "kind": "upload",
+      "name": "Cenik (prices)",
+      "fields": [
+        "Type",
+        "UnitPrice"
+      ],
+      "description": "Naložen cenik s stolpcema Type in UnitPrice."
+    }
+  ],
+  "summary": "Ročni strežniški proces za obdelavo dveh naloženih tabel (orders in prices). Izvede natančno povezovanje po stolpcu Type (kjer manjkajoči ali podvojeni vnosi ustavijo zagon), doda stolpec UnitPrice ter izračuna Amount = number(Quantity) * number(UnitPrice). Pripravi tabelarični pregled, števec naročil, vsoto zneskov ter CSV izvoz.",
+  "confirmed": [
+    "Vira sta ročno naloženi tabeli 'orders' (stolpci Order, Type, Quantity) in 'prices' (stolpci Type, UnitPrice).",
+    "Povezava poteka po ključu Type z natančnim ujemanjem (exact); neujemajoči se ali podvojeni ceniki ustavijo zagon (unmatched: error).",
+    "Amount se izračuna kot zmnožek številčnih vrednosti Quantity in UnitPrice, Order ostane besedilo.",
+    "Pripravijo se pogled tabele z vsemi polji, števec naročil, vsota polja Amount ter CSV izvoz istih stolpcev."
+  ],
+  "questions": [],
+  "assumptions": [],
+  "missingCapabilities": []
+}
