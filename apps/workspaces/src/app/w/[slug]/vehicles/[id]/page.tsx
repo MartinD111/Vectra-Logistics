@@ -1,16 +1,30 @@
 'use client';
 
+import type { ElementType } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useState } from 'react';
 import {
-  AlertCircle, ArrowLeft, Hash, Loader2, Package, Scale, Truck, Weight,
+  AlertCircle,
+  ArrowLeft,
+  Hash,
+  Loader2,
+  Package,
+  Scale,
+  Truck,
+  Weight,
 } from 'lucide-react';
-import { useVehicle, useUpdateVehicle } from '@vectra/data';
+import {
+  VxBadge,
+  VxButton,
+  VxCard,
+  VxEmptyState,
+  VxInput,
+} from '@vectra/ui';
+import { useVehicle, useUpdateVehicle, FileUploader, DocumentList } from '@vectra/data';
+import type { Vehicle } from '@vectra/data';
 import { ApiError } from '@/lib/api/client';
 import { buildWsHref, isValidSlug } from '@/lib/shell/wsPath';
-import { FileUploader, DocumentList } from '@vectra/data';
-import type { Vehicle } from '@vectra/data';
 
 export default function VehicleDetailPage() {
   const params = useParams<{ slug?: string | string[]; id: string }>();
@@ -26,21 +40,37 @@ export default function VehicleDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="max-w-5xl mx-auto px-6 py-10 flex items-center gap-3 text-slate-500">
-        <Loader2 className="w-5 h-5 animate-spin" /> Loading vehicle…
+      <div className="min-h-[calc(100dvh-60px)] bg-vx-canvas text-vx-ink">
+        <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+          <VxCard role="status" className="flex items-center gap-3 text-vx-body text-vx-ink-2">
+            <Loader2 className="h-5 w-5 animate-vx-spin text-vx-accent" aria-hidden="true" />
+            <span>Loading vehicle…</span>
+          </VxCard>
+        </div>
       </div>
     );
   }
 
   if (error || !v) {
     return (
-      <div className="max-w-5xl mx-auto px-6 py-10">
-        <div className="flex items-start gap-3 p-4 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50">
-          <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold text-red-700 dark:text-red-300">Vehicle not found</p>
-            <Link href={fleetHref} className="text-sm text-primary-600 underline mt-2 inline-block">← Back to fleet</Link>
-          </div>
+      <div className="min-h-[calc(100dvh-60px)] bg-vx-canvas text-vx-ink">
+        <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+          <VxCard variant="raised">
+            <VxEmptyState
+              variant="error"
+              headingAs="h2"
+              title="Vehicle not found"
+              body="This vehicle record could not be loaded or does not exist."
+              action={
+                <Link
+                  href={fleetHref}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-vx-md border border-vx-line-strong bg-vx-surface px-4 text-vx-body font-semibold text-vx-ink hover:bg-vx-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to fleet
+                </Link>
+              }
+            />
+          </VxCard>
         </div>
       </div>
     );
@@ -55,72 +85,142 @@ export default function VehicleDetailPage() {
         max_volume_m3: form.max_volume_m3 !== undefined ? Number(form.max_volume_m3) : undefined,
         max_pallets: form.max_pallets !== undefined ? Number(form.max_pallets) : undefined,
       });
-      setEditing(false); setForm({});
+      setEditing(false);
+      setForm({});
     } catch (e) {
       setSaveError(e instanceof ApiError ? e.message : 'Save failed.');
     }
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
-      <button onClick={() => router.back()} className="text-sm text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 inline-flex items-center gap-1 mb-4">
-        <ArrowLeft className="w-4 h-4" /> Back
-      </button>
+    <div className="min-h-[calc(100dvh-60px)] bg-vx-canvas text-vx-ink animate-vx-fade-in">
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <VxButton
+            type="button"
+            variant="ghost"
+            size="sm"
+            leftIcon={<ArrowLeft className="h-4 w-4" />}
+            onClick={() => router.back()}
+          >
+            Back
+          </VxButton>
+          <Link
+            href={fleetHref}
+            className="text-vx-label font-semibold text-vx-ink-2 hover:text-vx-ink hover:underline"
+          >
+            Fleet overview
+          </Link>
+        </div>
 
-      <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center">
-            <Truck className="w-6 h-6 text-primary-600 dark:text-primary-400" />
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-vx-lg bg-vx-accent-soft text-vx-accent">
+              <Truck className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-mono text-vx-display font-semibold text-vx-ink">{v.license_plate}</h1>
+                <VxBadge variant="neutral">{v.vehicle_type}</VxBadge>
+              </div>
+              <p className="font-mono text-vx-label text-vx-ink-3">{v.id}</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-2xl font-bold dark:text-white font-mono">{v.license_plate}</h1>
-            <p className="text-xs text-slate-500">{v.vehicle_type}</p>
+
+          <div className="flex items-center gap-2">
+            {editing && (
+              <VxButton
+                type="button"
+                variant="secondary"
+                size="lg"
+                disabled={update.isPending}
+                onClick={() => {
+                  setEditing(false);
+                  setForm({});
+                  setSaveError(null);
+                }}
+              >
+                Cancel edit
+              </VxButton>
+            )}
+            <VxButton
+              type="button"
+              variant="primary"
+              size="lg"
+              loading={update.isPending}
+              onClick={() => (editing ? void save() : setEditing(true))}
+            >
+              {editing ? 'Save changes' : 'Edit'}
+            </VxButton>
           </div>
         </div>
-        <button
-          onClick={() => editing ? save() : setEditing(true)}
-          disabled={update.isPending}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-60 text-white text-sm font-semibold rounded-xl"
-        >
-          {update.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-          {editing ? 'Save changes' : 'Edit'}
-        </button>
-      </div>
 
-      {saveError && (
-        <div className="flex items-start gap-2 p-3 mb-4 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50">
-          <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
-          <p className="text-sm text-red-700 dark:text-red-300">{saveError}</p>
-        </div>
-      )}
+        {saveError && (
+          <div
+            role="alert"
+            className="mb-4 flex items-start gap-2 rounded-vx-md border border-vx-danger bg-vx-risk-r-bg p-3 text-vx-body text-vx-risk-r-fg"
+          >
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <p>{saveError}</p>
+          </div>
+        )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="saas-card space-y-4">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Specifications</h2>
-          <Field icon={Hash} label="Licence plate" value={v.license_plate} editable={editing}
-            onChange={(val) => setForm((p) => ({ ...p, license_plate: val }))} />
-          <Field icon={Truck} label="Vehicle type" value={v.vehicle_type} editable={editing}
-            onChange={(val) => setForm((p) => ({ ...p, vehicle_type: val }))} />
-          <Field icon={Weight} label="Max weight (kg)" type="number" value={String(v.max_weight_kg)} editable={editing}
-            onChange={(val) => setForm((p) => ({ ...p, max_weight_kg: Number(val) }))} />
-          <Field icon={Scale} label="Max volume (m³)" type="number" value={String(v.max_volume_m3)} editable={editing}
-            onChange={(val) => setForm((p) => ({ ...p, max_volume_m3: Number(val) }))} />
-          <Field icon={Package} label="Max pallets" type="number" value={String(v.max_pallets)} editable={editing}
-            onChange={(val) => setForm((p) => ({ ...p, max_pallets: Number(val) }))} />
-        </div>
-
-        <div className="saas-card space-y-4">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Documents</h2>
-          <DocumentList subject="vehicle" subjectId={v.id} emptyMessage="No vehicle documents on file yet." />
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-700">
-            <FileUploader
-              subject="vehicle"
-              subjectId={v.id}
-              allowedTypes={['registration', 'insurance', 'inspection', 'other']}
-              showDates
-              label="Upload vehicle document"
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <VxCard variant="raised" className="space-y-4">
+            <h2 className="text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2">Specifications</h2>
+            <Field
+              icon={Hash}
+              label="Licence plate"
+              value={v.license_plate}
+              editable={editing}
+              onChange={(val) => setForm((p) => ({ ...p, license_plate: val }))}
             />
-          </div>
+            <Field
+              icon={Truck}
+              label="Vehicle type"
+              value={v.vehicle_type}
+              editable={editing}
+              onChange={(val) => setForm((p) => ({ ...p, vehicle_type: val }))}
+            />
+            <Field
+              icon={Weight}
+              label="Max weight (kg)"
+              type="number"
+              value={String(v.max_weight_kg)}
+              editable={editing}
+              onChange={(val) => setForm((p) => ({ ...p, max_weight_kg: Number(val) }))}
+            />
+            <Field
+              icon={Scale}
+              label="Max volume (m³)"
+              type="number"
+              value={String(v.max_volume_m3)}
+              editable={editing}
+              onChange={(val) => setForm((p) => ({ ...p, max_volume_m3: Number(val) }))}
+            />
+            <Field
+              icon={Package}
+              label="Max pallets"
+              type="number"
+              value={String(v.max_pallets)}
+              editable={editing}
+              onChange={(val) => setForm((p) => ({ ...p, max_pallets: Number(val) }))}
+            />
+          </VxCard>
+
+          <VxCard variant="raised" className="space-y-4">
+            <h2 className="text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2">Documents</h2>
+            <DocumentList subject="vehicle" subjectId={v.id} emptyMessage="No vehicle documents on file yet." />
+            <div className="border-t border-vx-line pt-3">
+              <FileUploader
+                subject="vehicle"
+                subjectId={v.id}
+                allowedTypes={['registration', 'insurance', 'inspection', 'other']}
+                showDates
+                label="Upload vehicle document"
+              />
+            </div>
+          </VxCard>
         </div>
       </div>
     </div>
@@ -128,9 +228,14 @@ export default function VehicleDetailPage() {
 }
 
 function Field({
-  icon: Icon, label, value, editable, onChange, type = 'text',
+  icon: Icon,
+  label,
+  value,
+  editable,
+  onChange,
+  type = 'text',
 }: {
-  icon: React.ElementType;
+  icon: ElementType;
   label: string;
   value: string;
   editable: boolean;
@@ -139,13 +244,21 @@ function Field({
 }) {
   return (
     <div>
-      <p className="text-xs uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1.5">
-        <Icon className="w-3.5 h-3.5" /> {label}
-      </p>
       {editable ? (
-        <input type={type} className="saas-input" defaultValue={value} onChange={(e) => onChange(e.target.value)} />
+        <VxInput
+          label={label}
+          type={type}
+          size="lg"
+          defaultValue={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
       ) : (
-        <p className="font-medium text-slate-800 dark:text-white">{value || '—'}</p>
+        <>
+          <p className="mb-1 flex items-center gap-1.5 text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2">
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" /> {label}
+          </p>
+          <p className="text-vx-body font-semibold text-vx-ink">{value || '—'}</p>
+        </>
       )}
     </div>
   );

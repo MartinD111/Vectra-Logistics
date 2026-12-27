@@ -31,3 +31,18 @@ test('Launch is the default destination and next/image is gone', () => {
   assert.ok(!page.text.includes('next/image'));
   assert.ok(page.text.includes('resolvePostLogin'));
 });
+
+test('verifyToken and resetToken flows are wired with minLength={8}', () => {
+  assert.ok(page);
+  for (const needle of [
+    'verifyToken',
+    'resetToken',
+    '/api/auth/verify-email',
+    '/api/auth/reset-password',
+    'reset-password',
+    'reset-confirm-password',
+    'minLength={8}',
+  ]) {
+    assert.ok(page.text.includes(needle), needle);
+  }
+});

@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AlertTriangle, ArrowRight, Check, Eye, EyeOff } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { VxButton, useT } from '@vectra/ui';
 import { useAuth, UserRole } from '@/context/AuthContext';
 import { AuthField } from '@/components/auth/AuthField';
@@ -12,16 +12,41 @@ import { AuthSsoButton } from '@/components/auth/AuthSsoButton';
 import { mapAuthError } from '@/components/auth/authErrors';
 import { resolvePostLogin } from '@/components/auth/postLogin';
 
-type FormMode = 'login' | 'signup' | 'forgot';
+type FormMode = 'login' | 'signup' | 'forgot' | 'verify' | 'reset';
 
-const TITLE_KEY = { login: 'auth.login.title', signup: 'auth.signup.title', forgot: 'auth.forgot.title' } as const;
-const SUBTITLE_KEY = { login: 'auth.login.subtitle', signup: 'auth.signup.subtitle', forgot: 'auth.forgot.subtitle' } as const;
+const TITLE_KEY = {
+  login: 'auth.login.title',
+  signup: 'auth.signup.title',
+  forgot: 'auth.forgot.title',
+  verify: 'auth.verify.title',
+  reset: 'auth.reset.title',
+} as const;
+
+const SUBTITLE_KEY = {
+  login: 'auth.login.subtitle',
+  signup: 'auth.signup.subtitle',
+  forgot: 'auth.forgot.subtitle',
+  verify: 'auth.verify.subtitle',
+  reset: 'auth.reset.subtitle',
+} as const;
 
 const LINK_BTN = 'text-vx-label font-semibold text-vx-accent hover:underline';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+
+function clearAuthTokenQuery(): void {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (url.searchParams.has('verifyToken') || url.searchParams.has('resetToken')) {
+    url.searchParams.delete('verifyToken');
+    url.searchParams.delete('resetToken');
+    const search = url.searchParams.toString();
+    window.history.replaceState(null, '', `${url.pathname}${search ? `?${search}` : ''}${url.hash}`);
+  }
+}
 
 export default function AuthPage() {
   const { t } = useT();
-  const { login, signup, user, isLoading } = useAuth();
+  const { login, signup, logout, user, isLoading } = useAuth();
   const router = useRouter();
   const [mode, setMode] = useState<FormMode>('login');
   const [showPassword, setShowPassword] = useState(false);
@@ -46,25 +71,114 @@ export default function AuthPage() {
   const [companyCountry, setCompanyCountry] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
+  // Verify & reset token states
+  const [verifying, setVerifying] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetDone, setResetDone] = useState(false);
+  const verifyAttemptedRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  const tRef = useRef(t);
+  tRef.current = t;
+
   useEffect(() => {
-    if (!isLoading && user) {
-      const target = resolvePostLogin(new URLSearchParams(window.location.search).get('next'));
-      if (target.type === 'external') {
-        window.location.href = target.url; // cross-app return (e.g. marketplace board)
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const hasVerify = params.has('verifyToken');
+    const rawVerify = params.get('verifyToken')?.trim() ?? '';
+    const hasReset = params.has('resetToken');
+    const rawReset = params.get('resetToken')?.trim() ?? '';
+
+    if (hasVerify) {
+      setMode('verify');
+      setError('');
+      setSuccess('');
+      if (!rawVerify) {
+        setVerifying(false);
+        setError(tRef.current('auth.verify.invalidOrExpired'));
+        return;
+      }
+      if (verifyAttemptedRef.current === rawVerify) return;
+      verifyAttemptedRef.current = rawVerify;
+      setVerifying(true);
+      void (async () => {
+        try {
+          const res = await fetch(`${API_BASE}/api/auth/verify-email`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: rawVerify }),
+          });
+          if (!mountedRef.current) return;
+          if (res.ok) {
+            setSuccess(tRef.current('auth.verify.success'));
+            clearAuthTokenQuery();
+          } else if (res.status === 400) {
+            setError(tRef.current('auth.verify.invalidOrExpired'));
+          } else {
+            setError(tRef.current('auth.verify.error'));
+          }
+        } catch (err) {
+          if (!mountedRef.current) return;
+          setError(err instanceof TypeError ? tRef.current('auth.error.network') : tRef.current('auth.verify.error'));
+        } finally {
+          if (mountedRef.current) setVerifying(false);
+        }
+      })();
+      return;
+    }
+
+    if (hasReset) {
+      setMode('reset');
+      setError('');
+      setSuccess('');
+      setResetDone(false);
+      if (!rawReset) {
+        setResetToken('');
+        setError(tRef.current('auth.reset.invalidOrExpired'));
       } else {
-        router.replace(target.path);
+        setResetToken(rawReset);
       }
     }
-  }, [user, isLoading, router]);
+  }, []);
+
+  useEffect(() => {
+    if (isLoading || !user) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('verifyToken') || params.has('resetToken') || mode === 'verify' || mode === 'reset') {
+      return;
+    }
+    const target = resolvePostLogin(params.get('next'));
+    if (target.type === 'external') {
+      window.location.href = target.url; // cross-app return (e.g. marketplace board)
+    } else {
+      router.replace(target.path);
+    }
+  }, [user, isLoading, router, mode]);
 
   const switchMode = (next: FormMode) => {
+    if (next !== 'verify' && next !== 'reset') {
+      clearAuthTokenQuery();
+    }
     setMode(next);
     setError('');
     setSuccess('');
+    setPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    if (next !== 'reset') {
+      setResetDone(false);
+    }
   };
 
   const showMapped = (err: unknown) => {
-    const mapped = mapAuthError(err, mode);
+    const mapped = mapAuthError(err, mode === 'login' || mode === 'signup' ? mode : 'forgot');
     setError(mapped.kind === 'key' ? t(mapped.key) : mapped.message);
   };
 
@@ -123,9 +237,64 @@ export default function AuthPage() {
     }
   };
 
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    if (!resetToken) {
+      setError(t('auth.reset.invalidOrExpired'));
+      return;
+    }
+    if (newPassword.length < 8) {
+      setError(t('auth.error.passwordShort'));
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError(t('auth.reset.mismatch'));
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: resetToken, newPassword }),
+      });
+      if (res.ok) {
+        setNewPassword('');
+        setConfirmPassword('');
+        setResetToken('');
+        setResetDone(true);
+        clearAuthTokenQuery();
+        if (user) logout();
+        setSuccess(t('auth.reset.success'));
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.status === 400) {
+        if (data.error === 'Invalid or expired token') {
+          setError(t('auth.reset.invalidOrExpired'));
+        } else if (data.error === 'Password must be at least 8 characters long') {
+          setError(t('auth.error.passwordShort'));
+        } else if (data.error === 'Password must be at most 72 bytes long') {
+          setError(t('auth.reset.passwordTooLong'));
+        } else {
+          setError(t('auth.reset.error'));
+        }
+      } else {
+        setError(t('auth.reset.error'));
+      }
+    } catch (err) {
+      setError(err instanceof TypeError ? t('auth.error.network') : t('auth.reset.error'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   if (isLoading) return null;
 
   const loginInvalid = mode === 'login' && !!error;
+  const resetInvalid = mode === 'reset' && !!error;
 
   const passwordToggle = (
     <button
@@ -175,7 +344,7 @@ export default function AuthPage() {
         <p className="mt-1 text-vx-body text-vx-ink-2">{t(SUBTITLE_KEY[mode])}</p>
       </div>
 
-      {mode !== 'forgot' ? (
+      {mode === 'login' || mode === 'signup' ? (
         <>
           <AuthSsoButton />
           <div className="flex items-center gap-3 text-vx-label text-vx-ink-2">
@@ -294,6 +463,116 @@ export default function AuthPage() {
             {t('auth.switch.backToSignIn')}
           </button>
         </form>
+      )}
+
+      {mode === 'verify' && (
+        <div className="flex flex-col gap-4">
+          {verifying ? (
+            <div role="status" className="flex items-center gap-2 rounded-vx-md bg-vx-surface-2 p-3 text-vx-body text-vx-ink-2">
+              <Loader2 size={16} strokeWidth={1.75} className="shrink-0 animate-vx-spin text-vx-accent" aria-hidden="true" />
+              <span>{t('auth.verify.pending')}</span>
+            </div>
+          ) : (
+            <VxButton
+              id="verify-signin-button"
+              type="button"
+              variant={success ? 'primary' : 'secondary'}
+              size="lg"
+              rightIcon={<ArrowRight size={16} strokeWidth={1.75} />}
+              className={success ? 'vx-auth-cta' : undefined}
+              onClick={() => switchMode('login')}
+            >
+              {success ? t('auth.verify.signIn') : t('auth.switch.backToSignIn')}
+            </VxButton>
+          )}
+        </div>
+      )}
+
+      {mode === 'reset' && (
+        resetDone ? (
+          <div className="flex flex-col gap-4">
+            <VxButton
+              id="reset-signin-button"
+              type="button"
+              variant="primary"
+              size="lg"
+              rightIcon={<ArrowRight size={16} strokeWidth={1.75} />}
+              className="vx-auth-cta"
+              onClick={() => switchMode('login')}
+            >
+              {t('auth.reset.signIn')}
+            </VxButton>
+          </div>
+        ) : (
+          <form onSubmit={handleResetPassword} className="flex flex-col gap-4">
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label htmlFor="reset-password" className="text-vx-label font-semibold text-vx-ink-2">
+                  {t('auth.reset.newPassword')}
+                </label>
+              </div>
+              <div className="relative">
+                <input
+                  id="reset-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  placeholder={t('auth.placeholder.newPassword')}
+                  aria-invalid={resetInvalid ? true : undefined}
+                  className="auth-input text-vx-body pr-10"
+                />
+                <div className="absolute right-2 top-1/2 -translate-y-1/2">{passwordToggle}</div>
+              </div>
+              {newPassword ? (
+                <div className="mt-2 flex gap-1" aria-hidden="true">
+                  {[8, 12, 16].map((len, i) => (
+                    <div
+                      key={len}
+                      className={`h-1 flex-1 rounded-vx-full ${newPassword.length >= len ? (i === 0 ? 'bg-vx-risk-r-dot' : i === 1 ? 'bg-vx-risk-a-dot' : 'bg-vx-risk-g-dot') : 'bg-vx-line'}`}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label htmlFor="reset-confirm-password" className="text-vx-label font-semibold text-vx-ink-2">
+                  {t('auth.reset.confirmPassword')}
+                </label>
+              </div>
+              <div className="relative">
+                <input
+                  id="reset-confirm-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  placeholder={t('auth.reset.placeholderConfirm')}
+                  aria-invalid={resetInvalid ? true : undefined}
+                  className="auth-input text-vx-body pr-10"
+                />
+                <div className="absolute right-2 top-1/2 -translate-y-1/2">{passwordToggle}</div>
+              </div>
+            </div>
+
+            {submit('reset-submit', t('auth.reset.submit'), t('auth.reset.submitBusy'))}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button type="button" onClick={() => switchMode('forgot')} className={LINK_BTN}>
+                {t('auth.reset.requestNewLink')}
+              </button>
+              <button type="button" onClick={() => switchMode('login')} className={LINK_BTN}>
+                {t('auth.switch.backToSignIn')}
+              </button>
+            </div>
+          </form>
+        )
       )}
     </AuthSplitScreen>
   );

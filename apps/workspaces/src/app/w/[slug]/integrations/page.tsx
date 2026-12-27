@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ComponentType } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -18,6 +18,8 @@ import {
   Wrench,
   Server,
 } from 'lucide-react';
+import { VxBadge, VxButton, VxCard, VxTabs } from '@vectra/ui';
+import { buildWsHref, isValidSlug } from '@/lib/shell/wsPath';
 import OutlookCard from '@/components/integrations/OutlookCard';
 import ConnectorCard from '@/components/integrations/ConnectorCard';
 import SpotExchangeCard from '@/components/integrations/SpotExchangeCard';
@@ -37,7 +39,7 @@ interface Integration {
 interface TabCategory {
   id: string;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: ComponentType<{ className?: string }>;
   description: string;
   useCase?: string;
   dataFields?: string[];
@@ -45,7 +47,7 @@ interface TabCategory {
 }
 
 interface ArchitectureItem {
-  icon: React.ComponentType<{ className?: string }>;
+  icon: ComponentType<{ className?: string }>;
   title: string;
   description: string;
 }
@@ -203,116 +205,99 @@ const ARCHITECTURE_ITEMS: ArchitectureItem[] = [
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 function AuthBadge({ type }: { type: AuthType }) {
-  const base =
-    'inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold border';
-
   if (type === 'oauth2') {
     return (
-      <span
-        className={`${base} bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/25 dark:text-blue-300 dark:border-blue-800`}
-      >
+      <VxBadge className="border border-vx-line bg-vx-st-assigned-bg text-vx-st-assigned-fg">
         OAuth 2.0
-      </span>
+      </VxBadge>
     );
   }
   if (type === 'open') {
     return (
-      <span
-        className={`${base} bg-primary-50 text-primary-700 border-primary-200 dark:bg-primary-900/25 dark:text-primary-300 dark:border-primary-800`}
-      >
+      <VxBadge className="border border-vx-line bg-vx-risk-g-bg text-vx-risk-g-fg">
         None (Open)
-      </span>
+      </VxBadge>
     );
   }
   if (type === 'apikey-oauth') {
     return (
-      <span
-        className={`${base} bg-gray-100 text-gray-600 border-gray-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600`}
-      >
+      <VxBadge variant="neutral" className="border border-vx-line">
         API Key / OAuth
-      </span>
+      </VxBadge>
     );
   }
-  // default: apikey
   return (
-    <span
-      className={`${base} bg-gray-100 text-gray-600 border-gray-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600`}
-    >
+    <VxBadge variant="neutral" className="border border-vx-line">
       API Key
-    </span>
+    </VxBadge>
   );
 }
 
 function StatusBadge({ status }: { status: StatusType }) {
   if (status === 'coming-soon') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-900/20 dark:text-yellow-300 dark:border-yellow-800">
-        <Clock className="w-3 h-3" />
+      <VxBadge className="gap-1 border border-vx-line bg-vx-risk-a-bg text-vx-risk-a-fg">
+        <Clock className="h-3 w-3" aria-hidden="true" />
         Coming Soon
-      </span>
+      </VxBadge>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-900/20 dark:text-purple-300 dark:border-purple-800">
-      <Wrench className="w-3 h-3" />
+    <VxBadge className="gap-1 border border-vx-line bg-vx-st-open-bg text-vx-st-open-fg">
+      <Wrench className="h-3 w-3" aria-hidden="true" />
       Planned
-    </span>
+    </VxBadge>
   );
 }
 
 function IntegrationCard({ integration }: { integration: Integration }) {
   return (
-    <div className="saas-card flex flex-col gap-4">
-      {/* Top row: name + REST API label */}
+    <VxCard variant="raised" className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex-1 min-w-0">
-          <h3 className="font-bold text-gray-900 dark:text-white text-base leading-snug">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-vx-heading font-semibold leading-snug text-vx-ink">
             {integration.name}
           </h3>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
+          <p className="mt-1 text-vx-body leading-relaxed text-vx-ink-2">
             {integration.description}
           </p>
         </div>
-        <span className="shrink-0 text-[9px] font-bold tracking-widest uppercase text-gray-400 dark:text-slate-500 bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 px-2 py-1 rounded-lg mt-0.5">
+        <VxBadge variant="neutral" className="shrink-0 border border-vx-line uppercase tracking-wider text-vx-ink-2">
           REST API
-        </span>
+        </VxBadge>
       </div>
 
-      {/* Badges row */}
       <div className="flex flex-wrap items-center gap-2">
         <AuthBadge type={integration.authType} />
         <StatusBadge status={integration.status} />
       </div>
 
-      {/* Configure button */}
-      <button
+      <VxButton
+        type="button"
+        variant="secondary"
+        size="lg"
         disabled
-        className="mt-auto flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl
-                   text-sm font-semibold border
-                   bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed
-                   dark:bg-slate-800/60 dark:text-slate-500 dark:border-slate-700
-                   transition-colors"
-        aria-disabled="true"
+        leftIcon={<Lock className="h-3.5 w-3.5" />}
+        className="mt-auto w-full"
       >
-        <Lock className="w-3.5 h-3.5" />
         Configure
-      </button>
-    </div>
+      </VxButton>
+    </VxCard>
   );
 }
 
 function ArchitectureCard({ item }: { item: ArchitectureItem }) {
   const Icon = item.icon;
   return (
-    <div className="bg-slate-900 dark:bg-slate-950 rounded-2xl border border-slate-700 dark:border-slate-800 p-6 flex flex-col gap-4 hover:border-slate-500 dark:hover:border-slate-600 transition-all duration-300 group">
-      <div className="w-10 h-10 rounded-xl bg-slate-800 dark:bg-slate-900 border border-slate-700 dark:border-slate-800 flex items-center justify-center group-hover:border-primary-700 transition-colors">
-        <Icon className="w-5 h-5 text-primary-400" />
+    <VxCard variant="flat" className="flex flex-col gap-4 bg-vx-surface-2 transition-colors hover:border-vx-line-strong">
+      <div className="flex h-10 w-10 items-center justify-center rounded-vx-md border border-vx-line bg-vx-surface text-vx-accent">
+        <Icon className="h-5 w-5" aria-hidden="true" />
       </div>
       <div>
-        <h3 className="font-bold text-white text-sm leading-snug">{item.title}</h3>
-        <p className="text-slate-400 text-xs mt-1.5 leading-relaxed">{item.description}</p>
+        <h3 className="text-vx-body font-semibold leading-snug text-vx-ink">{item.title}</h3>
+        <p className="mt-1.5 text-vx-label leading-relaxed text-vx-ink-2">{item.description}</p>
       </div>
-    </div>
+    </VxCard>
   );
 }
 
@@ -320,52 +305,58 @@ function ArchitectureCard({ item }: { item: ArchitectureItem }) {
 
 export default function IntegrationsPage() {
   const [activeTabId, setActiveTabId] = useState<string>('telematics');
-  const { slug } = useParams<{ slug: string }>();
-
-  const activeCategory = TAB_CATEGORIES.find((t) => t.id === activeTabId)!;
-  const ActiveIcon = activeCategory.icon;
+  const params = useParams<{ slug?: string | string[] }>();
+  const rawSlug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
+  const aiSettingsHref = rawSlug && isValidSlug(rawSlug)
+    ? buildWsHref(rawSlug, '/settings?tab=ai')
+    : `/w/${encodeURIComponent(rawSlug ?? '')}/settings?tab=ai`;
 
   return (
-    <div className="min-h-[calc(100vh-80px)] bg-gray-50/50 dark:bg-dark-bg text-gray-900 dark:text-gray-100 pb-20">
-      <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8 animate-fade-in">
+    <div className="min-h-[calc(100dvh-60px)] bg-vx-canvas pb-20 text-vx-ink">
+      <div className="mx-auto max-w-7xl px-4 py-8 animate-vx-fade-in lg:px-8">
 
         {/* ── Header ── */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-10 border-b border-gray-200 dark:border-dark-border pb-6">
+        <header className="mb-10 flex flex-col items-start justify-between gap-4 border-b border-vx-line pb-6 md:flex-row md:items-center">
           <div>
-            <div className="flex flex-wrap items-center gap-3 mb-2">
-              <h1 className="text-3xl font-black tracking-tight text-gray-900 dark:text-white">
-                Integrations{' '}
-                <span className="text-primary-600 dark:text-primary-400">Hub</span>
+            <div className="mb-2 flex flex-wrap items-center gap-3">
+              <h1 className="text-vx-display font-semibold tracking-tight text-vx-ink">
+                Integrations <span className="text-vx-accent">Hub</span>
               </h1>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-primary-50 text-primary-700 border border-primary-200 dark:bg-primary-900/20 dark:text-primary-300 dark:border-primary-800">
-                <CheckCircle2 className="w-3.5 h-3.5" />
+              <VxBadge className="gap-1.5 rounded-vx-full border border-vx-line bg-vx-risk-g-bg px-3 py-1 text-vx-risk-g-fg">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Infrastructure Ready
-              </span>
+              </VxBadge>
             </div>
-            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-2xl leading-relaxed">
+            <p className="max-w-2xl text-vx-body leading-relaxed text-vx-ink-2">
               Connect VECTRA with external systems. All integrations are modular and can be
               added independently.
             </p>
           </div>
-        </div>
+        </header>
 
         {/* ── AI provider credentials ── */}
-        <section className="saas-card mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex flex-1 min-w-0 items-start gap-3">
-            <div className="p-2 rounded-xl bg-primary-50 dark:bg-primary-900/20 border border-primary-100 dark:border-primary-900/40">
-              <KeyRound className="w-5 h-5 text-primary-600 dark:text-primary-400" />
+        <VxCard
+          variant="raised"
+          className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <div className="rounded-vx-md border border-vx-line bg-vx-accent-soft p-2.5 text-vx-accent">
+              <KeyRound className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="font-bold text-gray-900 dark:text-white">AI provider API key</h2>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+              <h2 className="text-vx-heading font-semibold text-vx-ink">AI provider API key</h2>
+              <p className="mt-1 text-vx-body text-vx-ink-2">
                 Configure OpenAI, Gemini, or a local model for Vectra AI features.
               </p>
             </div>
           </div>
-          <Link href={`/w/${encodeURIComponent(slug)}/settings?tab=ai`} className="saas-button w-full sm:w-auto items-center gap-2 shrink-0">
-            <KeyRound className="w-4 h-4" /> Configure AI provider
+          <Link
+            href={aiSettingsHref}
+            className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-vx-md bg-vx-accent px-4 text-vx-body font-semibold text-vx-accent-fg hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent sm:w-auto"
+          >
+            <KeyRound className="h-4 w-4" aria-hidden="true" /> Configure AI provider
           </Link>
-        </section>
+        </VxCard>
 
         {/* ── Live connections ── */}
         <OutlookCard />
@@ -373,132 +364,112 @@ export default function IntegrationsPage() {
         <ConnectorCard connectorId="gmail" />
 
         {/* ── Spot Market Freight Exchanges ── */}
-        <div className="mb-10">
-          <div className="flex items-center justify-between mb-4">
+        <section className="mb-10">
+          <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                <Server className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+              <h2 className="flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+                <Server className="h-5 w-5 text-vx-accent" aria-hidden="true" />
                 Spot Freight Exchanges
               </h2>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
+              <p className="text-vx-label text-vx-ink-2">
                 Multi-tenant encrypted API connectors for European spot exchanges (Timocom, Transporeon).
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <SpotExchangeCard provider="timocom" />
             <SpotExchangeCard provider="transporeon" />
           </div>
-        </div>
+        </section>
 
-        {/* ── Tab Navigation ── */}
-        <div className="flex flex-wrap gap-0 border-b border-gray-200 dark:border-dark-border mb-8">
-          {TAB_CATEGORIES.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTabId === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTabId(tab.id)}
-                className={`flex items-center gap-2 px-5 py-3.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap focus:outline-none ${
-                  isActive
-                    ? 'border-primary-600 text-primary-600 dark:border-primary-400 dark:text-primary-400'
-                    : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:border-gray-300 dark:hover:border-slate-600'
-                }`}
-              >
-                <Icon
-                  className={`w-4 h-4 transition-colors ${
-                    isActive
-                      ? 'text-primary-600 dark:text-primary-400'
-                      : 'text-gray-400 dark:text-gray-500'
-                  }`}
-                />
-                {tab.label}
-              </button>
-            );
+        {/* ── Integration Categories (VxTabs) ── */}
+        <VxTabs
+          aria-label="Integration categories"
+          variant="underline"
+          value={activeTabId}
+          onValueChange={setActiveTabId}
+          className="[&_[role=tablist]]:flex-wrap [&_[role=tab]]:min-h-11 [&_[role=tab]]:px-4 [&_[role=tabpanel]]:pt-7"
+          tabs={TAB_CATEGORIES.map((category) => {
+            const CategoryIcon = category.icon;
+            return {
+              id: category.id,
+              label: category.label,
+              panel: (
+                <div className="animate-vx-fade-in">
+                  <div className="mb-7 flex flex-col gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="mt-0.5 shrink-0 rounded-vx-md border border-vx-line bg-vx-accent-soft p-2 text-vx-accent">
+                        <CategoryIcon className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <p className="pt-1 text-vx-body font-semibold leading-relaxed text-vx-ink">
+                        {category.description}
+                      </p>
+                    </div>
+
+                    {category.useCase && (
+                      <div className="flex w-max max-w-full items-center gap-2.5 rounded-vx-md border border-vx-line bg-vx-accent-soft px-4 py-2.5">
+                        <span className="h-2 w-2 shrink-0 animate-vx-pulse rounded-vx-full bg-vx-accent" aria-hidden="true" />
+                        <span className="text-vx-label font-semibold leading-relaxed text-vx-ink">
+                          {category.useCase}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mb-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                    {category.integrations.map((integration) => (
+                      <IntegrationCard key={integration.name} integration={integration} />
+                    ))}
+                  </div>
+
+                  {category.dataFields && (
+                    <VxCard padding="md" className="flex flex-wrap items-center gap-2">
+                      <span className="mr-1 text-vx-label font-semibold uppercase tracking-wider text-vx-ink-3">
+                        Data Fields
+                      </span>
+                      <span className="mr-1 text-vx-label text-vx-ink-3">·</span>
+                      {category.dataFields.map((field) => (
+                        <VxBadge key={field} variant="neutral" className="gap-1.5 border border-vx-line px-3 py-1">
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-vx-full bg-vx-accent" aria-hidden="true" />
+                          {field}
+                        </VxBadge>
+                      ))}
+                    </VxCard>
+                  )}
+                </div>
+              ),
+            };
           })}
-        </div>
-
-        {/* ── Tab Content ── */}
-        <div key={activeTabId} className="animate-fade-in">
-
-          {/* Section description + use-case banner */}
-          <div className="mb-7 flex flex-col gap-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-primary-50 dark:bg-primary-900/20 border border-primary-100 dark:border-primary-900/40 shrink-0 mt-0.5">
-                <ActiveIcon className="w-4 h-4 text-primary-600 dark:text-primary-400" />
-              </div>
-              <p className="text-gray-700 dark:text-gray-300 font-medium leading-relaxed pt-1">
-                {activeCategory.description}
-              </p>
-            </div>
-
-            {activeCategory.useCase && (
-              <div className="flex items-center gap-2.5 bg-primary-50/60 dark:bg-primary-900/10 border border-primary-100 dark:border-primary-900/30 rounded-xl px-4 py-2.5 w-max max-w-full">
-                <span className="w-2 h-2 rounded-full bg-primary-500 shrink-0 animate-pulse" />
-                <span className="text-xs font-semibold text-primary-700 dark:text-primary-300 leading-relaxed">
-                  {activeCategory.useCase}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Integration Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
-            {activeCategory.integrations.map((integration) => (
-              <IntegrationCard key={integration.name} integration={integration} />
-            ))}
-          </div>
-
-          {/* Data Fields Banner — telematics only */}
-          {activeCategory.dataFields && (
-            <div className="bg-white dark:bg-dark-card rounded-2xl border border-gray-200 dark:border-dark-border p-4 flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-black text-gray-400 dark:text-slate-500 uppercase tracking-widest mr-1">
-                Data Fields
-              </span>
-              <span className="text-gray-300 dark:text-slate-600 text-xs mr-1">·</span>
-              {activeCategory.dataFields.map((field, idx) => (
-                <span
-                  key={field}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary-400 shrink-0" />
-                  {field}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
+        />
 
         {/* ── System Architecture Section ── */}
-        <div className="mt-16">
-          <div className="flex items-start justify-between mb-6 border-b border-gray-200 dark:border-dark-border pb-5">
+        <section className="mt-16">
+          <div className="mb-6 flex items-start justify-between border-b border-vx-line pb-5">
             <div>
-              <h2 className="text-xl font-black text-gray-900 dark:text-white tracking-tight">
+              <h2 className="text-vx-heading font-semibold tracking-tight text-vx-ink">
                 System Architecture
               </h2>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+              <p className="mt-1 text-vx-body text-vx-ink-2">
                 Infrastructure layers that power the Integrations Hub.
               </p>
             </div>
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-500 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 mt-1">
-              <Layers className="w-3.5 h-3.5" />
+            <VxBadge variant="neutral" className="mt-1 hidden gap-1.5 border border-vx-line px-3 py-1 sm:inline-flex">
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
               Backend Layer
-            </span>
+            </VxBadge>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {ARCHITECTURE_ITEMS.map((item) => (
               <ArchitectureCard key={item.title} item={item} />
             ))}
           </div>
 
-          {/* Subtle bottom note */}
-          <p className="mt-6 text-xs text-gray-400 dark:text-slate-600 text-center">
+          <p className="mt-6 text-center text-vx-label text-vx-ink-3">
             All integration adapters communicate through the internal VECTRA event bus — no
             direct service coupling.
           </p>
-        </div>
+        </section>
 
       </div>
     </div>

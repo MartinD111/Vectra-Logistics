@@ -6,7 +6,7 @@ import {
   Sun, Moon, Users, Upload, Trash2, Printer, MapPin,
   Package, Layers, AlertTriangle, Snowflake, ChevronsUp,
   ChevronDown, PlusCircle, Check, X, Pencil, Save, Download,
-  Search, ShieldAlert, Archive, FileArchive
+  Search, ShieldAlert, Archive, FileArchive, Cloud, HardDrive, RefreshCw
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
@@ -23,10 +23,23 @@ import {
   type CmrArchiveSession,
 } from '@/lib/cmrTenantArchive';
 import {
+  CmrApiError,
+  type CmrHistoryEntry,
+  type LocalCmrHistoryInput,
+  deleteCmrDocument,
+  downloadCmrDocumentBlob,
+  listCmrDocuments,
+  mergeCmrHistory,
+  normalizeLocalCmrHistoryEntry,
+  uploadCmrDocument,
+} from '@/lib/cmrApi';
+import {
   createCmrPdf, createCustomTemplatePdf,
   GoodsItem, CmrData, Settings as AppSettings, User,
   CargoType, TemplateField, TEMPLATE_FIELD_KEYS
 } from '@/lib/cmrGenerator';
+
+type CmrSyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
 
 /* ── Types ── */
 interface CustomCmrTemplate {
@@ -121,8 +134,12 @@ export default function CmrWorkspace() {
   const [currentUser, setCurrentUser] = useState<User|null>(null);
   const [templates, setTemplates] = useState<any>(DEFAULT_TEMPLATES);
   const [settings, setSettings] = useState<AppSettings>({ logo: null, sign: null });
-  const [history, setHistory] = useState<any[]>([]);
+  const [history, setHistory] = useState<CmrHistoryEntry[]>([]);
   const [customCmrTemplates, setCustomCmrTemplates] = useState<CustomCmrTemplate[]>([]);
+  const [syncStatus, setSyncStatus] = useState<CmrSyncStatus>('idle');
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [isSavingToHistory, setIsSavingToHistory] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   /* production form */
   const [formData, setFormData] = useState(createDefaultFormData);
@@ -194,6 +211,10 @@ export default function CmrWorkspace() {
       setHistorySearch('');
       setSelectedIds([]);
       setIsZipping(false);
+      setSyncStatus('idle');
+      setSyncNotice(null);
+      setIsSavingToHistory(false);
+      setIsDeleting(false);
       setShowDeleteModal(false);
       setDeleteTargetId(null);
       setDeleteCode('');
@@ -220,7 +241,7 @@ export default function CmrWorkspace() {
       lastUserId?: string;
       templates?: Record<string, any>;
       settings?: AppSettings;
-      history?: any[];
+      history?: LocalCmrHistoryInput[];
       customCmrTemplates?: CustomCmrTemplate[];
     }>().then(saved => {
       if (!active || !archive.guard.isCurrent()) return;
@@ -234,7 +255,7 @@ export default function CmrWorkspace() {
         setFormData({ ...createDefaultFormData(), startCmr: selectedUser?.nextCmr ?? 1 });
         setTemplates(saved.templates || { ...DEFAULT_TEMPLATES });
         setSettings(saved.settings || { ...EMPTY_SETTINGS });
-        setHistory(saved.history || []);
+        setHistory((saved.history || []).map(normalizeLocalCmrHistoryEntry));
         setCustomCmrTemplates(saved.customCmrTemplates || []);
       }
       setArchiveLoadError(false);
@@ -247,6 +268,32 @@ export default function CmrWorkspace() {
 
     return () => { active = false; };
   }, [tenantOperationKey, tenantSessionKey]);
+
+  useEffect(() => {
+    if (!tenantSessionKey || loadedTenantKey !== tenantSessionKey) return;
+    const capturedSession = { ...sessionRef.current };
+    if (!capturedSession.token || !capturedSession.companyId || !capturedSession.userId) return;
+    const guard = createCmrSessionGuard(capturedSession, () => sessionRef.current);
+    let active = true;
+
+    setSyncStatus('syncing');
+    void guard
+      .run(() => listCmrDocuments(capturedSession.token!))
+      .then(serverDocs => {
+        if (!active || !guard.isCurrent()) return;
+        setHistory(prev => mergeCmrHistory(serverDocs, prev));
+        setSyncStatus('synced');
+        setSyncNotice(null);
+      })
+      .catch(error => {
+        if (!active || !guard.isCurrent()) return;
+        console.error('CMR server sync failed:', error);
+        const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        setSyncStatus(isOffline ? 'offline' : 'error');
+      });
+
+    return () => { active = false; };
+  }, [tenantOperationKey, tenantSessionKey, loadedTenantKey]);
 
   useEffect(() => () => objectUrlsRef.current.revokeAll(), []);
 
@@ -492,25 +539,64 @@ export default function CmrWorkspace() {
     }
   };
 
+  const handleRefreshHistory = async () => {
+    if (!isTenantArchiveReady) return;
+    const capturedSession = { ...sessionRef.current };
+    if (!capturedSession.token || !capturedSession.companyId || !capturedSession.userId) return;
+    const guard = createCmrSessionGuard(capturedSession, () => sessionRef.current);
+    setSyncStatus('syncing');
+    try {
+      const serverDocs = await guard.run(() => listCmrDocuments(capturedSession.token!));
+      if (!guard.isCurrent()) return;
+      setHistory(prev => mergeCmrHistory(serverDocs, prev));
+      setSyncStatus('synced');
+      setSyncNotice(null);
+    } catch (error) {
+      if (!guard.isCurrent()) return;
+      console.error('CMR server refresh failed:', error);
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      setSyncStatus(isOffline ? 'offline' : 'error');
+    }
+  };
+
   const handleSaveToHistory = async () => {
     const archive = isTenantArchiveReady ? sessionArchive : null;
-    if (!pdfReadyToSave || !currentUser || !archive?.available) return;
+    if (!pdfReadyToSave || !currentUser || !archive?.available || isSavingToHistory) return;
     const guard = archive.guard;
+    const capturedToken = sessionRef.current.token;
+    setIsSavingToHistory(true);
     try {
       const { id, blob } = pdfReadyToSave;
       await archive.setPdf(id, blob);
       guard.assertCurrent();
-      
-      const entry = { 
-        id, 
-        date: new Date().toISOString(), 
-        user: currentUser.name, 
-        count: pdfReadyToSave.data.goods.length, 
-        dest: pdfReadyToSave.data.consignee.split('\n')[0], 
-        cargoType: pdfReadyToSave.data.cargoType 
+
+      const consigneeSummary = String(pdfReadyToSave.data.consignee || '').split('\n')[0];
+      const goodsCount = Array.isArray(pdfReadyToSave.data.goods) ? pdfReadyToSave.data.goods.length : 0;
+      const fileName = `CMR_${id}.pdf`;
+      const metadata: Record<string, unknown> = {
+        date: pdfReadyToSave.data.date,
+        plate: pdfReadyToSave.data.plate || undefined,
+        loading: pdfReadyToSave.data.loading || undefined,
+        delivery: pdfReadyToSave.data.delivery || undefined,
+        carrier: pdfReadyToSave.data.carrier || undefined,
+        sender: pdfReadyToSave.data.sender || undefined,
       };
 
-      const nextHistory = [entry, ...history];
+      const entry: CmrHistoryEntry = {
+        id,
+        serverId: null,
+        cmrNumber: id,
+        date: new Date().toISOString(),
+        user: currentUser.name,
+        count: goodsCount,
+        dest: consigneeSummary,
+        cargoType: pdfReadyToSave.data.cargoType || 'general',
+        fileName,
+        storageSource: 'local',
+        metadata,
+      };
+
+      const nextHistory = [entry, ...history.filter(x => x.id !== id)];
       const updated = { ...currentUser, nextCmr: currentUser.nextCmr + 1 };
       const nextUsers = users.map(user => user.id === currentUser.id ? updated : user);
       const nextState = {
@@ -528,18 +614,62 @@ export default function CmrWorkspace() {
       if (!await stateWrite) throw new Error('Arhiv CMR za to sejo ni na voljo.');
       guard.assertCurrent();
 
-      setHistory(nextHistory);
+      setHistory(prev => [entry, ...prev.filter(x => x.id !== id)]);
       setUsers(nextUsers);
       setCurrentUser(updated);
       setFormData(p => ({...p, startCmr: updated.nextCmr}));
-      
+
       setIsSavedToHistory(true);
       setPdfReadyToSave(null);
-      alert(`CMR ${id} je bil shranjen v zgodovino.`);
+
+      if (capturedToken) {
+        try {
+          const uploaded = await guard.run(() =>
+            uploadCmrDocument(capturedToken, {
+              blob,
+              fileName,
+              cmrNumber: id,
+              operatorName: currentUser.name,
+              cargoType: entry.cargoType,
+              consigneeSummary,
+              goodsCount,
+              metadata,
+            }),
+          );
+          if (!guard.isCurrent()) return;
+          setHistory(prev =>
+            prev.map(item =>
+              item.id === id
+                ? {
+                    ...item,
+                    serverId: uploaded.id,
+                    cmrNumber: uploaded.cmr_number || id,
+                    fileName: uploaded.file_name || item.fileName,
+                    storageSource: 'server',
+                  }
+                : item,
+            ),
+          );
+          setSyncStatus('synced');
+          setSyncNotice(null);
+          alert(`CMR ${id} je bil shranjen v zgodovino in sinhroniziran s strežnikom.`);
+        } catch (uploadError) {
+          if (!guard.isCurrent()) return;
+          console.error('CMR server upload failed (local copy preserved):', uploadError);
+          const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+          setSyncStatus(isOffline ? 'offline' : 'error');
+          setSyncNotice(`CMR ${id} je shranjen lokalno, vendar nalaganje na strežnik ni uspelo.`);
+          alert(`CMR ${id} je bil shranjen lokalno, vendar sinhronizacija s strežnikom ni uspela. Lokalna kopija je ohranjena.`);
+        }
+      } else {
+        alert(`CMR ${id} je bil shranjen v zgodovino.`);
+      }
     } catch (e) {
       if (!guard.isCurrent()) return;
       console.error(e);
       alert('Napaka pri shranjevanju.');
+    } finally {
+      if (guard.isCurrent()) setIsSavingToHistory(false);
     }
   };
 
@@ -547,33 +677,56 @@ export default function CmrWorkspace() {
     const archive = isTenantArchiveReady ? sessionArchive : null;
     if (!archive?.available) return;
     const guard = archive.guard;
+    const capturedToken = sessionRef.current.token;
     if (!currentUser) return alert('Najprej izberite CMR operaterja.');
     if (batchJobs.length === 0) return;
     setIsGenerating(true);
     let count = 0;
-    const newEntries: any[] = [];
+    const generatedItems: Array<{
+      entry: CmrHistoryEntry;
+      blob: Blob;
+      metadata: Record<string, unknown>;
+    }> = [];
     try {
       for (const job of batchJobs) {
         const blob = await createCmrPdf(job.goods, job.data.cmrId, {
-          ...job.data, 
+          ...job.data,
           date: new Date(job.data.date).toLocaleDateString('en-GB')
         }, settings, currentUser, printLoadingList);
         guard.assertCurrent();
         await archive.setPdf(job.data.cmrId, blob);
         guard.assertCurrent();
-        
-        const entry = { 
-          id: job.data.cmrId, 
-          date: new Date().toISOString(), 
-          user: currentUser.name, 
-          count: job.goods.length, 
-          dest: job.data.consignee.split('\n')[0], 
-          cargoType: job.data.cargoType 
+
+        const consigneeSummary = String(job.data.consignee || '').split('\n')[0];
+        const fileName = `CMR_${job.data.cmrId}.pdf`;
+        const metadata: Record<string, unknown> = {
+          date: job.data.date,
+          plate: job.data.plate || undefined,
+          loading: job.data.loading || undefined,
+          delivery: job.data.delivery || undefined,
+          carrier: job.data.carrier || undefined,
+          sender: job.data.sender || undefined,
         };
-        newEntries.push(entry);
+        const entry: CmrHistoryEntry = {
+          id: job.data.cmrId,
+          serverId: null,
+          cmrNumber: job.data.cmrId,
+          date: new Date().toISOString(),
+          user: currentUser.name,
+          count: job.goods.length,
+          dest: consigneeSummary,
+          cargoType: job.data.cargoType || 'general',
+          fileName,
+          storageSource: 'local',
+          metadata,
+        };
+        generatedItems.push({ entry, blob, metadata });
         count++;
       }
-      const nextHistory = [...newEntries.reverse(), ...history];
+
+      const newEntries = generatedItems.map(item => item.entry).reverse();
+      const newIds = new Set(newEntries.map(item => item.id));
+      const nextHistory = [...newEntries, ...history.filter(x => !newIds.has(x.id))];
       const finalUser = { ...currentUser, nextCmr: currentUser.nextCmr + batchJobs.length };
       const nextUsers = users.map(user => user.id === currentUser.id ? finalUser : user);
       const stateWrite = statePersistQueueRef.current
@@ -590,12 +743,72 @@ export default function CmrWorkspace() {
       if (!await stateWrite) throw new Error('Arhiv CMR za to sejo ni na voljo.');
       guard.assertCurrent();
 
-      setHistory(nextHistory);
+      setHistory(prev => [...newEntries, ...prev.filter(x => !newIds.has(x.id))]);
       setUsers(nextUsers);
       setCurrentUser(finalUser);
       setFormData(p=>({...p, startCmr: finalUser.nextCmr}));
       setBatchJobs([]);
-      alert(`Uspešno ustvarjenih in shranjenih ${count} CMR dokumentov v zgodovino.`);
+
+      if (capturedToken) {
+        const uploadedMap = new Map<string, { serverId: string; cmrNumber: string; fileName: string | null }>();
+        let uploadFailures = 0;
+
+        for (const { entry, blob, metadata } of generatedItems) {
+          try {
+            const uploaded = await guard.run(() =>
+              uploadCmrDocument(capturedToken, {
+                blob,
+                fileName: entry.fileName || `CMR_${entry.id}.pdf`,
+                cmrNumber: entry.cmrNumber,
+                operatorName: entry.user,
+                cargoType: entry.cargoType,
+                consigneeSummary: entry.dest,
+                goodsCount: entry.count,
+                metadata,
+              }),
+            );
+            if (!guard.isCurrent()) return;
+            uploadedMap.set(entry.id, {
+              serverId: uploaded.id,
+              cmrNumber: uploaded.cmr_number || entry.cmrNumber,
+              fileName: uploaded.file_name || entry.fileName,
+            });
+          } catch (uploadError) {
+            if (!guard.isCurrent()) return;
+            uploadFailures++;
+            console.error(`CMR batch upload failed for ${entry.id}:`, uploadError);
+          }
+        }
+
+        if (uploadedMap.size > 0 && guard.isCurrent()) {
+          setHistory(prev =>
+            prev.map(item => {
+              const uploaded = uploadedMap.get(item.id);
+              if (!uploaded) return item;
+              return {
+                ...item,
+                serverId: uploaded.serverId,
+                cmrNumber: uploaded.cmrNumber,
+                fileName: uploaded.fileName,
+                storageSource: 'server',
+              };
+            }),
+          );
+        }
+
+        if (uploadFailures === 0) {
+          setSyncStatus('synced');
+          setSyncNotice(null);
+          alert(`Uspešno ustvarjenih, shranjenih in sinhroniziranih ${count} CMR dokumentov v zgodovino.`);
+        } else {
+          const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+          setSyncStatus(isOffline ? 'offline' : 'error');
+          setSyncNotice(`Shranjenih ${count} CMR-jev lokalno, vendar za ${uploadFailures} dokument(ov) nalaganje na strežnik ni uspelo.`);
+          alert(`Ustvarjenih in lokalno shranjenih ${count} CMR dokumentov. Nalaganje na strežnik ni uspelo za ${uploadFailures} dokument(ov); lokalne kopije so ohranjene.`);
+        }
+      } else {
+        alert(`Uspešno ustvarjenih in shranjenih ${count} CMR dokumentov v zgodovino.`);
+      }
     } catch (e) {
       if (guard.isCurrent()) {
         console.error(e);
@@ -618,35 +831,83 @@ export default function CmrWorkspace() {
 
   const confirmDelete = async () => {
     if (deleteInput !== deleteCode) return alert('Koda ni pravilna.');
-    if (!deleteTargetId) return;
-    
-    setHistory(h => h.filter(x => x.id !== deleteTargetId));
-    // optionally remove from idb but usually history is small enough to keep cleanup manual
-    setShowDeleteModal(false);
-    setDeleteTargetId(null);
-    window.requestAnimationFrame(() => {
-      if (deleteTriggerRef.current?.isConnected) deleteTriggerRef.current.focus();
-      else historySearchRef.current?.focus();
-    });
+    if (!deleteTargetId || isDeleting) return;
+
+    const targetId = deleteTargetId;
+    const targetEntry = history.find(x => x.id === targetId);
+    const archive = isTenantArchiveReady ? sessionArchive : null;
+    const guard = archive?.guard ?? createCmrSessionGuard({ ...sessionRef.current }, () => sessionRef.current);
+    const capturedToken = sessionRef.current.token;
+
+    setIsDeleting(true);
+    try {
+      if (targetEntry?.serverId && capturedToken) {
+        try {
+          await guard.run(() => deleteCmrDocument(capturedToken, targetEntry.serverId!));
+        } catch (error) {
+          if (!guard.isCurrent()) return;
+          if (!(error instanceof CmrApiError && error.status === 404)) {
+            console.error('CMR server delete failed:', error);
+            alert('Dokumenta ni bilo mogoče izbrisati s strežnika. Preverite povezavo in poskusite znova.');
+            return;
+          }
+        }
+      }
+
+      if (!guard.isCurrent()) return;
+      setHistory(h => h.filter(x => x.id !== targetId));
+      setSelectedIds(prev => prev.filter(x => x !== targetId));
+      setShowDeleteModal(false);
+      setDeleteTargetId(null);
+      window.requestAnimationFrame(() => {
+        if (deleteTriggerRef.current?.isConnected) deleteTriggerRef.current.focus();
+        else historySearchRef.current?.focus();
+      });
+    } finally {
+      if (guard.isCurrent()) setIsDeleting(false);
+    }
   };
 
   const downloadZip = async () => {
     const archive = isTenantArchiveReady ? sessionArchive : null;
     if (!archive?.available || selectedIds.length === 0) return;
     const guard = archive.guard;
+    const capturedToken = sessionRef.current.token;
     setIsZipping(true);
     try {
       const zip = new JSZip();
+      let addedCount = 0;
+      let missingCount = 0;
       for (const id of selectedIds) {
-        const blob = await archive.getPdf(id);
+        const entry = history.find(h => h.id === id);
+        let blob = await archive.getPdf(id);
         guard.assertCurrent();
-        if (blob) {
-          zip.file(`CMR_${id}.pdf`, blob);
+        if (!blob && capturedToken && (entry?.serverId || entry?.storageSource === 'server')) {
+          const serverDocId = entry.serverId || entry.id;
+          try {
+            blob = await guard.run(() => downloadCmrDocumentBlob(capturedToken, serverDocId));
+          } catch (fetchErr) {
+            if (!guard.isCurrent()) throw fetchErr;
+            console.error(`CMR server PDF fetch failed for ${serverDocId}:`, fetchErr);
+          }
         }
+        if (blob) {
+          zip.file(entry?.fileName || `CMR_${id}.pdf`, blob);
+          addedCount++;
+        } else {
+          missingCount++;
+        }
+      }
+      if (addedCount === 0) {
+        alert('Nobenega izbranega PDF-ja ni bilo mogoče pridobiti.');
+        return;
       }
       const content = await zip.generateAsync({ type: "blob" });
       guard.assertCurrent();
       downloadBlob(content, `CMR_Izvoz_${new Date().toISOString().split('T')[0]}.zip`);
+      if (missingCount > 0) {
+        setSyncNotice(`V ZIP je bilo vključenih ${addedCount} dokumentov; ${missingCount} dokument(ov) ni bilo mogoče prenesti.`);
+      }
     } catch (e) {
       if (guard.isCurrent()) {
         console.error(e);
@@ -661,10 +922,16 @@ export default function CmrWorkspace() {
     const archive = isTenantArchiveReady ? sessionArchive : null;
     if (!archive?.available) return;
     const guard = archive.guard;
+    const capturedToken = sessionRef.current.token;
+    const entry = history.find(h => h.id === id);
     try {
-      const blob = await archive.getPdf(id);
+      let blob = await archive.getPdf(id);
       guard.assertCurrent();
-      if (blob) downloadBlob(blob, `CMR_${id}.pdf`);
+      if (!blob && capturedToken && (entry?.serverId || entry?.storageSource === 'server')) {
+        const serverDocId = entry.serverId || entry.id;
+        blob = await guard.run(() => downloadCmrDocumentBlob(capturedToken, serverDocId));
+      }
+      if (blob) downloadBlob(blob, entry?.fileName || `CMR_${id}.pdf`);
       else alert('PDF ni več na voljo v lokalni shrambi.');
     } catch (error) {
       if (guard.isCurrent()) {
@@ -679,11 +946,12 @@ export default function CmrWorkspace() {
     const s = historySearch.toLowerCase();
     const dateStr = new Date(h.date).toLocaleDateString();
     return (
-      h.id.toLowerCase().includes(s) ||
-      h.user.toLowerCase().includes(s) ||
-      h.dest.toLowerCase().includes(s) ||
+      String(h.id ?? '').toLowerCase().includes(s) ||
+      String(h.cmrNumber ?? '').toLowerCase().includes(s) ||
+      String(h.user ?? '').toLowerCase().includes(s) ||
+      String(h.dest ?? '').toLowerCase().includes(s) ||
       dateStr.includes(s) ||
-      (h.cargoType && h.cargoType.toLowerCase().includes(s))
+      (h.cargoType && String(h.cargoType).toLowerCase().includes(s))
     );
   });
 
@@ -872,7 +1140,7 @@ export default function CmrWorkspace() {
                 {isTenantArchiveReady && batchJobs.length > 0 && (
                   <div className="mb-4 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 p-3 rounded-xl">
                     <p className="text-xs font-bold text-primary-700 mb-1">Serija pripravljena: {batchJobs.length} CMR-jev</p>
-                    <button onClick={handleBatchGenerate} className="w-full bg-primary-600 text-white text-[10px] font-bold py-1.5 rounded-lg hover:bg-primary-500 transition">
+                    <button onClick={handleBatchGenerate} disabled={isGenerating} className="w-full bg-primary-600 text-white text-[10px] font-bold py-1.5 rounded-lg hover:bg-primary-500 transition disabled:opacity-50">
                       Ustvari vse zdaj
                     </button>
                     <button onClick={() => setBatchJobs([])} className="w-full mt-1 text-[9px] text-gray-400 hover:text-red-500 underline transition">
@@ -1136,9 +1404,10 @@ export default function CmrWorkspace() {
                     {isTenantArchiveReady && pdfReadyToSave && !isSavedToHistory && (
                       <button 
                         onClick={handleSaveToHistory}
-                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl shadow-emerald-500/20 animate-bounce active:scale-95 transition"
+                        disabled={isSavingToHistory}
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl shadow-emerald-500/20 animate-bounce active:scale-95 transition disabled:opacity-60"
                       >
-                        <Save className="w-5 h-5" /> Shrani v zgodovino
+                        <Save className="w-5 h-5" /> {isSavingToHistory ? 'Shranjevanje …' : 'Shrani v zgodovino'}
                       </button>
                     )}
 
@@ -1158,9 +1427,10 @@ export default function CmrWorkspace() {
                     {isTenantArchiveReady && pdfReadyToSave && !isSavedToHistory && (
                       <button 
                         onClick={handleSaveToHistory}
-                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl shadow-emerald-500/20 active:scale-95 transition"
+                        disabled={isSavingToHistory}
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl shadow-emerald-500/20 active:scale-95 transition disabled:opacity-60"
                       >
-                        <Save className="w-5 h-5" /> Shrani v zgodovino
+                        <Save className="w-5 h-5" /> {isSavingToHistory ? 'Shranjevanje …' : 'Shrani v zgodovino'}
                       </button>
                     )}
                     {!isTenantArchiveReady && generatedPdf && generatedPdfName && (
@@ -1420,17 +1690,65 @@ export default function CmrWorkspace() {
                 </a>
               </div>
             </div>
-          ) : (
+          ) : (() => {
+            const syncBadge = {
+              synced: {
+                label: 'Sinhronizirano s strežnikom',
+                dot: 'bg-emerald-500',
+                cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800',
+              },
+              syncing: {
+                label: 'Sinhronizacija …',
+                dot: 'bg-sky-500 animate-pulse',
+                cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-900/30 dark:text-sky-300 dark:border-sky-800',
+              },
+              offline: {
+                label: 'Lokalni način',
+                dot: 'bg-slate-400',
+                cls: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+              },
+              error: {
+                label: 'Sinhronizacija ni dosegljiva',
+                dot: 'bg-amber-500',
+                cls: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800',
+              },
+              idle: {
+                label: 'Lokalni način',
+                dot: 'bg-slate-400',
+                cls: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+              },
+            }[syncStatus];
+
+            return (
           <div className={`flex-1 overflow-y-auto p-4 sm:p-8 ${isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
             <div className="max-w-6xl mx-auto">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                 <div>
-                  <h2 className="text-2xl font-black flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-primary-500 text-white flex items-center justify-center shadow-lg shadow-primary-500/20">
-                      <HistoryIcon className="w-5 h-5"/>
-                    </div>
-                    Zgodovina generiranja
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-2xl font-black flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-primary-500 text-white flex items-center justify-center shadow-lg shadow-primary-500/20">
+                        <HistoryIcon className="w-5 h-5"/>
+                      </div>
+                      Zgodovina generiranja
+                    </h2>
+                    <span
+                      role="status"
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${syncBadge.cls}`}
+                    >
+                      <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full ${syncBadge.dot}`} />
+                      {syncBadge.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleRefreshHistory}
+                      disabled={syncStatus === 'syncing'}
+                      title="Osveži zgodovino s strežnika"
+                      aria-label="Osveži zgodovino s strežnika"
+                      className="p-1.5 rounded-lg border border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    </button>
+                  </div>
                   <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Pregled in upravljanje z vsemi vašimi CMR dokumenti.</p>
                 </div>
                 
@@ -1465,9 +1783,26 @@ export default function CmrWorkspace() {
                 </div>
               </div>
 
+              {syncNotice && (
+                <div
+                  role="status"
+                  className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
+                >
+                  <span>{syncNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSyncNotice(null)}
+                    aria-label="Zapri obvestilo o sinhronizaciji"
+                    className="shrink-0 rounded p-0.5 hover:bg-amber-100 dark:hover:bg-amber-900/50"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
               <div className={`rounded-2xl shadow-xl border overflow-hidden ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-gray-100'}`}>
                 <div className="overflow-x-auto" tabIndex={0} aria-label="Tabela zgodovine CMR">
-                <table className="w-full min-w-[720px] text-left text-xs">
+                <table className="w-full min-w-[760px] text-left text-xs">
                   <thead className={`uppercase font-bold tracking-wider ${isDark ? 'bg-slate-800/50 text-slate-400 border-b border-slate-800' : 'bg-gray-50 text-gray-500 border-b border-gray-100'}`}>
                     <tr>
                       <th className="p-4 w-10">
@@ -1487,18 +1822,21 @@ export default function CmrWorkspace() {
                       <th className="p-4">CMR Št.</th>
                       <th className="p-4">Tip</th>
                       <th className="p-4">Destinacija</th>
+                      <th className="p-4">Shramba</th>
                       <th className="p-4 text-right">Akcije</th>
                     </tr>
                   </thead>
                   <tbody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-gray-50'}`}>
                     {filteredHistory.length === 0 ? (
-                      <tr><td colSpan={7} className={`p-8 text-center text-sm sm:p-16 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
+                      <tr><td colSpan={8} className={`p-8 text-center text-sm sm:p-16 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
                         {history.length === 0 ? (
                           <><strong className="block">Ni shranjenih CMR dokumentov.</strong><span className="mt-1 block">Ustvarite CMR in ga shranite v zgodovino.</span></>
                         ) : 'Ni ujemajočih zapisov.'}
                       </td></tr>
-                    ) : filteredHistory.map((h,i) => (
-                      <tr key={i} className={`group transition ${isDark ? 'hover:bg-slate-800/40' : 'hover:bg-gray-50/50'}`}>
+                    ) : filteredHistory.map((h, i) => {
+                      const isServerBacked = h.storageSource === 'server' || Boolean(h.serverId);
+                      return (
+                      <tr key={h.id || i} className={`group transition ${isDark ? 'hover:bg-slate-800/40' : 'hover:bg-gray-50/50'}`}>
                         <td className="p-4">
                           <input 
                             type="checkbox" 
@@ -1514,7 +1852,7 @@ export default function CmrWorkspace() {
                         <td className={`p-4 font-medium ${isDark ? 'text-slate-400' : 'text-gray-600'}`}>{new Date(h.date).toLocaleDateString()}</td>
                         <td className={`p-4`}>
                           <div className="flex items-center gap-2">
-                             <div className="w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400 flex items-center justify-center text-[10px] font-bold uppercase">{h.user.charAt(0)}</div>
+                             <div className="w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400 flex items-center justify-center text-[10px] font-bold uppercase">{(h.user || 'O').charAt(0)}</div>
                              <span className="font-bold">{h.user}</span>
                           </div>
                         </td>
@@ -1529,6 +1867,21 @@ export default function CmrWorkspace() {
                            </span>
                         </td>
                         <td className={`p-4 truncate max-w-[200px] font-medium ${isDark ? 'text-slate-400' : 'text-gray-600'}`}>{h.dest}</td>
+                        <td className="p-4">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              isServerBacked
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-800/70'
+                                : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                            }`}
+                          >
+                            {isServerBacked ? (
+                              <><Cloud className="w-3 h-3" aria-hidden="true" /> Strežnik</>
+                            ) : (
+                              <><HardDrive className="w-3 h-3" aria-hidden="true" /> Lokalno</>
+                            )}
+                          </span>
+                        </td>
                         <td className="p-4 text-right">
                           <div className="flex items-center justify-end gap-2 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                             <button 
@@ -1548,7 +1901,7 @@ export default function CmrWorkspace() {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                    );})}
                   </tbody>
                 </table>
                 </div>
@@ -1593,10 +1946,10 @@ export default function CmrWorkspace() {
                   <div className="flex flex-col gap-3">
                     <button 
                       onClick={confirmDelete}
-                      disabled={deleteInput !== deleteCode}
+                      disabled={deleteInput !== deleteCode || isDeleting}
                       className="w-full py-4 rounded-xl bg-red-600 text-white font-black text-sm uppercase tracking-wider hover:bg-red-500 transition shadow-lg shadow-red-500/20 disabled:opacity-30 active:scale-95"
                     >
-                      Potrdi Brisanje
+                      {isDeleting ? 'Brisanje …' : 'Potrdi Brisanje'}
                     </button>
                     <button 
                       onClick={() => {
@@ -1613,7 +1966,8 @@ export default function CmrWorkspace() {
               </div>
             )}
           </div>
-          )
+            );
+          })()
         )}
 
       </main>

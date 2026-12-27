@@ -108,7 +108,24 @@ app.use("/api/pod", podPublicRoutes); // public, token-scoped driver POD uploads
 app.use("/api/ratings", ratingsRoutes);
 app.use("/api/companies", companyRoutes);
 fs.mkdirSync(path.resolve(process.cwd(), "uploads"), { recursive: true });
-app.use("/uploads", express.static("uploads"));
+app.use("/uploads/private-cmr", (_req, res) => res.status(403).json({ error: "Forbidden" }));
+app.use(
+  "/uploads",
+  (req, res, next) => {
+    let decodedPath = req.path;
+    try {
+      decodedPath = decodeURIComponent(req.path);
+    } catch {
+      return res.status(400).json({ error: "Bad Request" });
+    }
+    const normalized = path.posix.normalize(decodedPath.replace(/\\/g, "/")).toLowerCase();
+    if (normalized === "/private-cmr" || normalized.startsWith("/private-cmr/")) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+    next();
+  },
+  express.static("uploads"),
+);
 
 // Health check — live per-request Postgres/Redis reachability probe (HRD-03,
 // D-01/D-02/D-03). No caching: every request re-checks both dependencies.

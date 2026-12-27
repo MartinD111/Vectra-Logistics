@@ -8,6 +8,7 @@ import { AuthRequest } from '../middleware/authMiddleware';
 import { recordEvent } from '../core/events/activityLog';
 import { getJwtSecret, getDeploymentMode } from '../core/config/secrets';
 import { KIND_SEED_MODULES } from '../domains/workspaces/workspaces.types';
+import { mailer } from '../core/email/mailer';
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
 
@@ -138,7 +139,15 @@ export const signup = async (req: Request, res: Response) => {
       }).catch(() => console.error('[Signup] Workspace event could not be recorded'));
     }
 
-    // Here we would normally send an email with the verification token
+    // Deliver email verification link after commit; failure is non-fatal and must not leak tokens
+    try {
+      const delivery = await mailer.sendVerificationEmail(email, verificationToken);
+      if (!delivery.delivered && delivery.reason !== 'unconfigured') {
+        console.warn(`[Signup] Verification email delivery failed (provider=${delivery.provider}, reason=${delivery.reason ?? 'unknown'})`);
+      }
+    } catch {
+      console.warn('[Signup] Verification email delivery failed unexpectedly');
+    }
 
     res.status(201).json({
       message: 'User registered successfully',
@@ -305,7 +314,8 @@ export const forgotPassword = async (req: Request, res: Response) => {
       return res.status(200).json({ message: 'If that email is registered, you will receive a reset link' });
     }
 
-    const result = await db.query(`SELECT id FROM users WHERE LOWER(email) = $1`, [email.trim().toLowerCase()]);
+    const normalizedEmail = email.trim().toLowerCase();
+    const result = await db.query(`SELECT id FROM users WHERE LOWER(email) = $1`, [normalizedEmail]);
     if (result.rows.length === 0) {
       return res.status(200).json({ message: 'If that email is registered, you will receive a reset link' });
     }
@@ -323,7 +333,14 @@ export const forgotPassword = async (req: Request, res: Response) => {
       );
     });
 
-    // Here we would normally send an email with the reset token link
+    try {
+      const delivery = await mailer.sendPasswordResetEmail(normalizedEmail, resetToken);
+      if (!delivery.delivered && delivery.reason !== 'unconfigured') {
+        console.warn(`[ForgotPassword] Reset email delivery failed (provider=${delivery.provider}, reason=${delivery.reason ?? 'unknown'})`);
+      }
+    } catch {
+      console.warn('[ForgotPassword] Reset email delivery failed unexpectedly');
+    }
 
     res.status(200).json({ message: 'If that email is registered, you will receive a reset link' });
   } catch (error) {

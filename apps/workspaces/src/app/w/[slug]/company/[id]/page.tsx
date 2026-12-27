@@ -1,8 +1,23 @@
 'use client';
 
-import { ShieldCheck, Package, TrendingUp, Clock, CreditCard, Zap, Star, CheckCircle2, MapPin, Truck, Users, MessageSquare } from 'lucide-react';
+import type { ReactNode } from 'react';
+import {
+  ShieldCheck,
+  Package,
+  TrendingUp,
+  Clock,
+  CreditCard,
+  Zap,
+  Star,
+  CheckCircle2,
+  MapPin,
+  Truck,
+  Users,
+  MessageSquare,
+} from 'lucide-react';
+import { VxAvatar, VxBadge, VxCard } from '@vectra/ui';
 
-// ─── Mock Data ─────────────────────────────────────────────────────────────────
+// ─── Sample Preview Data ───────────────────────────────────────────────────────
 const company = {
   id: 1,
   name: 'TransEurope Logistics GmbH',
@@ -73,7 +88,7 @@ const ratingBreakdown = {
 
 function StarFull({ size = 20 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" className="text-yellow-400">
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" className="text-vx-risk-a-dot" aria-hidden="true">
       <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.957a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.37 2.448a1 1 0 00-.364 1.118l1.286 3.957c.3.921-.755 1.688-1.54 1.118l-3.37-2.448a1 1 0 00-1.175 0l-3.37 2.448c-.784.57-1.838-.197-1.539-1.118l1.286-3.957a1 1 0 00-.364-1.118L2.063 9.384c-.783-.57-.38-1.81.588-1.81h4.162a1 1 0 00.95-.69L9.049 2.927z" />
     </svg>
   );
@@ -81,7 +96,7 @@ function StarFull({ size = 20 }: { size?: number }) {
 
 function StarEmpty({ size = 20 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="text-gray-300 dark:text-slate-600">
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="text-vx-ink-3" aria-hidden="true">
       <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.957a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.37 2.448a1 1 0 00-.364 1.118l1.286 3.957c.3.921-.755 1.688-1.54 1.118l-3.37-2.448a1 1 0 00-1.175 0l-3.37 2.448c-.784.57-1.838-.197-1.539-1.118l1.286-3.957a1 1 0 00-.364-1.118L2.063 9.384c-.783-.57-.38-1.81.588-1.81h4.162a1 1 0 00.95-.69L9.049 2.927z" />
     </svg>
   );
@@ -90,17 +105,17 @@ function StarEmpty({ size = 20 }: { size?: number }) {
 function StarPartial({ fill = 0.8, size = 20 }: { fill?: number; size?: number }) {
   const id = `partial-${Math.round(fill * 100)}`;
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20">
+    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
       <defs>
         <linearGradient id={id}>
-          <stop offset={`${fill * 100}%`} stopColor="#facc15" />
+          <stop offset={`${fill * 100}%`} stopColor="var(--vx-risk-a-dot)" />
           <stop offset={`${fill * 100}%`} stopColor="transparent" />
         </linearGradient>
       </defs>
       <path
         d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.957a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.37 2.448a1 1 0 00-.364 1.118l1.286 3.957c.3.921-.755 1.688-1.54 1.118l-3.37-2.448a1 1 0 00-1.175 0l-3.37 2.448c-.784.57-1.838-.197-1.539-1.118l1.286-3.957a1 1 0 00-.364-1.118L2.063 9.384c-.783-.57-.38-1.81.588-1.81h4.162a1 1 0 00.95-.69L9.049 2.927z"
         fill={`url(#${id})`}
-        stroke="#facc15"
+        stroke="var(--vx-risk-a-dot)"
         strokeWidth={1}
       />
     </svg>
@@ -109,7 +124,7 @@ function StarPartial({ fill = 0.8, size = 20 }: { fill?: number; size?: number }
 
 function StarRow({ rating, size = 20 }: { rating: number; size?: number }) {
   return (
-    <div className="flex items-center gap-0.5">
+    <div className="flex items-center gap-0.5" aria-label={`Rated ${rating.toFixed(1)} out of 5`}>
       {Array.from({ length: 5 }, (_, i) => {
         const full = i + 1;
         if (rating >= full) return <StarFull key={i} size={size} />;
@@ -126,13 +141,13 @@ function RatingBar({ label, score }: { label: string; score: number }) {
   const pct = (score / 5) * 100;
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-slate-600 dark:text-slate-300 font-medium">{label}</span>
-        <span className="font-bold text-slate-800 dark:text-white tabular-nums">{score.toFixed(1)}</span>
+      <div className="flex items-center justify-between text-vx-label">
+        <span className="font-semibold text-vx-ink-2">{label}</span>
+        <span className="font-mono font-semibold tabular-nums text-vx-ink">{score.toFixed(1)}</span>
       </div>
-      <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+      <div className="h-2 w-full overflow-hidden rounded-vx-full bg-vx-surface-2">
         <div
-          className="h-full bg-primary-500 rounded-full transition-all duration-500"
+          className="h-full rounded-vx-full bg-vx-accent transition-all duration-500"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -148,25 +163,27 @@ function StatCard({
   value,
   accent = false,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   label: string;
-  value: React.ReactNode;
+  value: ReactNode;
   accent?: boolean;
 }) {
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-600 p-5 flex flex-col gap-3 shadow-soft hover:shadow-md transition-all duration-200">
-      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${accent ? 'bg-primary-100 dark:bg-primary-900/40' : 'bg-slate-100 dark:bg-slate-700'}`}>
-        <span className={accent ? 'text-primary-600 dark:text-primary-400' : 'text-slate-500 dark:text-slate-300'}>
-          {icon}
-        </span>
+    <VxCard variant="raised" className="flex flex-col gap-3">
+      <div
+        className={`flex h-10 w-10 items-center justify-center rounded-vx-md ${
+          accent ? 'bg-vx-accent-soft text-vx-accent' : 'bg-vx-surface-2 text-vx-ink-2'
+        }`}
+      >
+        {icon}
       </div>
       <div>
-        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{label}</p>
-        <p className={`text-2xl font-black mt-0.5 ${accent ? 'text-primary-600 dark:text-primary-400' : 'text-slate-900 dark:text-white'}`}>
+        <p className="text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2">{label}</p>
+        <p className={`mt-0.5 font-mono text-vx-display font-semibold tabular-nums ${accent ? 'text-vx-accent' : 'text-vx-ink'}`}>
           {value}
         </p>
       </div>
-    </div>
+    </VxCard>
   );
 }
 
@@ -174,62 +191,68 @@ function StatCard({
 
 export default function CompanyPage() {
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 pb-16 animate-fade-in">
+    <div className="min-h-screen bg-vx-canvas pb-16 text-vx-ink animate-vx-fade-in">
       {/* ── Hero Header ───────────────────────────────────────────────────── */}
-      <div className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-600 shadow-soft">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
+      <div className="border-b border-vx-line bg-vx-surface shadow-vx-1">
+        <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+          <div className="mb-5 flex flex-wrap items-center gap-3">
+            <VxBadge variant="accent">Sample preview</VxBadge>
+            <p className="text-vx-label text-vx-ink-2">
+              Illustrative company profile layout; metrics below are sample data, not live telemetry.
+            </p>
+          </div>
 
+          <div className="flex flex-col items-start gap-6 sm:flex-row sm:items-center">
             {/* Avatar */}
-            <div className="relative flex-shrink-0">
-              <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-white text-2xl font-black shadow-lg select-none">
+            <div className="relative shrink-0">
+              <div className="flex h-20 w-20 select-none items-center justify-center rounded-vx-xl bg-vx-accent text-vx-display font-semibold text-vx-accent-fg shadow-vx-1">
                 {company.initials}
               </div>
               {company.isVerified && (
-                <div className="absolute -bottom-2 -right-2 bg-primary-500 text-white rounded-full p-1 shadow-md border-2 border-white dark:border-slate-800">
-                  <ShieldCheck className="w-3.5 h-3.5" />
+                <div className="absolute -bottom-2 -right-2 rounded-vx-full border-2 border-vx-surface bg-vx-risk-g-bg p-1 text-vx-risk-g-fg shadow-vx-1">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 </div>
               )}
             </div>
 
             {/* Name & meta */}
-            <div className="flex-1 min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+                <h1 className="text-vx-display font-semibold tracking-tight text-vx-ink">
                   {company.name}
                 </h1>
                 {company.isVerified && (
-                  <span className="inline-flex items-center gap-1.5 bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800 text-sm font-bold px-3 py-1 rounded-full">
-                    <ShieldCheck className="w-4 h-4" />
+                  <VxBadge className="gap-1.5 rounded-vx-full bg-vx-risk-g-bg px-3 py-1 text-vx-risk-g-fg">
+                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                     Verified Company
-                  </span>
+                  </VxBadge>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-4 mt-2 text-sm text-slate-500 dark:text-slate-400">
+              <div className="mt-2 flex flex-wrap items-center gap-4 text-vx-body text-vx-ink-2">
                 <span className="flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4" />
+                  <MapPin className="h-4 w-4" aria-hidden="true" />
                   {company.countryFlag} {company.country}
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Truck className="w-4 h-4" />
-                  <span className="bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-600">
+                  <Truck className="h-4 w-4" aria-hidden="true" />
+                  <VxBadge variant="neutral" className="border border-vx-line">
                     {company.fleetSize} vehicles
-                  </span>
+                  </VxBadge>
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Users className="w-4 h-4" />
+                  <Users className="h-4 w-4" aria-hidden="true" />
                   Active since {company.memberSince} · {company.yearsOnPlatform} years on VECTRA
                 </span>
               </div>
 
               {/* Summary rating pill */}
-              <div className="flex items-center gap-2 mt-3">
+              <div className="mt-3 flex items-center gap-2">
                 <StarRow rating={company.stats.avgRating} size={18} />
-                <span className="font-bold text-slate-800 dark:text-white text-sm">
+                <span className="font-mono text-vx-body font-semibold text-vx-ink">
                   {company.stats.avgRating.toFixed(1)}
                 </span>
-                <span className="text-slate-400 dark:text-slate-500 text-sm">
+                <span className="text-vx-body text-vx-ink-2">
                   ({company.stats.totalReviews} reviews)
                 </span>
               </div>
@@ -239,34 +262,34 @@ export default function CompanyPage() {
       </div>
 
       {/* ── Content ───────────────────────────────────────────────────────── */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
 
         {/* ── Stats Grid ──────────────────────────────────────────────────── */}
-        <section>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-            <Package className="w-5 h-5 text-primary-500" />
+        <section className="space-y-5">
+          <h2 className="flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+            <Package className="h-5 w-5 text-vx-accent" aria-hidden="true" />
             Performance Overview
           </h2>
 
           {/* Row 1 – Operational */}
-          <div className="mb-3">
-            <p className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-3">
+          <div>
+            <p className="mb-3 text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2">
               Operational Metrics
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <StatCard
-                icon={<Package className="w-5 h-5" />}
+                icon={<Package className="h-5 w-5" aria-hidden="true" />}
                 label="Total Shipments Completed"
                 value={company.stats.totalShipments.toLocaleString()}
               />
               <StatCard
-                icon={<TrendingUp className="w-5 h-5" />}
+                icon={<TrendingUp className="h-5 w-5" aria-hidden="true" />}
                 label="Success Rate"
                 value={`${company.stats.successRate}%`}
                 accent
               />
               <StatCard
-                icon={<Clock className="w-5 h-5" />}
+                icon={<Clock className="h-5 w-5" aria-hidden="true" />}
                 label="On-Time Delivery"
                 value={`${company.stats.onTimeDelivery}%`}
               />
@@ -274,19 +297,19 @@ export default function CompanyPage() {
           </div>
 
           {/* Row 2 – Financial */}
-          <div className="mb-3">
-            <p className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-3">
+          <div>
+            <p className="mb-3 text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2">
               Financial Behaviour
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <StatCard
-                icon={<CreditCard className="w-5 h-5" />}
+                icon={<CreditCard className="h-5 w-5" aria-hidden="true" />}
                 label="Payment Reliability"
                 value={`${company.stats.paymentReliability}%`}
                 accent
               />
               <StatCard
-                icon={<Zap className="w-5 h-5" />}
+                icon={<Zap className="h-5 w-5" aria-hidden="true" />}
                 label="Avg Payment Speed"
                 value={`${company.stats.avgPaymentSpeed} days`}
               />
@@ -295,30 +318,30 @@ export default function CompanyPage() {
 
           {/* Row 3 – Reputation */}
           <div>
-            <p className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-3">
+            <p className="mb-3 text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2">
               Reputation
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-
-              {/* Big rating card */}
-              <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-600 p-6 flex flex-col gap-4 shadow-soft hover:shadow-md transition-all duration-200">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <VxCard variant="raised" className="flex flex-col gap-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Average Rating</p>
-                    <p className="text-5xl font-black text-slate-900 dark:text-white mt-1 tabular-nums">
+                    <p className="text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2">
+                      Average Rating
+                    </p>
+                    <p className="mt-1 font-mono text-vx-display font-semibold tabular-nums text-vx-ink">
                       {company.stats.avgRating.toFixed(1)}
-                      <span className="text-xl font-semibold text-slate-400 dark:text-slate-500">/5</span>
+                      <span className="text-vx-heading font-normal text-vx-ink-2">/5</span>
                     </p>
                   </div>
-                  <div className="w-14 h-14 rounded-2xl bg-yellow-50 dark:bg-yellow-900/20 flex items-center justify-center border border-yellow-200 dark:border-yellow-800">
-                    <Star className="w-7 h-7 text-yellow-400 fill-yellow-400" />
+                  <div className="flex h-12 w-12 items-center justify-center rounded-vx-lg border border-vx-line bg-vx-risk-a-bg text-vx-risk-a-dot">
+                    <Star className="h-6 w-6 fill-current" aria-hidden="true" />
                   </div>
                 </div>
                 <StarRow rating={company.stats.avgRating} size={24} />
-              </div>
+              </VxCard>
 
               <StatCard
-                icon={<MessageSquare className="w-5 h-5" />}
+                icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
                 label="Total Reviews"
                 value={`${company.stats.totalReviews.toLocaleString()} reviews`}
               />
@@ -328,13 +351,12 @@ export default function CompanyPage() {
 
         {/* ── Verification ────────────────────────────────────────────────── */}
         <section>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-primary-500" />
+          <h2 className="mb-4 flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+            <ShieldCheck className="h-5 w-5 text-vx-accent" aria-hidden="true" />
             Verification Status
           </h2>
-          <div className="saas-card">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-
+          <VxCard variant="raised">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <VerificationRow
                 label="Business Registration"
                 verified={company.verification.businessRegistration}
@@ -350,36 +372,36 @@ export default function CompanyPage() {
                 detail={company.verification.transportLicense}
               />
               <div className="flex items-start gap-3 py-2">
-                <div className="w-8 h-8 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0 border border-primary-200 dark:border-primary-800">
-                  <Users className="w-4 h-4 text-primary-600 dark:text-primary-400" />
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-vx-md border border-vx-line bg-vx-accent-soft text-vx-accent">
+                  <Users className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">VECTRA Member Since</p>
-                  <p className="font-bold text-slate-800 dark:text-white">{company.memberSince}</p>
+                  <p className="text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2">
+                    VECTRA Member Since
+                  </p>
+                  <p className="font-mono text-vx-body font-semibold text-vx-ink">{company.memberSince}</p>
                 </div>
               </div>
-
             </div>
-          </div>
+          </VxCard>
         </section>
 
         {/* ── Rating Breakdown ─────────────────────────────────────────────── */}
         <section>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-            <Star className="w-5 h-5 text-yellow-400 fill-yellow-400" />
+          <h2 className="mb-4 flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+            <Star className="h-5 w-5 fill-current text-vx-risk-a-dot" aria-hidden="true" />
             Rating Breakdown
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
             {/* As a Carrier */}
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-600 p-6 shadow-soft hover:shadow-md transition-all duration-200">
-              <div className="flex items-center gap-2 mb-5">
-                <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center border border-blue-200 dark:border-blue-800">
-                  <Truck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <VxCard variant="raised">
+              <div className="mb-5 flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-vx-md border border-vx-line bg-vx-st-assigned-bg text-vx-st-assigned-fg">
+                  <Truck className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">As a Carrier</p>
-                  <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Rated by Shippers</p>
+                  <p className="text-vx-label text-vx-ink-2">As a Carrier</p>
+                  <h3 className="text-vx-body font-semibold text-vx-ink">Rated by Shippers</h3>
                 </div>
               </div>
               <div className="flex flex-col gap-4">
@@ -387,17 +409,17 @@ export default function CompanyPage() {
                   <RatingBar key={item.label} label={item.label} score={item.score} />
                 ))}
               </div>
-            </div>
+            </VxCard>
 
             {/* As a Shipper */}
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-600 p-6 shadow-soft hover:shadow-md transition-all duration-200">
-              <div className="flex items-center gap-2 mb-5">
-                <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-900/30 flex items-center justify-center border border-purple-200 dark:border-purple-800">
-                  <Package className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+            <VxCard variant="raised">
+              <div className="mb-5 flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-vx-md border border-vx-line bg-vx-accent-soft text-vx-accent">
+                  <Package className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">As a Shipper</p>
-                  <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Rated by Carriers</p>
+                  <p className="text-vx-label text-vx-ink-2">As a Shipper</p>
+                  <h3 className="text-vx-body font-semibold text-vx-ink">Rated by Carriers</h3>
                 </div>
               </div>
               <div className="flex flex-col gap-4">
@@ -405,17 +427,16 @@ export default function CompanyPage() {
                   <RatingBar key={item.label} label={item.label} score={item.score} />
                 ))}
               </div>
-            </div>
-
+            </VxCard>
           </div>
         </section>
 
         {/* ── Reviews ──────────────────────────────────────────────────────── */}
         <section>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-            <MessageSquare className="w-5 h-5 text-primary-500" />
+          <h2 className="mb-4 flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+            <MessageSquare className="h-5 w-5 text-vx-accent" aria-hidden="true" />
             Recent Reviews
-            <span className="ml-1 text-sm font-semibold text-slate-400 dark:text-slate-500">
+            <span className="ml-1 text-vx-body font-normal text-vx-ink-2">
               ({company.stats.totalReviews} total)
             </span>
           </h2>
@@ -425,7 +446,6 @@ export default function CompanyPage() {
             ))}
           </div>
         </section>
-
       </div>
     </div>
   );
@@ -444,26 +464,26 @@ function VerificationRow({
 }) {
   return (
     <div className="flex items-start gap-3 py-2">
-      <div className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 border ${
-        verified
-          ? 'bg-primary-50 dark:bg-primary-900/30 border-primary-200 dark:border-primary-800'
-          : 'bg-slate-100 dark:bg-slate-700 border-slate-200 dark:border-slate-600'
-      }`}>
-        <CheckCircle2 className={`w-4 h-4 ${verified ? 'text-primary-600 dark:text-primary-400' : 'text-slate-400'}`} />
+      <div
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-vx-md border border-vx-line ${
+          verified ? 'bg-vx-risk-g-bg text-vx-risk-g-fg' : 'bg-vx-surface-2 text-vx-ink-3'
+        }`}
+      >
+        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
       </div>
       <div>
-        <div className="flex items-center gap-2">
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{label}</p>
-          <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-            verified
-              ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300'
-              : 'bg-slate-100 dark:bg-slate-700 text-slate-500'
-          }`}>
-            {verified ? '✅ Verified' : 'Pending'}
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-vx-label font-semibold uppercase tracking-wider text-vx-ink-2">{label}</p>
+          <VxBadge
+            className={`rounded-vx-full px-2.5 py-0.5 ${
+              verified ? 'bg-vx-risk-g-bg text-vx-risk-g-fg' : 'bg-vx-surface-2 text-vx-ink-2'
+            }`}
+          >
+            {verified ? 'Verified' : 'Pending'}
+          </VxBadge>
         </div>
         {detail && (
-          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 mt-0.5 font-mono tracking-wide">
+          <p className="mt-1 font-mono text-vx-body font-semibold tracking-wide text-vx-ink">
             {detail}
           </p>
         )}
@@ -478,32 +498,25 @@ function ReviewCard({
   review: { id: number; author: string; role: string; rating: number; text: string; date: string };
 }) {
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-600 p-5 shadow-soft hover:shadow-md transition-all duration-200">
-      <div className="flex items-start justify-between gap-4 flex-wrap">
+    <VxCard variant="raised" padding="md">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-3">
-          {/* Avatar */}
-          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-slate-300 to-slate-400 dark:from-slate-600 dark:to-slate-700 flex items-center justify-center text-white font-bold text-sm flex-shrink-0 select-none">
-            {review.author[0]}
-          </div>
+          <VxAvatar name={review.author} size={32} decorative />
           <div>
             <div className="flex items-center gap-2">
-              <p className="font-bold text-sm text-slate-800 dark:text-white">{review.author}</p>
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                review.role === 'Shipper'
-                  ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
-                  : 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-              }`}>
+              <p className="text-vx-body font-semibold text-vx-ink">{review.author}</p>
+              <VxBadge variant={review.role === 'Shipper' ? 'accent' : 'neutral'}>
                 {review.role}
-              </span>
+              </VxBadge>
             </div>
             <StarRow rating={review.rating} size={14} />
           </div>
         </div>
-        <span className="text-xs text-slate-400 dark:text-slate-500 font-medium">{review.date}</span>
+        <span className="text-vx-label text-vx-ink-2">{review.date}</span>
       </div>
-      <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+      <p className="mt-3 text-vx-body leading-relaxed text-vx-ink-2">
         &quot;{review.text}&quot;
       </p>
-    </div>
+    </VxCard>
   );
 }

@@ -34,6 +34,7 @@ import tenderingRouter from './tendering/tendering.routes';
 import spotMarketRouter from './spot-market/spot-market.routes';
 import telematicsIngressRouter from './fleet/telematics-ingress.routes';
 import processesRouter from './processes/processes.routes';
+import cmrRouter from './cmr/cmr.routes';
 
 const router = Router();
 
@@ -72,6 +73,7 @@ router.use('/tendering', tenderingRouter);
 router.use('/spot-market', spotMarketRouter);
 router.use('/telematics/ingress', telematicsIngressRouter);
 router.use('/processes', processesRouter);
+router.use('/cmr', cmrRouter);
 
 // Future domains mount here:
 // router.use('/routes', routesDomainRouter);

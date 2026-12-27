@@ -1,50 +1,79 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, type KeyboardEvent } from 'react';
 import {
-  User, Building2, Shield, FileText, Truck, Bell, CreditCard,
-  UploadCloud, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle,
-  Download, Filter, Trash2, Plus, Edit2, Phone, Mail, X, ChevronRight
+  User,
+  Building2,
+  Shield,
+  FileText,
+  Truck,
+  Bell,
+  CreditCard,
+  UploadCloud,
+  Eye,
+  EyeOff,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+  Download,
+  Filter,
+  Trash2,
+  Plus,
+  X,
+  ChevronRight,
 } from 'lucide-react';
+import {
+  VxAvatar,
+  VxBadge,
+  VxButton,
+  VxCard,
+  VxEmptyState,
+  VxIconButton,
+  VxInput,
+  VxSelect,
+  VxSwitch,
+} from '@vectra/ui';
 import { useAuth } from '@/context/AuthContext';
-import { useRouter } from 'next/navigation';
 import { fleetApi } from '@/lib/api/fleet.api';
 import type { CreateFleetDriverInput, FleetDriver, FleetVehicle } from '@/lib/api/fleet.api';
 import { getProfileSubscriptionView } from '@/lib/billing/profileSubscription';
 
 const TABS = [
-  { id: 'overview',      label: 'Overview',      icon: User },
-  { id: 'company',       label: 'Company',        icon: Building2 },
-  { id: 'security',      label: 'Security',       icon: Shield },
-  { id: 'documents',     label: 'Documents',      icon: FileText },
-  { id: 'fleet',         label: 'Fleet',          icon: Truck },
-  { id: 'notifications', label: 'Notifications',  icon: Bell },
-  { id: 'subscription',  label: 'Subscription',   icon: CreditCard },
-];
+  { id: 'overview', label: 'Overview', icon: User },
+  { id: 'company', label: 'Company', icon: Building2 },
+  { id: 'security', label: 'Security', icon: Shield },
+  { id: 'documents', label: 'Documents', icon: FileText },
+  { id: 'fleet', label: 'Fleet', icon: Truck },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'subscription', label: 'Subscription', icon: CreditCard },
+] as const;
+
+type ProfileDoc = {
+  id: string;
+  document_type: string;
+  license_plate?: string;
+  driver_name?: string;
+  created_at: string;
+  file_url: string;
+};
 
 function VerificationBadge({ status }: { status: string }) {
-  const map: Record<string, { color: string; label: string }> = {
-    pending:  { color: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400 border-yellow-200 dark:border-yellow-800', label: 'Pending Verification' },
-    approved: { color: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400 border-green-200 dark:border-green-800',   label: 'Verified' },
-    rejected: { color: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400 border-red-200 dark:border-red-800',               label: 'Rejected' },
+  const map: Record<string, { tone: string; label: string }> = {
+    pending: { tone: 'bg-vx-risk-a-bg text-vx-risk-a-fg', label: 'Pending Verification' },
+    approved: { tone: 'bg-vx-risk-g-bg text-vx-risk-g-fg', label: 'Verified' },
+    rejected: { tone: 'bg-vx-risk-r-bg text-vx-risk-r-fg', label: 'Rejected' },
   };
-  const { color, label } = map[status] ?? map['pending'];
-  return <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${color}`}>{label}</span>;
-}
-
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  const { tone, label } = map[status] ?? map.pending;
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 ${checked ? 'bg-primary-600' : 'bg-gray-200 dark:bg-slate-700'}`}>
-      <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${checked ? 'translate-x-5' : 'translate-x-0'}`} />
-    </button>
+    <VxBadge className={`rounded-vx-full px-3 py-1 ${tone}`}>
+      {label}
+    </VxBadge>
   );
 }
 
 export default function ProfilePage() {
   const { user, token, logout } = useAuth();
-  const router = useRouter();
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState<string>('overview');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -70,7 +99,7 @@ export default function ProfilePage() {
   const [twoFAEnabled, setTwoFAEnabled] = useState(false);
 
   // Documents
-  const [docs, setDocs] = useState<any[]>([]);
+  const [docs, setDocs] = useState<ProfileDoc[]>([]);
   const [docsLoading, setDocsLoading] = useState(false);
   const [docFilters, setDocFilters] = useState({ from: '', to: '', license_plate: '', doc_type: '' });
 
@@ -106,6 +135,7 @@ export default function ProfilePage() {
     if (activeTab === 'documents') fetchDocuments();
     if (activeTab === 'fleet') fetchFleet();
     if (activeTab === 'notifications') fetchPreferences();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
   const showMsg = (type: 'success' | 'error', text: string) => {
@@ -172,7 +202,8 @@ export default function ProfilePage() {
     setSaving(true);
     try {
       const res = await fetch(`${API}/api/profile`, {
-        method: 'PUT', headers: authHeaders,
+        method: 'PUT',
+        headers: authHeaders,
         body: JSON.stringify({ first_name: firstName, last_name: lastName, phone: phoneVal }),
       });
       if (res.ok) showMsg('success', 'Profile updated successfully!');
@@ -184,8 +215,16 @@ export default function ProfilePage() {
     setSaving(true);
     try {
       const res = await fetch(`${API}/api/profile/company`, {
-        method: 'PUT', headers: authHeaders,
-        body: JSON.stringify({ name: companyName, vat_number: companyVat, address: companyAddress, city: companyCity, country: companyCountry, postal_code: companyPostal }),
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          name: companyName,
+          vat_number: companyVat,
+          address: companyAddress,
+          city: companyCity,
+          country: companyCountry,
+          postal_code: companyPostal,
+        }),
       });
       if (res.ok) showMsg('success', 'Company details saved!');
       else showMsg('error', 'Failed to save company details.');
@@ -196,8 +235,13 @@ export default function ProfilePage() {
     setSaving(true);
     try {
       await fetch(`${API}/api/profile/preferences`, {
-        method: 'PUT', headers: authHeaders,
-        body: JSON.stringify({ email_notifications: notifEmail, whatsapp_notifications: notifWhatsapp, notification_frequency: notifFreq }),
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          email_notifications: notifEmail,
+          whatsapp_notifications: notifWhatsapp,
+          notification_frequency: notifFreq,
+        }),
       });
       showMsg('success', 'Notification preferences saved!');
     } catch { showMsg('error', 'Network error.'); } finally { setSaving(false); }
@@ -260,505 +304,981 @@ export default function ProfilePage() {
     }
   };
 
-  const roleBadge = user?.role === 'carrier'
-    ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
+  const visibleTabs = TABS.filter((t) => t.id !== 'fleet' || user?.role === 'carrier');
+
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIdx = (idx + 1) % visibleTabs.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIdx = (idx - 1 + visibleTabs.length) % visibleTabs.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = visibleTabs.length - 1;
+    if (nextIdx === null) return;
+    event.preventDefault();
+    const nextId = visibleTabs[nextIdx].id;
+    setActiveTab(nextId);
+    window.requestAnimationFrame(() => document.getElementById(`profile-tab-${nextId}`)?.focus());
+  };
+
+  const roleBadgeClass = user?.role === 'carrier'
+    ? 'bg-vx-st-assigned-bg text-vx-st-assigned-fg'
     : user?.role === 'shipper'
-    ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
-    : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400';
+      ? 'bg-vx-accent-soft text-vx-ink'
+      : 'bg-vx-risk-r-bg text-vx-risk-r-fg';
+
   const subscriptionView = getProfileSubscriptionView(user?.subscription ?? null);
+  const fullName = user ? `${user.first_name} ${user.last_name}`.trim() : 'Account';
+  const passwordMismatch = Boolean(newPassword && confirmPassword && newPassword !== confirmPassword);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="flex flex-col lg:flex-row gap-8">
+    <div className="min-h-[calc(100dvh-60px)] bg-vx-canvas text-vx-ink">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+        <header className="mb-7">
+          <h1 className="text-vx-display font-semibold text-vx-ink">Profile &amp; Account</h1>
+          <p className="mt-1 text-vx-body text-vx-ink-2">
+            Manage your personal details, company verification, security, documents, and notification preferences.
+          </p>
+        </header>
 
-        {/* Sidebar */}
-        <aside className="lg:w-64 shrink-0">
-          <div className="saas-card flex flex-col items-center text-center p-6 mb-4">
-            <div className="relative w-20 h-20 mb-4 group cursor-pointer">
-              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-white text-2xl font-black shadow-lg">
-                {user ? `${user.first_name[0]}${user.last_name[0]}` : '?'}
-              </div>
-              <div className="absolute inset-0 rounded-full bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                <UploadCloud className="text-white h-5 w-5" />
-              </div>
-            </div>
-            <h2 className="text-base font-bold text-gray-900 dark:text-white">{user?.first_name} {user?.last_name}</h2>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{user?.email}</p>
-            <div className="flex gap-2 mt-3 flex-wrap justify-center">
-              <span className={`text-xs font-semibold px-2.5 py-1 rounded-full capitalize ${roleBadge}`}>{user?.role}</span>
-              {user?.is_verified && (
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">✓ Verified</span>
-              )}
-            </div>
-          </div>
-
-          <nav className="saas-card p-2 space-y-0.5">
-            {TABS.filter(t => t.id !== 'fleet' || user?.role === 'carrier').map(tab => {
-              const Icon = tab.icon;
-              return (
-                <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${activeTab === tab.id
-                    ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300'
-                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-white'}`}>
-                  <Icon className="h-4 w-4" />
-                  {tab.label}
-                  {activeTab === tab.id && <ChevronRight className="h-4 w-4 ml-auto" />}
-                </button>
-              );
-            })}
-            <div className="border-t border-gray-100 dark:border-slate-700 pt-1 mt-1">
-              <button onClick={logout}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all text-left">
-                <X className="h-4 w-4" /> Sign Out
-              </button>
-            </div>
-          </nav>
-        </aside>
-
-        {/* Main Content */}
-        <div className="flex-1 min-w-0">
-
-          {/* Toast */}
-          {msg && (
-            <div className={`flex items-center gap-3 p-4 rounded-xl mb-6 text-sm border ${msg.type === 'success'
-              ? 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-800 dark:text-green-300'
-              : 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-800 dark:text-red-300'}`}>
-              {msg.type === 'success' ? <CheckCircle2 className="h-5 w-5 shrink-0" /> : <AlertCircle className="h-5 w-5 shrink-0" />}
-              {msg.text}
-            </div>
-          )}
-
-          {/* ─── OVERVIEW TAB ─── */}
-          {activeTab === 'overview' && (
-            <div className="saas-card space-y-6">
-              <div className="border-b border-gray-100 dark:border-slate-700 pb-4">
-                <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2"><User className="h-5 w-5 text-primary-500" /> Basic Information</h2>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Update your personal information and contact details.</p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">First name</label>
-                  <input type="text" value={firstName} onChange={e => setFirstName(e.target.value)} className="saas-input" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Last name</label>
-                  <input type="text" value={lastName} onChange={e => setLastName(e.target.value)} className="saas-input" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Email address</label>
-                  <input type="email" value={user?.email || ''} disabled className="saas-input opacity-60 cursor-not-allowed" />
-                  <p className="text-xs text-gray-400 mt-1">Email changes require re-verification.</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Phone number</label>
-                  <input type="tel" value={phoneVal} onChange={e => setPhoneVal(e.target.value)} placeholder="+386 41 ..." className="saas-input" />
+        <div className="flex flex-col gap-8 lg:flex-row">
+          {/* Sidebar */}
+          <aside className="shrink-0 lg:w-64">
+            <VxCard variant="raised" className="mb-4 flex flex-col items-center text-center">
+              <div className="group relative mb-4 h-20 w-20 cursor-pointer">
+                {user ? (
+                  <VxAvatar
+                    name={fullName}
+                    size={40}
+                    decorative
+                    className="h-20 w-20 bg-vx-accent text-vx-accent-fg text-vx-display"
+                  />
+                ) : (
+                  <span className="inline-flex h-20 w-20 items-center justify-center rounded-vx-full bg-vx-accent-soft text-vx-display font-semibold text-vx-ink">
+                    ?
+                  </span>
+                )}
+                <div className="absolute inset-0 flex items-center justify-center rounded-vx-full bg-vx-scrim opacity-0 transition-opacity group-hover:opacity-100">
+                  <UploadCloud className="h-5 w-5 text-vx-accent-fg" aria-hidden="true" />
                 </div>
               </div>
-              <div className="flex justify-end pt-2">
-                <button onClick={saveProfile} disabled={saving} className="saas-button !w-auto px-8">
-                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save Changes'}
-                </button>
+              <h2 className="text-vx-heading font-semibold text-vx-ink">
+                {user?.first_name} {user?.last_name}
+              </h2>
+              <p className="mt-0.5 text-vx-label text-vx-ink-2">{user?.email}</p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {user?.role && (
+                  <VxBadge className={`rounded-vx-full px-3 py-1 capitalize ${roleBadgeClass}`}>
+                    {user.role}
+                  </VxBadge>
+                )}
+                {user?.is_verified && (
+                  <VxBadge className="rounded-vx-full bg-vx-risk-g-bg px-3 py-1 text-vx-risk-g-fg">
+                    ✓ Verified
+                  </VxBadge>
+                )}
               </div>
-            </div>
-          )}
+            </VxCard>
 
-          {/* ─── COMPANY TAB ─── */}
-          {activeTab === 'company' && (
-            <div className="space-y-6">
-              <div className="saas-card space-y-6">
-                <div className="border-b border-gray-100 dark:border-slate-700 pb-4 flex items-start justify-between">
-                  <div>
-                    <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2"><Building2 className="h-5 w-5 text-primary-500" /> Company Details</h2>
-                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Your business registration and contact information.</p>
-                  </div>
-                  <VerificationBadge status={companyStatus} />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                  <div className="sm:col-span-2">
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Company name</label>
-                    <input type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} className="saas-input" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">VAT / Tax number</label>
-                    <input type="text" value={companyVat} onChange={e => setCompanyVat(e.target.value)} placeholder="SI12345678" className="saas-input" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Postal code</label>
-                    <input type="text" value={companyPostal} onChange={e => setCompanyPostal(e.target.value)} className="saas-input" />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Street address</label>
-                    <input type="text" value={companyAddress} onChange={e => setCompanyAddress(e.target.value)} className="saas-input" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">City</label>
-                    <input type="text" value={companyCity} onChange={e => setCompanyCity(e.target.value)} className="saas-input" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Country</label>
-                    <input type="text" value={companyCountry} onChange={e => setCompanyCountry(e.target.value)} className="saas-input" />
-                  </div>
-                </div>
-                <div className="flex justify-end pt-2">
-                  <button onClick={saveCompany} disabled={saving} className="saas-button !w-auto px-8">
-                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save Company'}
-                  </button>
-                </div>
+            <VxCard variant="raised" padding="md" className="p-2">
+              <nav role="tablist" aria-label="Profile sections" className="space-y-1">
+                {visibleTabs.map((tab, idx) => {
+                  const Icon = tab.icon;
+                  const selected = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      id={`profile-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-controls={`profile-panel-${tab.id}`}
+                      tabIndex={selected ? 0 : -1}
+                      onClick={() => setActiveTab(tab.id)}
+                      onKeyDown={(e) => onTabKeyDown(e, idx)}
+                      className={`flex min-h-11 w-full items-center gap-3 rounded-vx-md px-3 py-2 text-left text-vx-body font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent ${
+                        selected
+                          ? 'bg-vx-accent-soft text-vx-accent'
+                          : 'text-vx-ink-2 hover:bg-vx-surface-2 hover:text-vx-ink'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{tab.label}</span>
+                      {selected && <ChevronRight className="ml-auto h-4 w-4 shrink-0" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </nav>
+              <div className="mt-2 border-t border-vx-line pt-2">
+                <VxButton
+                  type="button"
+                  variant="ghost"
+                  onClick={logout}
+                  leftIcon={<X className="h-4 w-4" />}
+                  className="min-h-11 w-full justify-start text-vx-risk-r-fg hover:bg-vx-risk-r-bg"
+                >
+                  Sign Out
+                </VxButton>
               </div>
+            </VxCard>
+          </aside>
 
-              {/* Document Upload for Verification */}
-              <div className="saas-card">
-                <h3 className="text-base font-bold text-gray-900 dark:text-white mb-4">Registration Documents</h3>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mb-5">Upload your company registration certificate, trade license, or insurance documents (PDF or image).</p>
-                <label className="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-gray-300 dark:border-slate-600 rounded-xl cursor-pointer hover:border-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/10 transition">
-                  <UploadCloud className="h-8 w-8 text-gray-400 dark:text-gray-500 mb-2" />
-                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Click to upload PDF or image</span>
-                  <span className="text-xs text-gray-400 mt-1">Max 10MB</span>
-                  <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" />
-                </label>
+          {/* Main Content */}
+          <div className="min-w-0 flex-1">
+            {msg && (
+              <div
+                role={msg.type === 'error' ? 'alert' : 'status'}
+                className={`mb-6 flex items-center gap-3 rounded-vx-lg border px-4 py-3 text-vx-body ${
+                  msg.type === 'success'
+                    ? 'border-vx-line bg-vx-risk-g-bg text-vx-risk-g-fg'
+                    : 'border-vx-danger bg-vx-risk-r-bg text-vx-risk-r-fg'
+                }`}
+              >
+                {msg.type === 'success' ? (
+                  <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                )}
+                <span>{msg.text}</span>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* ─── SECURITY TAB ─── */}
-          {activeTab === 'security' && (
-            <div className="space-y-6">
-              <div className="saas-card space-y-5">
-                <div className="border-b border-gray-100 dark:border-slate-700 pb-4">
-                  <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2"><Shield className="h-5 w-5 text-primary-500" /> Password</h2>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Current password</label>
+            {/* ─── OVERVIEW TAB ─── */}
+            {activeTab === 'overview' && (
+              <section
+                role="tabpanel"
+                id="profile-panel-overview"
+                aria-labelledby="profile-tab-overview"
+                tabIndex={0}
+              >
+                <VxCard variant="raised" className="space-y-6">
+                  <div className="border-b border-vx-line pb-4">
+                    <h2 className="flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+                      <User className="h-5 w-5 text-vx-accent" aria-hidden="true" /> Basic Information
+                    </h2>
+                    <p className="mt-1 text-vx-body text-vx-ink-2">
+                      Update your personal information and contact details.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <VxInput
+                      label="First name"
+                      type="text"
+                      size="lg"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                    />
+                    <VxInput
+                      label="Last name"
+                      type="text"
+                      size="lg"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                    />
+                    <VxInput
+                      label="Email address"
+                      type="email"
+                      size="lg"
+                      value={user?.email || ''}
+                      disabled
+                      hint="Email changes require re-verification."
+                    />
+                    <VxInput
+                      label="Phone number"
+                      type="tel"
+                      size="lg"
+                      value={phoneVal}
+                      onChange={(e) => setPhoneVal(e.target.value)}
+                      placeholder="+386 41 ..."
+                    />
+                  </div>
+                  <div className="flex justify-end pt-2">
+                    <VxButton
+                      type="button"
+                      variant="primary"
+                      size="lg"
+                      loading={saving}
+                      onClick={saveProfile}
+                      className="min-h-11 px-8"
+                    >
+                      Save Changes
+                    </VxButton>
+                  </div>
+                </VxCard>
+              </section>
+            )}
+
+            {/* ─── COMPANY TAB ─── */}
+            {activeTab === 'company' && (
+              <section
+                role="tabpanel"
+                id="profile-panel-company"
+                aria-labelledby="profile-tab-company"
+                tabIndex={0}
+                className="space-y-6"
+              >
+                <VxCard variant="raised" className="space-y-6">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-vx-line pb-4">
+                    <div>
+                      <h2 className="flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+                        <Building2 className="h-5 w-5 text-vx-accent" aria-hidden="true" /> Company Details
+                      </h2>
+                      <p className="mt-1 text-vx-body text-vx-ink-2">
+                        Your business registration and contact information.
+                      </p>
+                    </div>
+                    <VerificationBadge status={companyStatus} />
+                  </div>
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <VxInput
+                        label="Company name"
+                        type="text"
+                        size="lg"
+                        value={companyName}
+                        onChange={(e) => setCompanyName(e.target.value)}
+                      />
+                    </div>
+                    <VxInput
+                      label="VAT / Tax number"
+                      type="text"
+                      size="lg"
+                      value={companyVat}
+                      onChange={(e) => setCompanyVat(e.target.value)}
+                      placeholder="SI12345678"
+                    />
+                    <VxInput
+                      label="Postal code"
+                      type="text"
+                      size="lg"
+                      value={companyPostal}
+                      onChange={(e) => setCompanyPostal(e.target.value)}
+                    />
+                    <div className="sm:col-span-2">
+                      <VxInput
+                        label="Street address"
+                        type="text"
+                        size="lg"
+                        value={companyAddress}
+                        onChange={(e) => setCompanyAddress(e.target.value)}
+                      />
+                    </div>
+                    <VxInput
+                      label="City"
+                      type="text"
+                      size="lg"
+                      value={companyCity}
+                      onChange={(e) => setCompanyCity(e.target.value)}
+                    />
+                    <VxInput
+                      label="Country"
+                      type="text"
+                      size="lg"
+                      value={companyCountry}
+                      onChange={(e) => setCompanyCountry(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex justify-end pt-2">
+                    <VxButton
+                      type="button"
+                      variant="primary"
+                      size="lg"
+                      loading={saving}
+                      onClick={saveCompany}
+                      className="min-h-11 px-8"
+                    >
+                      Save Company
+                    </VxButton>
+                  </div>
+                </VxCard>
+
+                <VxCard variant="raised">
+                  <h3 className="mb-2 text-vx-heading font-semibold text-vx-ink">Registration Documents</h3>
+                  <p className="mb-5 text-vx-body text-vx-ink-2">
+                    Upload your company registration certificate, trade license, or insurance documents (PDF or image).
+                  </p>
+                  <label className="flex h-36 w-full cursor-pointer flex-col items-center justify-center rounded-vx-lg border-2 border-dashed border-vx-line-strong bg-vx-surface-2 transition-colors hover:border-vx-accent hover:bg-vx-accent-soft">
+                    <UploadCloud className="mb-2 h-8 w-8 text-vx-ink-3" aria-hidden="true" />
+                    <span className="text-vx-body font-semibold text-vx-ink">Click to upload PDF or image</span>
+                    <span className="mt-1 text-vx-label text-vx-ink-3">Max 10MB</span>
+                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" />
+                  </label>
+                </VxCard>
+              </section>
+            )}
+
+            {/* ─── SECURITY TAB ─── */}
+            {activeTab === 'security' && (
+              <section
+                role="tabpanel"
+                id="profile-panel-security"
+                aria-labelledby="profile-tab-security"
+                tabIndex={0}
+                className="space-y-6"
+              >
+                <VxCard variant="raised" className="space-y-5">
+                  <div className="border-b border-vx-line pb-4">
+                    <h2 className="flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+                      <Shield className="h-5 w-5 text-vx-accent" aria-hidden="true" /> Password
+                    </h2>
+                  </div>
                   <div className="relative">
-                    <input type={showPwd ? 'text' : 'password'} value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} className="saas-input pr-10" />
-                    <button type="button" onClick={() => setShowPwd(!showPwd)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                      {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    <VxInput
+                      label="Current password"
+                      type={showPwd ? 'text' : 'password'}
+                      size="lg"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="pr-11"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showPwd ? 'Hide passwords' : 'Show passwords'}
+                      onClick={() => setShowPwd(!showPwd)}
+                      className="absolute right-2 top-7 inline-flex h-8 w-8 items-center justify-center rounded-vx-md text-vx-ink-2 hover:bg-vx-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
+                    >
+                      {showPwd ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                     </button>
                   </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">New password</label>
-                  <input type={showPwd ? 'text' : 'password'} value={newPassword} onChange={e => setNewPassword(e.target.value)} className="saas-input" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Confirm new password</label>
-                  <input type={showPwd ? 'text' : 'password'} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} className="saas-input" />
-                  {newPassword && confirmPassword && newPassword !== confirmPassword && (
-                    <p className="text-xs text-red-500 mt-1">Passwords do not match.</p>
-                  )}
-                </div>
-                <div className="flex justify-end">
-                  <button className="saas-button !w-auto px-8" disabled={!currentPassword || !newPassword || newPassword !== confirmPassword}>Update Password</button>
-                </div>
-              </div>
-
-              <div className="saas-card space-y-4">
-                <h3 className="text-base font-bold text-gray-900 dark:text-white border-b border-gray-100 dark:border-slate-700 pb-4">Two-Factor Authentication (2FA)</h3>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Authenticator app</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Use Google Authenticator or Authy for enhanced security.</p>
+                  <VxInput
+                    label="New password"
+                    type={showPwd ? 'text' : 'password'}
+                    size="lg"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                  <VxInput
+                    label="Confirm new password"
+                    type={showPwd ? 'text' : 'password'}
+                    size="lg"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    error={passwordMismatch ? 'Passwords do not match.' : undefined}
+                  />
+                  <div className="flex justify-end">
+                    <VxButton
+                      type="button"
+                      variant="primary"
+                      size="lg"
+                      disabled={!currentPassword || !newPassword || newPassword !== confirmPassword}
+                      className="min-h-11 px-8"
+                    >
+                      Update Password
+                    </VxButton>
                   </div>
-                  <Toggle checked={twoFAEnabled} onChange={setTwoFAEnabled} />
-                </div>
-              </div>
+                </VxCard>
 
-              <div className="saas-card space-y-4">
-                <h3 className="text-base font-bold text-gray-900 dark:text-white border-b border-gray-100 dark:border-slate-700 pb-4">Active Sessions</h3>
-                <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-slate-800 rounded-xl">
-                  <div>
-                    <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Current session</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Windows • Chrome • Ljubljana, SI</p>
-                  </div>
-                  <span className="text-xs text-green-600 dark:text-green-400 font-semibold bg-green-50 dark:bg-green-900/20 px-2 py-1 rounded-full">Active</span>
-                </div>
-                <button className="text-sm text-red-600 dark:text-red-400 hover:underline font-medium">Log out all other sessions</button>
-              </div>
-
-              <div className="saas-card border border-red-200 dark:border-red-900/50">
-                <h3 className="text-base font-bold text-red-700 dark:text-red-400 mb-3">Danger Zone</h3>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">Permanently delete your account and all associated data. This action cannot be undone.</p>
-                <button className="text-sm font-semibold text-red-600 dark:text-red-400 border border-red-300 dark:border-red-800 px-4 py-2 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 transition">Request Account Deletion</button>
-              </div>
-            </div>
-          )}
-
-          {/* ─── DOCUMENTS TAB ─── */}
-          {activeTab === 'documents' && (
-            <div className="saas-card space-y-6">
-              <div className="border-b border-gray-100 dark:border-slate-700 pb-4">
-                <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2"><FileText className="h-5 w-5 text-primary-500" /> Documents & e-CMR</h2>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">View and download your transport documents.</p>
-              </div>
-              {/* Filters */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">From date</label>
-                  <input type="date" value={docFilters.from} onChange={e => setDocFilters(f => ({ ...f, from: e.target.value }))} className="saas-input !py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">To date</label>
-                  <input type="date" value={docFilters.to} onChange={e => setDocFilters(f => ({ ...f, to: e.target.value }))} className="saas-input !py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">License plate</label>
-                  <input type="text" placeholder="e.g. LJ1234" value={docFilters.license_plate} onChange={e => setDocFilters(f => ({ ...f, license_plate: e.target.value }))} className="saas-input !py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Type</label>
-                  <select value={docFilters.doc_type} onChange={e => setDocFilters(f => ({ ...f, doc_type: e.target.value }))} className="saas-input !py-2 text-sm bg-white dark:bg-slate-800">
-                    <option value="">All types</option>
-                    <option value="cmr">CMR</option>
-                    <option value="invoice">Invoice</option>
-                    <option value="proof_of_delivery">Proof of Delivery</option>
-                  </select>
-                </div>
-              </div>
-              <button onClick={fetchDocuments} className="flex items-center gap-2 text-sm font-semibold text-primary-600 dark:text-primary-400 hover:underline">
-                <Filter className="h-4 w-4" /> Apply Filters
-              </button>
-
-              {docsLoading ? (
-                <div className="flex justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary-500" /></div>
-              ) : docs.length === 0 ? (
-                <div className="text-center py-16 text-gray-400 dark:text-gray-500">
-                  <FileText className="h-12 w-12 mx-auto mb-3 opacity-40" />
-                  <p className="text-sm">No documents found matching your filters.</p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {docs.map(doc => (
-                    <div key={doc.id} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-800 rounded-xl hover:bg-gray-100 dark:hover:bg-slate-700 transition">
-                      <div>
-                        <p className="text-sm font-semibold text-gray-800 dark:text-white capitalize">{doc.document_type}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">{doc.license_plate} • {doc.driver_name} • {new Date(doc.created_at).toLocaleDateString()}</p>
-                      </div>
-                      <a href={`${API}${doc.file_url}`} target="_blank" rel="noreferrer"
-                        className="flex items-center gap-1.5 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline">
-                        <Download className="h-4 w-4" /> PDF
-                      </a>
+                <VxCard variant="raised" className="space-y-4">
+                  <h2 className="border-b border-vx-line pb-4 text-vx-heading font-semibold text-vx-ink">
+                    Two-Factor Authentication (2FA)
+                  </h2>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="text-vx-body font-semibold text-vx-ink">Authenticator app</p>
+                      <p className="mt-0.5 text-vx-label text-vx-ink-2">
+                        Use Google Authenticator or Authy for enhanced security.
+                      </p>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                    <VxSwitch
+                      aria-label="Enable authenticator app two-factor authentication"
+                      checked={twoFAEnabled}
+                      onCheckedChange={setTwoFAEnabled}
+                    />
+                  </div>
+                </VxCard>
 
-          {/* ─── FLEET TAB (Carrier only) ─── */}
-          {activeTab === 'fleet' && user?.role === 'carrier' && (
-            <div className="space-y-6">
-              {fleetError && (
-                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-                  <span>{fleetError}</span>
-                  <button type="button" onClick={fetchFleet} disabled={fleetLoading} className="font-semibold underline disabled:opacity-50">
-                    Retry
-                  </button>
-                </div>
-              )}
-              {/* Drivers */}
-              <div className="saas-card space-y-5">
-                <div className="border-b border-gray-100 dark:border-slate-700 pb-4 flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2"><User className="h-5 w-5 text-primary-500" /> Drivers</h2>
-                  <button onClick={() => setShowAddDriver(true)} className="flex items-center gap-1.5 text-sm font-semibold text-primary-600 dark:text-primary-400 hover:underline">
-                    <Plus className="h-4 w-4" /> Add Driver
-                  </button>
-                </div>
-                {fleetLoading ? <Loader2 className="h-6 w-6 animate-spin text-primary-500" /> : (
-                  <div className="space-y-2">
-                    {drivers.length === 0 && fleetLoaded && !fleetError && <p className="text-sm text-gray-400 text-center py-8">No drivers yet. Add your first driver above.</p>}
-                    {drivers.map(d => (
-                      <div key={d.id} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-800 rounded-xl">
-                        <div className="flex items-center gap-3">
-                          <div className="h-9 w-9 rounded-full bg-primary-100 dark:bg-primary-900 flex items-center justify-center text-primary-700 dark:text-primary-300 font-bold text-sm">
-                            {d.first_name[0]}{d.last_name[0]}
-                          </div>
-                          <div>
-                            <p className="text-sm font-semibold text-gray-800 dark:text-white">{d.first_name} {d.last_name}</p>
-                            <p className="text-xs text-gray-400">{d.phone} • {d.license_number || 'No license'}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className={`text-xs px-2 py-1 rounded-full font-medium ${d.status === 'active' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-gray-400'}`}>{d.status}</span>
-                          <button onClick={() => removeDriver(d.id)} className="text-gray-400 hover:text-red-500 transition p-1"><Trash2 className="h-4 w-4" /></button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {/* Add Driver Form */}
-                {showAddDriver && (
-                  <div className="border border-gray-200 dark:border-slate-700 rounded-xl p-4 space-y-3 bg-gray-50 dark:bg-slate-800">
-                    <h4 className="text-sm font-bold text-gray-800 dark:text-white">New Driver</h4>
-                    <div className="grid grid-cols-2 gap-3">
-                      <input type="text" placeholder="First name" value={newDriver.first_name} onChange={e => setNewDriver(d => ({ ...d, first_name: e.target.value }))} className="saas-input !py-2 text-sm" />
-                      <input type="text" placeholder="Last name" value={newDriver.last_name} onChange={e => setNewDriver(d => ({ ...d, last_name: e.target.value }))} className="saas-input !py-2 text-sm" />
-                      <input type="tel" placeholder="Phone" value={newDriver.phone} onChange={e => setNewDriver(d => ({ ...d, phone: e.target.value }))} className="saas-input !py-2 text-sm" />
-                      <input type="text" placeholder="License number" value={newDriver.license_number} onChange={e => setNewDriver(d => ({ ...d, license_number: e.target.value }))} className="saas-input !py-2 text-sm" />
+                <VxCard variant="raised" className="space-y-4">
+                  <h2 className="border-b border-vx-line pb-4 text-vx-heading font-semibold text-vx-ink">
+                    Active Sessions
+                  </h2>
+                  <div className="flex items-center justify-between rounded-vx-md border border-vx-line bg-vx-surface-2 p-3">
+                    <div>
+                      <p className="text-vx-body font-semibold text-vx-ink">Current session</p>
+                      <p className="mt-0.5 text-vx-label text-vx-ink-2">Windows • Chrome • Ljubljana, SI</p>
                     </div>
-                    <div className="flex gap-2">
-                      <button onClick={addDriver} className="saas-button !w-auto px-6 !py-2 text-sm">Add</button>
-                      <button onClick={() => setShowAddDriver(false)} className="text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 px-4 py-2">Cancel</button>
-                    </div>
+                    <VxBadge className="rounded-vx-full bg-vx-risk-g-bg px-2.5 py-1 text-vx-risk-g-fg">
+                      Active
+                    </VxBadge>
                   </div>
-                )}
-              </div>
+                  <VxButton type="button" variant="ghost" className="text-vx-risk-r-fg hover:bg-vx-risk-r-bg">
+                    Log out all other sessions
+                  </VxButton>
+                </VxCard>
 
-              {/* Vehicles */}
-              <div className="saas-card space-y-5">
-                <div className="border-b border-gray-100 dark:border-slate-700 pb-4 flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2"><Truck className="h-5 w-5 text-primary-500" /> Trucks & Trailers</h2>
-                  <button onClick={() => setShowAddVehicle(true)} className="flex items-center gap-1.5 text-sm font-semibold text-primary-600 dark:text-primary-400 hover:underline">
-                    <Plus className="h-4 w-4" /> Add Vehicle
-                  </button>
-                </div>
-                {fleetLoading ? <Loader2 className="h-6 w-6 animate-spin text-primary-500" /> : (
-                  <div className="space-y-2">
-                    {vehicles.length === 0 && fleetLoaded && !fleetError && <p className="text-sm text-gray-400 text-center py-8">No vehicles yet. Add your first truck above.</p>}
-                    {vehicles.map(v => (
-                      <div key={v.id} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-slate-800 rounded-xl">
-                        <div className="flex items-center gap-3">
-                          <div className="h-9 w-9 rounded-xl bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-                            <Truck className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                          </div>
-                          <div>
-                            <p className="text-sm font-bold text-gray-800 dark:text-white">{v.license_plate}</p>
-                            <p className="text-xs text-gray-400">{v.vehicle_type} • {v.max_weight_kg}kg • {v.max_pallets} pallets</p>
-                          </div>
-                        </div>
-                        <button onClick={() => removeVehicle(v.id)} className="text-gray-400 hover:text-red-500 transition p-1"><Trash2 className="h-4 w-4" /></button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {showAddVehicle && (
-                  <div className="border border-gray-200 dark:border-slate-700 rounded-xl p-4 space-y-3 bg-gray-50 dark:bg-slate-800">
-                    <h4 className="text-sm font-bold text-gray-800 dark:text-white">New Vehicle</h4>
-                    <div className="grid grid-cols-2 gap-3">
-                      <input type="text" placeholder="License plate" value={newVehicle.license_plate} onChange={e => setNewVehicle(v => ({ ...v, license_plate: e.target.value }))} className="saas-input !py-2 text-sm" />
-                      <input type="text" placeholder="Type (e.g. Curtainsider)" value={newVehicle.vehicle_type} onChange={e => setNewVehicle(v => ({ ...v, vehicle_type: e.target.value }))} className="saas-input !py-2 text-sm" />
-                      <input type="number" placeholder="Max weight (kg)" value={newVehicle.max_weight_kg} onChange={e => setNewVehicle(v => ({ ...v, max_weight_kg: e.target.value }))} className="saas-input !py-2 text-sm" />
-                      <input type="number" placeholder="Pallets" value={newVehicle.max_pallets} onChange={e => setNewVehicle(v => ({ ...v, max_pallets: e.target.value }))} className="saas-input !py-2 text-sm" />
-                    </div>
-                    <div className="flex gap-2">
-                      <button onClick={addVehicle} className="saas-button !w-auto px-6 !py-2 text-sm">Add</button>
-                      <button onClick={() => setShowAddVehicle(false)} className="text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 px-4 py-2">Cancel</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+                <VxCard variant="raised" className="border-vx-danger">
+                  <h2 className="mb-2 text-vx-heading font-semibold text-vx-risk-r-fg">Danger Zone</h2>
+                  <p className="mb-4 text-vx-body text-vx-ink-2">
+                    Permanently delete your account and all associated data. This action cannot be undone.
+                  </p>
+                  <VxButton type="button" variant="danger" size="md">
+                    Request Account Deletion
+                  </VxButton>
+                </VxCard>
+              </section>
+            )}
 
-          {/* ─── NOTIFICATIONS TAB ─── */}
-          {activeTab === 'notifications' && (
-            <div className="saas-card space-y-6">
-              <div className="border-b border-gray-100 dark:border-slate-700 pb-4">
-                <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2"><Bell className="h-5 w-5 text-primary-500" /> Notification Preferences</h2>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Control how and when VECTRA contacts you.</p>
-              </div>
-              <div className="space-y-5">
-                <div className="flex items-center justify-between py-3 border-b border-gray-100 dark:border-slate-700">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-800 dark:text-white">Email notifications</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Match alerts, booking confirmations, CMR updates</p>
-                  </div>
-                  <Toggle checked={notifEmail} onChange={setNotifEmail} />
-                </div>
-                <div className="flex items-center justify-between py-3 border-b border-gray-100 dark:border-slate-700">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-800 dark:text-white">WhatsApp to drivers</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Send pickup details, addresses, and CMR links directly to drivers</p>
-                  </div>
-                  <Toggle checked={notifWhatsapp} onChange={setNotifWhatsapp} />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-gray-800 dark:text-white mb-3">Notification frequency</label>
-                  <div className="flex gap-3 flex-wrap">
-                    {['instant', 'daily', 'weekly'].map(freq => (
-                      <button key={freq} onClick={() => setNotifFreq(freq)}
-                        className={`px-5 py-2.5 rounded-xl border-2 text-sm font-medium capitalize transition-all ${notifFreq === freq
-                          ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
-                          : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-400 hover:border-primary-300'}`}>
-                        {freq}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="flex justify-end pt-2">
-                <button onClick={saveNotifications} disabled={saving} className="saas-button !w-auto px-8">
-                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save Preferences'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ─── SUBSCRIPTION TAB ─── */}
-          {activeTab === 'subscription' && (
-            <div className="space-y-6">
-              <div className="saas-card bg-gradient-to-r from-primary-600 to-primary-500 text-white">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-primary-100">Current Plan</p>
-                    <h2 className="text-2xl font-black mt-1">
-                      {subscriptionView.currentPlanLabel}
+            {/* ─── DOCUMENTS TAB ─── */}
+            {activeTab === 'documents' && (
+              <section
+                role="tabpanel"
+                id="profile-panel-documents"
+                aria-labelledby="profile-tab-documents"
+                tabIndex={0}
+              >
+                <VxCard variant="raised" className="space-y-6">
+                  <div className="border-b border-vx-line pb-4">
+                    <h2 className="flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+                      <FileText className="h-5 w-5 text-vx-accent" aria-hidden="true" /> Documents &amp; e-CMR
                     </h2>
-                    {user?.subscription === 'active' && (
-                      <p className="text-primary-100 text-sm mt-1">3% commission per matched transport (min €15)</p>
-                    )}
-                    <p className="text-primary-100 text-sm mt-1">{subscriptionView.availabilityMessage}</p>
+                    <p className="mt-1 text-vx-body text-vx-ink-2">
+                      View and download your transport documents.
+                    </p>
                   </div>
-                  <CreditCard className="h-12 w-12 text-primary-200 opacity-60" />
-                </div>
-              </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className={`saas-card ${subscriptionView.currentPlan === 'subscriber' ? 'ring-2 ring-primary-500' : ''}`}>
-                  {subscriptionView.currentPlan === 'subscriber' && (
-                    <div className="inline-flex text-xs font-bold uppercase tracking-wide bg-primary-500 text-white px-3 py-1 rounded-full mb-4">Current Plan</div>
+                  {/* Filters */}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+                    <VxInput
+                      label="From date"
+                      type="date"
+                      size="md"
+                      value={docFilters.from}
+                      onChange={(e) => setDocFilters((f) => ({ ...f, from: e.target.value }))}
+                    />
+                    <VxInput
+                      label="To date"
+                      type="date"
+                      size="md"
+                      value={docFilters.to}
+                      onChange={(e) => setDocFilters((f) => ({ ...f, to: e.target.value }))}
+                    />
+                    <VxInput
+                      label="License plate"
+                      type="text"
+                      size="md"
+                      placeholder="e.g. LJ1234"
+                      value={docFilters.license_plate}
+                      onChange={(e) => setDocFilters((f) => ({ ...f, license_plate: e.target.value }))}
+                    />
+                    <VxSelect
+                      label="Type"
+                      size="md"
+                      value={docFilters.doc_type}
+                      onChange={(e) => setDocFilters((f) => ({ ...f, doc_type: e.target.value }))}
+                    >
+                      <option value="">All types</option>
+                      <option value="cmr">CMR</option>
+                      <option value="invoice">Invoice</option>
+                      <option value="proof_of_delivery">Proof of Delivery</option>
+                    </VxSelect>
+                  </div>
+                  <div>
+                    <VxButton
+                      type="button"
+                      variant="secondary"
+                      size="md"
+                      leftIcon={<Filter className="h-4 w-4" />}
+                      onClick={fetchDocuments}
+                    >
+                      Apply Filters
+                    </VxButton>
+                  </div>
+
+                  {docsLoading ? (
+                    <div role="status" className="flex items-center justify-center gap-2 py-12 text-vx-body text-vx-ink-2">
+                      <Loader2 className="h-6 w-6 animate-vx-spin text-vx-accent" aria-hidden="true" />
+                      <span>Loading documents…</span>
+                    </div>
+                  ) : docs.length === 0 ? (
+                    <VxEmptyState
+                      variant="empty"
+                      headingAs="h3"
+                      icon={<FileText className="h-8 w-8 text-vx-ink-3" aria-hidden="true" />}
+                      title="No matching documents"
+                      body="No documents found matching your filters."
+                    />
+                  ) : (
+                    <div className="space-y-2">
+                      {docs.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="flex items-center justify-between gap-4 rounded-vx-md border border-vx-line bg-vx-surface-2 p-4 transition-colors hover:border-vx-line-strong"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-vx-body font-semibold capitalize text-vx-ink">{doc.document_type}</p>
+                            <p className="mt-0.5 text-vx-label text-vx-ink-2">
+                              {doc.license_plate} • {doc.driver_name} • {new Date(doc.created_at).toLocaleDateString()}
+                            </p>
+                          </div>
+                          <a
+                            href={`${API}${doc.file_url}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-vx-md px-3 text-vx-label font-semibold text-vx-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
+                          >
+                            <Download className="h-4 w-4" aria-hidden="true" /> PDF
+                          </a>
+                        </div>
+                      ))}
+                    </div>
                   )}
-                  <h3 className="text-xl font-black text-gray-900 dark:text-white">Subscriber</h3>
-                  <div className="text-4xl font-extrabold text-primary-600 dark:text-primary-400 my-3">3%</div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400 mb-5">commission per transport</p>
-                  <ul className="space-y-2 mb-6">
-                    {['No advertisements', 'Full CMR & e-CMR access', 'Priority AI matching', 'WhatsApp driver alerts'].map(f => (
-                      <li key={f} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                        <CheckCircle2 className="h-4 w-4 text-primary-500 shrink-0" /> {f}
-                      </li>
-                    ))}
-                  </ul>
-                  <button type="button" disabled={subscriptionView.actions.subscriber.disabled} title={subscriptionView.availabilityMessage} className="saas-button disabled:opacity-50 disabled:cursor-not-allowed">
-                    {subscriptionView.actions.subscriber.label}
-                  </button>
-                </div>
+                </VxCard>
+              </section>
+            )}
 
-                <div className={`saas-card ${subscriptionView.currentPlan === 'free' ? 'ring-2 ring-primary-500' : ''}`}>
-                  {subscriptionView.currentPlan === 'free' && (
-                    <div className="inline-flex text-xs font-bold uppercase tracking-wide bg-primary-500 text-white px-3 py-1 rounded-full mb-4">Current Plan</div>
+            {/* ─── FLEET TAB (Carrier only) ─── */}
+            {activeTab === 'fleet' && user?.role === 'carrier' && (
+              <section
+                role="tabpanel"
+                id="profile-panel-fleet"
+                aria-labelledby="profile-tab-fleet"
+                tabIndex={0}
+                className="space-y-6"
+              >
+                {fleetError && (
+                  <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-vx-lg border border-vx-danger bg-vx-risk-r-bg px-4 py-3 text-vx-body text-vx-risk-r-fg"
+                  >
+                    <span>{fleetError}</span>
+                    <VxButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={fetchFleet}
+                      disabled={fleetLoading}
+                    >
+                      Retry fetch
+                    </VxButton>
+                  </div>
+                )}
+
+                {/* Drivers */}
+                <VxCard variant="raised" className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-vx-line pb-4">
+                    <h2 className="flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+                      <User className="h-5 w-5 text-vx-accent" aria-hidden="true" /> Drivers
+                    </h2>
+                    <VxButton
+                      type="button"
+                      variant="secondary"
+                      size="md"
+                      leftIcon={<Plus className="h-4 w-4" />}
+                      onClick={() => setShowAddDriver(true)}
+                    >
+                      Add Driver
+                    </VxButton>
+                  </div>
+
+                  {fleetLoading ? (
+                    <div role="status" className="flex items-center gap-2 py-4 text-vx-body text-vx-ink-2">
+                      <Loader2 className="h-5 w-5 animate-vx-spin text-vx-accent" aria-hidden="true" />
+                      <span>Loading drivers…</span>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {drivers.length === 0 && fleetLoaded && !fleetError && (
+                        <VxEmptyState
+                          variant="empty"
+                          headingAs="h3"
+                          className="py-8"
+                          title="No drivers registered"
+                          body="No drivers yet. Add your first driver above."
+                        />
+                      )}
+                      {drivers.map((d) => (
+                        <div
+                          key={d.id}
+                          className="flex items-center justify-between gap-3 rounded-vx-md border border-vx-line bg-vx-surface-2 p-4"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <VxAvatar name={`${d.first_name} ${d.last_name}`} size={32} decorative />
+                            <div className="min-w-0">
+                              <p className="text-vx-body font-semibold text-vx-ink">
+                                {d.first_name} {d.last_name}
+                              </p>
+                              <p className="text-vx-label text-vx-ink-2">
+                                {d.phone} • {d.license_number || 'No license'}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <VxBadge
+                              className={`rounded-vx-full px-2.5 py-1 capitalize ${
+                                d.status === 'active'
+                                  ? 'bg-vx-risk-g-bg text-vx-risk-g-fg'
+                                  : 'bg-vx-surface text-vx-ink-2 border border-vx-line'
+                              }`}
+                            >
+                              {d.status}
+                            </VxBadge>
+                            <VxIconButton
+                              aria-label={`Remove driver ${d.first_name} ${d.last_name}`}
+                              icon={<Trash2 className="h-4 w-4 text-vx-risk-r-fg" />}
+                              onClick={() => removeDriver(d.id)}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   )}
-                  <h3 className="text-xl font-black text-gray-900 dark:text-white">Free Tier</h3>
-                  <div className="text-4xl font-extrabold text-gray-500 dark:text-gray-400 my-3">6%</div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400 mb-5">commission per transport</p>
-                  <ul className="space-y-2 mb-6">
-                    {['Ad-supported platform', 'Basic marketplace access', 'Standard matching'].map(f => (
-                      <li key={f} className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                        <div className="h-4 w-4 rounded-full border-2 border-gray-300 dark:border-gray-600 shrink-0" /> {f}
-                      </li>
-                    ))}
-                  </ul>
-                  <button type="button" disabled={subscriptionView.actions.free.disabled} title={subscriptionView.availabilityMessage} className="saas-button !bg-transparent !text-primary-600 border-2 !border-primary-600 hover:!bg-primary-50 dark:!text-primary-400 dark:!border-primary-500 disabled:opacity-50 disabled:cursor-not-allowed">
-                    {subscriptionView.actions.free.label}
-                  </button>
+
+                  {showAddDriver && (
+                    <div className="space-y-4 rounded-vx-lg border border-vx-line bg-vx-surface-2 p-4">
+                      <h3 className="text-vx-body font-semibold text-vx-ink">New Driver</h3>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <VxInput
+                          label="First name"
+                          type="text"
+                          size="md"
+                          placeholder="First name"
+                          value={newDriver.first_name}
+                          onChange={(e) => setNewDriver((d) => ({ ...d, first_name: e.target.value }))}
+                        />
+                        <VxInput
+                          label="Last name"
+                          type="text"
+                          size="md"
+                          placeholder="Last name"
+                          value={newDriver.last_name}
+                          onChange={(e) => setNewDriver((d) => ({ ...d, last_name: e.target.value }))}
+                        />
+                        <VxInput
+                          label="Phone"
+                          type="tel"
+                          size="md"
+                          placeholder="Phone"
+                          value={newDriver.phone}
+                          onChange={(e) => setNewDriver((d) => ({ ...d, phone: e.target.value }))}
+                        />
+                        <VxInput
+                          label="License number"
+                          type="text"
+                          size="md"
+                          placeholder="License number"
+                          value={newDriver.license_number}
+                          onChange={(e) => setNewDriver((d) => ({ ...d, license_number: e.target.value }))}
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <VxButton type="button" variant="primary" size="md" onClick={addDriver}>
+                          Add driver
+                        </VxButton>
+                        <VxButton type="button" variant="ghost" size="md" onClick={() => setShowAddDriver(false)}>
+                          Cancel
+                        </VxButton>
+                      </div>
+                    </div>
+                  )}
+                </VxCard>
+
+                {/* Vehicles */}
+                <VxCard variant="raised" className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-vx-line pb-4">
+                    <h2 className="flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+                      <Truck className="h-5 w-5 text-vx-accent" aria-hidden="true" /> Trucks &amp; Trailers
+                    </h2>
+                    <VxButton
+                      type="button"
+                      variant="secondary"
+                      size="md"
+                      leftIcon={<Plus className="h-4 w-4" />}
+                      onClick={() => setShowAddVehicle(true)}
+                    >
+                      Add Vehicle
+                    </VxButton>
+                  </div>
+
+                  {fleetLoading ? (
+                    <div role="status" className="flex items-center gap-2 py-4 text-vx-body text-vx-ink-2">
+                      <Loader2 className="h-5 w-5 animate-vx-spin text-vx-accent" aria-hidden="true" />
+                      <span>Loading vehicles…</span>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {vehicles.length === 0 && fleetLoaded && !fleetError && (
+                        <VxEmptyState
+                          variant="empty"
+                          headingAs="h3"
+                          className="py-8"
+                          title="No vehicles registered"
+                          body="No vehicles yet. Add your first truck above."
+                        />
+                      )}
+                      {vehicles.map((v) => (
+                        <div
+                          key={v.id}
+                          className="flex items-center justify-between gap-3 rounded-vx-md border border-vx-line bg-vx-surface-2 p-4"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-vx-md bg-vx-st-assigned-bg text-vx-st-assigned-fg">
+                              <Truck className="h-5 w-5" aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-mono text-vx-body font-semibold text-vx-ink">{v.license_plate}</p>
+                              <p className="text-vx-label text-vx-ink-2">
+                                {v.vehicle_type} • {v.max_weight_kg}kg • {v.max_pallets} pallets
+                              </p>
+                            </div>
+                          </div>
+                          <VxIconButton
+                            aria-label={`Remove vehicle ${v.license_plate}`}
+                            icon={<Trash2 className="h-4 w-4 text-vx-risk-r-fg" />}
+                            onClick={() => removeVehicle(v.id)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {showAddVehicle && (
+                    <div className="space-y-4 rounded-vx-lg border border-vx-line bg-vx-surface-2 p-4">
+                      <h3 className="text-vx-body font-semibold text-vx-ink">New Vehicle</h3>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <VxInput
+                          label="License plate"
+                          type="text"
+                          size="md"
+                          placeholder="License plate"
+                          value={newVehicle.license_plate}
+                          onChange={(e) => setNewVehicle((v) => ({ ...v, license_plate: e.target.value }))}
+                        />
+                        <VxInput
+                          label="Vehicle type"
+                          type="text"
+                          size="md"
+                          placeholder="Type (e.g. Curtainsider)"
+                          value={newVehicle.vehicle_type}
+                          onChange={(e) => setNewVehicle((v) => ({ ...v, vehicle_type: e.target.value }))}
+                        />
+                        <VxInput
+                          label="Max weight (kg)"
+                          type="number"
+                          size="md"
+                          placeholder="Max weight (kg)"
+                          value={newVehicle.max_weight_kg}
+                          onChange={(e) => setNewVehicle((v) => ({ ...v, max_weight_kg: e.target.value }))}
+                        />
+                        <VxInput
+                          label="Pallets"
+                          type="number"
+                          size="md"
+                          placeholder="Pallets"
+                          value={newVehicle.max_pallets}
+                          onChange={(e) => setNewVehicle((v) => ({ ...v, max_pallets: e.target.value }))}
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <VxButton type="button" variant="primary" size="md" onClick={addVehicle}>
+                          Add vehicle
+                        </VxButton>
+                        <VxButton type="button" variant="ghost" size="md" onClick={() => setShowAddVehicle(false)}>
+                          Cancel
+                        </VxButton>
+                      </div>
+                    </div>
+                  )}
+                </VxCard>
+              </section>
+            )}
+
+            {/* ─── NOTIFICATIONS TAB ─── */}
+            {activeTab === 'notifications' && (
+              <section
+                role="tabpanel"
+                id="profile-panel-notifications"
+                aria-labelledby="profile-tab-notifications"
+                tabIndex={0}
+              >
+                <VxCard variant="raised" className="space-y-6">
+                  <div className="border-b border-vx-line pb-4">
+                    <h2 className="flex items-center gap-2 text-vx-heading font-semibold text-vx-ink">
+                      <Bell className="h-5 w-5 text-vx-accent" aria-hidden="true" /> Notification Preferences
+                    </h2>
+                    <p className="mt-1 text-vx-body text-vx-ink-2">
+                      Control how and when VECTRA contacts you.
+                    </p>
+                  </div>
+                  <div className="space-y-5">
+                    <div className="flex items-center justify-between gap-4 border-b border-vx-line py-3">
+                      <div>
+                        <p className="text-vx-body font-semibold text-vx-ink">Email notifications</p>
+                        <p className="mt-0.5 text-vx-label text-vx-ink-2">
+                          Match alerts, booking confirmations, CMR updates
+                        </p>
+                      </div>
+                      <VxSwitch
+                        aria-label="Toggle email notifications"
+                        checked={notifEmail}
+                        onCheckedChange={setNotifEmail}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 border-b border-vx-line py-3">
+                      <div>
+                        <p className="text-vx-body font-semibold text-vx-ink">WhatsApp to drivers</p>
+                        <p className="mt-0.5 text-vx-label text-vx-ink-2">
+                          Send pickup details, addresses, and CMR links directly to drivers
+                        </p>
+                      </div>
+                      <VxSwitch
+                        aria-label="Toggle WhatsApp notifications to drivers"
+                        checked={notifWhatsapp}
+                        onCheckedChange={setNotifWhatsapp}
+                      />
+                    </div>
+                    <div>
+                      <p className="mb-3 text-vx-body font-semibold text-vx-ink">Notification frequency</p>
+                      <div className="flex flex-wrap gap-3" role="group" aria-label="Notification frequency">
+                        {(['instant', 'daily', 'weekly'] as const).map((freq) => {
+                          const selected = notifFreq === freq;
+                          return (
+                            <button
+                              key={freq}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => setNotifFreq(freq)}
+                              className={`min-h-11 rounded-vx-md border-2 px-5 py-2 text-vx-body font-semibold capitalize transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent ${
+                                selected
+                                  ? 'border-vx-accent bg-vx-accent-soft text-vx-ink'
+                                  : 'border-vx-line-strong bg-vx-surface text-vx-ink-2 hover:bg-vx-surface-2 hover:text-vx-ink'
+                              }`}
+                            >
+                              {freq}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex justify-end pt-2">
+                    <VxButton
+                      type="button"
+                      variant="primary"
+                      size="lg"
+                      loading={saving}
+                      onClick={saveNotifications}
+                      className="min-h-11 px-8"
+                    >
+                      Save Preferences
+                    </VxButton>
+                  </div>
+                </VxCard>
+              </section>
+            )}
+
+            {/* ─── SUBSCRIPTION TAB ─── */}
+            {activeTab === 'subscription' && (
+              <section
+                role="tabpanel"
+                id="profile-panel-subscription"
+                aria-labelledby="profile-tab-subscription"
+                tabIndex={0}
+                className="space-y-6"
+              >
+                <VxCard variant="raised" className="border-vx-accent bg-vx-accent-soft">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <p className="text-vx-label font-semibold text-vx-ink-2">Current Plan</p>
+                      <h2 className="mt-1 text-vx-display font-semibold text-vx-ink">
+                        {subscriptionView.currentPlanLabel}
+                      </h2>
+                      {user?.subscription === 'active' && (
+                        <p className="mt-1 text-vx-body text-vx-ink-2">
+                          3% commission per matched transport (min €15)
+                        </p>
+                      )}
+                      <p className="mt-1 text-vx-body text-vx-ink-2">
+                        {subscriptionView.availabilityMessage}
+                      </p>
+                    </div>
+                    <CreditCard className="h-12 w-12 text-vx-accent" aria-hidden="true" />
+                  </div>
+                </VxCard>
+
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                  <VxCard
+                    variant="raised"
+                    className={
+                      subscriptionView.currentPlan === 'subscriber'
+                        ? 'border-2 border-vx-accent'
+                        : undefined
+                    }
+                  >
+                    {subscriptionView.currentPlan === 'subscriber' && (
+                      <VxBadge variant="count" className="mb-4 rounded-vx-full px-3 py-1 uppercase">
+                        Current Plan
+                      </VxBadge>
+                    )}
+                    <h3 className="text-vx-heading font-semibold text-vx-ink">Subscriber</h3>
+                    <div className="my-3 font-mono text-vx-display font-semibold text-vx-accent tabular-nums">3%</div>
+                    <p className="mb-5 text-vx-body text-vx-ink-2">commission per transport</p>
+                    <ul className="mb-6 space-y-2">
+                      {['No advertisements', 'Full CMR & e-CMR access', 'Priority AI matching', 'WhatsApp driver alerts'].map((f) => (
+                        <li key={f} className="flex items-center gap-2 text-vx-body text-vx-ink">
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-vx-risk-g-fg" aria-hidden="true" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <VxButton
+                      type="button"
+                      variant="primary"
+                      size="lg"
+                      disabled={subscriptionView.actions.subscriber.disabled}
+                      title={subscriptionView.availabilityMessage}
+                      className="min-h-11 w-full"
+                    >
+                      {subscriptionView.actions.subscriber.label}
+                    </VxButton>
+                  </VxCard>
+
+                  <VxCard
+                    variant="raised"
+                    className={
+                      subscriptionView.currentPlan === 'free'
+                        ? 'border-2 border-vx-accent'
+                        : undefined
+                    }
+                  >
+                    {subscriptionView.currentPlan === 'free' && (
+                      <VxBadge variant="count" className="mb-4 rounded-vx-full px-3 py-1 uppercase">
+                        Current Plan
+                      </VxBadge>
+                    )}
+                    <h3 className="text-vx-heading font-semibold text-vx-ink">Free Tier</h3>
+                    <div className="my-3 font-mono text-vx-display font-semibold text-vx-ink-2 tabular-nums">6%</div>
+                    <p className="mb-5 text-vx-body text-vx-ink-2">commission per transport</p>
+                    <ul className="mb-6 space-y-2">
+                      {['Ad-supported platform', 'Basic marketplace access', 'Standard matching'].map((f) => (
+                        <li key={f} className="flex items-center gap-2 text-vx-body text-vx-ink-2">
+                          <span className="h-4 w-4 shrink-0 rounded-vx-full border-2 border-vx-line-strong" aria-hidden="true" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <VxButton
+                      type="button"
+                      variant="secondary"
+                      size="lg"
+                      disabled={subscriptionView.actions.free.disabled}
+                      title={subscriptionView.availabilityMessage}
+                      className="min-h-11 w-full"
+                    >
+                      {subscriptionView.actions.free.label}
+                    </VxButton>
+                  </VxCard>
                 </div>
-              </div>
 
-              <div className="saas-card">
-                <h3 className="text-base font-bold text-gray-900 dark:text-white mb-4">Billing History</h3>
-                <p className="text-sm text-gray-400 text-center py-6">No payment history available.</p>
-              </div>
-            </div>
-          )}
-
+                <VxCard variant="raised">
+                  <h3 className="mb-2 text-vx-heading font-semibold text-vx-ink">Billing History</h3>
+                  <VxEmptyState
+                    variant="empty"
+                    headingAs="h3"
+                    className="py-6"
+                    title="No billing history"
+                    body="No payment history is available for this account yet."
+                  />
+                </VxCard>
+              </section>
+            )}
+          </div>
         </div>
       </div>
     </div>

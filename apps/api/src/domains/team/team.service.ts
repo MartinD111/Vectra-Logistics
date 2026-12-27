@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { AppError } from '../../core/errors/AppError';
 import { withTransaction } from '../../core/db/transaction';
 import { recordEvent } from '../../core/events/activityLog';
+import { mailer } from '../../core/email/mailer';
 import { outlookService } from '../outlook/outlook.service';
 import { teamRepository } from './team.repository';
 import { PublicInvitation, TeamInvitation, TeamMember, TeamMemberActivity, MemberStats, ProjectAssignment, ProjectMember } from './team.types';
@@ -292,28 +293,38 @@ class TeamService {
 
   private async deliverInvitation(companyId: string, invitation: TeamInvitation, token: string): Promise<boolean> {
     const mailbox = await outlookService.getFreshAccessToken(companyId).catch(() => null);
-    if (!mailbox) {
-      await teamRepository.setInvitationDelivery(invitation.id, companyId, false);
-      return false;
+    if (mailbox) {
+      const baseUrl = (process.env.WORKSPACES_PUBLIC_URL || WORKSPACES_PUBLIC_URL).replace(/\/+$/, '');
+      const url = `${baseUrl}/invite/${encodeURIComponent(token)}`;
+      try {
+        const response = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${mailbox.accessToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: {
+            subject: 'You are invited to Vectra Workspaces',
+            body: { contentType: 'HTML', content: `<p>You have been invited to Vectra Workspaces.</p><p><a href="${url}">Accept invitation</a></p>` },
+            toRecipients: [{ emailAddress: { address: invitation.email } }],
+          } }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (response.ok) {
+          await teamRepository.setInvitationDelivery(invitation.id, companyId, true);
+          return true;
+        }
+        await response.body?.cancel?.().catch(() => undefined);
+      } catch {
+        // Fall back to the platform transactional mailer below.
+      }
     }
-    const url = `${WORKSPACES_PUBLIC_URL}/invite/${token}`;
-    try {
-      const response = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${mailbox.accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: {
-          subject: 'You are invited to Vectra Workspaces',
-          body: { contentType: 'HTML', content: `<p>You have been invited to Vectra Workspaces.</p><p><a href="${url}">Accept invitation</a></p>` },
-          toRecipients: [{ emailAddress: { address: invitation.email } }],
-        } }),
-      });
-      const sent = response.ok;
-      await teamRepository.setInvitationDelivery(invitation.id, companyId, sent);
-      return sent;
-    } catch {
-      await teamRepository.setInvitationDelivery(invitation.id, companyId, false);
-      return false;
-    }
+
+    const fallback = await mailer.sendTeamInvitationEmail(invitation.email, token).catch(() => ({
+      delivered: false,
+      provider: 'none' as const,
+      reason: 'unexpected_error',
+    }));
+    const sent = Boolean(fallback.delivered);
+    await teamRepository.setInvitationDelivery(invitation.id, companyId, sent);
+    return sent;
   }
 
   private toPublicInvitation(invitation: TeamInvitation): PublicInvitation {
