@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { useT } from '@vectra/ui';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api/client';
 import { workflowsApi, type Workflow, type WorkflowRun, type ProgramExecutionDetail } from '@/lib/api/workflows.api';
@@ -13,6 +14,9 @@ import type { ExecutionSnapshot, SnapshotMeta } from '@/lib/miniProgram/snapshot
 export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Workflow; onChanged: () => Promise<void>; onClose: () => void }) {
   const params = useParams<{ slug: string }>();
   const { user } = useAuth();
+  const { locale, t, formatDate } = useT();
+  const tRef = useRef(t);
+  tRef.current = t;
   const action = workflow.graph.nodes.find(node => node.kind === 'action.program.run');
   const program = action?.kind === 'action.program.run' ? action.config.program_id : '';
   const [snapshots, setSnapshots] = useState<SnapshotMeta[]>([]), [source, setSource] = useState('');
@@ -30,6 +34,19 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
   const startDisabled = !source || !canStart || current?.run.status === 'running' || missingResult;
   const base = `/api/v1/projects/programs/${encodeURIComponent(program)}/snapshots`;
 
+  const formatTimestamp = (value: string) =>
+    formatDate(new Date(value), { dateStyle: 'medium', timeStyle: 'short' });
+
+  const statusText = (status: WorkflowRun['status'], forHistory = false) => {
+    if (forHistory && status === 'running') return t('automations.programPanel.historyRunning');
+    switch (status) {
+      case 'running': return t('automations.programPanel.status.running');
+      case 'succeeded': return t('automations.programPanel.status.succeeded');
+      case 'failed': return t('automations.programPanel.status.failed');
+      case 'queued': return t('automations.programPanel.status.queued');
+    }
+  };
+
   useEffect(() => {
     active.current = true;
     return () => { active.current = false; operation.current?.abort(); };
@@ -42,7 +59,7 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
       workflowsApi.history(workflow.id, controller.signal),
     ]).then(([data, runs]) => {
       if (!controller.signal.aborted) { setSnapshots(data.snapshots); setHistory(runs.filter(run => run.trigger_type === 'program')); }
-    }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Nalaganje ni uspelo.'); })
+    }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : tRef.current('automations.programPanel.error.load')); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [base, workflow.id, reload]);
@@ -74,7 +91,7 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
       remember(detail);
       if (detail.execution.program_id === program) setSource(detail.execution.input_snapshot_id);
       await showResult(detail, controller.signal);
-    } catch (reason) { if (active.current && !controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Izvedbe ni mogoče odpreti.'); }
+    } catch (reason) { if (active.current && !controller.signal.aborted) setError(reason instanceof Error ? reason.message : t('automations.programPanel.error.open')); }
     finally { locked.current = false; if (active.current) setBusy(false); }
   }
   async function run(resume?: ProgramExecutionDetail) {
@@ -97,7 +114,7 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
       try { completion = { results: await evaluateProgramExecution(detail, controller.signal) }; }
       catch (reason) {
         if (controller.signal.aborted || !active.current) return;
-        completion = { error: (reason instanceof Error ? reason.message : 'Izračun ni uspel.').slice(0, 1000) };
+        completion = { error: (reason instanceof Error ? reason.message : t('automations.programPanel.error.eval')).slice(0, 1000) };
       }
       if (!active.current || controller.signal.aborted) return;
       const completed = await workflowsApi.completeProgram(workflow.id, detail.run.id, completion, controller.signal);
@@ -106,7 +123,8 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
       await Promise.all([showResult(completed, controller.signal), refreshHistory(controller.signal), onChanged()]);
     } catch (reason) {
       if (active.current && !controller.signal.aborted) {
-        setError(`${reason instanceof Error ? reason.message : 'Zagon ni uspel.'} Izvedbo lahko varno nadaljuješ ali ponovno odpreš iz zgodovine.`);
+        const message = reason instanceof Error ? reason.message : t('automations.programPanel.error.run');
+        setError(t('automations.programPanel.error.recoveryHint', { message }));
         // Start may have committed before its HTTP response was lost.
         void refreshHistory(controller.signal).catch(() => {});
       }
@@ -116,62 +134,73 @@ export function ProgramRunPanel({ workflow, onChanged, onClose }: { workflow: Wo
   // PostgreSQL JSONB object order can differ from the saved evaluation order.
   const lastBlock = result?.definition.blocks.at(-1);
   const rows = lastBlock && Array.isArray(output[lastBlock.id]) ? output[lastBlock.id] : [];
+  const rowPlural = new Intl.PluralRules(locale).select(rows.length);
+  const rowCountLabel = t(
+    rowPlural === 'one'
+      ? 'automations.programPanel.rows.one'
+      : rowPlural === 'two'
+        ? 'automations.programPanel.rows.two'
+        : rowPlural === 'few'
+          ? 'automations.programPanel.rows.few'
+          : 'automations.programPanel.rows.other',
+    { count: rows.length },
+  );
   const button = 'min-h-11 rounded-vx-md border border-vx-line-strong bg-vx-surface px-3 py-2 text-vx-body font-semibold text-vx-ink hover:bg-vx-surface-2 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent transition';
   const primaryButton = 'min-h-11 rounded-vx-md bg-vx-accent px-4 py-2 text-vx-body font-semibold text-vx-accent-fg hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent transition';
   return (
-    <section aria-label="Zagon mini programa" className="mb-6 min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 text-vx-ink sm:p-6 space-y-4">
+    <section aria-label={t('automations.programPanel.ariaLabel')} className="mb-6 min-w-0 rounded-vx-lg border border-vx-line bg-vx-surface p-4 text-vx-ink sm:p-6 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-vx-heading font-semibold text-vx-ink break-words">{workflow.name}</h2>
-          <p className="mt-1 text-vx-body text-vx-ink-2">Izračun teče v odprtem brskalniku. Vhodni posnetek določa podatke in različico programa.</p>
+          <p className="mt-1 text-vx-body text-vx-ink-2">{t('automations.programPanel.subtitle')}</p>
         </div>
-        <button type="button" className={button} onClick={onClose} disabled={busy}>Zapri</button>
+        <button type="button" className={button} onClick={onClose} disabled={busy}>{t('automations.programPanel.close')}</button>
       </div>
       <Link
         className="inline-flex min-h-11 items-center text-vx-body font-semibold underline text-vx-accent rounded-vx-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent"
         href={`/w/${encodeURIComponent(params?.slug ?? '')}/programs/${encodeURIComponent(program)}/run`}
       >
-        Odpri mini program za pripravo vhodov ali obnovitev rezultata
+        {t('automations.programPanel.openProgramLink')}
       </Link>
       {error && <p role="alert" className="text-vx-body text-vx-danger break-words">{error}</p>}
-      {loading ? <p role="status" className="text-vx-body text-vx-ink-2">Nalagam vhode in zgodovino …</p> : <>
-        {!snapshots.length && <p className="text-vx-body text-vx-ink-2">Še nimaš vhodnih posnetkov. V mini programu naloži podatke in shrani osnutek izvedbe.</p>}
+      {loading ? <p role="status" className="text-vx-body text-vx-ink-2">{t('automations.programPanel.loading')}</p> : <>
+        {!snapshots.length && <p className="text-vx-body text-vx-ink-2">{t('automations.programPanel.noSnapshots')}</p>}
         <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-0 flex-1 basis-64 text-vx-body text-vx-ink-2">Vhodni posnetek
+          <label className="min-w-0 flex-1 basis-64 text-vx-body text-vx-ink-2">{t('automations.programPanel.inputSnapshot')}
             <select
               className="mt-1 min-h-11 w-full min-w-0 rounded-vx-md border border-vx-line-strong bg-vx-surface-2 p-2 text-vx-body text-vx-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent"
               value={source}
               disabled={busy}
               onChange={event => { setSource(event.target.value); setCurrent(null); setResult(null); setError(''); }}
             >
-              <option value="">Izberi shranjene vhode</option>
-              {snapshots.map(snapshot => <option key={snapshot.id} value={snapshot.id}>{snapshot.label} · {snapshot.status} · {new Date(snapshot.created_at).toLocaleString('sl-SI')}</option>)}
+              <option value="">{t('automations.programPanel.selectSnapshot')}</option>
+              {snapshots.map(snapshot => <option key={snapshot.id} value={snapshot.id}>{snapshot.label} · {snapshot.status} · {formatTimestamp(snapshot.created_at)}</option>)}
             </select>
           </label>
-          <button type="button" className={primaryButton} disabled={busy || startDisabled} onClick={() => void run()}>{source && requests.read(source) ? 'Preveri in nadaljuj zagon' : 'Zaženi'}</button>
-          <button type="button" className={button} disabled={busy} onClick={() => setReload(value => value + 1)}>Osveži</button>
+          <button type="button" className={primaryButton} disabled={busy || startDisabled} onClick={() => void run()}>{source && requests.read(source) ? t('automations.programPanel.checkAndResume') : t('automations.programPanel.run')}</button>
+          <button type="button" className={button} disabled={busy} onClick={() => setReload(value => value + 1)}>{t('automations.programPanel.refresh')}</button>
         </div>
-        {workflow.status !== 'active' && <p className="text-vx-body text-vx-ink-2">Avtomatizacija je ustavljena. Novi zagoni so onemogočeni.</p>}
+        {workflow.status !== 'active' && <p className="text-vx-body text-vx-ink-2">{t('automations.programPanel.pausedNote')}</p>}
       </>}
-      {busy && <p role="status" className="text-vx-body text-vx-ink-2">Izvajam zahtevo …</p>}
+      {busy && <p role="status" className="text-vx-body text-vx-ink-2">{t('automations.programPanel.busy')}</p>}
       {current && <div className="space-y-2 text-vx-body">
-        <p role="status">Stanje: <strong>{({ running: 'V teku', succeeded: 'Uspešno', failed: 'Napaka', queued: 'V čakalni vrsti' })[current.run.status]}</strong></p>
+        <p role="status">{t('automations.programPanel.statusLabel')} <strong>{statusText(current.run.status)}</strong></p>
         {current.run.error_text && <p role="alert" className="text-vx-danger break-words">{current.run.error_text}</p>}
-        {current.run.status === 'running' && <button type="button" className={button} disabled={busy} onClick={() => void run(current)}>Nadaljuj izvedbo</button>}
-        {current.run.status === 'failed' && source && !requests.read(source) && <button type="button" className={button} disabled={busy || !canStart} onClick={() => void run()}>Ponovi zagon</button>}
-        {missingResult && !busy && <button type="button" className={button} onClick={() => void openRun(current.run.id)}>Ponovno naloži rezultat</button>}
+        {current.run.status === 'running' && <button type="button" className={button} disabled={busy} onClick={() => void run(current)}>{t('automations.programPanel.resumeExecution')}</button>}
+        {current.run.status === 'failed' && source && !requests.read(source) && <button type="button" className={button} disabled={busy || !canStart} onClick={() => void run()}>{t('automations.programPanel.retryRun')}</button>}
+        {missingResult && !busy && <button type="button" className={button} onClick={() => void openRun(current.run.id)}>{t('automations.programPanel.reloadResult')}</button>}
       </div>}
       {result && <div className="space-y-2">
-        <h3 className="text-vx-body font-semibold text-vx-ink">Rezultat je shranjen</h3>
-        <p className="text-vx-body text-vx-ink-2">Število podatkovnih izhodov je {Object.keys(output).length}. Zadnji izhod ima {rows.length} vrstic. Celotno izvedbo obnoviš v zgodovini mini programa.</p>
+        <h3 className="text-vx-body font-semibold text-vx-ink">{t('automations.programPanel.resultSavedHeading')}</h3>
+        <p className="text-vx-body text-vx-ink-2">{t('automations.programPanel.resultSummary', { outputs: Object.keys(output).length, rows: rowCountLabel })}</p>
         <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-vx-md border border-vx-line bg-vx-canvas p-3 font-mono text-vx-label text-vx-ink">{JSON.stringify(rows.slice(0, 10), null, 2)}</pre>
       </div>}
       <div className="border-t border-vx-line pt-4">
-        <h3 className="text-vx-body font-semibold text-vx-ink mb-2">Zgodovina izvedb</h3>
-        {!history.length && <p className="text-vx-body text-vx-ink-2">Še ni izvedb.</p>}
+        <h3 className="text-vx-body font-semibold text-vx-ink mb-2">{t('automations.programPanel.historyHeading')}</h3>
+        {!history.length && <p className="text-vx-body text-vx-ink-2">{t('automations.programPanel.noHistory')}</p>}
         <ul className="space-y-2">{history.map(item => <li key={item.id}>
           <button type="button" disabled={busy} onClick={() => void openRun(item.id)} className={`${button} w-full text-left break-words`}>
-            {new Date(item.created_at).toLocaleString('sl-SI')} · {({ running: 'V teku — odpri za nadaljevanje', succeeded: 'Uspešno', failed: 'Napaka', queued: 'V čakalni vrsti' })[item.status]}
+            {formatTimestamp(item.created_at)} · {statusText(item.status, true)}
           </button>
         </li>)}</ul>
       </div>

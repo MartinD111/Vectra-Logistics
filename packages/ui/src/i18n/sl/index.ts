@@ -1,6 +1,7 @@
 import type { en } from '../en';
 import { a11y } from './a11y';
 import { auth } from './auth';
+import { automations } from './automations';
 import { common } from './common';
 import { fleet } from './fleet';
 import { launch } from './launch';
@@ -19,4 +20,5 @@ export const sl: Record<keyof typeof en, string> = {
   ...auth,
   ...fleet,
   ...programs,
+  ...automations,
 } as const;

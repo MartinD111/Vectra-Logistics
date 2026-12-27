@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'node:module';
 import React from 'react';
+import { formatDate, formatNumber, translate, translatePlural, type VxLocale } from '../../../../../packages/ui/src/i18n/translate';
 
 interface Element { type: unknown; props: Record<string, any> }
 function nodes(tree: unknown): Element[] {
@@ -35,6 +36,15 @@ test('program panel is inert on open, recovers a lost completion response withou
   let loseStart = false, committed = false, changes = 0, missingResult = false;
   const finished = () => ({ run: { ...detail.run, status: 'succeeded' }, execution: { ...detail.execution, result_snapshot_id: 'final' } });
   loader._load = (name, parent, main) => {
+    if (name === '@vectra/ui') return {
+      useT: () => ({
+        locale: 'sl' as VxLocale,
+        t: (key: string, vars?: Record<string, string | number>) => translate(key as never, vars, 'sl'),
+        tn: (key: string, count: number, vars?: Record<string, string | number>) => translatePlural(key as never, count, vars, 'sl'),
+        formatDate: (value: Date | number, options?: Intl.DateTimeFormatOptions) => formatDate(value, 'sl', options),
+        formatNumber: (value: number, options?: Intl.NumberFormatOptions) => formatNumber(value, 'sl', options),
+      }),
+    };
     if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { company_id: 'company', id: 'user' } }) };
     if (name === '@/lib/automations/programRunRequests') return require('../../lib/automations/programRunRequests');
     if (name === 'next/navigation') return { useParams: () => ({ slug: 'tenant' }) };
@@ -112,4 +122,92 @@ test('program panel is inert on open, recovers a lost completion response withou
     release!({ outputOf: {}, vars: {} }); await flush();
     assert.equal(completions, 2); assert.equal(lateUpdates, 0);
   } finally { loader._load = original; Object.assign(hooks, previous); }
+});
+
+test('program panel follows active locale and renders grammatically accurate Slovenian and English row counts', async () => {
+  const cases: Array<{ locale: VxLocale; rows: number; expected: string }> = [
+    { locale: 'sl', rows: 0, expected: '0 vrstic' },
+    { locale: 'sl', rows: 1, expected: '1 vrstico' },
+    { locale: 'sl', rows: 2, expected: '2 vrstici' },
+    { locale: 'sl', rows: 3, expected: '3 vrstice' },
+    { locale: 'sl', rows: 4, expected: '4 vrstice' },
+    { locale: 'sl', rows: 5, expected: '5 vrstic' },
+    { locale: 'en', rows: 0, expected: '0 rows' },
+    { locale: 'en', rows: 1, expected: '1 row' },
+    { locale: 'en', rows: 3, expected: '3 rows' },
+  ];
+
+  for (const item of cases) {
+    const hooks = React as unknown as Record<string, any>;
+    const previous = { useState: hooks.useState, useRef: hooks.useRef, useEffect: hooks.useEffect };
+    const state: any[] = [], effects: { deps: unknown[]; cleanup?: () => void }[] = [];
+    let index = 0;
+    hooks.useState = (initial: unknown) => {
+      const slot = index++; if (!(slot in state)) state[slot] = initial;
+      return [state[slot], (value: unknown) => { state[slot] = typeof value === 'function' ? value(state[slot]) : value; }];
+    };
+    hooks.useRef = (initial: unknown) => { const slot = index++; return state[slot] ?? (state[slot] = { current: initial }); };
+    hooks.useEffect = (effect: () => (() => void) | void, deps: unknown[]) => {
+      const slot = index++, old = effects[slot];
+      if (!old || deps.some((value, i) => old.deps[i] !== value)) { old?.cleanup?.(); effects[slot] = { deps, cleanup: effect() || undefined }; }
+    };
+    const loader = Module as unknown as { _load: (name: string, parent: unknown, main: boolean) => unknown }, original = loader._load;
+    const workflow = { id: 'wf-i18n', tenant_id: 'company', name: 'Test WF', status: 'active', graph: { nodes: [{ id: 'p', kind: 'action.program.run', config: { program_id: 'prog' } }] } };
+    const sampleRows = Array.from({ length: item.rows }, (_, i) => ({ idx: i }));
+    loader._load = (name, parent, main) => {
+      if (name === '@vectra/ui') return {
+        useT: () => ({
+          locale: item.locale,
+          t: (key: string, vars?: Record<string, string | number>) => translate(key as never, vars, item.locale),
+          tn: (key: string, count: number, vars?: Record<string, string | number>) => translatePlural(key as never, count, vars, item.locale),
+          formatDate: (value: Date | number, options?: Intl.DateTimeFormatOptions) => formatDate(value, item.locale, options),
+          formatNumber: (value: number, options?: Intl.NumberFormatOptions) => formatNumber(value, item.locale, options),
+        }),
+      };
+      if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { company_id: 'company', id: 'user' } }) };
+      if (name === '@/lib/automations/programRunRequests') return require('../../lib/automations/programRunRequests');
+      if (name === 'next/navigation') return { useParams: () => ({ slug: 'tenant' }) };
+      if (name === 'next/link') return { __esModule: true, default: 'a' };
+      if (name === '@/lib/api/client') return {
+        apiFetch: async (url: string) => {
+          if (url.endsWith('/snapshots/final')) {
+            return { snapshot: { definition: { blocks: [{ id: 'sum' }] }, results: { outputOf: { sum: sampleRows } } } };
+          }
+          return { snapshots: [{ id: 'input', label: 'Inputs', status: 'final', created_at: '2026-12-27T12:00:00Z' }] };
+        },
+      };
+      if (name === '@/lib/api/workflows.api') return {
+        workflowsApi: {
+          history: async () => [{ id: 'run-1', trigger_type: 'program', status: 'succeeded', created_at: '2026-12-27T12:00:00Z' }],
+          programExecution: async () => ({
+            run: { id: 'run-1', idempotency_key: 'k', status: 'succeeded' },
+            execution: { program_id: 'prog', input_snapshot_id: 'input', result_snapshot_id: 'final' },
+          }),
+          startProgram: async () => { throw new Error('unexpected'); },
+          completeProgram: async () => { throw new Error('unexpected'); },
+        },
+      };
+      if (name === '@/lib/automations/programExecution') return { evaluateProgramExecution: async () => ({ outputOf: {}, vars: {} }) };
+      return original(name, parent, main);
+    };
+    try {
+      delete require.cache[require.resolve('./ProgramRunPanel')];
+      const { ProgramRunPanel } = require('./ProgramRunPanel');
+      const render = () => { index = 0; return nodes(ProgramRunPanel({ workflow, onChanged: async () => {}, onClose: () => {} })); };
+      let tree = render(); await flush(); tree = render();
+      const historyBtn = tree.find(node => node.type === 'li') ? tree.find(node => node.type === 'button' && String(node.props.className).includes('w-full text-left')) : undefined;
+      assert.ok(historyBtn, `history button rendered for ${item.locale}`);
+      historyBtn.props.onClick();
+      await flush(); tree = render();
+      const summary = tree.find(node => node.type === 'p' && typeof node.props.children === 'string' && node.props.children.includes(item.expected));
+      assert.ok(summary, `expected "${item.expected}" in summary for locale=${item.locale}, rows=${item.rows}`);
+      const runBtnText = translate('automations.programPanel.run', undefined, item.locale);
+      assert.ok(tree.some(node => node.type === 'button' && node.props.children === runBtnText), `expected localized run button "${runBtnText}"`);
+    } finally {
+      effects.forEach(effect => effect?.cleanup?.());
+      delete require.cache[require.resolve('./ProgramRunPanel')];
+      loader._load = original;
+      Object.assign(hooks, previous);
+    }
+  }
 });

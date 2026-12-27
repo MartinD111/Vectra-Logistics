@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -14,15 +14,10 @@ import {
   Plus,
   Zap,
 } from 'lucide-react';
-import { VxBadge, VxButton, VxCard, VxEmptyState } from '@vectra/ui';
+import { useT, VxBadge, VxButton, VxCard, VxEmptyState } from '@vectra/ui';
 import { Workflow, WorkflowRunDetail, workflowsApi } from '@/lib/api/workflows.api';
 import { ProgramRunPanel } from '@/components/automations/ProgramRunPanel';
 import { useAuth } from '@/context/AuthContext';
-
-function formatDate(value?: string | null): string {
-  if (!value) return 'Never';
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
-}
 
 function makeRunKey(workflowId: string): string {
   return `manual-${workflowId}-${Date.now()}`;
@@ -35,6 +30,9 @@ export default function AutomationsPage() {
 }
 
 function AutomationsDashboard({ base }: { base: string }) {
+  const { t, formatDate: formatLocalizedDate } = useT();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [latestRun, setLatestRun] = useState<WorkflowRunDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -49,21 +47,44 @@ function AutomationsDashboard({ base }: { base: string }) {
     [workflows],
   );
 
-  async function loadWorkflows() {
+  const formatTimestamp = (value?: string | null): string => {
+    if (!value) return t('automations.run.never');
+    return formatLocalizedDate(new Date(value), { dateStyle: 'medium', timeStyle: 'short' });
+  };
+
+  const formatWorkflowStatus = (status: Workflow['status']): string => {
+    switch (status) {
+      case 'active': return t('automations.status.active');
+      case 'paused': return t('automations.status.paused');
+      case 'draft': return t('automations.status.draft');
+    }
+  };
+
+  const formatRunStatus = (status?: Workflow['last_run_status']): string => {
+    switch (status) {
+      case 'running': return t('automations.programPanel.status.running');
+      case 'succeeded': return t('automations.programPanel.status.succeeded');
+      case 'failed': return t('automations.programPanel.status.failed');
+      case 'queued': return t('automations.programPanel.status.queued');
+      default: return t('automations.run.noRuns');
+    }
+  };
+
+  const loadWorkflows = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       setWorkflows(await workflowsApi.list());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load workflows');
+      setError(err instanceof Error ? err.message : tRef.current('automations.error.load'));
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void loadWorkflows();
-  }, []);
+  }, [loadWorkflows]);
 
   async function runNow(workflow: Workflow) {
     if (workflow.graph.nodes.some(node => node.kind === 'action.program.run')) { setProgramWorkflowId(workflow.id); return; }
@@ -74,7 +95,7 @@ function AutomationsDashboard({ base }: { base: string }) {
       setLatestRun(detail);
       await loadWorkflows();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Manual run failed');
+      setError(err instanceof Error ? err.message : t('automations.error.manualRun'));
     } finally {
       setRunningId(null);
     }
@@ -85,7 +106,7 @@ function AutomationsDashboard({ base }: { base: string }) {
     try {
       const saved = workflow.status === 'active' ? await workflowsApi.pause(workflow.id) : await workflowsApi.publish(workflow.id);
       setWorkflows(current => current.map(item => item.id === saved.id ? { ...item, ...saved } : item));
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Failed to update workflow status.'); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : t('automations.error.toggle')); }
     finally { setRunningId(null); }
   }
 
@@ -97,7 +118,7 @@ function AutomationsDashboard({ base }: { base: string }) {
             <h1 className="text-vx-display font-semibold text-vx-ink flex items-center gap-3">
               <Zap className="h-6 w-6 text-vx-accent" aria-hidden="true" />
               <span>
-                Workflow <span className="text-vx-accent">Automations</span>
+                {t('automations.titleLead')} <span className="text-vx-accent">{t('automations.titleAccent')}</span>
               </span>
             </h1>
           </div>
@@ -106,13 +127,13 @@ function AutomationsDashboard({ base }: { base: string }) {
               href={`${base}/programs`}
               className="inline-flex min-h-11 items-center gap-2 rounded-vx-md border border-vx-line-strong bg-vx-surface px-4 text-vx-body font-semibold text-vx-ink hover:bg-vx-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent transition whitespace-nowrap"
             >
-              <Blocks className="w-4 h-4 text-vx-accent" aria-hidden="true" /> Mini Programs
+              <Blocks className="w-4 h-4 text-vx-accent" aria-hidden="true" /> {t('automations.nav.miniPrograms')}
             </Link>
             <Link
               href={`${base}/automations/builder`}
               className="inline-flex min-h-11 items-center gap-2 rounded-vx-md bg-vx-accent px-4 text-vx-body font-semibold text-vx-accent-fg hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent transition whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" aria-hidden="true" /> Create Workflow
+              <Plus className="w-4 h-4" aria-hidden="true" /> {t('automations.action.createWorkflow')}
             </Link>
           </div>
         </header>
@@ -120,15 +141,15 @@ function AutomationsDashboard({ base }: { base: string }) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <VxCard padding="lg">
             <div className="font-mono text-vx-display font-semibold tabular-nums text-vx-ink mb-2">{workflows.length}</div>
-            <div className="text-vx-label font-semibold uppercase text-vx-ink-2">Persisted Workflows</div>
+            <div className="text-vx-label font-semibold uppercase text-vx-ink-2">{t('automations.kpi.persisted')}</div>
           </VxCard>
           <VxCard padding="lg">
             <div className="font-mono text-vx-display font-semibold tabular-nums text-vx-accent mb-2">{activeCount}</div>
-            <div className="text-vx-label font-semibold uppercase text-vx-ink-2">Active</div>
+            <div className="text-vx-label font-semibold uppercase text-vx-ink-2">{t('automations.kpi.active')}</div>
           </VxCard>
           <VxCard padding="lg">
             <div className="font-mono text-vx-display font-semibold tabular-nums text-vx-st-delivered-fg mb-2">{successfulCount}</div>
-            <div className="text-vx-label font-semibold uppercase text-vx-ink-2">Succeeded Last Run</div>
+            <div className="text-vx-label font-semibold uppercase text-vx-ink-2">{t('automations.kpi.succeededLastRun')}</div>
           </VxCard>
         </div>
 
@@ -155,24 +176,29 @@ function AutomationsDashboard({ base }: { base: string }) {
           <VxCard
             padding="md"
             className="mb-6"
-            header="Latest Manual Run"
+            header={t('automations.latestRun.heading')}
             actions={
               <VxBadge variant={latestRun.run.status === 'succeeded' ? 'accent' : 'neutral'}>
-                {latestRun.run.status}
+                {formatRunStatus(latestRun.run.status)}
               </VxBadge>
             }
           >
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-vx-label font-semibold text-vx-ink-2">
-              <span>Status: {latestRun.run.status}</span>
-              <span>Attempts: {latestRun.run.attempts}</span>
-              <span>Correlation: {latestRun.run.correlation_id}</span>
-              <span>Event: {latestRun.run.event_id}</span>
+              <span>{t('automations.latestRun.status', { status: formatRunStatus(latestRun.run.status) })}</span>
+              <span>{t('automations.latestRun.attempts', { count: latestRun.run.attempts })}</span>
+              <span>{t('automations.latestRun.correlation', { id: latestRun.run.correlation_id })}</span>
+              <span>{t('automations.latestRun.event', { id: latestRun.run.event_id })}</span>
             </div>
             <div className="mt-3 divide-y divide-vx-line">
               {latestRun.steps.map((step) => (
                 <div key={step.id} className="py-2 text-vx-label text-vx-ink-2">
-                  {step.step_order}. {step.node_kind} - {step.status} - attempts {step.attempts}
-                  {step.error_text ? ` - ${step.error_text}` : ''}
+                  {t('automations.latestRun.step', {
+                    order: step.step_order,
+                    kind: step.node_kind,
+                    status: step.status,
+                    attempts: step.attempts,
+                  })}
+                  {step.error_text ? ` — ${step.error_text}` : ''}
                 </div>
               ))}
             </div>
@@ -182,26 +208,26 @@ function AutomationsDashboard({ base }: { base: string }) {
         <VxCard padding="md" className="!p-0 overflow-hidden flex flex-col">
           <div className="p-5 border-b border-vx-line flex items-center justify-between">
             <h2 className="text-vx-heading font-semibold text-vx-ink flex items-center gap-2">
-              <FolderOpen className="w-5 h-5 text-vx-ink-3" aria-hidden="true" /> My Workflows
+              <FolderOpen className="w-5 h-5 text-vx-ink-3" aria-hidden="true" /> {t('automations.table.heading')}
             </h2>
           </div>
 
           {loading ? (
             <div role="status" className="p-8 flex items-center gap-2 text-vx-body text-vx-ink-2 font-semibold">
-              <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> Loading workflows…
+              <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> {t('automations.table.loading')}
             </div>
           ) : workflows.length === 0 ? (
             <VxEmptyState
               variant="empty"
-              title="No workflows yet"
-              body="Create a workflow to automate manual runs or dispatch notifications."
+              title={t('automations.empty.title')}
+              body={t('automations.empty.body')}
               className="px-6"
               action={
                 <Link
                   href={`${base}/automations/builder`}
                   className="inline-flex min-h-11 items-center gap-2 rounded-vx-md bg-vx-accent px-4 text-vx-body font-semibold text-vx-accent-fg hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vx-accent transition"
                 >
-                  <Plus className="w-4 h-4" aria-hidden="true" /> Create Workflow
+                  <Plus className="w-4 h-4" aria-hidden="true" /> {t('automations.action.createWorkflow')}
                 </Link>
               }
             />
@@ -210,11 +236,11 @@ function AutomationsDashboard({ base }: { base: string }) {
               <table className="w-full text-left border-collapse min-w-[760px]">
                 <thead>
                   <tr className="bg-vx-surface-2 border-b border-vx-line text-vx-label uppercase text-vx-ink-2 font-semibold">
-                    <th className="p-4 pl-6">Workflow Details</th>
-                    <th className="p-4">Trigger Event</th>
-                    <th className="p-4">Last Run</th>
-                    <th className="p-4">Updated</th>
-                    <th className="p-4">Actions</th>
+                    <th className="p-4 pl-6">{t('automations.col.details')}</th>
+                    <th className="p-4">{t('automations.col.trigger')}</th>
+                    <th className="p-4">{t('automations.col.lastRun')}</th>
+                    <th className="p-4">{t('automations.col.updated')}</th>
+                    <th className="p-4">{t('automations.col.actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-vx-line">
@@ -243,15 +269,17 @@ function AutomationsDashboard({ base }: { base: string }) {
                               <div className="flex items-center gap-2 text-vx-label text-vx-ink-2">
                                 <span>v{workflow.version}</span>
                                 <VxBadge variant={workflow.status === 'active' ? 'accent' : 'neutral'}>
-                                  {workflow.status}
+                                  {formatWorkflowStatus(workflow.status)}
                                 </VxBadge>
                               </div>
                             </div>
                           </div>
                         </td>
                         <td className="p-4 text-vx-body font-medium text-vx-ink-2">
-                          {workflow.graph.nodes.some(node => node.kind === 'trigger.dispatch') ? 'Dispatch' : 'Manual'}
-                          {isProgramWorkflow ? ' · Mini program' : ''}
+                          {workflow.graph.nodes.some(node => node.kind === 'trigger.dispatch')
+                            ? t('automations.trigger.dispatch')
+                            : t('automations.trigger.manual')}
+                          {isProgramWorkflow ? t('automations.trigger.miniProgramSuffix') : ''}
                         </td>
                         <td className="p-4">
                           <div className="flex items-center gap-1.5 text-vx-body font-medium text-vx-ink-2">
@@ -260,10 +288,10 @@ function AutomationsDashboard({ base }: { base: string }) {
                             ) : (
                               <Clock className="w-4 h-4 text-vx-ink-3 shrink-0" aria-hidden="true" />
                             )}
-                            <span>{workflow.last_run_status ?? 'No runs'} - {formatDate(workflow.last_run_at)}</span>
+                            <span>{formatRunStatus(workflow.last_run_status)} · {formatTimestamp(workflow.last_run_at)}</span>
                           </div>
                         </td>
-                        <td className="p-4 text-vx-body text-vx-ink-2">{formatDate(workflow.updated_at)}</td>
+                        <td className="p-4 text-vx-body text-vx-ink-2">{formatTimestamp(workflow.updated_at)}</td>
                         <td className="p-4">
                           <div className="flex flex-wrap items-center gap-2">
                             <VxButton
@@ -275,7 +303,7 @@ function AutomationsDashboard({ base }: { base: string }) {
                               leftIcon={<Play className="w-3.5 h-3.5" aria-hidden="true" />}
                               onClick={() => void runNow(workflow)}
                             >
-                              {isProgramWorkflow ? 'Run / History' : 'Run Now'}
+                              {isProgramWorkflow ? t('automations.action.runHistory') : t('automations.action.runNow')}
                             </VxButton>
                             <VxButton
                               variant="ghost"
@@ -284,7 +312,7 @@ function AutomationsDashboard({ base }: { base: string }) {
                               disabled={runningId !== null}
                               onClick={() => void toggleWorkflow(workflow)}
                             >
-                              {workflow.status === 'active' ? 'Pause' : 'Activate'}
+                              {workflow.status === 'active' ? t('automations.action.pause') : t('automations.action.activate')}
                             </VxButton>
                           </div>
                         </td>

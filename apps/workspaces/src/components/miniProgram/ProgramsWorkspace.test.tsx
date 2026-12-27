@@ -15,6 +15,7 @@ function elements(tree: unknown): Element[] {
 
 function setup(options: {
   projectId?: string;
+  projects?: { id: string; name: string }[];
   programs?: Record<string, unknown>[];
   isLoading?: boolean;
   isError?: boolean;
@@ -69,6 +70,7 @@ function setup(options: {
     if (name === '@vectra/ui') return ui;
     if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 'user-1', company_id: 'company-1' } }) };
     if (name === '@/lib/hooks/useProjects') return {
+      useProjects: () => ({ data: options.projects ?? [] }),
       usePrograms: () => ({ data: options.programs ?? [], isLoading: !!options.isLoading, isError: !!options.isError, refetch: async () => { refetchCalls++; } }),
       useCreateProgram: () => ({ isPending: !!options.isPending, mutateAsync: createProgram }),
       useUpdateProgram: () => ({ mutate: () => undefined }),
@@ -263,5 +265,22 @@ test('blocked session storage retains request and opens the same created program
     await Promise.resolve();
     assert.equal(s.createCalls, 1);
     assert.deepEqual(s.pushed, ['/w/dispatch/programs/program-9']);
+  } finally { s.cleanup(); }
+});
+
+test('optional project selector links newly created workspace programs to a chosen project', async () => {
+  const s = setup({ projects: [{ id: 'proj-42', name: 'Pilot 110A UAT' }] });
+  try {
+    openCreateForm(s);
+    let tree = s.render();
+    const projectSelect = tree.find((node) => node.type === 'select' && node.props['aria-label'] === translate('programs.launcher.projectLabel'));
+    assert.ok(projectSelect, 'optional project selector should be visible when projects exist');
+    projectSelect.props.onChange({ target: { value: 'proj-42' } });
+    tree = s.render();
+    tree.find((node) => node.type === 'textarea')!.props.onChange({ target: { value: 'Summarize monthly orders' } });
+    tree = s.render();
+    await tree.find((node) => node.type === 'form')!.props.onSubmit({ preventDefault() {} });
+    assert.equal(s.createCalls, 1);
+    assert.equal(s.lastCreate?.project_id, 'proj-42');
   } finally { s.cleanup(); }
 });

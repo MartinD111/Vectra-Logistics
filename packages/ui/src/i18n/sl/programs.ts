@@ -38,6 +38,9 @@ export const programs = {
   'programs.launcher.emptyBody': 'Ustvarite program iz zahteve ali predloge, nato ga oblikujte z bloki v urejevalniku.',
   'programs.launcher.filteredEmptyTitle': 'V tej mapi ni programov',
   'programs.launcher.filteredEmptyBody': 'Izberite drugo mapo ali prikažite vse mape, da najdete program.',
+  'programs.launcher.buildProcess': 'Zgradite samodejni proces in poglede z UI',
+  'programs.launcher.projectLabel': 'Projekt (neobvezno)',
+  'programs.launcher.noProject': 'Brez projekta (za celoten delovni prostor)',
 
   'programs.ai.panelLabel': 'Klepet z UI in pregled predloga',
   'programs.ai.title': 'Gradi z UI',

@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowRight, Plus, Sparkles } from 'lucide-react';
 import { useT, VxButton, VxCard, VxInput } from '@vectra/ui';
 import { useAuth } from '@/context/AuthContext';
-import { useCreateProgram } from '@/lib/hooks/useProjects';
+import { useCreateProgram, useProjects } from '@/lib/hooks/useProjects';
 import { emptyMiniProgram } from '@/lib/miniProgram/blocks';
 import { availableStarterId, STARTERS } from '@/lib/miniProgram/templates';
 import { MAX_PROGRAM_PROMPT_CHARS } from '@/lib/miniProgram/aiPatch';
@@ -34,10 +34,12 @@ function ScopedLauncher({ workspaceSlug, projectId, userId, companyId }: {
     return () => { active.current = false; };
   }, []);
   const createProgram = useCreateProgram();
+  const { data: projects } = useProjects();
   const createLock = useRef(false);
   const [formOpen, setFormOpen] = useState(false);
   const [mode, setMode] = useState<'intent' | 'starter'>('intent');
   const [programName, setProgramName] = useState('');
+  const [selectedProjectId, setSelectedProjectId] = useState('');
   const [prompt, setPrompt] = useState('');
   const [templateId, setTemplateId] = useState('blank');
   const [createError, setCreateError] = useState<string | null>(null);
@@ -84,10 +86,11 @@ function ScopedLauncher({ workspaceSlug, projectId, userId, companyId }: {
     const starter = STARTERS.find((item) => item.id === templateId && !item.comingSoon) ?? STARTERS[0];
     const config = request ? emptyMiniProgram(name) : starter.build();
     config.meta.title = name;
+    const effectiveProjectId = projectId || selectedProjectId || undefined;
     try {
       const created = await createProgram.mutateAsync({
         name,
-        ...(projectId ? { project_id: projectId } : {}),
+        ...(effectiveProjectId ? { project_id: effectiveProjectId } : {}),
         config: config as unknown as Record<string, unknown>,
       });
       if (!active.current) return;
@@ -140,6 +143,22 @@ function ScopedLauncher({ workspaceSlug, projectId, userId, companyId }: {
             <VxInput label={t('programs.launcher.programNameLabel')} value={programName}
               onChange={(event) => setProgramName(event.target.value)} placeholder={t('programs.launcher.programNamePlaceholder')}
               maxLength={120} />
+            {!projectId && (projects?.length ?? 0) > 0 && (
+              <label className="block text-vx-body font-semibold text-vx-ink">
+                {t('programs.launcher.projectLabel')}
+                <select
+                  aria-label={t('programs.launcher.projectLabel')}
+                  value={selectedProjectId}
+                  onChange={(event) => setSelectedProjectId(event.target.value)}
+                  className="mt-2 min-h-11 w-full rounded-vx-md border border-vx-line-strong bg-vx-surface px-3 py-2 text-vx-body font-normal text-vx-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-accent"
+                >
+                  <option value="">{t('programs.launcher.noProject')}</option>
+                  {projects!.map((project) => (
+                    <option key={project.id} value={project.id}>{project.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             {mode === 'intent' ? (
               <label className="block text-vx-body font-semibold text-vx-ink">
                 {t('programs.launcher.requestLabel')}

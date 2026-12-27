@@ -39,6 +39,9 @@ export const programs = {
   'programs.launcher.emptyBody': 'Create a program from a request or template, then shape it with blocks in the builder.',
   'programs.launcher.filteredEmptyTitle': 'No programs in this folder',
   'programs.launcher.filteredEmptyBody': 'Choose another folder or show all folders to find a program.',
+  'programs.launcher.buildProcess': 'Build an automated process and views with AI',
+  'programs.launcher.projectLabel': 'Project (optional)',
+  'programs.launcher.noProject': 'No project (workspace-wide)',
 
   'programs.ai.panelLabel': 'AI chat and proposal review',
   'programs.ai.title': 'Build with AI',
